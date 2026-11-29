@@ -1,12 +1,30 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
-import { Redirect, Tabs, usePathname } from 'expo-router';
+import { Redirect, Tabs, useGlobalSearchParams, usePathname } from 'expo-router';
 
 import { TAB_PATHS, TabsPager } from '@/components/TabsPager';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
 import { warmConnectOffer } from '@/features/activity/autoLog';
 import { useAfterLogConnectWatch } from '@/features/activity/afterLogConnect';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { requestSection } from '@/features/navigation/swipeOrder';
+
+/**
+ * The iPhone with communityMapLook's DISCOVER: a link naming a section (/discuss?section=discussions, the website's
+ * address for Community's Discussions, or /?section=posts|discussions) lands where that section now is: Discussions is
+ * Discover's. On its own (drawing nothing), so the addresses it hears never redraw the tabs.
+ */
+function DiscoverLinks() {
+  const pathname = usePathname();
+  const { section } = useGlobalSearchParams<{ section?: string }>();
+  useEffect(() => {
+    if (pathname === '/discuss' && section === 'discussions') openDiscussions();
+    else if (pathname === '/' && (section === 'posts' || section === 'discussions')) requestSection('/', section);
+  }, [pathname, section]);
+  return null;
+}
 
 /**
  * On the phone the four tabs are one sliding row (see TabsPager). The Tabs
@@ -51,6 +69,7 @@ export default function TabsLayout() {
     <View style={{ flex: 1 }}>
       {row}
       {hidden}
+      {DISCOVER ? <DiscoverLinks /> : null}
     </View>
   );
 }

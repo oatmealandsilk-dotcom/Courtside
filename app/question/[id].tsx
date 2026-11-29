@@ -7,8 +7,9 @@ import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
 import { AttachButton, AttachedPreview, MediaLaterContext, type ReplyAttachment } from '@/components/ReplyMedia';
 import { SwipeSurface } from '@/components/SwipeSurface';
-import { requestSection } from '@/features/navigation/swipeOrder';
-import { goToTab } from '@/features/navigation/startTab';
+import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import Discuss from '../(tabs)/discuss';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
@@ -196,7 +197,7 @@ function QuestionDetail() {
   if (!question) {
     return (
       <Screen title="Thread" compactTitle onBack={() => goBack()}>
-        {looked ? <EmptyState icon="alert-circle-outline" title="This thread is gone" body="Whoever started it may have deleted it." action={{ label: 'See Discussions', onPress: () => { requestSection('/discuss', 'discussions'); goToTab('/discuss'); } }} /> : <ThreadSkeleton />}
+        {looked ? <EmptyState icon="alert-circle-outline" title="This thread is gone" body="Whoever started it may have deleted it." action={{ label: 'See Discussions', onPress: () => openDiscussions() }} /> : <ThreadSkeleton />}
       </Screen>
     );
   }
@@ -293,7 +294,8 @@ function QuestionDetail() {
   };
 
   return (
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) { requestSection('/discuss', 'discussions'); goToTab('/discuss', true); }}} renderPreview={direction=>direction===-1 ? <Discuss previewSection="discussions"/> : null} warm={-1}><Screen title="Thread" compactTitle onBack={() => goBack()} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    // Swiped back: Discussions, where it is (Community's, or Discover's on the iPhone with DISCOVER), its picture sliding in.
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={() => goBack()} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}

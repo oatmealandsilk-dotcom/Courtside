@@ -2004,8 +2004,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   }, [windowKey, showingWhole, showingCovered]);
   // A group's feed calls its posts after the group, where For you's say "For you".
   const groupName = scope?.groupId ? app.feedGroups.find((g) => g.id === scope.groupId)?.name : undefined;
-  // A group's feed and Activities sit under the Feed's top row; any other scope has a back button.
-  const rowed = !!scope?.groupId || !!scope?.activities;
+  // A group's feed and Activities sit under the Feed's top row (handed its `row`); any other scope has a back button,
+  // a group's feed opened as a page of its own too (app/group-feed.tsx, with Discover in the Feed's place).
+  const rowed = (!!scope?.groupId || !!scope?.activities) && !!row;
   const scopedBack = !!scope && !rowed;
   // When the Feed last came on show (a tab tap, a swipe, a page closed over it): see the view count below.
   const shownAt = useRef(0);

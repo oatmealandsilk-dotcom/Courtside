@@ -37,6 +37,7 @@ import { NativeBar, nativeBarSymbols, prepareNativeBarIcons, settleNativeBarIcon
 import { useSwipeFollow } from '@/features/feed/swipeFollow';
 import { HOLD_MS, holdFeedTab, requestFeedWindows, useFeedWindowsOn } from '@/features/feed/feedWindows';
 import { FeedHold } from '@/features/feed/FeedHold';
+import { DISCOVER } from '@/features/community/communityMapLook';
 
 /** A hold on the Feed tab while on the Feed: the Feed's windows. */
 const holdFeed = () => requestFeedWindows('bar');
@@ -94,7 +95,9 @@ interface NavItem {
  */
 const ITEMS: NavItem[] = [
   { route: 'discuss', label: 'Community', icon: 'people-outline', activeIcon: 'people' },
-  { route: 'index', label: 'Feed', icon: 'play-circle-outline', activeIcon: 'play-circle' },
+  // On the iPhone with communityMapLook's DISCOVER (Nov 28, owner: "Discover tab and full screen map"): Discover, a
+  // compass, in the Feed's place ("Posts | Discussions"). The website keeps the Feed.
+  DISCOVER ? { route: 'index', label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' } : { route: 'index', label: 'Feed', icon: 'play-circle-outline', activeIcon: 'play-circle' },
   { route: 'coaches', label: 'Coaching', icon: 'clipboard-outline', activeIcon: 'clipboard' },
   { route: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 ];
@@ -132,8 +135,9 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const insets = useSafeAreaInsets();
   // None when the page on show was opened cold from a link and belongs to no tab (index -1).
   const activeRoute: string | undefined = state.routes[state.index]?.name;
-  // The Feed's windows (features/feed/feedWindows): a hold on the Feed tab, only while on the Feed itself.
-  const onFeedHold = useFeedWindowsOn() && activeRoute === 'index' && feedUnder ? holdFeed : undefined;
+  // The Feed's windows (features/feed/feedWindows): a hold on the Feed tab, only while on the Feed itself. (Never with
+  // Discover in the Feed's place, DISCOVER: no windows, and Apple's bar's press and slide works on every tab.)
+  const onFeedHold = useFeedWindowsOn() && activeRoute === 'index' && feedUnder && !DISCOVER ? holdFeed : undefined;
   // The swipe followed (features/feed/swipeFollow, admins first): the bar's look follows a finger's swipe on the Feed.
   const swipeFollow = useSwipeFollow();
   // The lens under the lit tab (features/navigation/barLens, admins first).

@@ -4,18 +4,18 @@ import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { SectionPager } from '@/components/SectionPager';
 import { PULL_GAP } from '@/lib/pullRefresh';
 import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Fold, FoldList, Pop } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
-import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -28,26 +28,23 @@ import { AtCourtPrompt } from '@/components/place/PlayingHere';
 import { useGrowHost, useGrowHostStyle } from '@/features/players/mapGrow';
 import { GuestFindPlayers } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
-import { UpToday, useUpToday } from '@/components/UpToday';
+import { UpToday, upFreeLine, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
-import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
-import { QUESTION_OF_WEEK_MS } from '@/data/api';
 import { HitCard } from '@/components/HitCard';
-import { Avatar, Chip, EmptyState, Screen } from '@/components/ui';
-import { QuestionListSkeleton } from '@/components/Skeleton';
+import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { Highlighted } from '@/components/CourtSearch';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/CourtsNear';
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
-import { HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
+import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
+import { useBarTop, useHomeMap, useSheetMap, useTallMap, type SheetRests } from '@/features/community/tallMap';
 import { useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
-import { simAction } from '@/lib/simDriver';
+import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { CourtsNearSnapshots } from '@/components/place/CourtsNearPeek';
 import { YourCourts } from '@/components/place/YourCourts';
 import { EarlyInvite } from '@/components/EarlyInvite';
@@ -88,31 +85,17 @@ import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
 import { useAndroidBack } from '@/lib/androidBack';
-import type { QuestionTopic } from '@/data/types';
-import { TextScale, colors, oneLine, radius, spacing, typography, font, lift, useLargeText, buttonShape } from '@/theme';
+import { TextScale, colors, oneLine, radius, spacing, typography, font, useLargeText } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { LESS_AI, LESS_AI_ROUND2, LESS_AI_DISCUSS, LESS_AI_COURTS, corner, inputCorner } from '@/theme/look';
+import { LESS_AI, LESS_AI_ROUND2, LESS_AI_COURTS, corner, inputCorner } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
-
-const TOPICS: (QuestionTopic | 'all')[] = [
-  'all',
-  'gear',
-  'technique',
-  'strategy',
-  'injury',
-  'fitness',
-  'rules',
-  'mental',
-];
+import { DiscussionsSection } from '@/features/community/DiscussionsSection';
+import { subscribeSheetAsk, takeSheetAsk } from '@/features/community/sheetAsk';
 
 /** The two sections, left to right. Anything that is not Discussions means Find Players, the first. */
 type Section = 'players' | 'discussions';
 const asSection = (value: string): Section => (value === 'discussions' ? 'discussions' : 'players');
-/** A topic asked for by name; anything unknown is all of them. */
-const asTopic = (value: string | undefined): QuestionTopic | 'all' => (value && value in TOPIC_META ? (value as QuestionTopic) : 'all');
-
-const SORT_LABEL = { new: 'New', hot: 'Hot', top: 'Top', unanswered: 'Unanswered' } as const;
 /** Open hits shown before "More open hits": the rest are a tap away, never dropped. */
 const HITS_SHOWN = 5;
 /** The iPhone's first page (HOME_FEED): Open hits is one row among the activity, so two hits, the rest a tap away in place. */
@@ -128,6 +111,14 @@ const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as 
 const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
+/**
+ * Community as one page (DISCOVER): the sheet's grab handle's band, and at its middle rest what shows of the first
+ * activity under Open to hit: a photo card's whole header block, its band to the top of its photo (the gallery's
+ * measures: band 6, padding 12, header 44, title 8 + 22, numbers 4 + 20, photo 12), so what shows above the bar ends with
+ * a whole block of words and only the photo runs under the glass bar (design/home-discover's critic, Nov 28).
+ */
+const SHEET_HANDLE = 17;
+const SHEET_FIRST = 128;
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
 /**
@@ -148,7 +139,6 @@ const userKey = (u: { id: string }) => u.id;
 /** A Near you row listed by its town (nearMe), keyed by the player. */
 const townRowKey = (t: { user: { id: string } }) => t.user.id;
 const NO_HITS: never[] = [];
-const SORT_HINT = { new: 'Newest first', hot: 'Busiest right now', top: 'Most upvoted', unanswered: 'Nobody has replied yet' } as const;
 /** "Joined 3 days ago", for New on CourtSide. */
 const joinedLabel = (iso: string) => {
   const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
@@ -172,7 +162,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Unless a page asked for a section before this tab was built (a thread
   // opened from a link, then swiped back): that ask was kept for it.
   const [localSection, setLocalSection] = useState<Section>(() => asSection((!previewSection && askedSection('/discuss')) || START_SECTION));
-  const section = previewSection ? asSection(previewSection) : localSection;
+  // Community as one page (DISCOVER): the map's page only, no Discussions here (it is Discover's).
+  const section: Section = DISCOVER ? 'players' : previewSection ? asSection(previewSection) : localSection;
   // A section asked for out of sight whose redraw is still on its way (background work, below):
   // the row and the line are already on it, so a tap reads it as the section on show.
   const comingSection = useRef<Section | null>(null);
@@ -209,7 +200,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const refreshPage = useCallback(() => { void loadPinnedQuestion(); return refreshApp(); }, [loadPinnedQuestion, refreshApp]);
   const refresh = previewSection === undefined && !isDesktopBrowser() ? refreshPage : undefined;
   // The page's top is below 0 by the pull strip on the phone; scrolling to 0 opened the strip and set a refresh going (Oct 4).
-  const pageTop = Platform.OS !== 'web' && refresh ? PULL_GAP : 0;
+  // (One page, DISCOVER: its sheet has no strip; its pull is the full sheet's own, PaneScroller's `sheet`.)
+  const pageTop = Platform.OS !== 'web' && refresh && !DISCOVER ? PULL_GAP : 0;
   const { isPhone } = useResponsive();
   // The real tab takes each ask as it hears it, so an old one can't come back
   // if the tab is rebuilt later. A picture of the tab sliding in (previewSection)
@@ -288,8 +280,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     setSearch('');
     searchInput.current?.blur();
     setSearching(false);
-    // To the top of the page, never into the pull strip above it (that started a refresh).
-    playersRef.current?.scrollTo({ y: pageTop, animated: true });
+    // To the top of the page, never into the pull strip above it (that started a refresh). (One page: the sheet's middle rest, as it opens.)
+    playersRef.current?.scrollTo({ y: DISCOVER ? sheetRestsRef.current?.mid ?? 0 : pageTop, animated: true });
   };
   const location = useLocationToggle();
   // The check-in zoom (mapGrow): this page is what pushes in toward the map card as it grows into the full map.
@@ -326,51 +318,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const foundPlayers = who
     ? users.filter((u) => findable(u) && `${u.name} ${u.handle}`.toLowerCase().includes(who))
     : [];
-  // A topic asked for before this tab was built is kept for it, the same as the section.
-  const [topic, setTopic] = useState<QuestionTopic | 'all'>(() => asTopic(previewSection ? undefined : askedSection('/discuss#topic')));
-  // A topic picked from a thread's label may sit off the end of the strip: the strip slides it into view.
-  const topicStrip = useRef<ScrollView>(null);
-  const chipX = useRef<Record<string, number>>({});
-  useEffect(() => { const x = chipX.current[topic]; if (x !== undefined) topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: true }); }, [topic]);
-  // A post's category label asks for its topic before opening this tab.
-  useEffect(() => {
-    const off = subscribeSectionRequest('/discuss#topic', (value) => {
-      if (!previewSection) takeAskedSection('/discuss#topic');
-      setTopic(asTopic(value));
-    });
-    if (!previewSection) { const late = takeAskedSection('/discuss#topic'); if (late) setTopic(asTopic(late)); }
-    return off;
-  }, [previewSection]);
-
-
-  // How the list is ordered, the way Reddit offers it. New stays the default.
-  const [sort, setSort] = useState<'new' | 'hot' | 'top' | 'unanswered'>('new');
-  // The topic and order the list below is drawn with. A new pick dips the list out for a moment and
-  // brings the new one up, rather than swapping every thread in one frame (Oct 22 sweep, item 12).
-  // The chip and the Sort button answer at once; only the list follows a beat later.
-  const [listView, setListView] = useState({ topic, sort });
-  const still = useReducedMotion();
-  const listShown = useSharedValue(1);
-  // The latest pick: the dip lands on whatever is picked when it ends, not what was picked when it began,
-  // so a quick B-then-back-to-A never leaves B's threads under the A chip.
-  const pick = useRef({ topic, sort });
-  pick.current = { topic, sort };
-  const applyPick = useCallback(() => setListView({ ...pick.current }), []);
-  useEffect(() => {
-    if (listView.topic === topic && listView.sort === sort) {
-      // Back to what is drawn while the list dips: call the dip off and bring the list back up.
-      listShown.value = withTiming(1, { duration: 200, easing: SETTLE });
-      return;
-    }
-    // Not on show (a picture of this tab, or Find Players in front): simply the new list.
-    if (previewSection || section !== 'discussions') { applyPick(); return; }
-    listShown.value = withTiming(0, { duration: 90, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(applyPick)(); });
-  }, [topic, sort]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { listShown.value = withTiming(1, { duration: 200, easing: SETTLE }); }, [listView, listShown]);
-  const listStyle = useAnimatedStyle(() => ({
-    opacity: listShown.value,
-    transform: [{ translateY: still ? 0 : (1 - listShown.value) * 6 }],
-  }));
   // One spot for every distance on Find Players (Courts near you, which hits
   // are near and how far, Your courts, the court search): where you are
   // (this phone's fix with Location on, else the spot you last shared from
@@ -631,90 +578,15 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     router.push({ pathname: '/map', params: { place: '1' } });
   };
   const searchWords = useMemo(() => plain(search).split(' ').filter(Boolean), [search]);
-  const [sortOpen, setSortOpen] = useState(false);
-  // The sort menu never stays open over the other page.
-  useEffect(() => { setSortOpen(false); }, [section]);
   // Android's Back on the page the app opens on: out of a search first (the
   // keyboard goes on the first Back by itself, the search on the next, as
-  // Cancel does), then the sort menu, then from Discussions to Find Players.
+  // Cancel does), then the sort menu (Discussions' own), then from Discussions to Find Players.
   // Only then does it leave the app. Not for a picture of this tab sliding in.
   useAndroidBack(() => {
     if (search || searching) { cancelSearch(); return true; }
-    if (sortOpen) { setSortOpen(false); return true; }
     if (section !== 'players') { setSection('players'); return true; }
     return false;
   }, !previewSection);
-  const [shownCount, setShownCount] = useState(25);
-  const { visible, anyInTopic } = useMemo(() => {
-    // Nobody you have blocked or muted shows up here, the same as in the feed.
-    // Nor does a thread an admin took down (migration 108): its author finds it from their notification.
-    let list = questions.filter((q) => !q.removed && !blockedIds.includes(q.authorId) && !mutedIds.includes(q.authorId));
-    const { topic: shownTopic, sort: shownSort } = listView;
-    if (shownTopic !== 'all') list = list.filter((q) => q.topic === shownTopic);
-    // Whether the topic has any thread at all, before Unanswered narrows it.
-    const any = list.length > 0;
-
-    const newest = (a: typeof list[number], b: typeof list[number]) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
-    if (shownSort === 'unanswered') list = list.filter((q) => q.answerIds.length === 0);
-    if (shownSort === 'top') list.sort((a, b) => b.votes - a.votes || b.answerIds.length - a.answerIds.length || newest(a, b));
-    else if (shownSort === 'hot') {
-      // Votes and replies, pulled down by age: a lively thread from today beats a quiet one from last month.
-      const heat = (q: typeof list[number]) => (q.votes + 2 * q.answerIds.length + 1) / Math.pow((Date.now() - Date.parse(q.createdAt)) / 3_600_000 + 2, 1.5);
-      list.sort((a, b) => heat(b) - heat(a));
-    } else list.sort(newest);
-    return { visible: list, anyInTopic: any };
-  }, [questions, listView, blockedIds, mutedIds]);
-  // The Question of the week (Oct 20 sweep, R5: "0 new threads in 7 days ... Answering a set question is
-  // far easier than starting a new one"): the thread an admin pinned sits on top, with a small "This week"
-  // label, under All and under its own topic. Only for 7 days from the pin; nobody you blocked or muted.
-  // A guest's comes with guest mode's page (only when its author passes the guest rule).
-  useEffect(() => {
-    if (previewSection || !currentUserId || isGuest) return;
-    void actions.loadPinnedQuestion();
-  }, [previewSection, currentUserId, isGuest, remoteLoaded, actions]);
-  const pinned = useMemo(() => {
-    if (!pinnedQuestion || Date.now() - Date.parse(pinnedQuestion.pinnedAt) >= QUESTION_OF_WEEK_MS) return undefined;
-    const q = questions.find((x) => x.id === pinnedQuestion.id);
-    if (!q || q.removed || blockedIds.includes(q.authorId) || mutedIds.includes(q.authorId)) return undefined;
-    // It keeps to what the list is showing: under Unanswered, only while it has no replies (review fix).
-    if (listView.sort === 'unanswered' && q.answerIds.length > 0) return undefined;
-    return listView.topic === 'all' || q.topic === listView.topic ? q : undefined;
-  }, [pinnedQuestion, questions, blockedIds, mutedIds, listView]);
-  // A long list is drawn in slices: the first screenfuls at once, the rest on request.
-  // The pinned thread is drawn once, on top, not again in its place in the list.
-  const slice = visible.slice(0, shownCount).filter((q) => q.id !== pinned?.id);
-  // A guest's Discussions (guest mode, Oct 17; found in review: one page of 30, and the topics only
-  // filtered those) come a page at a time from the server: a topic's own newest threads when it is
-  // picked, and older ones as they scroll to the end. Signed in, every thread is already here.
-  const [guestMore, setGuestMore] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
-  // A topic whose first page never came (offline, say): 'Try again', not 'be the first to ask'.
-  const [guestFailed, setGuestFailed] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
-  const [guestRetry, setGuestRetry] = useState(0);
-  useEffect(() => {
-    if (!isGuest || !guestLoaded) return;
-    let on = true;
-    void actions.loadThreads(topic, false).then((more) => {
-      if (!on) return;
-      if (more === null) { setGuestFailed((m) => ({ ...m, [topic]: true })); return; }
-      setGuestFailed((m) => ({ ...m, [topic]: undefined }));
-      setGuestMore((m) => ({ ...m, [topic]: more }));
-    });
-    return () => { on = false; };
-  }, [isGuest, guestLoaded, topic, actions, guestRetry]);
-  // Still asking the server for this topic's threads: their outline, never a flash of 'No questions here'.
-  const guestWaiting = isGuest && (!guestLoaded || guestMore[topic] === undefined) && !guestFailed[topic];
-  const serverHasMore = isGuest && !!guestMore[topic];
-  const showMore = () => {
-    if (visible.length > slice.length) { setShownCount((n) => n + 25); return; }
-    if (!serverHasMore) return;
-    const asked = topic;
-    void actions.loadThreads(asked, true).then((more) => {
-      setGuestMore((m) => ({ ...m, [asked]: !!more }));
-      setShownCount((n) => n + 25);
-    });
-  };
-  // Near the end of the list (within a screen of it), the next page comes on its own.
-  const { height: screenHeight } = useWindowDimensions();
   // The simulator's proof (simDriver, demo builds only): "scroll y=400" scrolls Find Players, for pictures below the map;
   // "scroll y=400&animated=1" glides there. Never from a picture of this tab (a second copy would take the command).
   useEffect(() => (previewSection ? undefined : simAction('scroll', (q) => { playersRef.current?.scrollTo({ y: pageTop + (Number(q.y) || 0), animated: q.animated === '1' }); })), [pageTop, previewSection]);
@@ -740,11 +612,114 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [homeStripH, setHomeStripH] = useState(0);
   const [homeRowsH, setHomeRowsH] = useState(0);
   const [homeUnder, setHomeUnder] = useState(0);
-  const homeMap = useHomeMap(HOME_FEED && !!currentUser, { rows: stripOn ? homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom : 0, strip: stripOn ? homeStripH : 0, stripKnown: !stripOn || (homeStripH > 0 && homeRowsH > 0), under: homeUnder, short: mapShort, still: !!search });
+  const homeMap = useHomeMap(HOME_FEED && !DISCOVER && !!currentUser, { rows: stripOn ? homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom : 0, strip: stripOn ? homeStripH : 0, stripKnown: !stripOn || (homeStripH > 0 && homeRowsH > 0), under: homeUnder, short: mapShort, still: !!search });
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
   const homeUnderOn = HOME_FEED && !search && ((!!currentUser && !stripOn) || early || friendsEarly);
   useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
+  // Community as ONE page (DISCOVER, communityMapLook's APP_LAYOUT 'discover'; Nov 28, owner: "Discover tab and full
+  // screen map"): no "Find Players | Discussions" row; under the header and the search box the map fills the page down
+  // to the screen's foot, under the bar, and a SOLID sheet (the page's own ground, a hairline edge, a grab handle) rests
+  // over its foot, the way Apple Maps' does (tallMap's useSheetMap, PaneScroller's `sheet`):
+  //  - low: the handle and one line ("Open to hit · 5 players free in Los Angeles"), never a face over the map;
+  //  - middle, the default on open: the handle, Open to hit's faces (with "You're at <court>? Light it up" over them, and
+  //    "You're early" / "Bring your friends" under them, when up) and the first activity's header above the bar;
+  //  - full: the friends' activity, scrolling on (People you may know and the page's other rows among it, as before).
+  // Strangers' faces are only ever inside the solid sheet, with "N players free in <town>" (Apple 5.1.2(i)). A finger
+  // that lands on the map never moves the sheet (mapHold); a tap on the map opens the full map exactly as before.
+  const sheetPage = DISCOVER && !!currentUser && !isGuest;
+  // The low rest's one line, measured (it grows with larger text).
+  const [lowLineH, setLowLineH] = useState(0);
+  const sheetLowH = SHEET_HANDLE + lowLineH;
+  // The middle rest: the handle, Open to hit, what sits under it, and (with nothing under it) the first activity's header.
+  const sheetMidKnown = (!stripOn || homeStripH > 0) && (!homeUnderOn || homeUnder > 0);
+  const sheetMidH = sheetMidKnown ? SHEET_HANDLE + (stripOn ? homeStripH : 0) + (homeUnderOn ? homeUnder + spacing.sm : SHEET_FIRST) : 0;
+  const sheetMap = useSheetMap(sheetPage, { lowH: lowLineH > 0 ? sheetLowH : 0, midH: sheetMidH, still: !!search });
+  // The sheet's rests while it is up (none mid-search: the results run on under the search box as before).
+  const sheetRests: SheetRests | null = sheetPage && !search ? sheetMap.rests : null;
+  const sheetRestsRef = useRef<SheetRests | null>(null);
+  sheetRestsRef.current = sheetRests;
+  const restMid = sheetRests?.mid ?? 0;
+  const restFull = sheetRests?.full ?? 0;
+  // The map's size: the sheet's (one page) or the map-then-activity page's.
+  const mapSize = DISCOVER ? sheetMap : homeMap;
+  // The search and the map, held still behind the sheet as it moves (and as an iPhone's bounce stretches the page at its
+  // low rest): they move down exactly as far as the page scrolls up, until the sheet is full.
+  const behindSheet = useAnimatedStyle(() => ({ transform: [{ translateY: restFull > 0 ? Math.min(restFull, playersY.value) : 0 }] }));
+  // Fully up, the sheet meets the header: its corners square off and its handle goes over the last 40 points of the rise,
+  // as Apple's large detent does (rounded corners and a handle flush under the header read as a seam).
+  const sheetUp = useAnimatedStyle(() => {
+    const t = restFull > 0 ? Math.min(1, Math.max(0, (playersY.value - (restFull - 40)) / 40)) : 0;
+    return { borderTopLeftRadius: radius.lg * (1 - t), borderTopRightRadius: radius.lg * (1 - t) };
+  });
+  const handleUp = useAnimatedStyle(() => ({ opacity: restFull > 0 ? 1 - Math.min(1, Math.max(0, (playersY.value - (restFull - 40)) / 40)) : 1 }));
+  // The low rest's line lies over Open to hit (and what is under it) on the sheet's own ground, and gives way to it over
+  // the first half of the rise to the middle rest: at the low rest no face shows, not even under the glass bar.
+  const lowCover = useAnimatedStyle(() => ({ opacity: restMid > 0 ? Math.min(1, Math.max(0, 1 - playersY.value / Math.max(1, restMid / 2))) : 0 }));
+  // Whether the sheet is nearer its low rest (that line is what shows): what a tap and a screen reader reach there.
+  const [sheetLow, setSheetLow] = useState(false);
+  useAnimatedReaction(() => restMid > 0 && playersY.value < restMid / 2, (low, was) => { if (low !== was) runOnJS(setSheetLow)(low); }, [restMid]);
+  // To one of the sheet's rests, as a drag would (the handle's tap, the low line's tap, a screen reader's swipe).
+  const sheetTo = useCallback((rest: keyof SheetRests) => {
+    const r = sheetRestsRef.current;
+    if (r) playersRef.current?.scrollTo({ y: r[rest], animated: true });
+  }, []);
+  // Another page asking the sheet to a rest before coming here (sheetAsk: a session without a photo just posted). Heard
+  // once the rests are known; the page is out of sight then, so it jumps.
+  const sheetReady = restFull > 0;
+  useEffect(() => {
+    if (!sheetPage || previewSection || !sheetReady) return undefined;
+    return subscribeSheetAsk((rest) => {
+      takeSheetAsk();
+      const r = sheetRestsRef.current;
+      if (r) playersRef.current?.scrollTo({ y: r[rest], animated: false });
+    });
+  }, [sheetPage, previewSection, sheetReady]);
+  // The rest the sheet is nearest now.
+  const sheetAt = (): keyof SheetRests => {
+    const r = sheetRestsRef.current;
+    if (!r) return 'mid';
+    const y = playersY.value;
+    return Math.abs(y - r.low) <= Math.abs(y - r.mid) ? 'low' : Math.abs(y - r.mid) <= Math.abs(y - r.full) ? 'mid' : 'full';
+  };
+  // Over the dark map (Night, New York) the sheet's shadow is lost: a hairline in the border's tone draws its edge.
+  const { dark: pageDark } = useTheme();
+  // A finger that lands on the visible map never moves the sheet (the map looks pannable; a drag there did nothing for
+  // the map and moved the sheet). Held from the touch down, on the animation thread, before the list can start a scroll:
+  // the page's scroller stands down while it is held (PaneScroller `hold`). An upward or downward drag takes the touch
+  // (so the map's own tap, which opens the full map, does not fire at the end of it); a sideways one lets go at once, so
+  // swiping between the tabs from the map still works; a tap is still the map's own, untouched.
+  const mapHold = useSharedValue(false);
+  const mapTouch = useSharedValue({ x: 0, y: 0 });
+  const mapHoldGesture = useMemo(() => Gesture.Pan()
+    .manualActivation(true)
+    .onTouchesDown((e) => {
+      'worklet';
+      const t = e.allTouches[0];
+      if (t) mapTouch.value = { x: t.absoluteX, y: t.absoluteY };
+      mapHold.value = true;
+    })
+    .onTouchesMove((e, manager) => {
+      'worklet';
+      const t = e.allTouches[0];
+      if (!t) return;
+      const dx = Math.abs(t.absoluteX - mapTouch.value.x);
+      const dy = Math.abs(t.absoluteY - mapTouch.value.y);
+      if (dx >= 10 && dx > dy) { mapHold.value = false; manager.fail(); } else if (dy > 8) manager.activate();
+    })
+    .onTouchesUp(() => { 'worklet'; mapHold.value = false; })
+    .onTouchesCancelled(() => { 'worklet'; mapHold.value = false; })
+    .onFinalize(() => { 'worklet'; mapHold.value = false; }), [mapHold, mapTouch]);
+  const holdOnMap = (slot: React.ReactElement) => (sheetPage ? <GestureDetector gesture={mapHoldGesture}>{slot}</GestureDetector> : slot);
+  // The simulator's proof (demo builds only): "sheet at=low|mid|full" puts the sheet there; "sheetinfo" logs its numbers.
+  useEffect(() => {
+    if (!SIM_DRIVER || !sheetPage || previewSection) return undefined;
+    const off = [
+      simAction('sheet', (q) => { const r = sheetRestsRef.current; if (r) playersRef.current?.scrollTo({ y: r[(q.at === 'low' || q.at === 'full' ? q.at : 'mid') as keyof SheetRests], animated: q.animated === '1' }); }),
+      simAction('sheetinfo', () => simLog(`[home] sheet ${JSON.stringify(sheetRestsRef.current)} map ${mapSize.height} low ${sheetLowH} mid ${sheetMidH} strip ${homeStripH} under ${homeUnder} barTop ${sheetMap.barTop} y ${Math.round(playersY.value)} hold ${mapHold.value}`)),
+    ];
+    return () => off.forEach((f) => f());
+  }, [sheetPage, previewSection, mapSize.height, sheetLowH, sheetMidH, homeStripH, homeUnder, sheetMap.barTop, playersY, mapHold]);
   // How tall what lies on the map's foot is (Open to hit's rows, with "You're at <court>? Light it up" above them while it
   // is up); its panel adds its padding and, when the map runs under the bar, the bar's room under them.
   const [stripRows, setStripRows] = useState(0);
@@ -752,21 +727,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // How much of the map's foot is covered: Open to hit and the bar, or the bar alone (nothing while the map stops above it).
   // (Nothing on the iPhone's first page, HOME_FEED: the map stops above Open to hit, which stops above the activity.)
   const mapCover = !MAP_OVERLAY || HOME_FEED ? 0 : stripOn && stripRows ? STRIP_TOP + stripRows + stripFoot : mapShort ? 0 : barTop;
-  const listEnd = useRef<View>(null);
-  const nearEndRef = useRef(() => {});
-  nearEndRef.current = () => {
-    if (section !== 'discussions' || !serverHasMore) return;
-    listEnd.current?.measureInWindow((_x, y) => { if (y > 0 && y < screenHeight * 2) showMore(); });
-  };
-  const watchEnd = useSharedValue(false);
-  useEffect(() => { watchEnd.value = isGuest; }, [isGuest, watchEnd]);
-  const onNearEnd = () => nearEndRef.current();
-  useAnimatedReaction(
-    () => (watchEnd.value ? Math.floor(threadsY.value / 240) : -1),
-    (now, before) => { if (now >= 0 && now !== before) runOnJS(onNearEnd)(); },
-  );
-  // The sort row goes with an empty topic: so does its menu, if it was open.
-  useEffect(() => { if (!anyInTopic) setSortOpen(false); }, [anyInTopic]);
 
   // Where to play: the courts you follow, with what is new at each, then the others in town, each a tap from its page.
   // Each with its place in the first showing's stagger (FirstReveal), which depends on what comes first.
@@ -807,10 +767,55 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <View collapsable={false} style={styles.homeStrip} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeStripH) setHomeStripH(h); }}>
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View ref={early || friendsEarly ? undefined : leadRef} collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
-        <UpToday compact belowMap town={homeCityName ?? myCityName ?? undefined} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday compact belowMap saysPlayers={DISCOVER} town={homeCityName ?? myCityName ?? undefined} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
+  // Community as one page (DISCOVER): the sheet's one line at its low rest, Open to hit's title and its count in words
+  // ("Open to hit · 5 players free in Los Angeles"), with no face; with no Open to hit, the activity's name.
+  const lowLine = stripOn
+    ? (upToday.length ? `Open to hit · ${upFreeLine(upToday, homeCityName ?? myCityName ?? undefined, true) || `${upToday.length} ${upToday.length === 1 ? 'player' : 'players'} near you`}` : upFill.length && homeCityName ? `Most active in ${homeCityName}` : 'Open to hit')
+    : 'Friends’ activity';
+  // Community as one page (DISCOVER): the sheet's top, a solid panel on the page's own ground resting over the map's
+  // foot: its grab handle, then Open to hit and what sits under it (the low rest's line lying over them while it is
+  // low); the activity follows it in the list, each row on the same ground.
+  const sheetTop = (block: React.ReactNode) => (
+    <Reanimated.View style={[styles.sheetPanel, pageDark && styles.sheetEdge, { marginTop: -(sheetMap.barTop + sheetLowH + HEAD_GAP) }, sheetUp]}>
+      {/* The handle: a drag anywhere on the sheet moves it; a tap here (or a screen reader's swipe up or down) moves it a rest. */}
+      <Pressable
+        accessibilityRole="adjustable"
+        accessibilityLabel="Friends’ activity"
+        accessibilityValue={{ text: sheetLow ? 'Low' : 'Open' }}
+        accessibilityHint="Swipe up or down to show more or less"
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => { const at = sheetAt(); if (e.nativeEvent.actionName === 'increment') sheetTo(at === 'low' ? 'mid' : 'full'); else sheetTo(at === 'full' ? 'mid' : 'low'); }}
+        onPress={() => { const at = sheetAt(); sheetTo(at === 'low' ? 'mid' : at === 'mid' ? 'full' : 'mid'); }}
+        // A finger's height to tap (the band itself is the handle's 17).
+        hitSlop={{ top: 14, bottom: 13 }}
+        style={styles.sheetGrab}
+      >
+        <Reanimated.View style={[styles.sheetHandle, handleUp]} />
+      </Pressable>
+      <View collapsable={false} style={{ minHeight: lowLineH }}>
+        <View accessibilityElementsHidden={sheetLow} importantForAccessibility={sheetLow ? 'no-hide-descendants' : 'auto'} pointerEvents={sheetLow ? 'none' : 'auto'}>
+          {homeStrip}
+          {block ? <View style={styles.sheetUnder}>{block}</View> : null}
+        </View>
+        <Reanimated.View pointerEvents={sheetLow ? 'auto' : 'none'} accessibilityElementsHidden={!sheetLow} importantForAccessibility={sheetLow ? 'auto' : 'no-hide-descendants'} style={[styles.sheetLowCover, lowCover]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={lowLine}
+            accessibilityHint="Shows who"
+            onPress={() => sheetTo('mid')}
+            onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== lowLineH) setLowLineH(h); }}
+            style={styles.sheetLowPress}
+          >
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sheetLowText}>{lowLine}</Text>
+          </Pressable>
+        </Reanimated.View>
+      </View>
+    </Reanimated.View>
+  );
   // Hits: someone wants a game, yours first, then near you. Posting one is right here.
   const hitsSection = () => (
     <View style={styles.hits}>
@@ -973,11 +978,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   ] : NO_SLOTS;
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
   const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={{ gap: HEAD_GAP }}>
+        {/* (One page, DISCOVER: the search and the map, held still behind the sheet as it moves.) */}
+        <BehindSheet on={sheetPage} style={behindSheet}>
         {/* Cancel beside the box while you search, the way iPhone search boxes do: one tap clears it, puts the keyboard away and brings the map back (Oct 5, owner: "there should be an easier way to exit here"). */}
+        {/* (One page: a tap in the box first lowers the sheet to its low rest, so the results start right under the box.) */}
         <View style={styles.searchRow}>
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
-            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
+            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => { setSearching(true); if (sheetPage) playersRef.current?.scrollTo({ y: 0, animated: true }); }} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
             {search ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
@@ -995,9 +1003,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // Kept (hidden, not taken down) while you search, so clearing the search finds it already drawn
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
+          ? holdOnMap(<View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? mapSize.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: mapSize.height, onCityless: setMapCityless, ...(sheetPage && restFull > 0 ? { cardCover: sheetMap.barTop + sheetMidH } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{sheetPage ? null : homeStrip}</View>)
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
+        </BehindSheet>
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
             only when the phone already knows you're standing at one; one tap, nothing shared before it. With Open to hit on
             the iPhone's map (stripOn), it is on that panel instead. */}
@@ -1015,7 +1024,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
           // them room above the bar.
-          return HOME_FEED ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
+          const block = HOME_FEED ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
+          // One page (DISCOVER): they are on the sheet, under Open to hit (never mid-search: the results follow the box).
+          if (sheetPage) return search ? null : sheetTop(block);
+          return block;
         })()}
         {/* Open to hit: you first (one tap, never Location; hold to pick until when and how far), then who near you is open. */}
         {currentUser && !search && showUpToday && !stripOn ? (
@@ -1101,126 +1113,24 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !HOME_FEED && (nearPlayers.length || townNear.length) ? nearSection() : null}
         {search || HOME_FEED ? null : newSection()}
-      </View> : <>
-      {/* A tap anywhere outside the open sort menu closes it (under the controls, over the threads). */}
-      {sortOpen ? <Pressable accessibilityLabel="Close sort menu" onPress={() => setSortOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 4, elevation: 4 }]} /> : null}
-      <View style={styles.controls}>
-        <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
-          {TOPICS.map((t) => (
-            // The picked topic is filled in the section's own colour, so it is plain which one is on.
-            <View key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }}>
-              <Chip
-                label={t === 'all' ? 'All' : TOPIC_META[t].label}
-                selected={topic === t}
-                tint={colors.text}
-                ink={colors.brandInk}
-                onPress={() => { if (t !== topic) haptics.tick(); setTopic(t); setSortOpen(false); }}
-                small
-              />
-            </View>
-          ))}
-        </ScrollView>
-        {/* One quiet line under the topics: how many threads, and a single Sort button, the way Reddit does it.
-            A topic with no threads at all has nothing to sort, so no row (the empty state says the rest);
-            one that Unanswered emptied keeps it, beside "All caught up". */}
-        {anyInTopic ? (
-        <View style={styles.sortRow}>
-          {/* Nothing here: the empty state below says so, not "0 threads" over it. */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 ? '1 thread' : `${visible.length} threads`}</Text>
-          <View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={({ pressed }) => [styles.sortButton, pressed && { opacity: PRESS_DIM }]}>
-              <Ionicons name="swap-vertical" size={14} color={colors.textMuted} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.sortButtonText}>{SORT_LABEL[sort]}</Text>
-              <Ionicons name={sortOpen ? 'chevron-up' : 'chevron-down'} size={13} color={colors.textMuted} />
-            </Pressable>
-            {/* It grows out of the Sort button and shrinks back into it (Oct 22 sweep, item 12). */}
-            <Pop open={sortOpen} style={styles.sortMenu}>
-                {(['new', 'hot', 'top', 'unanswered'] as const).map((key, i) => (
-                  <Pressable key={key} accessibilityRole="menuitem" accessibilityState={{ selected: sort === key }} onPress={() => { if (key !== sort) haptics.tick(); setSort(key); setSortOpen(false); }} style={({ pressed }) => [styles.sortItem, i > 0 && styles.sortItemLine, pressed && { backgroundColor: colors.bgElevated }]}>
-                    <View style={{ flex: 1, gap: 1 }}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.sortItemTitle, sort === key && { color: colors.brand }]}>{SORT_LABEL[key]}</Text>
-                      {LESS_AI_DISCUSS ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sortItemBody}>{SORT_HINT[key]}</Text>}
-                    </View>
-                    {sort === key ? <Ionicons name="checkmark" size={16} color={colors.brand} /> : null}
-                  </Pressable>
-                ))}
-            </Pop>
-          </View>
-        </View>
-        ) : null}
-      </View>
-
-      <Reanimated.View style={listStyle}>
-      {visible.length === 0 && listView.sort === 'unanswered' && anyInTopic ? (
-        // Sorted to Unanswered and every question here has a reply: the topic is not empty, so never "be the first".
-        <EmptyState
-          icon="checkmark-circle-outline"
-          title="All caught up"
-          body="Every question here has a reply."
-          action={{ label: 'Show all', onPress: () => setSort('new') }}
-        />
-      ) : visible.length === 0 && !pinned && guestWaiting ? (
-        <QuestionListSkeleton />
-      ) : visible.length === 0 && !pinned && isGuest && guestFailed[topic] ? (
-        <EmptyState
-          icon="cloud-offline-outline"
-          title="Couldn’t load threads"
-          body="Check your connection and try again."
-          action={{ label: 'Try again', onPress: () => { setGuestFailed((m) => ({ ...m, [topic]: undefined })); setGuestRetry((n) => n + 1); } }}
-        />
-      ) : visible.length === 0 && !pinned ? (
-        <EmptyState
-          icon="help-circle-outline"
-          title="No questions here"
-          body={LESS_AI_DISCUSS ? undefined : 'Be the first to ask. Specific questions get specific answers.'}
-          // Never a dead end (Oct 5): asking opens with this topic picked.
-          action={{ label: 'Ask a question', onPress: () => router.push(topic === 'all' ? '/ask' : { pathname: '/ask', params: { topic } }) }}
-        />
-      ) : (
-        <View style={styles.list}>
-          {pinned ? (
-            <View style={styles.pinned}>
-              <View style={styles.pinnedLabel} accessible accessibilityLabel={LESS_AI_DISCUSS ? 'Question of the week' : 'Question of the week, this week'}>
-                <Ionicons name="pin" size={13} color={colors.brand} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.pinnedTitle}>Question of the week</Text>
-                {LESS_AI_DISCUSS ? null : <View style={styles.weekPill}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.weekPillText}>This week</Text></View>}
-              </View>
-              <QuestionCard
-                question={pinned}
-                author={users.find((u) => u.id === pinned.authorId)}
-                answered={Boolean(pinned.acceptedAnswerId)}
-                saved={saved.questionIds.includes(pinned.id)}
-                onToggleSave={() => actions.toggleSaveQuestion(pinned.id)}
-                onShare={() => router.push(`/share?kind=question&id=${pinned.id}`)}
-                onPress={() => router.push(`/question/${pinned.id}`)}
-              />
-            </View>
-          ) : null}
-          {slice.map((q) => (
-            <QuestionCard
-              key={q.id}
-              question={q}
-              author={users.find((u) => u.id === q.authorId)}
-              answered={Boolean(q.acceptedAnswerId)}
-              saved={saved.questionIds.includes(q.id)}
-              onToggleSave={() => actions.toggleSaveQuestion(q.id)}
-              onShare={() => router.push(`/share?kind=question&id=${q.id}`)}
-              onPress={() => router.push(`/question/${q.id}`)}
-            />
-          ))}
-          {/* The count sits once, above the list; the end of the list is just its end. */}
-          {visible.length > slice.length || serverHasMore ? (
-            <Pressable ref={listEnd} accessibilityRole="button" onPress={showMore} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>Show more threads</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      )}
-      </Reanimated.View>
-      </>);
+      </View> : (
+        // Discussions (features/community/DiscussionsSection: split out on Nov 28 so the iPhone's Discover tab can show it
+        // without a second copy of this page), exactly as before.
+        <DiscussionsSection tab="/discuss" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
+      ));
 
   // On a computer the row and each section's words keep to the page's column; the sections still scroll across the whole window.
   const column = isPhone ? undefined : LAYOUT.soloColumn;
+  // The iPhone's first page: one list, the search, the map and Open to hit its head, the friends' activity under them.
+  // (One page, DISCOVER: the map fills the page and the rest is a sheet over its foot: `sheet`, `hold`.)
+  const homePane = HOME_FEED ? (
+    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={mapSize.onPaneHeight}
+      feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
+      follow={homeFollow}
+      slots={homeSlots}
+      {...(DISCOVER ? { sheet: sheetRests, hold: sheetPage ? mapHold : undefined } : null)}
+    >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
+  ) : null;
   return (
     <Reanimated.View style={[styles.growHost, growStyle]}>
     <View ref={growRef} collapsable={false} style={styles.growHost}>
@@ -1235,7 +1145,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           <InboxButton size={27} />
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel="Search discussions and players"
+            accessibilityLabel={DISCOVER ? 'Search players' : 'Search discussions and players'}
             // From Find Players the search opens on players; from Discussions on everything.
             onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')}
             hitSlop={8}
@@ -1247,6 +1157,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     >
       {/* First, so everything else covers it: where a phone draws Courts near you's little maps, one at a time, while this page is on show (the chat's own way). */}
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
+      {/* Community as one page (DISCOVER): the map's page alone, with no row over it (Discussions is Discover's). */}
+      {DISCOVER ? <View style={styles.onePage}>{homePane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1267,14 +1179,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         keepMounted
         index={sectionIndex}
         panes={[
-          HOME_FEED ? (
-            // The iPhone's first page: one list, the search, the map and Open to hit its head, the friends' activity under them.
-            <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
-              feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
-              follow={homeFollow}
-              slots={homeSlots}
-            >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
-          ) : <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>,
+          HOME_FEED ? homePane : <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>,
           <PaneScroller key="discussions" memoryKey="discuss:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh} column={column}>{content('discussions')}</PaneScroller>,
         ]}
         progress={underline.progress}
@@ -1288,6 +1193,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         slideChannel={previewSection ? undefined : '/discuss'}
         onIndex={(i) => setSection(i === 0 ? 'players' : 'discussions')}
       />
+      </>}
     </Screen>
     </View>
     </Reanimated.View>
@@ -1348,8 +1254,9 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode; slots: FeedSlot[] }) {
+function HomePane({ feedOn, paused, follow, slots, onRefresh, children, sheet, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
+  const styles = useThemedStyles(styleDefinitions);
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
   const { list, showStart, nearCount, nearAuthors, ready } = useGalleryPosts(true);
   const sessions = list.length;
@@ -1361,12 +1268,37 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
-  const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
+  // Community as one page (DISCOVER, `sheet`): every row on the page's own ground, so the map behind never shows between them.
+  const sheetMode = sheet !== undefined;
+  const feedRender = feed.renderItem;
+  const solidRender = useCallback((info: { item: InPageRow; index: number }) => <View style={styles.solidRow}>{feedRender(info as never)}</View>, [feedRender, styles]);
+  const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: sheetMode ? solidRender : feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
-  return <><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</>;
+  return <><PaneScroller {...pane} onRefresh={pull} list={rows} {...(sheetMode ? { sheet } : null)}>{children}</PaneScroller>{feed.viewerNode}</>;
+}
+
+/** One page (DISCOVER): the search and the map, one view held still behind the moving sheet (otherwise just as they are). */
+function BehindSheet({ on, style, children }: { on: boolean; style: React.ComponentProps<typeof Reanimated.View>['style']; children: React.ReactNode }) {
+  return on ? <Reanimated.View style={[{ gap: HEAD_GAP }, style]}>{children}</Reanimated.View> : <>{children}</>;
 }
 
 const styleDefinitions = StyleSheet.create({
+  // Community as one page (DISCOVER): the map's page under the header, no row.
+  onePage: { flex: 1 },
+  // The sheet's top, solid on the page's own ground, its top corners rounded as Apple Maps' are, a soft shadow onto the
+  // map in the theme's own scrim colour (never a fixed black); its grab handle a small pill in the border's stronger tone.
+  sheetPanel: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, shadowColor: colors.overlay, shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: -2 } },
+  // On a dark page the shadow is lost on the dark map: a hairline in the border's tone draws its edge instead.
+  sheetEdge: { borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  sheetGrab: { height: SHEET_HANDLE, alignItems: 'center', justifyContent: 'center', paddingTop: 4, marginHorizontal: -spacing.lg },
+  sheetHandle: { width: 36, height: 5, borderRadius: 3, backgroundColor: colors.borderStrong },
+  // "You're early" / "Bring your friends" under Open to hit on the sheet.
+  sheetUnder: { paddingTop: HEAD_GAP },
+  // The low rest's line, over Open to hit on the sheet's own ground (edge to edge, as Open to hit runs), at its top.
+  sheetLowCover: { position: 'absolute', top: 0, left: -spacing.lg, right: -spacing.lg, bottom: 0, paddingHorizontal: spacing.lg, backgroundColor: colors.bg },
+  sheetLowPress: { minHeight: 44, justifyContent: 'center' },
+  sheetLowText: { ...typography.bodyStrong, color: colors.text },
+  solidRow: { backgroundColor: colors.bg },
   // The iPhone's first page (HOME_FEED): Open to hit under the map, edge to edge on the page's own ground (the map's
   // hairline above it), a little tighter above and below than over the map, as the approved big-map picture
   // (design/home-map-feed '3': HOME_STRIP_PAD); the activity's band follows it.
@@ -1396,21 +1328,10 @@ const styleDefinitions = StyleSheet.create({
   // A place found by the search: the court tile's frame, in the quiet surface colour, so places and courts read apart.
   placeTile: { width: 52, height: 52, borderRadius: corner(14), backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   courtNameMatch: { ...font('700'), color: colors.text },
-  sortRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 5 },
-  sortCount: { ...typography.small, color: colors.textFaint },
-  sortButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
-  sortButtonText: { ...typography.smallStrong, color: colors.textMuted },
-  sortMenu: { ...lift, position: 'absolute', top: 36, right: 0, width: 240, borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', zIndex: 10 },
-  sortItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14, paddingVertical: 11 },
-  sortItemLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  sortItemTitle: { ...typography.smallStrong, color: colors.text },
-  sortItemBody: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   // The row's frame: the page's side margins, and on a computer the page's column.
   sectionsColumn: { alignSelf: 'center', width: '100%', paddingHorizontal: spacing.lg },
   sections: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   sectionWord: { ...typography.bodyStrong, fontSize: 16 },
-  more: { alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border, marginTop: spacing.md },
-  moreText: { ...typography.smallStrong, color: colors.text },
   // Closer under the title (Oct 24, owner: "a bit too much space above Find Players and Discussions"); the underline keeps its room below.
   section: { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 16 },
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
@@ -1451,16 +1372,6 @@ const styleDefinitions = StyleSheet.create({
   playerChevron: { marginRight: spacing.lg },
   // A row with Follow at its end: the words take the room, the pill keeps the page's right margin.
   playerFollowBody: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingRight: spacing.lg },
-  // Above the list, so the Sort menu opens over the threads rather than under them.
-  // No room of its own under the sort line (Oct 25, owner: "Too much dead space here"): the first thread's own top air is the gap.
-  controls: { gap: spacing.md, zIndex: 10, elevation: 10 },
-  topicRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: 8 },
-  list: { gap: spacing.md },
-  pinned: { gap: spacing.sm },
-  pinnedLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.xs },
-  pinnedTitle: { ...typography.smallStrong, color: colors.text },
-  weekPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.brandDim },
-  weekPillText: { ...typography.caption, letterSpacing: 0, color: colors.brand },
 });
 
 export default asTabRoute<{ previewSection?: string }>(Discuss, '/discuss');

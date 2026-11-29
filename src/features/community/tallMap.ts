@@ -1,28 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
 import { type LayoutChangeEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { PANE_TOP } from '@/components/ui/PaneScroller';
-import { TAB_BAR_GAP, TAB_BAR_H, useBarInset } from '@/features/navigation/barInset';
-import { useBarIg } from '@/features/navigation/barLens';
-import { BAR_METRICS, NEW_BAR, newBarFoot } from '@/features/navigation/tabBarLook';
+import { useBarTop } from '@/features/navigation/barTop';
 
 /**
- * How high today's bottom bar stands above the screen's bottom edge on a phone (its top), with the live session's bar
- * over it while that is on show: the quiet pill for most (BAR_METRICS), the new bar for those who have it (NEW_BAR,
- * admins first: barLens), exactly as NavBar draws them. 0 where no bar floats over the page (a computer's sidebar).
+ * How high the phone's bottom bar stands above the screen's bottom edge (its top), whichever bar this person has (the
+ * quiet pill, the new bar or Apple's own): navigation/barTop's, where NavBar says which bar it draws.
  */
-export function useBarTop(): number {
-  const inset = useBarInset();
-  const newBar = useBarIg();
-  const { bottom } = useSafeAreaInsets();
-  if (!inset) return 0;
-  // NavBar's own foot for the bar: the phone's bottom strip, or 12 where there is none.
-  const foot = Math.max(bottom, 12);
-  const live = Math.max(0, inset - (TAB_BAR_H + TAB_BAR_GAP + foot));
-  return (newBar ? newBarFoot(foot) + NEW_BAR.height : foot + BAR_METRICS.height) + live;
-}
+export { useBarTop };
 
 /**
  * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): how tall it is, from where it starts on Find Players
@@ -91,4 +78,53 @@ export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short,
     : short ? Math.max(HOME_MAP_MIN, CARD_HEIGHT - strip, room - strip - under)
       : Math.max(CARD_HEIGHT, room - rows - under);
   return { height, onSlotLayout, onPaneHeight: setPaneH };
+}
+
+/** Community as one page (DISCOVER): the least of the map that shows above the sheet at its middle rest. */
+const SHEET_MAP_LEAST = 180;
+/** And the least the sheet rises from its middle rest to the full one (a small phone with a tall middle). */
+const SHEET_RISE_LEAST = 120;
+
+/**
+ * Where the sheet rests, as the page's scroll offsets (PaneScroller's `sheet`): `low` its handle and one line above
+ * the bar (the page's top: 0), `mid` the default on open (Open to hit's faces and the first activity's header above the
+ * bar), `full` the sheet up to the page's top (the friends' activity, scrolling on past it).
+ */
+export interface SheetRests { low: number; mid: number; full: number }
+
+/**
+ * Community as ONE page (communityMapLook's APP_LAYOUT 'discover', Nov 28, owner: "Discover tab and full screen map"):
+ * the map runs from under the search box down to the screen's foot, under the bottom bar, and a solid sheet rests over
+ * its foot the way Apple Maps' does. From the page's own layout only, never from where it is scrolled, as useHomeMap:
+ * `onSlotLayout` on the view that holds the map, `onPaneHeight` on the page's PaneScroller.
+ *  - `lowH`: the sheet's height above the bar's top at its low rest (its handle and one line), measured.
+ *  - `midH`: at its middle rest (the handle, Open to hit, what sits under it, and the first activity's header), measured;
+ *    never so tall that less than SHEET_MAP_LEAST of the map shows above it.
+ * `still` (a search under way, the map laid aside) keeps where the map starts as it was. Null rests until all of it is
+ * known (the map at the card's height meanwhile).
+ */
+export function useSheetMap(on: boolean, { lowH, midH, still }: { lowH: number; midH: number; still: boolean }): { height: number | undefined; rests: SheetRests | null; barTop: number; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+  const barTop = useBarTop();
+  const [slotY, setSlotY] = useState(0);
+  const [paneH, setPaneH] = useState(0);
+  const stillRef = useRef(still);
+  stillRef.current = still;
+  const onSlotLayout = useCallback((e: LayoutChangeEvent) => {
+    const y = Math.round(e.nativeEvent.layout.y);
+    // 0 only while it is laid aside (a search under way hides it, out of the page's flow): kept as it was.
+    if (y > 0 && !stillRef.current) setSlotY(y);
+  }, []);
+  const ready = on && paneH > 0 && slotY > 0 && lowH > 0 && midH > 0;
+  // From where the map starts down to the page's foot, which is the screen's, under the bar.
+  const height = ready ? Math.max(CARD_HEIGHT, paneH - PANE_TOP - slotY) : undefined;
+  let rests: SheetRests | null = null;
+  if (ready && height !== undefined) {
+    // The sheet's top at its low rest sits lowH above the bar's top; fully up, at the page's top.
+    const full = Math.max(0, Math.round(paneH - barTop - lowH));
+    const mapTop = PANE_TOP + slotY;
+    const midMost = Math.min(paneH - barTop - mapTop - SHEET_MAP_LEAST, paneH - barTop - SHEET_RISE_LEAST);
+    const mid = Math.max(0, Math.min(Math.round(Math.min(midH, midMost) - lowH), full));
+    rests = { low: 0, mid, full };
+  }
+  return { height, rests, barTop, onSlotLayout, onPaneHeight: setPaneH };
 }

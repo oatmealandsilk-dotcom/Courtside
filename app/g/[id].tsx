@@ -142,7 +142,7 @@ function GroupPage() {
       <Fold open={!!group}>
         <View style={styles.actions}>
           {([
-            { icon: 'play-circle-outline', label: 'Feed', hint: `Open ${title}’s feed`, onPress: () => openGroupFeed(id) },
+            { icon: 'play-circle-outline', label: 'Feed', hint: `Open ${title}’s feed`, onPress: () => openGroupFeed(id, { onTop: true }) },
             { icon: 'add-circle-outline', label: 'Post', hint: `Post to ${title}`, onPress: () => router.push({ pathname: '/compose', params: { group: id } }) },
             { icon: 'person-add-outline', label: 'Invite', hint: `Invite people to ${title}`, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
           ] as const).map((a) => (

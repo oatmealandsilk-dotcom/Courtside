@@ -34,8 +34,8 @@ import { useApp } from '@/store/AppContext';
 import { shareLabel } from '@/features/share/sharePost';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { hasSessionStats } from '@/features/activity/format';
-import { requestSection } from '@/features/navigation/swipeOrder';
-import { goToTab } from '@/features/navigation/startTab';
+import { openTopic } from '@/features/community/openTopic';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
@@ -239,8 +239,9 @@ function PostCardInner({
       <Pressable onPress={onPress} style={styles.body}>
         {/* The session's card already says what it was: no label over its words. */}
         {sessionCard || LESS_AI ? null : <Tappable
-          accessibilityLabel={`${meta.label}: see discussions about this in Community`}
-          onPress={() => { requestSection('/discuss', 'discussions'); requestSection('/discuss#topic', KIND_TOPIC[post.kind]); goToTab('/discuss'); }}
+          accessibilityLabel={`${meta.label}: see discussions about this in ${DISCOVER ? 'Discover' : 'Community'}`}
+          // Discussions, on that topic: Community's, or Discover's on the iPhone with DISCOVER (openTopic).
+          onPress={() => openTopic(KIND_TOPIC[post.kind])}
           style={[styles.kindRow, { borderColor: `${meta.tint}55` }]}
         >
           {meta.icon === 'court'

@@ -1,4 +1,5 @@
 import type { PageStop } from '@/features/navigation/pageSlide';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import type { MapLead } from './mapLead';
 
 /**
@@ -10,6 +11,10 @@ import type { MapLead } from './mapLead';
  * tip the first time a new player opens that place (features/tips), so
  * Settings → Tips turns them off too. This is the only place the
  * tutorial's copy lives, and where each tip sits.
+ *
+ * On the iPhone with communityMapLook's DISCOVER (Nov 28: Community is one page, the map, and Discover, "Posts |
+ * Discussions", is in the Feed's place), the swipe tip slides from the map to Discover's Posts and says so, and the +
+ * tip sits over Discover; the map tip is the same, lighting the one thing on the map page's sheet.
  *
  * "Phone" is the bottom-bar layout (the iPhone app, and a phone-width
  * browser). "Wide" is the sidebar layout (a computer or tablet browser),
@@ -73,6 +78,8 @@ export interface TourStep {
 const MAP: PageStop = { pathname: '/discuss', section: 'players' };
 const THREADS: PageStop = { pathname: '/discuss', section: 'discussions' };
 const FEED: PageStop = { pathname: '/', section: '' };
+/** Discover's Posts, in the Feed's place (DISCOVER): the page next to the map. */
+const POSTS: PageStop = { pathname: '/', section: 'posts' };
 
 export const TOUR_STEPS: TourStep[] = [
   {
@@ -104,21 +111,26 @@ export const TOUR_STEPS: TourStep[] = [
   {
     // The pages slide from the map to Discussions on their own under this
     // tip, while a fingertip above the card shows the swipe that does it.
+    // (DISCOVER: from the map to Discover's Posts, the page next door now.)
     key: 'swipe',
     target: { phone: null, wide: null },
     page: MAP,
-    slidesTo: THREADS,
+    slidesTo: DISCOVER ? POSTS : THREADS,
     // True before the pages slide and after: they move while the tip is up.
-    phone: { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
+    phone: DISCOVER
+      ? { title: 'Swipe for more', body: 'Swipe sideways from the map to Discover: posts from players, and Discussions.' }
+      : { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
     // A computer has no swipe: its sidebar already names every page.
     wide: null,
-    screenReader: { title: 'Pages side by side', body: 'The map, Discussions and your Feed sit side by side. The bar at the bottom moves between them.' },
+    screenReader: DISCOVER
+      ? { title: 'Pages side by side', body: 'The map, Discover and Coaching sit side by side. The bar at the bottom moves between them.' }
+      : { title: 'Pages side by side', body: 'The map, Discussions and your Feed sit side by side. The bar at the bottom moves between them.' },
   },
   {
-    // On to the Feed, with the + lit in the bar: the same on every page.
+    // On to the Feed, with the + lit in the bar: the same on every page. (DISCOVER: Discover's Posts, in the Feed's place.)
     key: 'create',
     target: { phone: { id: 'create', shape: 'circle' }, wide: { id: 'create', shape: 'row' } },
-    page: FEED,
+    page: DISCOVER ? POSTS : FEED,
     phone: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
     wide: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
   },

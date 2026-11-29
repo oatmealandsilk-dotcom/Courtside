@@ -24,6 +24,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { darkColors, themes, useTheme } from '@/theme/ThemeProvider';
 import { inkOn, withAlpha } from '@/theme';
 import { lightened, type LookItem } from './TabBarLooks';
+import { DISCOVER } from '@/features/community/communityMapLook';
 
 /**
  * Apple's own iOS 26 tab bar, "Bar A" (Nov 2, owner: "Let's make the bottom bar even more like instagrams Liquid Glass.
@@ -55,7 +56,8 @@ import { lightened, type LookItem } from './TabBarLooks';
 /** The bar's five places, Apple's symbols for each tab should our icon pictures not come in time. */
 const SYMBOLS: Record<string, [string, string]> = {
   discuss: ['person.2', 'person.2.fill'],
-  index: ['play.circle', 'play.circle.fill'],
+  // Discover's compass (communityMapLook's DISCOVER), or the Feed's play mark.
+  index: DISCOVER ? ['safari', 'safari.fill'] : ['play.circle', 'play.circle.fill'],
   coaches: ['list.clipboard', 'list.clipboard.fill'],
   profile: ['person', 'person.fill'],
 };

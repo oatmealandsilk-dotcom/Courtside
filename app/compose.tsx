@@ -72,6 +72,7 @@ import type { TaggedCourt } from '@/data/types';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
 import { goHome } from '@/lib/goBack';
+import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -109,7 +110,8 @@ const WITH_DRILLS: typeof KINDS = [...KINDS.slice(0, 2), { value: 'drills', labe
  */
 // A Create box opened as the very first page (a browser refreshed on it) has
 // nothing to close down to: it is swapped for the tabs rather than left under them.
-const landOnFeed = () => { if (router.canDismiss()) goHome(); else router.replace('/(tabs)'); };
+// (Discover in the Feed's place, DISCOVER: its Posts, where your post goes first once it lands.)
+const landOnFeed = () => { askDiscoverPosts(); if (router.canDismiss()) goHome(); else router.replace('/(tabs)'); };
 /**
  * Closing without posting: back to the page underneath, or, when this is the
  * first page open (a lock-screen alert, a link, a reload), to the tabs; a

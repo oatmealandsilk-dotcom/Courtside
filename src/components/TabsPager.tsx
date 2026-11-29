@@ -10,6 +10,9 @@ import Home from '../../app/(tabs)/index';
 import Coaches from '../../app/(tabs)/coaches';
 import Profile from '../../app/(tabs)/profile';
 import { TabFocus } from '@/features/navigation/tabFocus';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { DiscoverTab } from '@/features/discover/DiscoverTab';
+import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
 import { activationDistance, claimedDepth, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { setPendingTab } from '@/features/navigation/pendingTab';
@@ -25,7 +28,9 @@ import { TAP_TIMING, tapMark } from '@/features/navigation/tapTiming';
 /**
  * The strip, left to right: Community (where the app opens, Find Players
  * then Discussions), Home, Coaching, Profile. The bar's buttons and the
- * shell's TAB_ORDER follow the same order.
+ * shell's TAB_ORDER follow the same order. (On the iPhone with communityMapLook's
+ * DISCOVER: Community is one page, the map, and '/' is Discover, Posts then
+ * Discussions, in the Feed's place.)
  */
 export const TAB_PATHS = ['/discuss', '/', '/coaches', '/profile'] as const;
 
@@ -151,7 +156,8 @@ export function TabsPager({ pathname }: { pathname: string }) {
     if (lifted >= 0 && near === lifted + Math.round(jumpOffset.value / widthValue.value)) return lifted;
     return near;
   }, (now, was) => {
-    if (now !== was) runOnJS(setRowOnFeed)(now === FEED);
+    // (Discover is no clip feed: the bar never turns dark over it.)
+    if (now !== was) runOnJS(setRowOnFeed)(now === FEED && !DISCOVER);
   });
   useEffect(() => () => setRowOnFeed(null), []);
 
@@ -192,22 +198,40 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // a glide cut short (a second tap, a finger picking the row up) leaves it set for the next rest,
   // so the reset is never lost (audit, Oct 22). Coming back first clears it: nothing was left.
   const communityLeft = useRef(false);
+  // Discover (DISCOVER) left and not yet put on the section next door to where the row went: the same way.
+  const discoverLeft = useRef(false);
   const moveTo = (index: number) => {
     if (TAB_PATHS[activeRef.current] === '/discuss' && TAB_PATHS[index] !== '/discuss') communityLeft.current = true;
     if (TAB_PATHS[index] === '/discuss') communityLeft.current = false;
+    if (TAB_PATHS[activeRef.current] === '/' && TAB_PATHS[index] !== '/') discoverLeft.current = true;
+    if (TAB_PATHS[index] === '/') discoverLeft.current = false;
     activeRef.current = index;
   };
   function atRest() {
+    // Discover (DISCOVER), left: a swipe back brings in the section next door, Discussions from Coaching's side and
+    // Posts from Community's. Each section keeps its own place. Out of sight, as background work.
+    if (DISCOVER && discoverLeft.current && TAB_PATHS[activeRef.current] !== '/') {
+      discoverLeft.current = false;
+      if (activeRef.current > FEED) askDiscussions({ background: true });
+      else askDiscoverPosts({ background: true });
+    }
     if (!communityLeft.current || TAB_PATHS[activeRef.current] === '/discuss') return;
     communityLeft.current = false;
+    // (One page, DISCOVER: back to the sheet's middle rest, the map with Open to hit; it has no Discussions.)
     requestScrollToTop('/discuss', true);
+    if (DISCOVER) return;
     // Out of sight, so as background work: a tap on the tab you just reached goes first.
     requestSection('/discuss', 'discussions', { background: true });
   }
   // Opened on another tab (a link straight to the Feed, a notification): Community was never left,
   // so it still sits on Find Players. It is put on Discussions now, out of sight, so a swipe from
   // the Feed brings in the section next door. Not when a page already asked for one.
+  // (One page, DISCOVER: nothing to put; Discover opened on Coaching's side of it is put on Discussions.)
   useEffect(() => {
+    if (DISCOVER) {
+      if (activeRef.current > FEED && askedSection('/') === undefined) askDiscussions({ background: true });
+      return;
+    }
     if (TAB_PATHS[activeRef.current] !== '/discuss' && askedSection('/discuss') === undefined) requestSection('/discuss', 'discussions', { background: true });
   }, []);
 
@@ -321,7 +345,8 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // Built once. React skips re-rendering an element it has seen before, so
   // the address or the bar changing costs nothing inside the tabs themselves.
   // In TAB_PATHS order.
-  const panes = useMemo(() => [Discuss, Home, Coaches, Profile].map((Tab, i) => <Tab key={TAB_PATHS[i]} />), []);
+  // (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
+  const panes = useMemo(() => [Discuss, DISCOVER ? DiscoverTab : Home, Coaches, Profile].map((Tab, i) => <Tab key={TAB_PATHS[i]} />), []);
 
   return (
     <GestureDetector gesture={pan}>

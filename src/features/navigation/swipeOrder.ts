@@ -1,22 +1,37 @@
+import { DISCOVER } from '@/features/community/communityMapLook';
+
 /**
  * Every page a sideways swipe stops at, left to right: Community's two
  * sections (Find Players, where the app opens, then Discussions), Home,
  * Coaching, and Profile's four (All, Clips, Activity, Tagged). The phone's TabsPager and the bar follow
  * the same order.
  */
-export const SWIPE_STOPS = [
-  { pathname: '/discuss', section: 'players' },
-  { pathname: '/discuss', section: 'discussions' },
-  { pathname: '/', section: '' },
-  { pathname: '/coaches', section: '' },
+const PROFILE_STOPS = [
   { pathname: '/profile', section: 'Posts' },
   { pathname: '/profile', section: 'Clips' },
   { pathname: '/profile', section: 'Activity' },
   { pathname: '/profile', section: 'Tagged' },
 ] as const;
+/**
+ * On the iPhone with communityMapLook's DISCOVER (Nov 28): Community is one page (the map, its section always
+ * 'players'), then Discover's two sections, Posts and Discussions, in the Feed's place.
+ */
+export const SWIPE_STOPS: readonly { pathname: string; section: string }[] = DISCOVER ? [
+  { pathname: '/discuss', section: 'players' },
+  { pathname: '/', section: 'posts' },
+  { pathname: '/', section: 'discussions' },
+  { pathname: '/coaches', section: '' },
+  ...PROFILE_STOPS,
+] : [
+  { pathname: '/discuss', section: 'players' },
+  { pathname: '/discuss', section: 'discussions' },
+  { pathname: '/', section: '' },
+  { pathname: '/coaches', section: '' },
+  ...PROFILE_STOPS,
+];
 export function swipeDestination(pathname: string, section: string | undefined, direction: 1 | -1) {
-  // A tab that has not said which section it shows is on its first one: Find Players, or Posts.
-  const index = SWIPE_STOPS.findIndex(stop => stop.pathname === pathname && (!stop.section || stop.section === (section ?? (pathname === '/discuss' ? 'players' : 'Posts'))));
+  // A tab that has not said which section it shows is on its first one: Find Players, Posts (Discover's) or Posts (Profile's).
+  const index = SWIPE_STOPS.findIndex(stop => stop.pathname === pathname && (!stop.section || stop.section === (section ?? (pathname === '/discuss' ? 'players' : pathname === '/' ? 'posts' : 'Posts'))));
   if (index < 0) return undefined;
   return SWIPE_STOPS[index + direction];
 }

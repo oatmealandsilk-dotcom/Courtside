@@ -3,7 +3,8 @@ import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { requestScrollToTop } from '@/features/navigation/scrollToTop';
+import { requestScrollToTop, revealPost } from '@/features/navigation/scrollToTop';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { router } from 'expo-router';
 // The navigation library's own focus hook, as the router's is underneath, minus the router's wait of one draw for the
 // navigation to load (for a redirect before it exists): a page always has its navigation, and the wait drew it twice as it opened.
@@ -804,7 +805,9 @@ export default function Notifications() {
                   const to = routeFor(group, hitRequests);
                   // "Clip posted" and the like open Home: goHome closes this page down to the
                   // tabs. Never '/', the splash screen's address too, which opened a second app on top.
-                  if (to === '/') { goHome(); requestScrollToTop('/'); } else router.push(to);
+                  // (Discover in the Feed's place, DISCOVER: your post brought to the top of Posts, or where it does show: revealPost.)
+                  if (to === '/' && DISCOVER && group.kind === 'posted') { goHome(); revealPost(group.targetId); }
+                  else if (to === '/') { goHome(); requestScrollToTop('/'); } else router.push(to);
                 }}
                 style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && !dead && styles.rowPressed]}
               >

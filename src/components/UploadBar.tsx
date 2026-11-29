@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBelowBanner } from '@/features/messages/bannerSpace';
 import { revealPost } from '@/features/navigation/scrollToTop';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { goHome } from '@/lib/goBack';
 import { cancelUpload, offersTrim, useUploads, type UploadJob } from '@/lib/uploads';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -108,7 +109,7 @@ export function UploadBar() {
   return (
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
-      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? 'See it at the top of your feed' : title} disabled={shown.state !== 'done'} onPress={() => { goHome(); revealPost(shown.id); }} style={styles.card}>
+      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? (DISCOVER ? 'See your post' : 'See it at the top of your feed') : title} disabled={shown.state !== 'done'} onPress={() => { goHome(); revealPost(shown.id); }} style={styles.card}>
         <View style={styles.row}>
           {shown.thumb ? <Image accessibilityIgnoresInvertColors source={{ uri: shown.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.thumbBlank]}><Ionicons name="cloud-upload-outline" size={18} color={colors.brand} /></View>}
           <View style={{ flex: 1 }}>

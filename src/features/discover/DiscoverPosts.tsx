@@ -1,0 +1,140 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+
+import type { Post } from '@/data/types';
+import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
+import { useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
+import { sessionOnly } from '@/features/activity/format';
+import { askSheet } from '@/features/community/sheetAsk';
+import { demotedPosts } from '@/features/feed/demoted';
+import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
+import { rankFeed } from '@/features/feed/rankFeed';
+import { seenOnPhone } from '@/features/feed/seenPosts';
+import { GroupTile } from '@/features/groups/GroupTile';
+import { openGroupFeed } from '@/features/groups/openGroupFeed';
+import { requestScrollToTop, subscribeReveal } from '@/features/navigation/scrollToTop';
+import { goToTab } from '@/features/navigation/startTab';
+import { requestSection } from '@/features/navigation/swipeOrder';
+import { useApp } from '@/store/AppContext';
+import { TextScale, colors, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+
+/*
+ * Discover → Posts (Nov 28, owner: "we can have one page be posts, which is like an instagram scroll which isnt weighted
+ * towards the bottom, and we can see videos photos etc much like instagram. if you click into the videos though it will
+ * be like the instagram style, like how our current wieghted scroll is"; picked: "Discover tab and full screen map").
+ *
+ * Everyone's posts the way For you picks them (For you's own rule: shared with everyone, not group-only, not taken down
+ * or archived, media the internet can reach, no photo-less session; and the people rules every feed keeps: nobody
+ * blocked or muted, no private account you don't follow), in For you's order (rankFeed, which lifts people you follow),
+ * as one continuous scroll, never paged or snapping, in the gallery's card language made Instagram's (ActivitiesList's
+ * `ig`): the handle, the picture at 4:5 (a clip's cover with a small play mark), the actions right under it (double-tap
+ * a photo to like it; like, comments, save and •••), then a session's numbers and the caption; a text post as its words.
+ * A clip opens the full-screen reel (For you's weighted swipe, clips only) on that clip, and back lands on the same
+ * spot; a photo opens full screen (the gallery's viewer). Older posts come as the end nears, with the gallery's guard
+ * against a run of pages that bring nothing. Clips show their cover; they do not play in the list (the gallery has no
+ * player of its own there: a muted inline player is left for later).
+ */
+
+const NO_SLOTS: FeedSlot[] = [];
+const NO_ROWS: InPageRow[] = [];
+
+/** For you's own rule for what it may deal (the Feed's `forYou`), less the people rules (useDiscoverPosts). */
+export const forDiscover = (p: Post) => reachable(p) && !p.groupId && !p.removed && !p.archived && !sessionOnly(p);
+
+/** The posts Posts shows, in its order: dealt once (and again on a pull), as For you is. */
+function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post[]; ready: boolean } {
+  const { ready, posts, users, comments, followingIds, followEdges, blockedIds, blockedMeIds, mutedIds, currentUserId } = useApp();
+  const shown = useMemo(() => {
+    const follows = new Set(followingIds);
+    const hidden = new Set([...blockedIds, ...blockedMeIds, ...mutedIds]);
+    const unfollowedPrivate = new Set(users.filter((u) => u.isPrivate && u.id !== currentUserId && !follows.has(u.id)).map((u) => u.id));
+    return posts.filter((p) => forDiscover(p) && !hidden.has(p.authorId) && !unfollowedPrivate.has(p.authorId) && !unfinishedClip(p, currentUserId));
+  }, [posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId]);
+  // The ranking's scores asked for once the posts are in and again on each pull (an effect, never inside the render).
+  useEffect(() => { if (ready) void loadFeedScores({ userId: currentUserId }); }, [ready, deal, currentUserId]);
+  // Dealt once (and again on a pull), as For you is: a like or a page arriving never reshuffles what is on screen.
+  // (rankFeed puts people you follow first: closeness +6, and +3 when they follow you back, so friends' photos are
+  // lifted here too.) Keyed on the deal only, on purpose.
+  const order = useMemo(() => (ready
+    ? rankFeed(shown, [], comments, currentUserId, [], { followingIds, followEdges, users, seen: new Set(), seenOnPhone: seenOnPhone(currentUserId), scores: feedScores(), demoted: demotedPosts() })
+      .flatMap((i) => (i.type === 'post' ? [i.post.id] : []))
+    : null), [ready, deal]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => {
+    const byId = new Map(shown.map((p) => [p.id, p]));
+    const dealt = order ?? [];
+    const inDeal = new Set(dealt);
+    // Posts that reach the phone after the deal: your own just posted at the top, newest first (as the Feed lands you
+    // on yours), everyone else's at the end, so nothing above the reader's thumb moves.
+    const later = shown.filter((p) => !inDeal.has(p.id)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const mineLater = later.filter((p) => p.authorId === currentUserId);
+    const theirsLater = later.filter((p) => p.authorId !== currentUserId);
+    // A post brought up by "Posted — tap to see it" (lifted): first of all.
+    const top = lifted.flatMap((id) => byId.get(id) ?? []);
+    const up = new Set(top.map((p) => p.id));
+    return [...top, ...[...mineLater, ...dealt.flatMap((id) => byId.get(id) ?? []), ...theirsLater].filter((p) => !up.has(p.id))];
+  }, [shown, order, lifted, currentUserId]);
+  return { list, ready };
+}
+
+/**
+ * Discover's Posts section: a PaneScroller (its own place, pull to refresh) whose rows are the posts, and, for someone in
+ * a group, one quiet "Your groups" row at its top that opens their groups (Nov 28, owner: "maybe take out groups for
+ * now": groups are not in Discover's row). `preview`: a picture of the tab (a thread's swipe back): nothing in it.
+ */
+export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<PaneScrollerProps, 'list' | 'children'> & { paused: boolean; preview: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { feedGroups, posts, currentUserId, actions } = useApp();
+  // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
+  useEffect(() => { if (currentUserId && !preview) void actions.loadFeedGroups(); }, [currentUserId, preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [deal, setDeal] = useState(0);
+  const [lifted, setLifted] = useState<string[]>([]);
+  const { list, ready } = useDiscoverPosts(deal, lifted);
+  const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview, postsIn: ready, start: null, slots: NO_SLOTS, everything: true, sim: 'dclip' });
+  const { reopen } = feed;
+  const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);
+  // "Posted — tap to see it" (the posting strip, which has already brought Discover up): your post at the very top and
+  // Posts taken there. Kept until the post is on this phone; one that Posts never shows goes where it does show: a
+  // group's to that group's feed, a session without a photo to Community's activity (the sheet up).
+  const [reveal, setReveal] = useState<string | null>(null);
+  useEffect(() => (preview ? undefined : subscribeReveal((id) => { requestSection('/', 'posts'); setReveal(id); })), [preview]);
+  useEffect(() => {
+    if (!reveal) return;
+    const post = posts.find((p) => p.id === reveal);
+    if (!post) return;
+    setReveal(null);
+    if (forDiscover(post)) {
+      setLifted((was) => [post.id, ...was.filter((x) => x !== post.id)]);
+      requestScrollToTop('/');
+      return;
+    }
+    if (post.groupId) { openGroupFeed(post.groupId); return; }
+    if (post.authorId === currentUserId) { askSheet('full'); goToTab('/discuss'); }
+  }, [reveal, posts, currentUserId]);
+  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
+  const openGroups = useCallback(() => router.push('/groups'), []);
+  // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
+  const head = feedGroups.length && !preview ? (
+    <Pressable accessibilityRole="link" accessibilityLabel={`Your groups: ${feedGroups.map((g) => g.name).join(', ')}`} accessibilityHint="Opens your groups" onPress={openGroups} style={({ pressed }) => [styles.groups, pressed && { opacity: PRESS_DIM }]}>
+      <View style={styles.groupTiles}>
+        {feedGroups.slice(0, 3).map((g, i) => <View key={g.id} style={[styles.groupTile, i > 0 && styles.groupTileOver]}><GroupTile name={g.name} look={g.look} size={28} /></View>)}
+      </View>
+      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.groupsText}>Your groups</Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+    </Pressable>
+  ) : <View />;
+  return <><PaneScroller {...pane} onRefresh={pull} list={rows}>{head}</PaneScroller>{feed.viewerNode}</>;
+}
+
+const styleDefinitions = StyleSheet.create({
+  // One quiet row, a finger's height: the first groups' small tiles overlapping, the words, a chevron. No box.
+  groups: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
+  groupTiles: { flexDirection: 'row', alignItems: 'center' },
+  groupTile: { borderRadius: 10, borderWidth: 2, borderColor: colors.bg },
+  groupTileOver: { marginLeft: -10 },
+  groupsText: { ...typography.bodyStrong, color: colors.text, flex: 1, minWidth: 0 },
+});

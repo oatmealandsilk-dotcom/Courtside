@@ -79,6 +79,14 @@ type CardProps = {
   onOpenPhoto: (post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void) => void;
   /** A "near you" player you don't follow yet: the "Near you" line with Follow under the name, as before. */
   near?: boolean;
+  /** The list's first card right under a page's own row (Discover's Posts): no band above it. */
+  flush?: boolean;
+  /**
+   * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the handle as
+   * the reel shows it, the picture under the header, the actions right under the picture, then a session's title and
+   * numbers and the caption; air between posts, never the grey band; a clip's play mark a bare glyph, never a plate.
+   */
+  ig?: boolean;
 };
 
 export const GALLERY = {
@@ -244,7 +252,7 @@ function Dots({ n, at }: { n: number; at: number }) {
 }
 
 /** The picture, a clip's cover, or (demo, or no cover yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, turnRef }: { post: Post; stand?: string; onPage?: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null> }) {
+function Media({ post, stand, onPage, turnRef, bare = false }: { post: Post; stand?: string; onPage?: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const clip = isClip(post);
   // A clip's cover first; a photo post's own photo first (as MediaPostPage), never its smaller thumbnail.
@@ -259,9 +267,9 @@ function Media({ post, stand, onPage, turnRef }: { post: Post; stand?: string; o
         : <MediaPlaceholder fill label={label} seed={post.id} />}
       {/* A clip's small play mark and length; the demo's court card with a length in its label already carries one. */}
       {clip && (uri || !/·\s*\d+:\d+/.test(label)) ? (
-        <View style={styles.clipMark}>
-          <Ionicons name="play" size={11} color={colors.onMedia} />
-          {length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.clipMarkText}>{length}</Text> : null}
+        <View pointerEvents="none" style={bare ? styles.clipBare : styles.clipMark}>
+          <Ionicons name="play" size={bare ? 22 : 11} color={colors.onMedia} style={bare ? styles.clipBareGlyph : undefined} />
+          {length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.clipMarkText, bare && styles.clipBareText]}>{length}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -300,7 +308,7 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author }: { post: Post; author: User }) {
+function GalleryHead({ post, author, handle = false }: { post: Post; author: User; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
   const when = agoInWords(post.createdAt);
@@ -310,7 +318,7 @@ function GalleryHead({ post, author }: { post: Post; author: User }) {
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{author.name}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{handle ? author.handle || author.name : author.name}</Text>
             <PushedDownTag post={post} />
           </View>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{when}{place ? ` · ${place}` : ''}</Text>
@@ -418,7 +426,7 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
 const OWN_NOTE = 'Not in friends’ feeds';
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onOpenPhoto, near = false, width, computer }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -485,8 +493,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
 
   if (!media) {
     return (
-      <View testID="acts-plain" style={styles.card}>
-        <GalleryHead post={post} author={author} />
+      <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
+        <GalleryHead post={post} author={author} handle={ig} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -505,10 +513,10 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
   const frame = pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} style={[styles.photo, !s && styles.photoUnderHead, frame, computer && styles.photoCentred]}>
+    <View ref={frameRef} collapsable={false} style={[styles.photo, (!s || ig) && styles.photoUnderHead, frame, computer && styles.photoCentred]}>
       {clip ? (
         <Pressable onPress={() => onOpenClip(post.id)} accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
-          <Media post={post} stand={stand} />
+          <Media post={post} stand={stand} bare={ig} />
         </Pressable>
       ) : (
         <Pressable
@@ -526,8 +534,22 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
       )}
     </View>
   );
+  // Discover (ig): Instagram's order, the picture right under the header so every picture starts at the same height,
+  // the actions right under it, then a session's title and numbers beside the caption.
+  if (ig) {
+    return (
+      <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush]}>
+        <GalleryHead post={post} author={author} handle />
+        {nearLine}
+        {picture}
+        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={page} /> : null}</GalleryActions>
+        {s ? <View style={styles.igStats}><GalleryStats post={post} inline /></View> : null}
+        {captionView(2)}
+      </View>
+    );
+  }
   return (
-    <View testID="acts-photo" style={styles.card}>
+    <View testID="acts-photo" style={[styles.card, flush && styles.cardFlush]}>
       <GalleryHead post={post} author={author} />
       {nearLine}
       {s ? <GalleryStats post={post} inline /> : null}
@@ -711,8 +733,14 @@ const QUIET_PAGES = 8;
  * Monday is "played on Saturday", with Saturday's. Only a day still to come here (the player's clock a day ahead of
  * yours) falls back to the day it was posted.
  */
-export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set()): Row[] {
+export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false): Row[] {
   const out: Row[] = [];
+  // Discover's Posts (`everything`): every post as a card (a photo, a clip's cover, a text post), in the order given.
+  if (everything) {
+    for (const post of posts) out.push({ key: post.id, kind: 'post', post });
+    if (showStart) out.splice(Math.min(START_AFTER, out.length), 0, { key: 'start', kind: 'start' });
+    return out;
+  }
   const days = new Map<string, Extract<Row, { kind: 'rollup' }>>();
   const today = localDay(new Date());
   for (const post of posts) {
@@ -748,6 +776,8 @@ interface GalleryFeedArgs {
   start?: React.ReactNode;
   /** On another page (under the Community map): the follow block always sits on the band, as every row there does. */
   inPage?: boolean;
+  /** Discover's Posts: every kind of post as a card, not sessions only, in the order given. */
+  everything?: boolean;
 }
 
 /**
@@ -756,13 +786,13 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
-  const rows = useMemo(() => galleryRows(posts, currentUserId, showStart, rollup, following), [posts, currentUserId, showStart, rollup, following]);
+  const rows = useMemo(() => galleryRows(posts, currentUserId, showStart, rollup, following, everything), [posts, currentUserId, showStart, rollup, following, everything]);
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
   const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
@@ -964,8 +994,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
-    return <View style={[styles.column, { maxWidth: cardW }]}><GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} /></View>;
-  }, [usersById, near, currentUserId, following, openClip, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage]);
+    return <View style={[styles.column, { maxWidth: cardW }]}><GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} /></View>;
+  }, [usersById, near, currentUserId, following, openClip, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -974,7 +1004,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => (!fromOthers && settled && !showStart ? (
     <View style={[styles.column, { maxWidth: cardW }, anyRows || inPage ? styles.emptyUnder : null]}>
-      {rollup ? (
+      {everything ? (
+        <EmptyState icon="images-outline" title="No posts yet" body="Photos, clips and posts from players show up here." />
+      ) : rollup ? (
         <EmptyState
           icon="images-outline"
           title="No sessions from friends yet"
@@ -988,7 +1020,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup]);
+  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>
@@ -1188,7 +1220,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, sim = 'homeclip' }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -1200,9 +1232,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   /** The follow block (null: none). */
   start: React.ReactNode;
   slots: FeedSlot[];
+  /** Discover's Posts: every kind of post as a card (galleryRows' `everything`). */
+  everything?: boolean;
+  /** The simulator proof's command that opens this feed's first clip. */
+  sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -1258,12 +1294,12 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // elsewhere): "homeclip" opens the first clip in this feed as a tap on it would, to check the reel and the way back.
   useEffect(() => {
     if (!SIM_DRIVER || paused) return undefined;
-    return simAction('homeclip', () => {
-      const clip = posts.find((p) => isClip(p) && hasPicture(p));
-      simLog(`[home] clip ${clip?.id ?? 'none'}`);
+    return simAction(sim, (q) => {
+      const clip = posts.find((p) => (q.id ? p.id === q.id : isClip(p) && hasPicture(p)));
+      simLog(`[${sim}] clip ${clip?.id ?? 'none'}`);
       if (clip) openClip(clip.id);
     });
-  }, [paused, posts, openClip]);
+  }, [paused, posts, openClip, sim]);
   return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, reopen, viewerNode };
 }
 
@@ -1282,6 +1318,15 @@ const styleDefinitions = StyleSheet.create({
 
   // A card: the column's full width, a band of the page's second ground above it, one left edge for all words.
   card: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
+  cardFlush: { borderTopWidth: 0, paddingTop: GALLERY.padTop },
+  // Discover (ig): air between posts instead of the band, as Instagram's feed has.
+  cardIg: { borderTopWidth: 0, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  // A session's title and numbers under the actions: the stats block's own top margin is for under a header.
+  igStats: { marginTop: -4 },
+  // Discover's play mark: a bare white glyph with a soft shadow, no plate (critic: the plate read as a video site's logo).
+  clipBare: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  clipBareGlyph: { textShadowColor: colors.overlay, textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  clipBareText: { fontSize: 12, textShadowColor: colors.overlay, textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   head: { minHeight: GALLERY.head, flexDirection: 'row', alignItems: 'center' },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minWidth: 0, minHeight: 44 },
   whoWords: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 1 },

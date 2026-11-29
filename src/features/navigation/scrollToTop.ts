@@ -19,8 +19,8 @@ export function subscribeScrollToTop(fn: Listener) {
   return () => { listeners.delete(fn); };
 }
 
-/** The tab a screen's memory key belongs to, so the screen knows when it is the one being asked. */
-export const TAB_FOR_KEY: Record<string, string> = { discuss: '/discuss', 'discuss:players': '/discuss', 'discuss:discussions': '/discuss', coaches: '/coaches', profile: '/profile', home: '/' };
+/** The tab a screen's memory key belongs to, so the screen knows when it is the one being asked. (Discover, in the Feed's place on the iPhone with communityMapLook's DISCOVER, is '/' too.) */
+export const TAB_FOR_KEY: Record<string, string> = { discuss: '/discuss', 'discuss:players': '/discuss', 'discuss:discussions': '/discuss', coaches: '/coaches', profile: '/profile', home: '/', discover: '/', 'discover:posts': '/', 'discover:discussions': '/' };
 
 /**
  * "Posted — tap to see it": the strip asks the feed to bring a fresh post of

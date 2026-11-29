@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { DISCOVER } from '@/features/community/communityMapLook';
 
 /*
  * Just-in-time tips (Oct 4, owner): a small bubble the first time someone
@@ -136,7 +137,12 @@ const LATE_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(['up-to-hit']);
  * shown or closed (releaseTip lets go of them), never counted for Settings → Tips, and quiet only when Tips are off.
  */
 const REPEAT_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(['no-one-reask']);
-const BASE_TIPS = ALL_TIPS.filter((k) => !LATE_TIPS.has(k) && !REPEAT_TIPS.has(k));
+/**
+ * Tips for a place this phone no longer has (communityMapLook's DISCOVER: Discover in the Feed's place, so neither the
+ * Feed's windows nor its Activities): never counted for Settings → Tips, which would otherwise never read as Off.
+ */
+const GONE_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(DISCOVER ? ['feed-windows', 'activities'] : []);
+const BASE_TIPS = ALL_TIPS.filter((k) => !LATE_TIPS.has(k) && !REPEAT_TIPS.has(k) && !GONE_TIPS.has(k));
 const baseAllDone = () => BASE_TIPS.every((k) => done.has(k));
 /** This tip will not show: Tips are off, it is done, or it came later than everything they had learned. */
 const quiet = (key: TipKey) => off || done.has(key) || (LATE_TIPS.has(key) && baseAllDone());

@@ -22,8 +22,29 @@ import { Platform } from 'react-native';
 export type CommunityMapLook = 'overlay' | 'now';
 export const COMMUNITY_MAP_LOOK = 'overlay' as CommunityMapLook;
 
+/*
+ * THE ONE LINE TO GO BACK (Nov 28, owner, of the pictures: "Discover tab and full screen map"). The iPhone app's layout:
+ *
+ *   'discover'  Community is ONE page: the map fills it, down under the bottom bar, behind a solid sheet that rests like
+ *               Apple Maps' (low: its handle and one line, "Open to hit · 5 players free in Los Angeles"; middle, the
+ *               default: Open to hit's faces and the first activity's header; full: the friends' activity, scrolling on).
+ *               No "Find Players | Discussions" row. The bar's second tab is Discover (a compass) with its own row,
+ *               "Posts | Discussions": Posts, everyone's photos, clips and posts as one Instagram-style scroll (a clip
+ *               opens the full-screen reel), and Discussions, moved here from Community. The Feed tab and its hold for
+ *               the windows are gone.
+ *   'map-feed'  Nov 28's map then activity under the "Find Players | Discussions" row (the tall map, Open to hit under
+ *               it, the friends' activity below the first screen), the Feed tab as it is today. Never shipped.
+ *   'today'     Exactly what the iPhone app is today (main): Community with "Find Players | Discussions" and the map
+ *               card, the Feed tab with For you / Activities / groups and its hold.
+ *
+ * Going back is setting 'today' (or 'map-feed') and shipping an over-the-air update: no database change, no new native
+ * code. Never on the website, which stays exactly as it is whatever this says (everything below is the phone's only).
+ */
+export type AppLayout = 'discover' | 'map-feed' | 'today';
+export const APP_LAYOUT = 'discover' as AppLayout;
+
 /** The overlay look is on here: the iPhone (and any phone build), never the website. */
-export const MAP_OVERLAY = Platform.OS !== 'web' && COMMUNITY_MAP_LOOK === 'overlay';
+export const MAP_OVERLAY = Platform.OS !== 'web' && APP_LAYOUT !== 'today' && COMMUNITY_MAP_LOOK === 'overlay';
 
 /**
  * The iPhone app's first page, Community → Find Players (Nov 28, owner, of the pictures: "make it map then activity").
@@ -52,3 +73,9 @@ export const HOME_LOOK = 'map-feed' as HomeLook;
 
 /** The map, then the activity, here: the iPhone (and any phone build) with the overlay map, never the website. */
 export const HOME_FEED = MAP_OVERLAY && HOME_LOOK === 'map-feed';
+
+/**
+ * APP_LAYOUT 'discover' is on here: Community as one page (the full-screen map behind its sheet) and the Discover tab in
+ * the Feed's place. The iPhone (and any phone build) only, never the website.
+ */
+export const DISCOVER = HOME_FEED && APP_LAYOUT === 'discover';

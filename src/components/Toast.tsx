@@ -20,6 +20,7 @@ import { RECORD_ICON } from '@/features/records/records';
 import { useBelowBanner } from '@/features/messages/bannerSpace';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { goHome } from '@/lib/goBack';
+import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { closed, onWithdraw, useToast, type ToastClosed, type ToastMessage } from '@/lib/toast';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -217,7 +218,8 @@ export function Toast() {
     hide('tap');
     // Home is a tab, not a page to push: go there and put the feed at the top.
     // (goHome, never '/': that is also the splash screen's address.)
-    if (toast.href === '/') { goHome(); requestScrollToTop('/'); }
+    // (Discover in the Feed's place, DISCOVER: its Posts, where a post just made sits first.)
+    if (toast.href === '/') { askDiscoverPosts(); goHome(); requestScrollToTop('/'); }
     else router.push(toast.href as never);
   };
   // A look picked in theme/look.ts (TOAST_LOOK), on the notes that wear it; today's capsule otherwise.
