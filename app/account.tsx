@@ -354,7 +354,7 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
               <View style={{ gap: spacing.lg }}>
                 <PasswordFields password={password} again={again} onPassword={setPassword} onAgain={setAgain} onSubmit={() => { void save(); }} />
                 {error ? <Text style={styles.error}>{error}</Text> : null}
-                <Submit label="Update password" busy={busy} disabled={!ok} onPress={() => { void save(); }} />
+                <Submit page label="Update password" busy={busy} disabled={!ok} onPress={() => { void save(); }} />
                 <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={8} style={{ alignSelf: 'center' }}>
                   <Text style={styles.notNow}>Cancel</Text>
                 </Pressable>

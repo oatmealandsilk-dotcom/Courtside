@@ -92,7 +92,7 @@ function CoachMemoryScreen() {
         {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
         {consent.agreed ? (
           <View style={styles.plainFoot}>
-            <TextAction label={stopping ? 'Stopping…' : 'Stop using the AI coach'} disabled={stopping} onPress={stop} style={styles.plainStop} />
+            <TextAction label="Stop using the AI coach" loading={stopping} onPress={stop} style={styles.plainStop} />
           </View>
         ) : null}
       </Screen>
@@ -125,7 +125,7 @@ function CoachMemoryScreen() {
               </View>
             ))}
           </View>
-          {noBoxes(46) ? <TextAction label={busy ? 'Clearing…' : 'Clear everything the coach remembers'} tone="danger" disabled={busy} onPress={clear} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Clear everything the coach remembers" variant="danger" loading={busy} onPress={clear} full />}
+          {noBoxes(46) ? <TextAction label="Clear everything the coach remembers" tone="danger" loading={busy} onPress={clear} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Clear everything the coach remembers" variant="danger" loading={busy} onPress={clear} full />}
         </>
       )}
       {/* Said whatever is above: a Stop that did not go through, with nothing remembered yet, said nothing before. */}
@@ -133,7 +133,7 @@ function CoachMemoryScreen() {
       {consent.agreed ? (
         <View style={{ paddingTop: spacing.lg }}>
           {/* No boxes: a quiet way out in words, not a full-width box. */}
-          {noBoxes(46) ? <TextAction label={stopping ? 'Stopping…' : 'Stop using the AI coach'} tone="muted" disabled={stopping} onPress={stop} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Stop using the AI coach" variant="secondary" loading={stopping} onPress={stop} full />}
+          {noBoxes(46) ? <TextAction label="Stop using the AI coach" tone="muted" loading={stopping} onPress={stop} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Stop using the AI coach" variant="secondary" loading={stopping} onPress={stop} full />}
         </View>
       ) : null}
     </Screen>

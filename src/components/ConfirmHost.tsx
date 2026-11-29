@@ -205,7 +205,7 @@ export function ConfirmHost() {
   const dimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
   const cardStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ scale: scale.value }] }));
   // The plain sheet rises from the foot instead of growing (Reduce Motion: it only fades, as the card does).
-  const sheetStyle = useAnimatedStyle(() => ({ opacity: PLAIN && !desktop ? Math.min(1, shown.value * 2) : shown.value, transform: [{ translateY: reduceRef.current || desktop ? 0 : (1 - shown.value) * RISE_FROM }] }));
+  const sheetStyle = useAnimatedStyle(() => ({ opacity: PLAIN && !desktop ? Math.min(1, shown.value * 2) : shown.value, transform: [{ translateY: reduce || desktop ? 0 : (1 - shown.value) * RISE_FROM }] }));
   const insets = useSafeAreaInsets();
 
   if (!request) return null;

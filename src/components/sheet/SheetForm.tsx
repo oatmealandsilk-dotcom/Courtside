@@ -225,14 +225,14 @@ export function ChipStrip<T extends string | number>({ options, value, onChange,
  * in grey, saying what is missing; once pressed it stays green and turns a
  * small wheel while it works, saying what it is doing ("Signing in…").
  */
-export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number }) {
+export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner, page = false }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number; /** A whole page's main button, not a sheet's (the sign-in form, the reset-password page): it keeps today's green, as no board shows it in ink. */ page?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
   const pathname = usePathname();
   // No boxes: today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
   // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
-  if (noBoxes(42) && !KEEP_SUBMIT.test(pathname)) {
+  if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }]}>
         {busy ? (

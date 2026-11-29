@@ -67,7 +67,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
 }
 
 /** A choice as words: no box, no fill. `muted` for the quiet one ("Not now"), `brand` for a small green accent. */
-export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = false, accessibilityLabel, style, nativeRef, disabled = false }: {
+export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = false, accessibilityLabel, style, nativeRef, disabled = false, loading = false }: {
   label: string;
   onPress: () => void;
   onPressIn?: () => void;
@@ -77,22 +77,30 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
   style?: StyleProp<ViewStyle>;
   nativeRef?: React.Ref<View>;
   disabled?: boolean;
+  /** While it works: a small wheel before the same words (as today's button keeps its label and turns a wheel). */
+  loading?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const side = React.useContext(ActionsSide);
+  const words = <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.linkText, small && styles.linkTextSmall, tone === 'muted' && styles.muted, tone === 'brand' && styles.brand, tone === 'danger' && styles.dangerText]}>{label}</Text>;
   return (
     <Pressable
       ref={nativeRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      disabled={disabled || loading}
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={8}
       style={({ pressed }) => [styles.link, small ? styles.linkSmall : styles.linkFull, side === 'start' && styles.linkFlush, disabled && styles.off, pressed && styles.pressed, style]}
     >
-      <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.linkText, small && styles.linkTextSmall, tone === 'muted' && styles.muted, tone === 'brand' && styles.brand, tone === 'danger' && styles.dangerText]}>{label}</Text>
+      {loading ? (
+        <View style={styles.linkBusy}>
+          <ActivityIndicator size="small" color={tone === 'danger' ? colors.danger : tone === 'muted' ? colors.textMuted : tone === 'brand' ? colors.brand : colors.text} />
+          {words}
+        </View>
+      ) : words}
     </Pressable>
   );
 }
@@ -299,6 +307,7 @@ const styleDefinitions = StyleSheet.create({
   linkFlush: { paddingHorizontal: 0, alignItems: 'flex-start' },
   linkText: { ...font('600'), fontSize: buttonShape.label, color: colors.text },
   linkTextSmall: { fontSize: buttonShape.smallLabel },
+  linkBusy: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
   muted: { ...font('500'), color: colors.textMuted },
   brand: { color: colors.brand },
   dangerText: { color: colors.danger },

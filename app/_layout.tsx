@@ -62,14 +62,15 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   // No boxes: the same words at the left, no mark on top, Try again in ink. A page that states one
   // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
   // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page
-  // stands in for the whole app, outside the theme's provider.
+  // stands in for the whole app, outside the theme's provider. plainText is written in the light palette when
+  // the app loads, so its colours are read again here, live: on dark or a dark court the words stay readable.
   if (noBoxes(39)) {
     return (
       <View style={{ flex: 1, paddingHorizontal: spacing.xl, backgroundColor: colors.bg }}>
         <View style={PLAIN_ABOVE} />
         <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
-          <Text accessibilityRole="header" style={plainText.titleXl}>Something went wrong</Text>
-          <Text style={plainText.bodyLg}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
+          <Text accessibilityRole="header" style={[plainText.titleXl, { color: colors.text }]}>Something went wrong</Text>
+          <Text style={[plainText.bodyLg, { color: colors.textMuted }]}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
             <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
           </Pressable>
