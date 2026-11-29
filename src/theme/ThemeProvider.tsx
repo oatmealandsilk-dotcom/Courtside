@@ -82,6 +82,32 @@ const cleanColors: Palette = {
 };
 
 /**
+ * The loading screen's deeper green on Clean, for pictures only (Nov 29, owner: "Do left loading
+ * screen but also make all icons that green mybe"; options, not shipped). Every green slot that is
+ * the icon's #236B3F today moves to the loading screen's #1C5835 (same hue, darker), each still a
+ * step apart so the theme switch tells slots apart. The pale wash (brandDim), Open to hit's live
+ * green (open) and the bright green over photos (brandBright) stay as they are.
+ *
+ * Only in a browser, only with ?deepgreen=1 in the address (kept for the tab, so the app's own
+ * page changes keep it; ?deepgreen=0 clears it). Without it, Clean is exactly as it was.
+ */
+const DEEP_GREEN: Partial<Palette> = {
+  brand: '#1C5835', court: '#1C5836', success: '#1C5837', bubbleMine: '#1B5734',
+  cardFill: '#1C5935', cardGlowTop: '#1C5936', cardGlowBottom: '#1C5937', cardTouch: '#1C5838',
+};
+const deepGreen: boolean = (() => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  try {
+    const KEY = 'courtside-deep-green';
+    const asked = new URLSearchParams(window.location.search).get('deepgreen');
+    if (asked === '1') { window.sessionStorage.setItem(KEY, '1'); return true; }
+    if (asked) { window.sessionStorage.removeItem(KEY); return false; }
+    return window.sessionStorage.getItem(KEY) === '1';
+  } catch { return false; }
+})();
+if (deepGreen) Object.assign(cleanColors, DEEP_GREEN);
+
+/**
  * Australian Open — the blue Plexicushion and its paler surround.
  * Ground is the surround, not the court; the court blue is the accent.
  */
