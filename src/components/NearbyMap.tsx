@@ -92,7 +92,7 @@ export function nearbyMapSettled(): Promise<void> { return Promise.resolve(); }
  * by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, tapOk, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // The still card takes the place names off: it sets your city's name in the middle itself.
@@ -1117,12 +1117,13 @@ export function NearbyMap(props: NearbyMapProps) {
     return model.cityPending ? withFoot(<View style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}><MapCardLoading /></View>) : <CitylessCard onOpenMap={onExpand} />;
   }
   if (!expanded) {
-    // Given up on, the card is one button that tries again; otherwise it opens the full map.
+    // Given up on, the card is one button that tries again; otherwise it opens the full map (a tap only, when the page
+    // tells taps from drags: `tapOk`).
     return withFoot(
       <Pressable
         accessibilityRole={failed || onExpand ? 'button' : undefined}
         accessibilityLabel={failed ? "The map didn't load. Tap to try again" : 'Map of courts, open hits and friends up to hit'}
-        onPress={failed ? () => { setLostFailed(false); canvas.current?.retry(); } : onExpand ? () => { if (!growBusy.current) onExpand(); } : undefined}
+        onPress={failed ? () => { setLostFailed(false); canvas.current?.retry(); } : onExpand ? () => { if (!growBusy.current && (!tapOk || tapOk())) onExpand(); } : undefined}
         disabled={!failed && !onExpand}
         onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}
         ref={spot.ref}

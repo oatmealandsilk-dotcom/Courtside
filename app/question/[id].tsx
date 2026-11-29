@@ -55,6 +55,11 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 /** How long after the page has slid in its view is counted (taps that answer sooner only). */
 const VIEW_AFTER_MS = 400;
 /**
+ * The back arrow: back to the page underneath. Opened first (a link, an alert: nothing to go back to), to Discussions on
+ * the iPhone with Discover (DISCOVER), where a thread lives, as swipe-back and Report do; elsewhere as before.
+ */
+const backFromThread = () => { if (DISCOVER && !router.canGoBack()) openDiscussions(); else goBack(); };
+/**
  * Taps that answer sooner (pressV2's TAP_FAST, admins first): how many replies, from the top, the page's first draw
  * carries. A phone cannot start the slide until every part of the page is built, and a long thread's replies (each
  * with its votes, its fold and maybe a photo) held the slide back by a third of a second (Nov 4, owner: "Tapping a
@@ -196,7 +201,7 @@ function QuestionDetail() {
 
   if (!question) {
     return (
-      <Screen title="Thread" compactTitle onBack={() => goBack()}>
+      <Screen title="Thread" compactTitle onBack={backFromThread}>
         {looked ? <EmptyState icon="alert-circle-outline" title="This thread is gone" body="Whoever started it may have deleted it." action={{ label: 'See Discussions', onPress: () => openDiscussions() }} /> : <ThreadSkeleton />}
       </Screen>
     );
@@ -297,7 +302,7 @@ function QuestionDetail() {
 
   return (
     // Swiped back: Discussions, where it is (Community's, or Discover's on the iPhone with DISCOVER), its picture sliding in.
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={() => goBack()} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}

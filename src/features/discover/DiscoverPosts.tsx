@@ -4,9 +4,12 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
+import { ChallengePage } from '@/components/ChallengePage';
 import { PostsSkeleton } from '@/components/Skeleton';
+import { TipPage } from '@/components/TipPage';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
-import { useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { pictureHeight, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { challengeFor } from '@/features/challenge/weekly';
 import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
 import { sessionOnly } from '@/features/activity/format';
 import { askSheet } from '@/features/community/sheetAsk';
@@ -51,6 +54,9 @@ const GROUP_TILE = 28;
 const SEEN_WAIT_MS = 1500;
 /** Posts comes back dealt afresh, from the top, after the app has been away this long (For you's AWAY_REDEAL_MS). */
 const AWAY_REDEAL_MS = 10 * 60_000;
+/** Where For you put its tip page and its weekly challenge page: after this many posts (the Feed's `feed`: 3, and 7 pages counting the tip). */
+const TIP_AFTER = 3;
+const CHALLENGE_AFTER = 6;
 
 /** For you's own rule for what it may deal (the Feed's `forYou`), less the people rules (useDiscoverPosts). */
 export const forDiscover = (p: Post) => reachable(p) && !p.groupId && !p.removed && !p.archived && !sessionOnly(p);
@@ -115,7 +121,20 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   const [deal, setDeal] = useState(0);
   const [lifted, setLifted] = useState<string[]>([]);
   const { list, ready } = useDiscoverPosts(deal, lifted);
-  const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview, postsIn: ready, start: null, slots: NO_SLOTS, everything: true, sim: 'dclip' });
+  const { width: screenW } = useWindowDimensions();
+  // For you's tip ask and this week's challenge, which the Feed dealt at fixed places (the tip after its third post, the
+  // challenge after its sixth: its seventh page, counting the tip) and which Discover, in the Feed's place on the iPhone,
+  // keeps at the same places: the same pages, unchanged, each as tall as a post's picture with its words in its middle,
+  // as For you's filled the screen, and edge to edge under the band (the row's own padding given back). The challenge
+  // page is the iPhone's only way to /challenge. Never in an empty feed (as For you).
+  const challenge = useMemo(() => challengeFor(), []);
+  const pageH = pictureHeight(screenW);
+  const { submitTip } = actions;
+  const forYouPages = useMemo<FeedSlot[]>(() => [
+    { key: 'tip', after: TIP_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><TipPage onSubmit={submitTip} /></View> },
+    { key: 'challenge', after: CHALLENGE_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><ChallengePage challenge={challenge} /></View> },
+  ], [styles, pageH, submitTip, challenge]);
+  const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);
   // Opened on the saved copy from last time (the app shows it at once, the server's fresh posts a moment later): when
@@ -181,7 +200,6 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   }, [reveal, posts, currentUserId]);
   const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
   const openGroups = useCallback(() => router.push('/groups'), []);
-  const { width: screenW } = useWindowDimensions();
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
   // Read out as the row shows them: the first three by name, then how many more.
   const groupsSaid = feedGroups.length > 3 ? `${feedGroups.slice(0, 3).map((g) => g.name).join(', ')} and ${feedGroups.length - 3} more` : feedGroups.map((g) => g.name).join(', ');
@@ -209,4 +227,7 @@ const styleDefinitions = StyleSheet.create({
   groupTile: { borderWidth: 2, borderColor: colors.bg },
   groupTileOver: { marginLeft: -10 },
   groupsText: { ...typography.bodyStrong, color: colors.text, flex: 1, minWidth: 0 },
+  // For you's tip and challenge pages in the list: over the row's own padding (useGalleryInPage's slot), so each page's
+  // wash runs to the row's edges under its band rather than sitting in an inset box.
+  forYouPage: { margin: -spacing.lg },
 });

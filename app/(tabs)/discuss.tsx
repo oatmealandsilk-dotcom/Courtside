@@ -119,6 +119,8 @@ const HEAD_GAP = 12;
  */
 const SHEET_HANDLE = 17;
 const SHEET_FIRST = 128;
+/** A finger on the map down this long (or moved, mapDrag) is a hold, never a tap: the full map does not open (iOS's own long press). */
+const MAP_TAP_MS = 500;
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
 /**
@@ -718,6 +720,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // swiping between the tabs from the map still works; a tap is still the map's own, untouched.
   const mapHold = useSharedValue(false);
   const mapTouch = useSharedValue({ x: 0, y: 0 });
+  // What that finger did, for the map's own tap to ask (NearbyMap `tapOk`): when it landed and lifted, and whether it moved
+  // past the touch slop (or something else took it). The drag taking the touch did not always stop the card's press: on a
+  // normal open a drag up or down from the map still opened the full map as it lifted, 7 in 7 (simulator, Nov 28). So the
+  // card asks, and only a tap opens it, exactly as before.
+  const mapDrag = useSharedValue({ down: 0, up: 0, moved: false });
   const mapHoldGesture = useMemo(() => Gesture.Pan()
     .manualActivation(true)
     .onTouchesDown((e) => {
@@ -725,6 +732,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       const t = e.allTouches[0];
       if (t) mapTouch.value = { x: t.absoluteX, y: t.absoluteY };
       mapHold.value = true;
+      mapDrag.value = { down: Date.now(), up: 0, moved: false };
     })
     .onTouchesMove((e, manager) => {
       'worklet';
@@ -732,13 +740,20 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       if (!t) return;
       const dx = Math.abs(t.absoluteX - mapTouch.value.x);
       const dy = Math.abs(t.absoluteY - mapTouch.value.y);
+      if (!mapDrag.value.moved && (dx >= 10 || dy > 8)) mapDrag.value = { ...mapDrag.value, moved: true };
       if (dx >= 10 && dx > dy) { mapHold.value = false; manager.fail(); } else if (dy > 8) manager.activate();
     })
-    .onTouchesUp(() => { 'worklet'; mapHold.value = false; })
-    .onTouchesCancelled(() => { 'worklet'; mapHold.value = false; })
+    .onTouchesUp(() => { 'worklet'; mapHold.value = false; mapDrag.value = { ...mapDrag.value, up: Date.now() }; })
+    // (Taken by something else with the finger still down, a tab swipe say: never a tap.)
+    .onTouchesCancelled(() => { 'worklet'; mapHold.value = false; mapDrag.value = { ...mapDrag.value, up: Date.now(), moved: true }; })
     .onFinalize(() => { 'worklet'; mapHold.value = false; })
     // Off while there is no sheet (the card asking for a city): the page then scrolls from it as any page does.
-    .enabled(sheetPage), [mapHold, mapTouch, sheetPage]);
+    .enabled(sheetPage), [mapHold, mapTouch, mapDrag, sheetPage]);
+  // The map's tap, asked as the finger lifts: only a tap (not moved, and lifted within MAP_TAP_MS) opens the full map.
+  const mapTapOk = useCallback(() => {
+    const d = mapDrag.value;
+    return !d.moved && (d.up || Date.now()) - d.down < MAP_TAP_MS;
+  }, [mapDrag]);
   // (The same holder whether the sheet is up or not, so the map is never built again when it comes or goes.)
   const holdOnMap = (slot: React.ReactElement) => (sheetOn ? <GestureDetector gesture={mapHoldGesture}>{slot}</GestureDetector> : slot);
   // The simulator's proof (demo builds only): "sheet at=low|mid|full" puts the sheet there; "sheetinfo" logs its numbers.
@@ -1035,7 +1050,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // Kept (hidden, not taken down) while you search, so clearing the search finds it already drawn
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
-          ? holdOnMap(<View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? mapSize.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: mapSize.height, onCityless: setMapCityless, ...(sheetPage && sheetMap.cover > 0 ? { cardCover: sheetMap.cover } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{sheetPage ? null : homeStrip}</View>)
+          ? holdOnMap(<View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? mapSize.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: mapSize.height, onCityless: setMapCityless, ...(sheetPage && sheetMap.cover > 0 ? { cardCover: sheetMap.cover } : null), ...(sheetPage ? { tapOk: mapTapOk } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{sheetPage ? null : homeStrip}</View>)
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
         </BehindSheet>

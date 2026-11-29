@@ -45,7 +45,8 @@ import { estimatedMaxHr } from '@/features/activity/appleZones';
 import { checkForTennis, fillAppleZones, reportFromAlert, reportOf } from '@/features/activity/check';
 import { pickSource } from '@/features/activity/recent';
 import { isTennisActivity, workoutLine, workoutName } from '@/features/activity/workouts';
-import { activityDay, detectedNote } from '@/features/activity/format';
+import { activityDay, detectedNote, sessionOnly } from '@/features/activity/format';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLogSharing';
 import { FOLD_OVER, allTennis as allTennisFound, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
 import { mergePast, readOneWithHeartRate, readPastHealth, type PastWorkout } from '@/features/activity/pastWorkouts';
@@ -5314,7 +5315,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const celebration = {
         userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
         title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
-        body: post.groupId ? 'It is in the group’s feed.' : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
+        // (Discover in the Feed's place on the iPhone, DISCOVER: it is there, or, a session with no photo or clip, in
+        // Community's activity, where a tap on the note takes it.)
+        body: post.groupId ? 'It is in the group’s feed.'
+          : DISCOVER ? (sessionOnly(post) ? 'It is live in Community.' : post.kind === 'clip' ? 'It is in Discover and on your profile.' : 'It is live in Discover.')
+            : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
         href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark', reveal: post.id,
       };
       // A carousel's later photos are sent after the cover, each its own file.

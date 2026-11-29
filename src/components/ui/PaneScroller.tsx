@@ -506,7 +506,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     style: styles.flex,
     // The auto-tester finds each section's scroller by this (scripts/smoke.mjs, community-swipe-still).
     testID: `pane-${memoryKey}`,
-    contentContainerStyle: [styles.content, verticalOnlyTouch, strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
+    // (A sheet: tall enough for its full rest however short the feed, and no taller: its foot fills the rest, below.)
+    contentContainerStyle: [styles.content, verticalOnlyTouch, strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null, sheet && viewH > 0 ? { minHeight: sheet.full + viewH } : null],
     onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h); },
     // (With `hold`, the scroller's own animated prop says it instead, on the animation thread.)
     scrollEnabled: hold ? undefined : !swiping,
@@ -574,11 +575,15 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               }
               ListFooterComponent={
                 <>
-                  {/* A sheet's foot is the page's own ground, at least a screen of it, so the map never shows under the last rows. */}
-                  <View style={sheetMode ? [styles.sheetFoot, { minHeight: viewH }] : { height: room + spacing.xxxl }} />
+                  {/* A sheet's foot is the page's own ground: the room any feed ends with (the last line just above the bar),
+                      grown to fill whatever the list is short of a screen under its full rest (the content's minHeight), so
+                      the map never shows under the last rows and a short feed still reaches the full rest. Never a blank
+                      screen past the end of a long one. */}
+                  <View style={sheetMode ? [styles.sheetFoot, { minHeight: room + spacing.xxxl }] : { height: room + spacing.xxxl }} />
                   {KEYBOARD_ROOM ? <Reanimated.View pointerEvents="none" style={keyboardRoom} /> : null}
                 </>
               }
+              ListFooterComponentStyle={sheetMode ? styles.sheetFootHold : undefined}
               onEndReached={rows.onEndReached}
               onEndReachedThreshold={1.5}
               onViewableItemsChanged={rows.onViewableItemsChanged}
@@ -635,7 +640,9 @@ const styleDefinitions = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1 },
   // A sheet's foot (`sheet`), and the band over a full sheet pulled down: the page's own ground.
-  sheetFoot: { backgroundColor: colors.bg },
+  // (It and the list's holder for it grow into what the content's minHeight leaves under the last row.)
+  sheetFoot: { backgroundColor: colors.bg, flexGrow: 1 },
+  sheetFootHold: { flexGrow: 1 },
   // (Held inside the page's own top: never over the header above it.)
   sheetBandClip: { position: 'absolute', top: 0, left: 0, right: 0, height: SHEET_BAND, overflow: 'hidden' },
   sheetBand: { position: 'absolute', top: 0, left: 0, right: 0, height: SHEET_BAND, backgroundColor: colors.bg },
