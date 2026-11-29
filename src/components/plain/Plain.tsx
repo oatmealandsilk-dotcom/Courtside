@@ -217,6 +217,12 @@ export const PLAIN_BELOW = { flexGrow: 2, flexBasis: 0, minHeight: spacing.xxl }
 export const PLAIN_MEASURE = 480;
 
 /**
+ * The widest a centred statement's lines get (an empty page, a done page, a gate): about 45 characters of 15pt
+ * body. Centred lines are read from a moving left edge, so they stay shorter than a left-aligned column's.
+ */
+export const PLAIN_CENTER_MEASURE = 340;
+
+/**
  * The space under a sheet's or a bar's answers: the home bar's own inset on a Face ID phone, never less than
  * the side gutter elsewhere (a browser, a phone with a home button), and a step of air above either.
  */
@@ -272,6 +278,8 @@ export const plainText = {
   titleSm: { ...font('500'), fontSize: 15, lineHeight: 21, color: colors.text, ...PRETTY_WEB },
   /** Lines evened out (a browser): never one word alone on the last line. */
   even: { ...PRETTY_WEB },
+  /** A line of facts under a name (how many members, open or ask): small, muted, no air of its own. */
+  meta: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   /** Small print under a note's words: the same width as them, regular, muted. */
   fine: { ...typography.small, lineHeight: 18, color: colors.textMuted, marginTop: spacing.sm, ...PRETTY_WEB },
 } as const;

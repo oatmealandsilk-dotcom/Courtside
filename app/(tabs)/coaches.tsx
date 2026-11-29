@@ -30,6 +30,10 @@ import { forNewPlayer, learned, useTip } from '@/features/tips/tips';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (demo only): a guest's way in is a group of its own, so the next row stands a full step (24) under it. */
+const PLAIN = noBoxes();
 
 function Coaching() {
   useSimTrace('Coaching');
@@ -134,7 +138,7 @@ function Coaching() {
       {isGuest && !shown.length ? <GuestJoinCard body="Make a free account to ask a coach about your game and see coaches near you." /> : null}
       {/* The AI coach shows up here once it is switched on (its key added on the server). */}
       {aiCoachOn ? (
-        <SwipePressable accessibilityRole="link" accessibilityLabel="AI coach" onPress={() => router.push('/ai-coach')} style={({ pressed }) => [styles.ai, pressed && styles.pressed]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="AI coach" onPress={() => router.push('/ai-coach')} style={({ pressed }) => [styles.ai, PLAIN && isGuest && !shown.length && styles.aiAfterGuest, pressed && styles.pressed]}>
           {/* Just "AI coach" and a chevron (Oct 25, item 7): no sparkle tile, no sales line. */}
           {LESS_AI_ROUND2 ? null : <View style={styles.aiMark}><Ionicons name="sparkles" size={16} color={colors.brand} /></View>}
           <View style={styles.rowWords}>
@@ -359,6 +363,7 @@ const styleDefinitions = StyleSheet.create({
   studioBitOn: { backgroundColor: colors.brand },
   studioCount: { minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   studioCountText: { ...typography.caption, letterSpacing: 0, color: colors.brandInk, fontVariant: ['tabular-nums'] },
+  aiAfterGuest: { marginTop: spacing.xl },
   ai: { ...(LESS_AI ? { borderWidth: 1, borderColor: colors.border } : lift), flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
   aiMark: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
 });

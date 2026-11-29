@@ -8,7 +8,7 @@ import { MarkDraw } from '@/components/MarkDraw';
 import { Button } from './Button';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { InkButton, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
+import { InkButton, PLAIN_CENTER_MEASURE, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 interface Props {
@@ -65,11 +65,11 @@ const styleDefinitions = StyleSheet.create({
   plainWrap: { gap: 0, alignSelf: 'center', width: '100%', maxWidth: PLAIN_MEASURE },
   plainInset: { paddingHorizontal: spacing.xl },
   plainTitle: { ...plainText.titleMd, textAlign: 'center', marginTop: spacing.md },
-  plainBody: { ...plainText.bodyMd, textAlign: 'center', maxWidth: 300 },
+  plainBody: { ...plainText.bodyMd, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
   plainAction: { marginTop: spacing.xl },
   plainPage: { paddingVertical: 0 },
   plainPageTitle: { ...plainText.titleXl, textAlign: 'center', marginTop: spacing.lg },
-  plainPageBody: { ...plainText.bodyLg, textAlign: 'center', maxWidth: 340 },
+  plainPageBody: { ...plainText.bodyLg, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
   wrap: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxxl, paddingHorizontal: spacing.lg },
   title: { ...typography.heading, color: colors.text, textAlign: 'center', marginTop: spacing.xs },
   body: { ...typography.small, color: colors.textMuted, textAlign: 'center', maxWidth: 300, lineHeight: 19 },

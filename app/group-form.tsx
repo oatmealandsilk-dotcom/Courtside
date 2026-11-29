@@ -27,7 +27,7 @@ import { ABOUT_MAX, MAX_GROUPS, NAME_MAX, NAME_MIN, tidyGroupName } from '@/stor
 import { colors, font, lift, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
-import { plainText } from '@/components/plain/Plain';
+import { PLAIN_CENTER_MEASURE, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -543,7 +543,7 @@ const styleDefinitions = StyleSheet.create({
   // it; the way on is the sheet's own black button at the foot.
   plainGate: { gap: 0 },
   plainTitle: { ...plainText.titleLg, textAlign: 'center', marginTop: spacing.md },
-  plainBody: { ...plainText.bodyLg, textAlign: 'center', maxWidth: 320 },
+  plainBody: { ...plainText.bodyLg, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
   gate: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.md },
   gateIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   gateTitle: { ...typography.title, color: colors.text, textAlign: 'center' },

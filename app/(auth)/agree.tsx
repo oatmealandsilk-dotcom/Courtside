@@ -5,7 +5,7 @@ import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 
 import { BrandMark } from '@/components/BrandMark';
 import { useLeave } from '@/components/LeaveCurtain';
-import { SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
@@ -45,6 +45,7 @@ export default function Agree() {
   const styles = useThemedStyles(styleDefinitions);
   // Clear of the status bar and the home bar, the same as every page before the app.
   const space = useGateSpace();
+  const foot = useFootEdge();
   const { termsVersion, actions } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +76,7 @@ export default function Agree() {
     <View style={styles.root}>
       {/* The sign-up redraw (ONBOARDING_V2): setup's own faint wash, no mark, the bar at setup's one height. */}
       {ONBOARDING_V2 ? <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} /> : <Wash height={420} />}
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: ONBOARDING_V2 && setupCount ? space.header : space.top }]}>
+      <ScrollView {...foot.scroll} contentContainerStyle={[styles.scroll, { paddingTop: ONBOARDING_V2 && setupCount ? space.header : space.top }]}>
         {setupCount ? <Animated.View entering={enter(0)}><SetupProgress count={setupCount} /></Animated.View> : null}
         {ONBOARDING_V2 ? null : <Animated.View entering={enter(0)}><BrandMark size={40} /></Animated.View>}
         <Animated.View entering={enter(1)} style={styles.head}>
@@ -105,7 +106,7 @@ export default function Agree() {
 
       {/* Setup's bottom, the same on every setup page: the main button, and the quieter way out as a word under it. */}
       <Animated.View entering={enter(4)}>
-        <SetupFooter primary={{ label: 'I agree', loading: busy, onPress: () => { void agree(); } }} link={{ label: 'Sign out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }}>
+        <SetupFooter edge={foot.under} primary={{ label: 'I agree', loading: busy, onPress: () => { void agree(); } }} link={{ label: 'Sign out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
         </SetupFooter>
       </Animated.View>

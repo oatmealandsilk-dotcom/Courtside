@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -22,11 +23,18 @@ import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
-import { InkButton, PLAIN_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
+import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { useReducedMotion } from '@/lib/useReducedMotion';
+import { TextScale } from '@/theme/textScale';
 
-/** No boxes (demo only, features/noBoxes): the group's head at the left, Join as one ink button sized to its word. */
+/**
+ * No boxes (demo only, features/noBoxes): the group's head as a profile's is (its picture at the left, the name
+ * and its facts beside it), Join as one ink button sized to its word.
+ */
 const PLAIN = noBoxes();
+/** The app's ease-out for things settling into place (Fold's curve). */
+const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
 /*
  * One group's page, and where its invite link (/g/<id>) lands, in the app or
@@ -55,6 +63,27 @@ function GroupPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // No boxes: a visitor's page is placed as PlainPage places one (its top a third of the way down the free height).
+  // The space above is measured as it is drawn, so on Join it folds away from exactly that height while the
+  // member's page unfolds under the head: the head glides up, rather than the page cutting to a new layout.
+  const still = useReducedMotion();
+  const above = useSharedValue(0);
+  // How much of it is left: 1, then 0 over the fold. Held within 0..1, since a browser's first frame of a timing can
+  // land a moment before its start and read the curve just outside it (the head would dip before it rises).
+  const keep = useSharedValue(1);
+  const aboveFold = useAnimatedStyle(() => ({ height: above.value * Math.min(1, Math.max(0, keep.value)) }));
+  const narrow = useWindowDimensions().width < 375;
+  const joined = !!group;
+  useEffect(() => {
+    if (PLAIN && joined) keep.value = withTiming(0, { duration: still ? 0 : 240, easing: SETTLE });
+  }, [joined]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The space's own height. A browser measures a box as drawn, so while the page slides in (a scale on it) the box
+  // reads a few points taller than it is; its laid-out height is read instead, or the fold would start with a jump.
+  const measureAbove = (e: LayoutChangeEvent) => {
+    const node = (e.nativeEvent as { target?: unknown }).target;
+    const laid = Platform.OS === 'web' && node instanceof HTMLElement ? parseFloat(getComputedStyle(node).height) : NaN;
+    above.value = Number.isFinite(laid) ? laid : e.nativeEvent.layout.height;
+  };
 
   // Asked once signed in (a link opened cold signs in first), after your own groups are read.
   // A request that didn't go through (no connection) is not "no such group": it says so, with Try again.
@@ -132,66 +161,37 @@ function GroupPage() {
   ) : undefined;
   const report = () => reportGroup(actions.reportUser, { id, name: title, description, ownerId: group?.members.find((m) => m.admin)?.id }, true);
 
-  if (PLAIN && !group) {
-    // No boxes: the page a visitor (not in the group) sees. Composed as one statement placed at the page's optical
-    // middle (PlainPage), not stacked under the header with the screen empty below it. Two groups, each tight inside
-    // and a generous step between them: the group itself (its picture at full size, the name as the page's headline,
-    // what it is, how many), then who vouches for it and the answer (the invite, Join, the small print).
-    return (
-      <Screen title="Group" compactTitle onBack={() => goBack('/groups')} right={right} fill>
-        <PlainPage>
-          <View style={styles.visitHead}>
-            <GroupTile name={title} look={card?.look} size={88} />
-            <Text accessibilityRole="header" style={styles.visitTitle} numberOfLines={2}>{title}</Text>
-            {description ? <Text style={styles.visitAbout}>{description}</Text> : null}
-            <Text style={styles.visitMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
-          </View>
-          <View style={styles.visitDecide}>
-            {invite && !asked ? (
-              <>
-                <View style={styles.visitInvited}>
-                  <Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} />
-                  <Text style={styles.invitedText}>{inviterName(invite, users)} invited you</Text>
-                </View>
-                {/* Join first, as in Groups and Notifications. In 3 groups already: Join dimmed and the cap said up front. */}
-                <PlainActions align="start" style={styles.visitActions}>
-                  <InkButton label="Join" onPress={() => answerInvite(true)} loading={busy} disabled={busy || inviteFull} />
-                  <TextAction label="Not now" tone="muted" onPress={() => answerInvite(false)} disabled={busy} />
-                </PlainActions>
-                {inviteFull ? (
-                  <Pressable accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
-                    <Text style={styles.visitFine}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
-                  </Pressable>
-                ) : (
-                  <Text style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
-                )}
-              </>
-            ) : (
-              <>
-                <PlainActions align="start" style={styles.visitActionsFirst}>
-                  {asked
-                    ? <TextAction label="Asked to join · Cancel" onPress={() => act(async () => { await actions.leaveFeedGroup(id); await readCard(); })} disabled={busy} />
-                    : <InkButton label={ask ? 'Ask to join' : 'Join group'} onPress={join} loading={busy} disabled={busy} />}
-                </PlainActions>
-                <Text style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
-              </>
-            )}
-            {note ? <Text style={styles.visitFine} accessibilityLiveRegion="polite">{note}</Text> : null}
-          </View>
-        </PlainPage>
-        <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[{ icon: 'flag-outline', label: 'Report group', danger: true, onPress: report }]} />
-      </Screen>
-    );
-  }
-
+  // No boxes, someone not in the group: the page states one thing, so it is placed, not stacked under the header.
+  const visitor = PLAIN && !group;
   return (
-    <Screen title="Group" compactTitle onBack={() => goBack('/groups')} right={right}>
+    <Screen title="Group" compactTitle onBack={() => goBack('/groups')} right={right} fill={visitor}>
+      {PLAIN ? (
+        <Animated.View
+          style={visitor ? styles.visitAbove : aboveFold}
+          onLayout={visitor ? measureAbove : undefined}
+        />
+      ) : null}
+      {PLAIN ? (
+        // The group itself, as a profile opens (#26): its picture at the left, the name and its facts beside it,
+        // what it is under them on the page's own edge. The same head before and after Join.
+        <View style={styles.plainHead}>
+          <View style={styles.plainHeadRow}>
+            <GroupTile name={title} look={group?.look ?? card?.look} size={narrow ? 64 : 72} picture />
+            <View style={styles.plainHeadWords}>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainTitle} numberOfLines={2}>{title}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
+            </View>
+          </View>
+          {description ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainAbout}>{description}</Text> : null}
+        </View>
+      ) : (
       <View style={styles.head}>
         <GroupTile name={title} look={group?.look ?? card?.look} size={88} />
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {description ? <Text style={styles.about}>{description}</Text> : null}
         <Text style={styles.headMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
       </View>
+      )}
 
       {/* Joined here: Feed / Post / Invite, the members and Leave unfold as the Join box folds away, rather
           than the whole lower page appearing at once (Oct 22 sweep, item 33). A member opening the page
@@ -211,7 +211,40 @@ function GroupPage() {
         </View>
       </Fold>
       <Fold open={!group}>
-      {invite && !asked ? (
+      {PLAIN ? (
+        // Who vouches for it and the answer: one group a step under the head, tight inside.
+        <View>
+          {invite && !asked ? (
+            <>
+              <View style={styles.visitInvited}>
+                <Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText}>{inviterName(invite, users)} invited you</Text>
+              </View>
+              {/* Join first, as in Groups and Notifications. In 3 groups already: Join dimmed and the cap said up front. */}
+              <PlainActions align="start" style={styles.visitActions}>
+                <InkButton label="Join" onPress={() => answerInvite(true)} loading={busy} disabled={busy || inviteFull} />
+                <TextAction label="Not now" tone="muted" onPress={() => answerInvite(false)} disabled={busy} />
+              </PlainActions>
+              {inviteFull ? (
+                <Pressable accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
+                </Pressable>
+              ) : (
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+              )}
+            </>
+          ) : (
+            <>
+              <PlainActions align="start" style={styles.visitActionsFirst}>
+                {asked
+                  ? <TextAction label="Asked to join · Cancel" onPress={() => act(async () => { await actions.leaveFeedGroup(id); await readCard(); })} disabled={busy} />
+                  : <InkButton label={ask ? 'Ask to join' : 'Join group'} onPress={join} loading={busy} disabled={busy} />}
+              </PlainActions>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+            </>
+          )}
+        </View>
+      ) : invite && !asked ? (
         <View style={styles.joinBox}>
           <View style={styles.invitedRow}>
             <Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} />
@@ -239,7 +272,7 @@ function GroupPage() {
         </View>
       )}
       </Fold>
-      {note ? <Text style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
+      {note ? <Text style={PLAIN ? styles.visitFine : styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
 
       {group && admin && group.requests.length ? (
         <>
@@ -317,6 +350,7 @@ function GroupPage() {
         </>
       ) : null}
       </Fold>
+      {visitor ? <View style={styles.visitBelow} /> : null}
       <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[{ icon: 'flag-outline', label: 'Report group', danger: true, onPress: report }]} />
     </Screen>
   );
@@ -338,12 +372,16 @@ const styleDefinitions = StyleSheet.create({
   action: { ...lift, flex: 1, height: 68, borderRadius: radius.lg, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
   actionText: { ...typography.smallStrong, color: colors.text },
   joinBox: { gap: spacing.sm },
-  // No boxes, a visitor's page: the group (picture, name, line, count) tight; who vouches and the answer a step below.
-  visitHead: { alignItems: 'flex-start' },
-  visitTitle: { ...plainText.titleXl, marginTop: spacing.lg },
-  visitAbout: { ...plainText.bodyLg, maxWidth: PLAIN_MEASURE },
-  visitMeta: { ...typography.small, lineHeight: 18, color: colors.textMuted, marginTop: spacing.xs },
-  visitDecide: { marginTop: spacing.xl },
+  // No boxes: the group's head (picture, name, facts; what it is under them) tight, then a step (24) to who vouches
+  // and the answer. A visitor's page has the space above and below it (PlainPage's 1:2); a member's starts at the top.
+  visitAbove: PLAIN_ABOVE,
+  visitBelow: PLAIN_BELOW,
+  plainHead: { paddingTop: spacing.lg, paddingBottom: spacing.xl, maxWidth: PLAIN_MEASURE },
+  plainHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  plainHeadWords: { flex: 1, minWidth: 0 },
+  plainTitle: { ...plainText.titleLg },
+  plainMeta: { ...plainText.meta, marginTop: spacing.xs },
+  plainAbout: { ...plainText.bodyLg, marginTop: spacing.md },
   visitInvited: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   visitActions: { marginTop: spacing.lg },
   visitActionsFirst: { marginTop: 0 },

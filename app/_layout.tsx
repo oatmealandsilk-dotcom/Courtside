@@ -69,7 +69,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <View style={PLAIN_ABOVE} />
         <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
           <Text accessibilityRole="header" style={plainText.titleXl}>Something went wrong</Text>
-          <Text style={{ fontSize: 15, lineHeight: 22, color: colors.textMuted, marginTop: spacing.sm }}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
+          <Text style={plainText.bodyLg}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
             <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
           </Pressable>

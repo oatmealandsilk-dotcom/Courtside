@@ -87,7 +87,7 @@ export default function WeeklyRecap() {
     <View style={styles.body}>
       {/* The page's own title already says which week: the card is the mark, the words and one way back on court. */}
       {PLAIN ? (
-        <PlainNote size="lg" style={styles.plainNote} title={heading} body={words} action={{ label: 'Find a hit', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }} />
+        <PlainNote size="md" style={styles.plainNote} title={heading} body={words} action={{ label: 'Find a hit', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }} />
       ) : (
       <View style={styles.rest}>
         <View style={styles.restDisc}><HitGlyph size={26} color={colors.brand} /></View>

@@ -12,7 +12,7 @@ import { dueText, turnaround } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
-import { InkButton, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
+import { InkButton, PLAIN_CENTER_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (demo only, features/noBoxes): the result in plain words at the left, no round mark, one ink button. */
@@ -168,9 +168,9 @@ const styleDefinitions = StyleSheet.create({
   plainFace: { width: 64, height: 64 },
   plainTick: { position: 'absolute', right: -spacing.xs, bottom: -spacing.xs, width: spacing.xl, height: spacing.xl, borderRadius: radius.pill, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   plainTitle: { ...plainText.titleXl, textAlign: 'center', marginTop: spacing.lg },
-  plainLead: { ...plainText.bodyLg, textAlign: 'center', maxWidth: 360 },
+  plainLead: { ...plainText.bodyLg, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
   plainService: { ...typography.smallStrong, color: colors.text, textAlign: 'center', marginTop: spacing.md },
-  plainFine: { ...plainText.fine, textAlign: 'center', maxWidth: 340 },
+  plainFine: { ...plainText.fine, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
   plainActions: { marginTop: spacing.xl },
   actions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg, maxWidth: 420, width: '100%', marginHorizontal: 'auto' },
 });

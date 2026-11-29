@@ -12,7 +12,7 @@ import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/Fo
 import { LevelPill } from '@/components/LevelPill';
 import { useNearCourts } from '@/components/place/CourtsNear';
 import { Avatar, Button } from '@/components/ui';
-import { QuietButton, SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { QuietButton, SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
@@ -100,6 +100,7 @@ export default function FirstMove() {
   const styles = useThemedStyles(styleDefinitions);
   // Clear of the status bar and the home bar, the same as every page before the app.
   const space = useGateSpace();
+  const foot = useFootEdge();
   const { currentUser, currentUserId, users, lastSeen, followingIds, followRequests, blockedIds, blockedMeIds, coaches, actions } = useApp();
   const { findable } = useFindable();
   const { leave, curtain } = useLeave();
@@ -327,7 +328,7 @@ export default function FirstMove() {
       <>
         <PlainActions align="start" style={styles.plainInvite}>
           <InkButton label={inviteLabel} onPress={() => { void share(); }} />
-          <TextAction label="Search by @handle" onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} />
+          <TextAction label="Search by @handle" tone="muted" onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} />
         </PlainActions>
         {contacts && adult ? contactsRow : null}
       </>
@@ -346,7 +347,7 @@ export default function FirstMove() {
     return (
       <View style={styles.root}>
         <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top }]}>
+        <ScrollView {...foot.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top }]}>
           {setupCount ? <Animated.View entering={enter(0)} style={styles.v2Bar}><SetupProgress count={setupCount} /></Animated.View> : null}
           <Animated.View entering={enter(0)} style={styles.head}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : 'People you may know'}</Text>
@@ -393,7 +394,7 @@ export default function FirstMove() {
           </Animated.View>
         </ScrollView>
         <Animated.View entering={enter(2)}>
-          <SetupFooter quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />
+          <SetupFooter edge={foot.under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />
         </Animated.View>
         <StatusShade wash={setupLook.wash} />
         {curtain}
@@ -404,7 +405,7 @@ export default function FirstMove() {
   return (
     <View style={styles.root}>
       <Wash height={420} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingTop: space.top }]}>
+      <ScrollView {...foot.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingTop: space.top }]}>
         {setupCount ? <Animated.View entering={enter(0)}><SetupProgress count={setupCount} /></Animated.View> : null}
         <Animated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>People you may know</Text>
@@ -511,7 +512,7 @@ export default function FirstMove() {
       {/* Continue, always in reach: following anyone is optional. */}
       {/* Setup's bottom, the same on every setup page (Oct 20 sweep). */}
       <Animated.View entering={enter(4)}>
-        <SetupFooter primary={{ label: setupCount && setupCount.index === setupCount.total - 1 ? 'Finish' : 'Continue', onPress: () => done(null) }} />
+        <SetupFooter edge={foot.under} primary={{ label: setupCount && setupCount.index === setupCount.total - 1 ? 'Finish' : 'Continue', onPress: () => done(null) }} />
       </Animated.View>
       {/* What scrolls up stops at the status bar instead of running under the clock. */}
       <StatusShade wash={{ height: 420 }} />

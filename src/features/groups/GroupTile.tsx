@@ -29,10 +29,16 @@ export function groupInitials(name: string): string {
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
 }
 
-export function GroupTile({ name, size = 48, look }: { name: string; size?: number; look?: GroupLook | null }) {
+/**
+ * `picture`: the tile as the group's own picture at the head of its page (no boxes, demo only), the way a
+ * contact's emoji poster fills its frame: the emoji drawn large, and no hairline round a tile of colour, so it
+ * reads as the group's face rather than an icon set on a plate. A photo keeps its hairline (a photo's edge).
+ */
+export function GroupTile({ name, size = 48, look, picture = false }: { name: string; size?: number; look?: GroupLook | null; picture?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const corner = lookCorner(Math.round(size * 0.3));
   const box = { width: size, height: size, borderRadius: corner };
+  const bare = picture ? styles.bare : null;
   if (look?.photoUrl) {
     return (
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, styles.photoTile, box]}>
@@ -43,8 +49,8 @@ export function GroupTile({ name, size = 48, look }: { name: string; size?: numb
   const { ground, ink } = tileColors(look);
   if (look?.emoji) {
     return (
-      <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, box, { backgroundColor: ground }]}>
-        <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ fontSize: Math.round(size * 0.5), lineHeight: Math.round(size * 0.62), textAlign: 'center' }} numberOfLines={1}>{look.emoji}</Text>
+      <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, box, { backgroundColor: ground }, bare]}>
+        <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ fontSize: Math.round(size * (picture ? 0.64 : 0.5)), lineHeight: Math.round(size * (picture ? 0.8 : 0.62)), textAlign: 'center' }} numberOfLines={1}>{look.emoji}</Text>
       </View>
     );
   }
@@ -52,7 +58,7 @@ export function GroupTile({ name, size = 48, look }: { name: string; size?: numb
   // Three letters need a touch less size to sit inside the tile with room around them.
   const fontSize = Math.round(size * (letters.length > 2 ? 0.3 : 0.36));
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, box, { backgroundColor: ground }]}>
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, box, { backgroundColor: ground }, bare]}>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.letters, { fontSize, letterSpacing: fontSize * -0.02, color: ink }]} numberOfLines={1}>{letters}</Text>
     </View>
   );
@@ -61,5 +67,6 @@ export function GroupTile({ name, size = 48, look }: { name: string; size?: numb
 const styleDefinitions = StyleSheet.create({
   tile: { backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
   photoTile: { backgroundColor: colors.surfaceAlt },
+  bare: { borderWidth: 0 },
   letters: { ...font('700'), color: colors.brand },
 });
