@@ -683,6 +683,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Whether the sheet is nearer its low rest (that line is what shows): what a tap and a screen reader reach there.
   const [sheetLow, setSheetLow] = useState(false);
   useAnimatedReaction(() => restMid > 0 && playersY.value < restMid / 2, (low, was) => { if (low !== was) runOnJS(setSheetLow)(low); }, [restMid]);
+  // And whether it is nearer its full rest: the handle tells a screen reader which of the three rests it is at.
+  const [sheetFull, setSheetFull] = useState(false);
+  useAnimatedReaction(() => restFull > restMid && playersY.value > (restMid + restFull) / 2, (full, was) => { if (full !== was) runOnJS(setSheetFull)(full); }, [restMid, restFull]);
   // To one of the sheet's rests, as a drag would (the handle's tap, the low line's tap, a screen reader's swipe).
   const sheetTo = useCallback((rest: keyof SheetRests) => {
     const r = sheetRestsRef.current;
@@ -799,10 +802,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     </View>
   ) : null;
   // Community as one page (DISCOVER): the sheet's one line at its low rest, Open to hit's title and its count in words
-  // ("Open to hit · 5 players free in Los Angeles"), with no face; with no Open to hit, the activity's name.
-  const lowLine = stripOn
-    ? (upToday.length ? `Open to hit · ${upFreeLine(upToday, homeCityName ?? myCityName ?? undefined, true) || `${upToday.length} ${upToday.length === 1 ? 'player' : 'players'} near you`}` : upFill.length && homeCityName ? `Most active in ${homeCityName}` : 'Open to hit')
-    : 'Friends’ activity';
+  // ("Open to hit · 5 players free in Los Angeles"), with no face; with no Open to hit, the activity's name. Set as the
+  // middle rest's row sets them: the title in the row's title type, the count muted after it (the first words to go when
+  // the line is too long), so the line reads as that row's head as the one gives way to the other.
+  const lowTitle = stripOn ? (!upToday.length && upFill.length && homeCityName ? `Most active in ${homeCityName}` : 'Open to hit') : 'Friends’ activity';
+  const lowCount = stripOn && upToday.length ? upFreeLine(upToday, homeCityName ?? myCityName ?? undefined, true) || `${upToday.length} ${upToday.length === 1 ? 'player' : 'players'} near you` : '';
+  const lowLine = lowCount ? `${lowTitle} · ${lowCount}` : lowTitle;
   // Community as one page (DISCOVER): the sheet's top, a solid panel on the page's own ground resting over the map's
   // foot: its grab handle, then Open to hit and what sits under it (the low rest's line lying over them while it is
   // low); the activity follows it in the list, each row on the same ground.
@@ -812,7 +817,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <Pressable
         accessibilityRole="adjustable"
         accessibilityLabel="Friends’ activity"
-        accessibilityValue={{ text: sheetLow ? 'Low' : 'Open' }}
+        accessibilityValue={{ text: sheetLow ? 'Low' : sheetFull ? 'Full' : 'Middle' }}
         accessibilityHint="Swipe up or down to show more or less"
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => { const at = sheetAt(); if (e.nativeEvent.actionName === 'increment') sheetTo(at === 'low' ? 'mid' : 'full'); else sheetTo(at === 'full' ? 'mid' : 'low'); }}
@@ -837,7 +842,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== lowLineH) setLowLineH(h); }}
             style={styles.sheetLowPress}
           >
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sheetLowText}>{lowLine}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sheetLowText}>{lowTitle}{lowCount ? <Text style={styles.sheetLowCount}>{` · ${lowCount}`}</Text> : null}</Text>
           </Pressable>
         </Reanimated.View>
       </View>
@@ -1326,7 +1331,9 @@ const styleDefinitions = StyleSheet.create({
   // Under that line at the low rest, from the bar's top to the screen's foot (its height given: the bar's), over the rows.
   sheetLowFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg },
   sheetLowPress: { minHeight: 44, justifyContent: 'center' },
-  sheetLowText: { ...typography.bodyStrong, color: colors.text },
+  // The title as Open to hit's own over the sheet (UpToday's compact title), the count in the body's muted words.
+  sheetLowText: { ...typography.heading, color: colors.text },
+  sheetLowCount: { ...typography.body, letterSpacing: 0, color: colors.textMuted },
   solidRow: { backgroundColor: colors.bg },
   // The iPhone's first page (HOME_FEED): Open to hit under the map, edge to edge on the page's own ground (the map's
   // hairline above it), a little tighter above and below than over the map, as the approved big-map picture

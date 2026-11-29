@@ -314,7 +314,8 @@ function GalleryHead({ post, author, handle = false }: { post: Post; author: Use
   const when = agoInWords(post.createdAt);
   return (
     <View style={styles.head}>
-      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={styles.who}>
+      {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
+      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${handle && author.handle && author.handle !== author.name ? `${author.handle}, ${author.name}` : author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={styles.who}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
@@ -1003,7 +1004,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const settled = (ended || stalled) && !loading;
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => (!fromOthers && settled && !showStart ? (
-    <View style={[styles.column, { maxWidth: cardW }, anyRows || inPage ? styles.emptyUnder : null]}>
+    // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
+    <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything ? styles.emptyUnder : null]}>
       {everything ? (
         <EmptyState icon="images-outline" title="No posts yet" body="Photos, clips and posts from players show up here." />
       ) : rollup ? (

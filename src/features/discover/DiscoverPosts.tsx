@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
+import { PostsSkeleton } from '@/components/Skeleton';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
@@ -21,6 +22,7 @@ import { requestSection } from '@/features/navigation/swipeOrder';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
+import { corner as lookCorner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -43,6 +45,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
+/** The "Your groups" row's tiles. */
+const GROUP_TILE = 28;
 /** How long a deal waits for the server to say what you have seen on other phones, at most (For you's SEEN_WAIT_MS). */
 const SEEN_WAIT_MS = 1500;
 /** Posts comes back dealt afresh, from the top, after the app has been away this long (For you's AWAY_REDEAL_MS). */
@@ -177,16 +181,24 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   }, [reveal, posts, currentUserId]);
   const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
   const openGroups = useCallback(() => router.push('/groups'), []);
+  const { width: screenW } = useWindowDimensions();
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
-  const head = feedGroups.length && !preview ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Your groups: ${feedGroups.map((g) => g.name).join(', ')}`} accessibilityHint="Opens your groups" onPress={openGroups} style={({ pressed }) => [styles.groups, pressed && { opacity: PRESS_DIM }]}>
+  // Read out as the row shows them: the first three by name, then how many more.
+  const groupsSaid = feedGroups.length > 3 ? `${feedGroups.slice(0, 3).map((g) => g.name).join(', ')} and ${feedGroups.length - 3} more` : feedGroups.map((g) => g.name).join(', ');
+  // Each tile's ring follows the tile's own corner (GroupTile: 30% of its size, in the theme's corner look), 2 out.
+  const ringCorner = lookCorner(Math.round(GROUP_TILE * 0.3)) + 2;
+  const groupsRow = feedGroups.length && !preview ? (
+    <Pressable accessibilityRole="link" accessibilityLabel={`Your groups: ${groupsSaid}`} accessibilityHint="Opens your groups" onPress={openGroups} style={({ pressed }) => [styles.groups, pressed && { opacity: PRESS_DIM }]}>
       <View style={styles.groupTiles}>
-        {feedGroups.slice(0, 3).map((g, i) => <View key={g.id} style={[styles.groupTile, i > 0 && styles.groupTileOver]}><GroupTile name={g.name} look={g.look} size={28} /></View>)}
+        {feedGroups.slice(0, 3).map((g, i) => <View key={g.id} style={[styles.groupTile, { borderRadius: ringCorner }, i > 0 && styles.groupTileOver]}><GroupTile name={g.name} look={g.look} size={GROUP_TILE} /></View>)}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.groupsText}>Your groups</Text>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
     </Pressable>
-  ) : <View />;
+  ) : null;
+  // While the first deal waits (up to SEEN_WAIT_MS, or the app's first load), the cards in outline rather than a blank
+  // page under the row, as Discussions shows its threads in outline (QuestionListSkeleton).
+  const head = groupsRow || (!ready && !preview) ? <View>{groupsRow}{!ready && !preview ? <PostsSkeleton width={screenW} /> : null}</View> : <View />;
   return <><PaneScroller {...pane} onRefresh={pull} list={rows}>{head}</PaneScroller>{feed.viewerNode}</>;
 }
 
@@ -194,7 +206,7 @@ const styleDefinitions = StyleSheet.create({
   // One quiet row, a finger's height: the first groups' small tiles overlapping, the words, a chevron. No box.
   groups: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
   groupTiles: { flexDirection: 'row', alignItems: 'center' },
-  groupTile: { borderRadius: 10, borderWidth: 2, borderColor: colors.bg },
+  groupTile: { borderWidth: 2, borderColor: colors.bg },
   groupTileOver: { marginLeft: -10 },
   groupsText: { ...typography.bodyStrong, color: colors.text, flex: 1, minWidth: 0 },
 });

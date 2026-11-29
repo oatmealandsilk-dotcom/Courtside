@@ -126,14 +126,16 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       title="Discover"
       right={
         // The search alone: the bell and the chats stay on Community, the page the app opens on.
-        <Pressable accessibilityRole="link" accessibilityLabel={section === 'posts' ? 'Search' : 'Search discussions'} onPress={() => router.push('/search')} hitSlop={10}>
+        // A finger's 44 around the 23 glyph (it has no neighbour here to crowd).
+        <Pressable accessibilityRole="link" accessibilityLabel={section === 'posts' ? 'Search' : 'Search discussions'} onPress={() => router.push('/search')} hitSlop={11}>
           <Ionicons name="search" size={23} color={colors.text} />
         </Pressable>
       }
     >
       {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other. */}
       <View style={styles.sectionsColumn}>
-        <View style={styles.sections} onLayout={(e) => { setTabWidth(e.nativeEvent.layout.width / 2); }}>
+        {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
+        <View accessibilityRole="tablist" style={styles.sections} onLayout={(e) => { setTabWidth(e.nativeEvent.layout.width / 2); }}>
           {(['posts', 'discussions'] as const).map((value) => (
             <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
               <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[styles.sectionWord, value === 'posts' ? postsWord : threadsWord]}>{value === 'posts' ? 'Posts' : 'Discussions'}</Reanimated.Text>

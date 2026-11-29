@@ -88,6 +88,30 @@ export function QuestionListSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
+/**
+ * Discover's Posts while its first deal waits (features/discover/DiscoverPosts): the gallery's picture card in outline,
+ * at its own measures (ActivitiesList's GALLERY, `ig`), so the real card lands where its outline was: 12 over the
+ * first header (16 over the next), a face of 36 in the header's 44, 8 to the picture, which runs out past the page's
+ * margins at 4:5, then the actions' 44. In a page's margins (PaneScroller's head).
+ */
+export function PostsSkeleton({ width, cards = 2 }: { width: number; cards?: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <Breathing>
+      {Array.from({ length: cards }, (_, i) => (
+        <View key={i} style={{ paddingTop: i === 0 ? spacing.md : spacing.lg }}>
+          <View style={[styles.row, styles.postHead]}>
+            <Bone w={36} h={36} r={18} />
+            <View style={{ flex: 1, gap: 6 }}><Bone w={`${32 + (i % 2) * 10}%`} h={12} /><Bone w="44%" h={10} /></View>
+          </View>
+          <Bone w={width} h={Math.round(width * 1.25)} r={0} style={styles.postPicture} />
+          <View style={[styles.row, styles.postActions]}><Bone w={22} h={20} r={10} /><Bone w={22} h={20} r={10} /></View>
+        </View>
+      ))}
+    </Breathing>
+  );
+}
+
 /** A list of people: picture and two lines each. */
 export function PeopleSkeleton({ rows = 7 }: { rows?: number }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -110,4 +134,8 @@ const styleDefinitions = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between' },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   card: { gap: 12, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  // PostsSkeleton: the gallery card's header (44, its face 36), its picture out to the screen's edges, its actions (44).
+  postHead: { minHeight: 44, gap: spacing.sm },
+  postPicture: { marginTop: spacing.sm, marginHorizontal: -spacing.lg },
+  postActions: { minHeight: 44, gap: spacing.lg, marginTop: 2 },
 });
