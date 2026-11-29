@@ -36,6 +36,7 @@ export function finishLive(
 ) {
   if (tooShort(s)) {
     confirm({
+      look: 'today',
       title: 'That was under 5 minutes',
       message: 'Sessions count from 5 minutes.',
       confirmLabel: 'Discard',

@@ -223,7 +223,8 @@ export function ConfirmHost() {
       if (e.target === e.currentTarget) setTimeout(() => (cancelRef.current as unknown as HTMLElement | null)?.focus?.(), 0);
     },
   } : {};
-  const plainLayer = PLAIN ? (
+  // The session flows' own questions keep today's card (ConfirmOptions.look).
+  const plainLayer = PLAIN && request.look !== 'today' ? (
     <View style={[styles.layer, styles.plainLayer, desktop && styles.plainLayerDesk]}>
       <View
         style={[styles.box, styles.plainBox, desktop && styles.plainBoxDesk]}

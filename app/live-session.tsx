@@ -150,6 +150,7 @@ export default function LiveSessionPage() {
     message: 'The time won’t be logged, and friends stop seeing you here.',
     confirmLabel: 'Discard',
     destructive: true,
+    look: 'today',
     onConfirm: () => { actions.discardLiveSession(); close(); },
   });
 
