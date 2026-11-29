@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -13,6 +13,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
+import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
  * Setup's shared top and bottom (Oct 20 sweep: "Setup says '2 / 2' and a
@@ -95,6 +97,15 @@ export function QuietButton({ label, onPress, icon, disabled, loading, dim, acce
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const inactive = !!disabled || !!loading;
+  // No boxes: the quiet way on as words with its icon, at the left, no grey fill.
+  if (noBoxes(21)) {
+    return (
+      <Pressable disabled={inactive} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} hitSlop={6} style={({ pressed }) => [styles.plainQuiet, (inactive || !!dim) && styles.quietOff, pressed && styles.linkPressed]}>
+        {loading ? <CourtSpinner size={18} ink={colors.text} /> : icon ? <Ionicons name={icon} size={17} color={colors.text} /> : null}
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainQuietText}>{label}</Text>
+      </Pressable>
+    );
+  }
   return (
     <Tappable
       disabled={inactive}
@@ -124,8 +135,15 @@ interface Action { label: string; onPress: () => void; disabled?: boolean; loadi
  * The pinned bottom of a setup page: the main button full width, then a
  * quieter way on (Back, Not now, Sign out) as a word under it.
  */
-export function SetupFooter({ primary, secondary, link, children }: {
+export function SetupFooter({ primary, secondary, link, children, quietPrimary = false, edge = false }: {
   primary: Action;
+  /**
+   * No boxes: the step's words run on under the foot (a small phone, large text), so the foot draws a
+   * hairline on its top edge and the cut line reads as scrolled under it, not dropped. From useFootEdge.
+   */
+  edge?: boolean;
+  /** No boxes: the page's own main action sits above (an ink button), so the way on is words here. */
+  quietPrimary?: boolean;
   /** A second choice of equal standing (Connect WHOOP beside Connect Apple Health), full width under the main one. */
   secondary?: Action;
   link?: { label: string; onPress: () => void; disabled?: boolean; accessibilityLabel?: string };
@@ -134,6 +152,33 @@ export function SetupFooter({ primary, secondary, link, children }: {
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
+  // No boxes: the ways on as words, the main one an ink button at the right sized to its word.
+  if (noBoxes(21)) {
+    return (
+      // The gate pages' foot (plainFoot): the home bar's inset on a Face ID phone, never less than 16 elsewhere, 8 above it.
+      <View style={[styles.footer, edge && styles.plainEdge, { paddingBottom: plainFoot(space.footer - spacing.md) }]}>
+        {children}
+        {secondary ? (
+          // Two ways on of equal standing (Connect Apple Health, Connect WHOOP) and the skip: one group, at the right
+          // as every step's foot and every sheet's answers are, in reading order: Not now quiet, the other way as
+          // words, the main one the ink button last. On a phone too narrow for one line, the words take the upper
+          // line and the button the one under it, both at the right. One alignment, where it was three.
+          <PlainActions style={styles.plainStack}>
+            {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
+            <TextAction label={secondary.label} disabled={secondary.disabled || secondary.loading} onPress={secondary.onPress} />
+            <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} style={primary.dim ? styles.plainDim : undefined} />
+          </PlainActions>
+        ) : (
+          <PlainActions style={styles.plainRow}>
+            {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
+            {quietPrimary
+              ? <TextAction label={primary.label} onPress={primary.onPress} disabled={primary.disabled || primary.loading} />
+              : <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} style={primary.dim ? styles.plainDim : undefined} />}
+          </PlainActions>
+        )}
+      </View>
+    );
+  }
   return (
     <View style={[styles.footer, { paddingBottom: space.footer }]}>
       {children}
@@ -150,6 +195,35 @@ export function SetupFooter({ primary, secondary, link, children }: {
   );
 }
 
+/**
+ * No boxes: the height a step's foot keeps whatever its answers (a button and a line of words under it on a small
+ * phone), so the page above does not jump between steps: a button (44) and a row of words under it (32, and 4 between).
+ * The answers sit at the foot of that room, so their last line (the ink button, or the way on as words) stands on
+ * the same line on every step, and what room is spare is above them.
+ */
+const FOOT_ROOM = buttonShape.height + spacing.xxl + spacing.xs;
+
+/**
+ * No boxes: whether a step's scroller has words below its visible end (under the foot), for SetupFooter's `edge`.
+ * Spread `scroll` on the step's ScrollView.
+ */
+export function useFootEdge() {
+  const [under, setUnder] = useState(false);
+  const box = useRef({ view: 0, content: 0, y: 0 });
+  const check = useCallback(() => {
+    const b = box.current;
+    const next = b.view > 0 && b.content - b.y - b.view > 1;
+    setUnder((was) => (was === next ? was : next));
+  }, []);
+  const scroll = useMemo(() => ({
+    onLayout: (e: LayoutChangeEvent) => { box.current.view = e.nativeEvent.layout.height; check(); },
+    onContentSizeChange: (_w: number, h: number) => { box.current.content = h; check(); },
+    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => { box.current.y = e.nativeEvent.contentOffset.y; check(); },
+    scrollEventThrottle: 32,
+  }), [check]);
+  return { under: noBoxes(21) && under, scroll };
+}
+
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.sm },
   track: { height: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
@@ -161,6 +235,12 @@ const styleDefinitions = StyleSheet.create({
   linkText: { ...typography.smallStrong, color: colors.textMuted },
   // The same height with no second way on, so the main button sits at one height on every page.
   linkSpace: { height: 36 },
+  plainRow: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
+  plainDim: { opacity: 0.45 },
+  plainStack: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
+  plainEdge: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  plainQuiet: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  plainQuietText: { ...typography.bodyStrong, color: colors.text },
   // ONBOARDING_V2's pieces.
   segments: { flexDirection: 'row', gap: 4 },
   segment: { flex: 1, height: 3, borderRadius: 1.5, backgroundColor: colors.border, overflow: 'hidden' },

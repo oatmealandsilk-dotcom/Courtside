@@ -76,6 +76,11 @@ import type { PlaceSearch } from '@/features/places/usePlaceSearch';
 import { plain } from '@/features/search/words';
 import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
+import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
+const PLAIN = noBoxes(25);
 
 // Kept here too, for the screens that already import it from the map's chrome.
 export { CourtGlyph };
@@ -1197,9 +1202,16 @@ export function WhereCard({ locating, onLocation }: { locating?: boolean; onLoca
   return (
     <View style={[styles.sheet, { paddingTop: spacing.lg }]}>
       <View style={[styles.personWords, { paddingHorizontal: spacing.lg }]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName}>Where do you play?</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>{appleNext ? 'Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.' : 'Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole={PLAIN ? 'header' : undefined} style={[styles.personName, PLAIN && styles.plainWhereTitle]}>Where do you play?</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, PLAIN && styles.plainWhereBody]}>{appleNext ? 'Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.' : 'Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.'}</Text>
       </View>
+      {PLAIN ? (
+        // Before Apple's own question its one button still says Continue, with nothing beside it (Apple 5.1.1(iv)).
+        <PlainActions style={styles.plainWhere}>
+          {appleNext ? null : <TextAction label="Add my city" onPress={() => router.push('/edit-profile')} />}
+          <InkButton label={appleNext ? 'Continue' : 'Use my location'} loading={locating} onPress={() => onLocation?.()} />
+        </PlainActions>
+      ) : (
       <View style={[styles.personActions, { marginTop: spacing.xs }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={appleNext ? 'Continue' : undefined} onPress={onLocation} disabled={locating} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, pressed && styles.glassPressed]}>
           <BrandWash radius={buttonShape.smallRadius} curve />
@@ -1212,6 +1224,7 @@ export function WhereCard({ locating, onLocation }: { locating?: boolean; onLoca
           </Pressable>
         )}
       </View>
+      )}
     </View>
   );
 }
@@ -1893,6 +1906,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
  */
 export function CitylessCard({ onOpenMap }: { onOpenMap?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  // No boxes: left as it is today (owner, Nov 28: "keep 24").
   return (
     <View style={styles.cityless}>
       <View style={styles.citylessDisc}><Ionicons name="location-outline" size={20} color={colors.brand} /></View>
@@ -2315,6 +2329,10 @@ const styleDefinitions = StyleSheet.create({
   citylessTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   citylessBody: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
   citylessActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  // No boxes, the full map's "Where do you play?": a sheet's headline, its line 8 under it, the answers 24 under that.
+  plainWhereTitle: { ...plainText.titleLg },
+  plainWhereBody: { ...plainText.bodyLg },
+  plainWhere: { marginTop: spacing.lg, paddingHorizontal: spacing.lg }, // and the sheet's own 8 between its parts
   previewBar: { position: 'absolute', left: 10, right: 30, bottom: 10, alignSelf: 'auto' },
   previewWeather: { position: 'absolute', left: 12, bottom: 12 },
   // The iPhone's Community map: its one small label, top left (Up to hit is top right), as tall as the pill beside it.

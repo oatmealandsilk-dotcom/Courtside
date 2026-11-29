@@ -13,6 +13,11 @@ export interface ConfirmOptions {
   /** Runs only on yes. Cancel, a tap outside, Escape or Android's back does nothing. */
   onConfirm: () => void | Promise<void>;
   /**
+   * 'today': always the centred card, even with the no-boxes look on (features/noBoxes). Used by the questions asked
+   * inside the session flows (log a session, a live session), which keep today's look.
+   */
+  look?: 'today';
+  /**
    * The safe answer's own word, where "Cancel" would not say it ("Keep
    * going" under "Discard"). It stays the safe answer: a tap outside, Escape
    * or Android's back still means it.

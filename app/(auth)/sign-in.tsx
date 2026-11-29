@@ -32,6 +32,12 @@ import { buttonShape, colors, lift, radius, spacing, typography, font } from '@/
 import { TextScale } from '@/theme/textScale';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { corner } from '@/theme/look';
+import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
+import { forced } from '@/features/noBoxes/demoForce';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes, #19): "Check your inbox" as plain words, the answers as words and one ink button. */
+const PLAIN = noBoxes(19);
 
 type Mode = 'sign-in' | 'sign-up';
 
@@ -86,7 +92,7 @@ export default function SignIn() {
   // A first visit (no accounts on this device) opens on the welcome, not on a form.
   const [started, setStarted] = useState(asked === 'create' || asked === 'sign-in');
   // A link sent by email: the form gives way to a panel saying where it went.
-  const [sent, setSent] = useState<{ kind: 'reset' | 'confirm'; to: string } | null>(null);
+  const [sent, setSent] = useState<{ kind: 'reset' | 'confirm'; to: string } | null>(() => (forced('inbox') ? { kind: 'confirm', to: 'you@example.com' } : null));
   const { leave, curtain } = useLeave();
   const switchingAccount = switching ? savedAccounts.find((a) => a.id === switching) ?? null : null;
   const pick = async (id: string) => {
@@ -438,7 +444,7 @@ export default function SignIn() {
         ref={keyboard.scroller}
         onScroll={keyboard.onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.scroll, { paddingTop: space.top, paddingBottom: space.bottom }]}
+        contentContainerStyle={[styles.scroll, PLAIN && sent && styles.plainScroll, { paddingTop: space.top, paddingBottom: space.bottom }]}
         keyboardShouldPersistTaps="handled"
         // The keyboard adds room below the form instead of squashing the page,
         // so the box you tapped can be scrolled clear of it (the line above
@@ -447,21 +453,39 @@ export default function SignIn() {
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         keyboardDismissMode={Platform.OS === 'android' ? 'on-drag' : 'interactive'}
       >
+        {/* No boxes: the inbox page states one thing, placed at the optical middle (as PlainPage places it). */}
+        {PLAIN && sent ? <View style={styles.plainAbove} /> : null}
         <Animated.View layout={GLIDE} style={styles.column}>
           {sent ? (
             // Where the link went, and what to do with it: a panel, not a line of green text.
             // It fades in and out over the form rather than cutting (item 29).
-            <Animated.View key="inbox" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.inbox}>
-              <View style={styles.inboxIcon}><Ionicons name="mail-open-outline" size={28} color={colors.brand} /></View>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Check your inbox</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inboxBody}>
+            <Animated.View key="inbox" entering={BOXES_IN} exiting={BOXES_OUT} style={[styles.inbox, PLAIN && styles.plainInbox]}>
+              {PLAIN ? null : <View style={styles.inboxIcon}><Ionicons name="mail-open-outline" size={28} color={colors.brand} /></View>}
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle]}>Check your inbox</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
                 We sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
                 {sent.kind === 'reset' ? 'Follow the link to create a new password. It expires in one hour.'
                   : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then sign in here.'}
               </Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inboxHint}>Didn’t get it? Check your spam folder, or resend the email.</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the email.</Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+              {PLAIN ? (
+                <View style={[styles.inboxActions, styles.plainInboxActions]}>
+                  {/* A page: the way on first at the left, under the words, then Resend as words. */}
+                  <PlainActions align="start" style={styles.plainActions}>
+                    {canContinue
+                      ? <InkButton label={busy ? 'Signing in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
+                      : <InkButton label="Back to sign in" onPress={backToForm} />}
+                    <TextAction label={(sent.kind === 'reset' ? busy : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? busy : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
+                  </PlainActions>
+                  {canContinue ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={[styles.linkButton, styles.plainLinkLeft]}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietLink}>Wrong email? Go back</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : (
               <View style={styles.inboxActions}>
                 {canContinue ? (
                   // Confirmed in the email (on any phone or browser): straight in, with the password typed a moment ago.
@@ -488,6 +512,7 @@ export default function SignIn() {
                   </Pressable>
                 ) : null}
               </View>
+              )}
             </Animated.View>
           ) : (
             <Animated.View key="form" entering={leftInbox ? BOXES_IN : undefined} exiting={BOXES_OUT} style={styles.column}>
@@ -648,7 +673,7 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-                  <Submit label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Sign in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Signing in…'} onPress={() => { void submit(); }} disabled={!ready} busy={busy} />
+                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Sign in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Signing in…'} onPress={() => { void submit(); }} disabled={!ready} busy={busy} />
                   {isSupabaseConfigured ? (
                     <>
                       <Pressable
@@ -673,6 +698,7 @@ export default function SignIn() {
             </Animated.View>
           )}
         </Animated.View>
+        {PLAIN && sent ? <View style={styles.plainBelow} /> : null}
         {KEYBOARD_ROOM ? <Animated.View pointerEvents="none" style={keyboardRoom} /> : null}
       </ScrollView>
       <StatusShade wash={{ height: 420, strength: 0.85 }} />
@@ -737,4 +763,15 @@ const styleDefinitions = StyleSheet.create({
   inboxTo: { ...font('600'), color: colors.text },
   inboxHint: { ...typography.small, color: colors.textFaint },
   inboxActions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.sm },
+  // The inbox page: the page's headline size; tight inside the words (8, then 12 to the hint), 24 to the answers.
+  plainScroll: { justifyContent: 'flex-start' },
+  plainAbove: PLAIN_ABOVE,
+  plainBelow: PLAIN_BELOW,
+  plainInbox: { gap: 0 },
+  plainTitle: { ...plainText.titleXl },
+  plainBody: { ...plainText.bodyLg },
+  plainActions: { marginTop: 0 },
+  plainHint: { ...plainText.fine, marginTop: spacing.md },
+  plainInboxActions: { marginTop: spacing.xl },
+  plainLinkLeft: { alignSelf: 'flex-start' },
 });

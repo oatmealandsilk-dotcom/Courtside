@@ -8,6 +8,11 @@ import Svg, { Defs, G, Line, LinearGradient, RadialGradient, Rect, Stop, Circle 
 import { litTilePaint } from '@/components/map/markers';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { Submit } from '@/components/sheet/SheetForm';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { forced } from '@/features/noBoxes/demoForce';
+import { askCourtTime } from '@/features/places/courtTime';
 import {
   COURT_TIME_MAX, COURT_TIME_MIN, COURT_TIME_STEP, courtTimeSpoken, courtTimeWords, setCourtTimeHost, setCourtTimeUp, tillWords, type CourtTimeRequest,
 } from '@/features/places/courtTime';
@@ -119,7 +124,9 @@ export function CourtTimeHost() {
       setRequest(next);
       setCourtTimeUp(true);
     });
-    return () => setCourtTimeHost(null);
+    // For the no-boxes pictures only (demo website, ?force=court-time): the card comes up by itself for a court.
+    const demo = forced('court-time') ? setTimeout(() => { void askCourtTime('Griffith Park Courts', async () => 'This is a picture: nothing was lit.'); }, 1200) : undefined;
+    return () => { if (demo) clearTimeout(demo); setCourtTimeHost(null); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -232,7 +239,11 @@ export function CourtTimeHost() {
   }); // (every draw: it reads the minutes and busy of this one)
 
   const dimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
-  const cardStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ scale: scale.value }] }));
+  const cardStyle = useAnimatedStyle(() => (PLAIN
+    // No boxes: the sheet rises from the foot (Reduce Motion: it only fades).
+    ? { opacity: Math.min(1, shown.value * 2), transform: [{ translateY: reduce ? 0 : (1 - shown.value) * 420 }] }
+    : { opacity: shown.value, transform: [{ scale: scale.value }] }));
+  const insets = useSafeAreaInsets();
   const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value, transform: [{ scale: 0.55 + 0.45 * glow.value }] }));
   const litStyle = useAnimatedStyle(() => ({ opacity: on.value }));
   const tileStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
@@ -258,21 +269,21 @@ export function CourtTimeHost() {
   const atMax = minutes >= COURT_TIME_MAX;
 
   const layer = (
-    <View style={styles.layer}>
+    <View style={[styles.layer, PLAIN && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       <View
-        style={styles.box}
+        style={[styles.box, PLAIN && styles.plainBox]}
         accessibilityViewIsModal
         onAccessibilityEscape={() => { if (!busy && !lit) leave(false); }}
         {...(Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID } : {})}
       >
-        <Animated.View style={[styles.card, cardStyle]}>
-          <Animated.View pointerEvents="none" style={[styles.wash, washStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Animated.View style={[styles.card, PLAIN && [styles.plainSheet, { paddingBottom: plainFoot(insets.bottom) }], cardStyle]}>
+          {PLAIN ? null : <Animated.View pointerEvents="none" style={[styles.wash, washStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <LivingWash id={`ctw${theme.replace(/[^a-zA-Z0-9]/g, '')}`} dark={dark} light={paint.top} />
-          </Animated.View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.words} bounces={false} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-            {/* The court, as the map draws it: quiet, then lit. */}
-            <View style={styles.stage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          </Animated.View>}
+          <ScrollView style={styles.scroll} contentContainerStyle={PLAIN ? styles.plainWords : styles.words} bounces={false} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
+            {/* The court, as the map draws it: quiet, then lit. (No boxes: no drawing on top, the words lead.) */}
+            {PLAIN ? null : <View style={styles.stage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <Animated.View pointerEvents="none" style={[styles.glow, glowStyle]}>
                 <Svg width={GLOW} height={GLOW}>
                   <Defs>
@@ -306,11 +317,11 @@ export function CourtTimeHost() {
                   </Animated.View>
                 </View>
               </Animated.View>
-            </View>
-            <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, EVEN_WEB]}>
+            </View>}
+            <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle, EVEN_WEB]}>
               {lit ? 'Court’s lit' : 'How long are you here?'}
             </Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.court} numberOfLines={1}>{name}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.court, PLAIN && styles.plainCourt]} numberOfLines={1}>{name}</Text>
 
             {/* − [1h 30m] +: 30 minutes to 4 hours, in half hours. */}
             <View
@@ -328,7 +339,7 @@ export function CourtTimeHost() {
                 accessibilityState={{ disabled: atMin || !!lit }}
                 hitSlop={8}
                 onPress={() => step(-COURT_TIME_STEP)}
-                style={({ pressed }) => [styles.round, (atMin || !!lit) && styles.roundOff, pressed && !atMin && styles.roundPressed]}
+                style={({ pressed }) => [styles.round, PLAIN && styles.plainRound, (atMin || !!lit) && (PLAIN ? styles.plainRoundOff : styles.roundOff), pressed && !atMin && styles.roundPressed]}
               >
                 <Ionicons name="remove" size={24} color={atMin || lit ? colors.textFaint : colors.text} />
               </Pressable>
@@ -342,13 +353,23 @@ export function CourtTimeHost() {
                 accessibilityState={{ disabled: atMax || !!lit }}
                 hitSlop={8}
                 onPress={() => step(COURT_TIME_STEP)}
-                style={({ pressed }) => [styles.round, (atMax || !!lit) && styles.roundOff, pressed && !atMax && styles.roundPressed]}
+                style={({ pressed }) => [styles.round, PLAIN && styles.plainRound, (atMax || !!lit) && (PLAIN ? styles.plainRoundOff : styles.roundOff), pressed && !atMax && styles.roundPressed]}
               >
                 <Ionicons name="add" size={24} color={atMax || lit ? colors.textFaint : colors.text} />
               </Pressable>
             </View>
             {problem ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.problem}>{problem}</Text> : null}
           </ScrollView>
+          {PLAIN ? (
+            <View>
+              {/* Who sees it, said before the answer, not after it. */}
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.plainFine]}>Friends who follow you back see you here.</Text>
+              <PlainActions style={styles.plainActions}>
+                <TextAction label="Not now" tone="muted" disabled={busy || !!lit} onPressIn={() => { touchAt.current = Date.now(); }} onPress={notNow} />
+                <InkButton label={lit ? 'Lit up' : busy ? 'Lighting it up' : 'Light it up'} disabled={busy || !!lit} onPress={() => { void lightUp(); }} />
+              </PlainActions>
+            </View>
+          ) : (
           <View style={styles.actions}>
             <Submit short radius={BUTTON_CORNER} label={lit ? 'Lit up' : 'Light it up'} busy={busy} busyLabel="Lighting it up" onPress={() => { void lightUp(); }} />
             <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={busy || !!lit} onPressIn={() => { touchAt.current = Date.now(); }} onPress={notNow} hitSlop={6} style={({ pressed }) => [styles.notNow, pressed && styles.notNowPressed]}>
@@ -356,6 +377,7 @@ export function CourtTimeHost() {
             </Pressable>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>Friends who follow you back see you here.</Text>
           </View>
+          )}
         </Animated.View>
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader: Not now on the card says it. */}
@@ -453,6 +475,8 @@ const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as T
 const CARD_PAD = spacing.lg + spacing.xs;
 const BUTTON_CORNER = radius.md;
 const ROUND = 48;
+/** No boxes (features/noBoxes): a sheet from the foot, the words left, no court drawing or wash. */
+const PLAIN = noBoxes(9);
 
 const styleDefinitions = StyleSheet.create({
   layer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xxxl },
@@ -494,4 +518,16 @@ const styleDefinitions = StyleSheet.create({
   notNowText: { ...typography.bodyStrong, fontSize: buttonShape.label, color: colors.textMuted, textAlign: 'center' },
   notNowOff: { color: colors.textFaint },
   fine: { ...typography.small, fontSize: 12, color: colors.textFaint, textAlign: 'center', marginTop: 2 },
+  plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
+  plainBox: { maxWidth: '100%' as unknown as number },
+  plainSheet: { ...plainSheet, overflow: 'visible' },
+  plainWords: { alignItems: 'stretch' },
+  plainTitle: { ...plainText.titleLg, textAlign: 'left' },
+  plainCourt: { ...plainText.bodyLg, textAlign: 'left' },
+  plainFine: { ...plainText.fine, textAlign: 'left', marginTop: spacing.lg },
+  // The last words to the answers: the same step as every sheet's.
+  plainActions: { marginTop: spacing.xl },
+  // No boxes: − and + as a hairline ring, no grey disc.
+  plainRound: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  plainRoundOff: { opacity: 0.45 },
 });

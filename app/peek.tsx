@@ -20,7 +20,18 @@ import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useApp } from '@/store/AppContext';
-import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
+import { buttonShape, colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
+import { InkButton, PlainActions, PlainNote, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { forced } from '@/features/noBoxes/demoForce';
+
+/**
+ * No boxes (features/noBoxes) on the open hits page: the join sheet, the hit cards' I'm in and the location words
+ * (#10), the notes in place of the list (#11), the sign-up bar at the foot (#12).
+ */
+const PLAIN_ASK = noBoxes(10);
+const PLAIN_NOTES = noBoxes(11);
+const PLAIN_BAR = noBoxes(12);
 
 /** Further than this, a hit is "further away", not "near you". */
 const NEAR_KM = 40;
@@ -82,7 +93,8 @@ export default function Peek() {
   // there until its own answer lands, rather than blanking it to a spinner,
   // and the near/further split always matches the hits on screen.
   const [got, setGot] = useState<{ hits: PeekHit[] | null; from: { lat: number; lng: number } | null } | undefined>(undefined);
-  const hits = got === undefined ? undefined : got.hits;
+  // ?force=peek-empty (demo website, for a picture): as if no hit were open anywhere.
+  const hits = got === undefined ? undefined : forced('peek-empty') ? [] : got.hits;
   const from = got?.from ?? null;
   const [area, setArea] = useState<string | null>(null);
   const [asking, setAsking] = useState<PeekHit | null>(null);
@@ -170,6 +182,12 @@ export default function Peek() {
                   <Ionicons name="close" size={15} color={colors.brand} />
                 </Pressable>
               </View>
+            ) : PLAIN_ASK ? (
+              // No boxes: words with their arrow, in ink, not a green pill.
+              <Pressable accessibilityRole="button" onPress={() => { void locate(); }} disabled={locating} hitSlop={8} style={({ pressed }) => [styles.plainLocate, pressed && styles.pressed]}>
+                <Ionicons name="navigate-outline" size={15} color={colors.text} />
+                <Text style={styles.plainLocateText}>{locating ? 'Finding you…' : 'Use my location'}</Text>
+              </Pressable>
             ) : (
               <Pressable accessibilityRole="button" onPress={() => { void locate(); }} disabled={locating} style={({ pressed }) => [styles.pill, styles.locate, pressed && styles.pressed]}>
                 <Ionicons name="navigate-outline" size={15} color={colors.brandInk} />
@@ -190,6 +208,14 @@ export default function Peek() {
 
           {loading ? (
             <View style={styles.loading}><CourtSpinner size={32} /></View>
+          ) : PLAIN_NOTES && hits === null ? (
+            <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT}>
+              <PlainNote style={styles.plainNote} title="Couldn’t load the hits" body="Check your connection and try again." action={{ label: 'Try again', loading: retrying, onPress: () => { if (retrying) return; setRetrying(true); load(near); } }} />
+            </Animated.View>
+          ) : PLAIN_NOTES && (nothing || noneNear) ? (
+            <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} layout={LIST_GLIDE}>
+              <PlainNote style={styles.plainNote} title="No open hits near you yet" body="Be the first to post one. Players near you see it straight away." action={{ label: 'Post the first hit', onPress: () => { void signUp(null, true); } }} />
+            </Animated.View>
           ) : hits === null ? (
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} style={[styles.card, styles.empty]}>
               <Ionicons name="cloud-offline-outline" size={26} color={colors.textMuted} />
@@ -223,13 +249,22 @@ export default function Peek() {
       </ScrollView>
 
       {/* Always in reach: a free account, whatever they are looking at. */}
-      <View style={[styles.sticky, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={[styles.sticky, { paddingBottom: PLAIN_BAR ? plainFoot(insets.bottom) : insets.bottom + spacing.md }]}>
+        {PLAIN_BAR ? (
+          <View style={styles.stickyInner}>
+            <PlainActions style={styles.plainBar}>
+              <TextAction label="Sign in" onPress={() => { void signUp(null, false); }} />
+              <InkButton label="Create a free account" onPress={() => { void signUp(null, true); }} />
+            </PlainActions>
+          </View>
+        ) : (
         <View style={styles.stickyInner}>
           <Button label="Create a free account" full onPress={() => { void signUp(null, true); }} />
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
             <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Sign in</Text></Text>
           </Pressable>
         </View>
+        )}
       </View>
 
       {/* Always there, so the sheet can drop away when it closes rather than vanish (item 32). */}
@@ -260,7 +295,7 @@ function HitCard({ hit, index, onJoin }: { hit: PeekHit; index: number; onJoin: 
       <View style={styles.cardFoot}>
         {/* Signed out there is no name (Oct 17 privacy pass): "A player is looking for a hit". */}
         <Text style={styles.host} numberOfLines={1}><Text style={styles.hostName}>{hit.hostFirst || 'A player'}</Text> is looking for a hit</Text>
-        <Button label="I'm in" size="sm" onPress={onJoin} />
+        {PLAIN_ASK ? <InkButton small label="I'm in" onPress={onJoin} /> : <Button label="I'm in" size="sm" onPress={onJoin} />}
       </View>
     </Animated.View>
   );
@@ -279,7 +314,22 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
       </Animated.View>
       ) : null}
       {hit ? (
-      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} accessibilityViewIsModal>
+      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN_ASK && styles.plainSheet, { paddingBottom: PLAIN_ASK ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]} accessibilityViewIsModal>
+        {PLAIN_ASK ? (
+          <View style={[styles.sheetInner, styles.plainSheetInner]}>
+            {/* Today's words, in the plain sheet: the ask, the hit's facts, the small print, the answers at the right. */}
+            <Text accessibilityRole="header" style={styles.plainTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
+            <Text style={styles.plainBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
+            <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
+            <PlainActions style={styles.plainSheetActions}>
+              <TextAction label="I already have an account" onPress={() => onGo(false)} />
+              <InkButton label="Create a free account" onPress={() => onGo(true)} />
+            </PlainActions>
+            <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.plainClose, pressed && styles.pressed]}>
+              <Ionicons name="close" size={18} color={colors.textMuted} />
+            </Pressable>
+          </View>
+        ) : (
         <View style={styles.sheetInner}>
           <View style={styles.sheetIcon}><HitGlyph size={22} color={colors.brand} /></View>
           <Text style={styles.sheetTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
@@ -291,6 +341,7 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
             <Text style={styles.alreadyText}>Not now</Text>
           </Pressable>
         </View>
+        )}
       </Animated.View>
       ) : null}
     </View>
@@ -352,4 +403,16 @@ const styleDefinitions = StyleSheet.create({
   sheetTitle: { ...typography.title, color: colors.text },
   sheetBody: { ...typography.bodyStrong, color: colors.text },
   sheetNote: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
+  plainNote: { paddingHorizontal: 0, paddingVertical: spacing.xl },
+  plainBar: { marginTop: 0 },
+  plainNoteFirst: { marginTop: spacing.md },
+  // One sheet rhythm: headline to its line 8, the line to the small print 12, the last words to the answers 24.
+  plainSheetInner: { gap: 0 },
+  plainLocate: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, minHeight: buttonShape.smallHeight },
+  plainLocateText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
+  plainSheet: { ...plainSheet, paddingHorizontal: spacing.xl },
+  plainTitle: { ...plainText.titleLg, paddingRight: spacing.xxl },
+  plainBody: { ...typography.body, color: colors.text, marginTop: spacing.sm },
+  plainSheetActions: { marginTop: spacing.xl },
+  plainClose: { position: 'absolute', top: -spacing.sm, right: -spacing.md, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
 });

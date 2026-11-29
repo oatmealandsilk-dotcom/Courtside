@@ -97,8 +97,11 @@ export function useBarIg(): boolean {
  * have. Turned on for everyone by setting this to true and shipping an over-the-air update (no database change, no
  * new native code). In the iPhone Simulator's demo build, EXPO_PUBLIC_SIM_ADMIN=1 makes the demo's player an admin
  * (and "barlook on=0|1" forces the admin bar off or on), as for the new bar.
+ *
+ * Nov 28: on for everyone on iPhones with Liquid Glass (owner, after checking it on his phone: "yes" to turning it on
+ * for everyone). The way back is false here and an over-the-air update.
  */
-export const BAR_APPLE_FOR_EVERYONE = false;
+export const BAR_APPLE_FOR_EVERYONE = true;
 
 /** Whether this person's bar is Apple's own (A). */
 export function useBarApple(): boolean {

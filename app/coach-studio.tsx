@@ -23,6 +23,8 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { PlainPage } from '@/components/plain/Plain';
 
 // New services are live lessons only: the one kind Apple lets the app take card payments for (see PAID_KINDS).
 // A service of another kind made before Oct 5 can still be opened and edited as it is.
@@ -127,10 +129,16 @@ export default function CoachStudio() {
   if (!coach) {
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
-      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef}>
-        {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : (
+      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} fill={noBoxes(45) && !loading}>
+        {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : noBoxes(45) ? (
+          // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
+          // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
+          <PlainPage center>
+            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply') } : undefined} />
+          </PlainPage>
+        ) : (
           <>
-            <EmptyState icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." />
+            <EmptyState spot={45} icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." />
             {!currentUser?.isCoach ? <Button label="Apply to coach" onPress={() => router.push('/coach-apply')} full /> : null}
           </>
         )}

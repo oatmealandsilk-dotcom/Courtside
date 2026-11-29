@@ -13,6 +13,8 @@ import { useTagPosting } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
+import { InkButton, PlainPage } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** Every entry in this week's challenge, in its standing, with a way to enter. */
 export default function ChallengeScreen() {
@@ -26,14 +28,20 @@ export default function ChallengeScreen() {
   // until then the button says so (and waits), so it is not entered twice.
   const posting = useTagPosting(challenge.tag);
   return (
-    <Screen title={challenge.title} onBack={() => goBack()}>
-      <View style={styles.body}>
+    <Screen title={challenge.title} onBack={() => goBack()} fill={noBoxes(47) && !entries.length}>
+      <View style={[styles.body, noBoxes(47) && !entries.length && styles.plainBody]}>
         <View style={styles.head}>
           <View style={styles.eyebrow}>
             <Ionicons name="trophy-outline" size={14} color={colors.brand} />
             <Text style={styles.eyebrowText}>Weekly challenge · {timeLeft(challenge)} · {entries.length} {entries.length === 1 ? 'entry' : 'entries'}</Text>
           </View>
           <Text style={styles.lead}>{challenge.ask} Post a clip with <Text style={styles.tag}>#{challenge.tag}</Text> in the caption. The most-liked are featured on the feed.</Text>
+          {noBoxes(47) ? (
+            // No boxes: ink, sized to its words, at the left under the words; no green slab.
+            <View style={styles.plainRow}>
+              <InkButton label={posting ? 'Your entry is posting…' : 'Enter with a clip'} accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`} disabled={posting} onPress={() => enterChallenge(challenge)} />
+            </View>
+          ) : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`}
@@ -45,8 +53,15 @@ export default function ChallengeScreen() {
             <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.brandInk} />
             <Text style={styles.primaryText}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
           </Pressable>
+          )}
         </View>
-        {entries.length ? <ChallengeEntries entries={entries} /> : <EmptyState icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />}
+        {entries.length ? <ChallengeEntries entries={entries} /> : noBoxes(47) ? (
+          // No boxes (owner, Nov 28: "47 does not have to avoid the middle"): with no entries, the rest of the page is
+          // one statement, so it sits centred in the space under the challenge, at that space's optical middle.
+          <PlainPage center>
+            <EmptyState spot={47} flush icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />
+          </PlainPage>
+        ) : <EmptyState spot={47} icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />}
       </View>
     </Screen>
   );
@@ -61,5 +76,7 @@ const styleDefinitions = StyleSheet.create({
   tag: { ...font('600'), color: colors.text },
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
   primaryBusy: { opacity: 0.6 },
+  plainRow: { alignItems: 'flex-start', marginTop: spacing.sm },
+  plainBody: { flexGrow: 1, paddingBottom: 0 },
   primaryText: { ...typography.bodyStrong, color: colors.brandInk },
 });

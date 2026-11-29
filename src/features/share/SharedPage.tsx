@@ -21,6 +21,11 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
 import { isOfficial } from '@/features/players/official';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
+const PLAIN = noBoxes(13);
 
 /**
  * What a link shared outside the app shows someone with no account: the
@@ -92,10 +97,12 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
     router.push({ pathname: '/sign-in', params: { mode: create ? 'create' : 'sign-in' } });
   };
 
+  // No boxes: a locked page states one thing, so it is placed as one (PlainPage) rather than stacked under the bar.
+  const lockedPage = PLAIN && !waiting && (!open || !preview);
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: space.top, paddingBottom: spacing.xxxl }]}>
-        <View style={styles.column}>
+        <View style={[styles.column, lockedPage && styles.plainColumn]}>
           <View style={styles.bar}>
             <View style={styles.brand}>
               <BrandMark size={26} />
@@ -106,14 +113,24 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
             </Pressable>
           </View>
 
-          {sharer && !waiting ? (
+          {/* No boxes: a locked page says who shared it inside its own group of words (below). */}
+          {sharer && !waiting && !lockedPage ? (
             <Animated.View entering={FadeIn.duration(240)} style={styles.invited}>
               <Ionicons name="paper-plane-outline" size={13} color={colors.brand} />
               <Text style={styles.invitedText} numberOfLines={1}>@{sharer.handle} shared this with you</Text>
             </Animated.View>
           ) : null}
 
-          {waiting ? (
+          {lockedPage ? (
+            <PlainPage>
+              {sharer ? <Text style={styles.plainBy} numberOfLines={1}>@{sharer.handle} shared this with you</Text> : null}
+              <Locked group={kind === 'group'} />
+              <PlainActions align="start" style={styles.plainPageActions}>
+                <InkButton label={cta} onPress={() => { void go(true); }} />
+                <TextAction label="Sign in" onPress={() => { void go(false); }} />
+              </PlainActions>
+            </PlainPage>
+          ) : waiting ? (
             <View style={styles.loading}><CourtSpinner size={32} /></View>
           ) : !open || !preview ? (
             <Locked group={kind === 'group'} />
@@ -129,7 +146,17 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
             <CourtCard name={courtName} preview={preview} />
           ) : <Locked />}
 
-          {waiting ? null : (
+          {waiting || lockedPage ? null : PLAIN ? (
+            // A page, so the way in sits at the left under the words, the button first. No rule above it, and a
+            // locked page leaves out the pitch: its own two lines already say it (and "players near you" is not true in every town).
+            <View style={styles.plainJoin}>
+              {open && preview ? <Text style={styles.plainPitch}>{pitch}</Text> : null}
+              <PlainActions align="start" style={styles.plainActions}>
+                <InkButton label={cta} onPress={() => { void go(true); }} />
+                <TextAction label="Sign in" onPress={() => { void go(false); }} />
+              </PlainActions>
+            </View>
+          ) : (
             <View style={styles.join}>
               <Text style={styles.pitch}>{pitch}</Text>
               <Button label={cta} full onPress={() => { void go(true); }} />
@@ -164,6 +191,12 @@ function Person({ person, line }: { person: SharePerson; line?: string }) {
 
 function Locked({ group = false }: { group?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
+  if (PLAIN) {
+    // Today's words, as a page's headline and its line.
+    return (
+      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It's shared with players on CourtSide. Make a free account and it opens right here." />
+    );
+  }
   return (
     <View style={[styles.card, styles.lockedCard]}>
       <View style={styles.lockedIcon}><Ionicons name="lock-closed-outline" size={24} color={colors.brand} /></View>
@@ -368,4 +401,12 @@ const styleDefinitions = StyleSheet.create({
   already: { alignSelf: 'center', paddingVertical: spacing.xs },
   alreadyText: { ...typography.small, color: colors.textMuted },
   alreadyLink: { ...typography.smallStrong, color: colors.brand },
+  // A locked page: the column takes the height under the bar, so PlainPage can place the words in it.
+  plainColumn: { flexGrow: 1 },
+  // Who shared it: the first line of the locked page's group, small and muted, 8 above the headline.
+  plainBy: { ...typography.small, color: colors.textMuted, marginBottom: spacing.sm },
+  plainPageActions: { marginTop: spacing.xl },
+  plainJoin: { paddingTop: spacing.xs },
+  plainPitch: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },
+  plainActions: { marginTop: spacing.lg },
 });

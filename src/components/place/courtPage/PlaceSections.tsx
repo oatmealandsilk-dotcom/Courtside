@@ -22,6 +22,12 @@ import { colors, font, lift, radius, spacing, surfaceColorFor, typography, withA
 import { ASK_ABOUT, PlayersSayRows, SectionHead } from './parts';
 import type { CourtView } from './view';
 import { corner } from '@/theme/look';
+import { InkButton, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { forced } from '@/features/noBoxes/demoForce';
+
+/** No boxes (features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
+const PLAIN = noBoxes(34);
 
 /*
  * The court page's sections (see PlaceCard). Every section opens the same
@@ -110,16 +116,17 @@ export function ClipsSection({ view, quiet = false }: {
     );
   }
 
-  if (!posts.length) {
+  // ?force=court-empty (demo website, for a picture): as if nobody had posted or said anything here yet.
+  if (!posts.length || forced('court-empty')) {
     return (
       <View style={styles.section}>
         <SectionHead title="Clips" />
-        <View style={[styles.card, styles.emptyCard]}>
-          <View style={styles.emptyTile}><Ionicons name="videocam-outline" size={24} color={colors.brand} /></View>
+        <View style={PLAIN ? styles.plainEmpty : [styles.card, styles.emptyCard]}>
+          {PLAIN ? null : <View style={styles.emptyTile}><Ionicons name="videocam-outline" size={24} color={colors.brand} /></View>}
           <View style={styles.emptyWords}>
-            <Text style={styles.cardTitle}>{view.onPost ? 'Be the first to post here' : 'No clips here yet'}</Text>
+            <Text style={[styles.cardTitle, PLAIN && styles.plainEmptyTitle]}>{view.onPost ? 'Be the first to post here' : 'No clips here yet'}</Text>
             <Text style={styles.cardBody}>Clips and photos tagged at {name} show up here, for everyone who opens it.</Text>
-            {view.onPost ? <Button size="sm" variant="secondary" label="Post a clip" onPress={view.onPost} style={styles.emptyButton} /> : null}
+            {view.onPost ? (PLAIN ? <InkButton small label="Post a clip" onPress={view.onPost} style={[styles.emptyButton, styles.plainEmptyButton]} /> : <Button size="sm" variant="secondary" label="Post a clip" onPress={view.onPost} style={styles.emptyButton} />) : null}
           </View>
         </View>
       </View>
@@ -249,16 +256,16 @@ export function SaysSection({ courtId, name }: { courtId: string; name: string }
   const add = () => openCourtReview(courtId, { name });
   const addLabel = mine ? 'Update yours' : 'Add what you know';
   const addA11y = mine ? `Update what you said about ${name}` : `Add what you know about ${name}`;
-  if (!said.players) {
+  if (!said.players || forced('court-empty')) {
     return (
       <View style={styles.section}>
         <SectionHead title="What players say" sub="Nobody has said anything yet." />
-        <View style={[styles.card, styles.emptyCard]}>
-          <View style={styles.emptyTile}><Ionicons name="chatbubble-ellipses-outline" size={23} color={colors.brand} /></View>
+        <View style={PLAIN ? styles.plainEmpty : [styles.card, styles.emptyCard]}>
+          {PLAIN ? null : <View style={styles.emptyTile}><Ionicons name="chatbubble-ellipses-outline" size={23} color={colors.brand} /></View>}
           <View style={styles.emptyWords}>
-            <Text style={styles.cardTitle}>Know this court?</Text>
+            <Text style={[styles.cardTitle, PLAIN && styles.plainEmptyTitle]}>Know this court?</Text>
             <Text style={styles.cardBody}>{ASK_ABOUT}: say what you found, so the next player knows before they go.</Text>
-            <Button size="sm" variant="secondary" label={addLabel} onPress={add} style={styles.emptyButton} />
+            {PLAIN ? <InkButton small label={addLabel} onPress={add} style={[styles.emptyButton, styles.plainEmptyButton]} /> : <Button size="sm" variant="secondary" label={addLabel} onPress={add} style={styles.emptyButton} />}
           </View>
         </View>
       </View>
@@ -307,6 +314,11 @@ const styleDefinitions = StyleSheet.create({
   cardTitle: { ...typography.bodyStrong, color: colors.text },
   cardBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   failed: { padding: spacing.lg, gap: spacing.md, alignItems: 'flex-start' },
+  // No boxes: under its section's heading the note is words, not a second heading (the heading leads); its
+  // button a step under the words.
+  plainEmpty: { paddingVertical: spacing.xs },
+  plainEmptyTitle: { ...plainText.titleSm },
+  plainEmptyButton: { marginTop: spacing.md },
   emptyCard: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, alignItems: 'flex-start' },
   emptyTile: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   emptyWords: { flex: 1, minWidth: 0, gap: 4 },

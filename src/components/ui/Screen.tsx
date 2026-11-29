@@ -140,6 +140,11 @@ interface Props {
    * whole window, each keeping its words in the column).
    */
   unconstrained?: boolean;
+  /**
+   * A scrolling page whose body takes at least the whole height under the header (a page that states one thing,
+   * placed by PlainPage). It still scrolls when its words outgrow the screen.
+   */
+  fill?: boolean;
 }
 
 /**
@@ -181,6 +186,7 @@ const ScreenBody = React.memo(function ScreenBody({
   bleedTop = false,
   noteBelow = 0,
   unconstrained = false,
+  fill = false,
   themeFade,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
@@ -649,7 +655,7 @@ const ScreenBody = React.memo(function ScreenBody({
     ) : null;
 
   const main = (
-    <View style={[padded && styles.padded, { paddingBottom: (scroll ? spacing.xxxl : 0) + room, flex: showRail || !scroll ? 1 : undefined }]}>
+    <View style={[padded && styles.padded, { paddingBottom: (scroll && !fill ? spacing.xxxl : 0) + room, flex: showRail || !scroll ? 1 : undefined, flexGrow: fill ? 1 : undefined }]}>
       {children}
     </View>
   );
@@ -663,7 +669,7 @@ const ScreenBody = React.memo(function ScreenBody({
     ) : (
       main
     ),
-    !scroll,
+    !scroll || fill,
   );
 
   return (

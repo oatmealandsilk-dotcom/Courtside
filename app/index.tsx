@@ -6,7 +6,7 @@ import { Redirect, useNavigation } from 'expo-router';
 import { isSupabaseConfigured, storedLoginNow } from '@/lib/supabase';
 import { START_HREF, goToStart } from '@/features/navigation/startTab';
 import { HOME } from '@/lib/goBack';
-import { raiseCurtain } from '@/features/feed/warmup';
+import { raiseCurtain, setCurtainDown } from '@/features/feed/warmup';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useLaunchUpdate } from '@/lib/instantUpdates';
 
@@ -19,6 +19,9 @@ import { colors, lightColors, spacing, typography, font, wordmarkFont } from '@/
 import { Button } from '@/components/ui';
 import { leaveGently } from '@/components/SignOutCurtain';
 import { dropWebLoader } from '@/lib/webLoader';
+import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
+import { forced } from '@/features/noBoxes/demoForce';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** How long the mark stays up even when the data is instant — a beat, not a wait. */
 const HOLD_MS = 450;
@@ -176,15 +179,30 @@ export default function Index() {
   // Nothing to draw over (back into a running app, or already on the way in): let the phone's picture go.
   useEffect(() => { if (backToApp || gone) hideLaunch(); }, [backToApp, gone]);
   // A page that stays on this address (could not load the account) takes the website's loader away itself.
-  const failed = !!(gone && currentUserId && isSupabaseConfigured && !remoteLoaded && (!snapshotShown || !onboardingComplete) && error);
+  const failed = !!(gone && currentUserId && ((isSupabaseConfigured && !remoteLoaded && (!snapshotShown || !onboardingComplete) && error) || forced('load-fail')));
   useEffect(() => { if (failed) dropWebLoader(); }, [failed]);
+  // ?force=load-fail (demo website, for a picture): the start page's curtain never lifts on this page by itself.
+  useEffect(() => { if (failed && forced('load-fail')) setCurtainDown(); }, [failed]);
   if (backToApp) return <View style={styles.splash} />;
 
   // Signed in, but the account never came down even after retries: the app
   // does not open on a guess (the quiz would overwrite what is saved). It
   // says so and offers another try.
   // A saved copy that does not say you are set up is no answer either: the same page, not setup.
-  if (gone && currentUserId && isSupabaseConfigured && !remoteLoaded && (!snapshotShown || !onboardingComplete) && error) {
+  if (failed) {
+    // No boxes (#40): the words at the left, no mark on top, Try again in ink and Sign out as words.
+    if (noBoxes(40)) {
+      return (
+        // A page that states one thing, placed as one (PlainPage), on the gate pages' 24 margin.
+        <View style={[styles.splash, { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: spacing.xl }]}>
+          <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <PlainNote size="xl" title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
+            action={{ label: retrying ? 'Trying…' : 'Try again', loading: retrying, onPress: async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } } }}
+            secondary={{ label: 'Sign out', onPress: () => leaveGently(() => actions.signOut()) }} />
+          </PlainPage>
+        </View>
+      );
+    }
     return (
       <View style={[styles.splash, { padding: spacing.xl, gap: spacing.md }]}>
         <BrandMark size={56} />

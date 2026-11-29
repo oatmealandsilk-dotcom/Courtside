@@ -17,6 +17,11 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { InkButton, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes): plain words on the page, no tinted card, no wash, no icon tile. */
+const PLAIN = noBoxes(23);
 
 /**
  * "You're early in Columbus": Find Players with nobody sharing a spot
@@ -56,39 +61,39 @@ export function EarlyInvite({ city, court, friends = false, leadRef }: { city: s
   const poster = () => router.push(court ? { pathname: '/club-poster', params: { court: court.id, name: court.name, lat: court.lat.toFixed(5), lng: court.lng.toFixed(5) } } : '/club-poster');
   return (
     // Never folded away by the phone's renderer, or the tutorial could not measure it.
-    <View ref={leadRef} collapsable={false} style={styles.card}>
-      <View pointerEvents="none" style={styles.washClip}><Wash height={220} strength={0.6} fade={colors.surface} style={styles.wash} /></View>
+    <View ref={leadRef} collapsable={false} style={PLAIN ? styles.plainCard : styles.card}>
+      {PLAIN ? null : <View pointerEvents="none" style={styles.washClip}><Wash height={220} strength={0.6} fade={colors.surface} style={styles.wash} /></View>}
       <View style={styles.head}>
-        <View style={styles.tile}><Ionicons name={friends ? 'people' : 'paper-plane'} size={20} color={colors.brand} /></View>
+        {PLAIN ? null : <View style={styles.tile}><Ionicons name={friends ? 'people' : 'paper-plane'} size={20} color={colors.brand} /></View>}
         <View style={styles.headWords}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{friends ? FRIENDS_TITLE : city ? `You’re early in ${city}` : 'You’re early here'}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body}>{friends ? FRIENDS_LINE : 'The map fills up with the people you already play with. Send them your link.'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, PLAIN && styles.plainTitle]}>{friends ? FRIENDS_TITLE : city ? `You’re early in ${city}` : 'You’re early here'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.body, PLAIN && styles.plainBody]}>{friends ? FRIENDS_LINE : 'The map fills up with the people you already play with. Send them your link.'}</Text>
         </View>
       </View>
       {/* The feature card's shape: one primary pill, one quiet link under it. */}
-      <View style={styles.actions}>
-        <Button label="Share my link" onPress={() => { void share(); }} full />
+      <View style={[styles.actions, PLAIN && styles.plainActions]}>
+        {PLAIN ? <InkButton small label="Share my link" onPress={() => { void share(); }} /> : <Button label="Share my link" onPress={() => { void share(); }} full />}
       </View>
       {/* The people you already know who are here (owner, Oct 6). A phone app with contacts only; the Find friends page keeps its own rules. */}
       {canReadContacts() ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={CONTACTS_LABEL} hitSlop={8} onPress={() => router.push('/find-contacts')} style={({ pressed }) => [styles.link, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="link" accessibilityLabel={CONTACTS_LABEL} hitSlop={8} onPress={() => router.push('/find-contacts')} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="people-outline" size={15} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>{CONTACTS_LABEL}</Text>
         </Pressable>
       ) : null}
       {friends ? (
         // Teen search (migration 118): by name or @handle, never by town.
-        <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @handle" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={({ pressed }) => [styles.link, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @handle" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="search" size={15} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Find a friend by @handle</Text>
         </Pressable>
       ) : (
         <>
-          <Pressable accessibilityRole="link" accessibilityLabel={court ? `Print a poster for ${court.name}` : 'Print a poster'} hitSlop={8} onPress={poster} style={({ pressed }) => [styles.link, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="link" accessibilityLabel={court ? `Print a poster for ${court.name}` : 'Print a poster'} hitSlop={8} onPress={poster} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
             <Ionicons name="print-outline" size={15} color={colors.textMuted} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>{court ? 'Print a poster for my court' : 'Print a poster'}</Text>
           </Pressable>
-          {court ? <Text style={styles.fine} numberOfLines={2}>Both open on {court.name} for whoever joins.</Text> : null}
+          {court ? <Text style={PLAIN ? styles.plainFine : styles.fine} numberOfLines={2}>Both open on {court.name} for whoever joins.</Text> : null}
         </>
       )}
     </View>
@@ -102,6 +107,12 @@ const styleDefinitions = StyleSheet.create({
   washClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: corner(20), overflow: 'hidden' },
   wash: { position: 'absolute', left: 0, right: 0, top: 0 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  plainCard: { paddingVertical: spacing.lg, gap: spacing.sm },
+  plainTitle: { ...plainText.titleMd },
+  plainBody: { ...plainText.bodyMd },
+  plainActions: { alignItems: 'flex-start' },
+  plainLink: { alignSelf: 'flex-start' },
+  plainFine: { ...plainText.fine, marginTop: 0 },
   // The empty state's tile: the icon on Dim Green, as "Looking for someone to play?" and the first-move page hold theirs.
   tile: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   headWords: { flex: 1, minWidth: 0, gap: 2, paddingTop: 2 },

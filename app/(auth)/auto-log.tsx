@@ -4,7 +4,7 @@ import { Redirect, router } from 'expo-router';
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { StatusShade } from '@/components/StatusShade';
@@ -45,6 +45,7 @@ const WAIT_MS = 3000;
 export default function AutoLog() {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
+  const foot = useFootEdge();
   const auto = useAutoLog();
   const { currentUser, currentUserId, autoLogSharing, posts, users, blockedIds, blockedMeIds } = useApp();
   const win = useWindowDimensions();
@@ -128,7 +129,7 @@ export default function AutoLog() {
     return (
       <View style={styles.root}>
         <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
-        <ScrollView contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top, paddingBottom: spacing.xl }]}>
+        <ScrollView {...foot.scroll} contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top, paddingBottom: spacing.xl }]}>
           {setupCount ? <Animated.View entering={enter(0)} style={styles.v2Bar}><SetupProgress count={setupCount} /></Animated.View> : null}
           <Animated.View entering={enter(0)} style={styles.head}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.title}>Your tennis, logged for you</Text>
@@ -157,6 +158,7 @@ export default function AutoLog() {
         </ScrollView>
         <Animated.View entering={enter(3)}>
           <SetupFooter
+            edge={foot.under}
             primary={askFirst
               ? { label: busy === 'apple-health' ? 'Connecting…' : 'Continue', loading: busy === 'apple-health' || !ready, disabled: !!busy, onPress: () => { void connect('apple-health'); } }
               : auto.apple || !auto.whoop
@@ -175,7 +177,7 @@ export default function AutoLog() {
     <View style={styles.root}>
       {/* The sign-up redraw (ONBOARDING_V2): a flat page, the bar at setup's one height. */}
       {ONBOARDING_V2 ? null : <Wash height={420} />}
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: ONBOARDING_V2 && setupCount ? space.header : space.top, paddingBottom: spacing.xl }]}>
+      <ScrollView {...foot.scroll} contentContainerStyle={[styles.scroll, { paddingTop: ONBOARDING_V2 && setupCount ? space.header : space.top, paddingBottom: spacing.xl }]}>
         {setupCount ? <Animated.View entering={enter(0)}><SetupProgress count={setupCount} /></Animated.View> : null}
         <Animated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Log your tennis automatically</Text>
@@ -203,6 +205,7 @@ export default function AutoLog() {
       {/* Setup's bottom, the same on every setup page (Oct 20 sweep): the connect button full width, Not now as a word under it. */}
       <Animated.View entering={enter(3)}>
         <SetupFooter
+          edge={foot.under}
           primary={askFirst
             ? { label: busy === 'apple-health' ? 'Connecting…' : 'Continue', loading: busy === 'apple-health' || (!shown && !offering), disabled: !!busy, onPress: () => { void connect('apple-health'); } }
             : auto.apple || !auto.whoop

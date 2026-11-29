@@ -458,6 +458,7 @@ function LogSession() {
     message: 'It won’t count toward your streak.',
     confirmLabel: 'Hide',
     destructive: true,
+    look: 'today',
     onConfirm: () => { setFrozen(x); actions.dismissActivity(x.id); close(); },
   });
 

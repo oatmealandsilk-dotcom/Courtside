@@ -969,6 +969,16 @@ const STEPS = [
     async run(page) {
       await page.goto('/peek?peek=empty');
       await page.waitFor({ text: 'No open hits near you yet' }, 45000);
+      // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): the note's way on is the ink button,
+      // filled in the theme's own text colour (the headline's), not a green box.
+      const ink = await page.eval(`(() => {
+        const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Post the first hit');
+        const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'No open hits near you yet');
+        if (!button || !heading) return 'the button or the heading is missing';
+        const fill = getComputedStyle(button).backgroundColor, text = getComputedStyle(heading).color;
+        return fill === text ? 'ink' : 'filled ' + fill + ', the words are ' + text;
+      })()`);
+      if (ink !== 'ink') throw new Error(`"Post the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
     },
     expect: [{ text: /^Be the first to post one/ }, { label: 'Post the first hit' }, { text: 'Create a free account' }],
   },
@@ -1558,6 +1568,30 @@ const STEPS = [
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
+  },
+  {
+    // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
+    // from the foot of a phone's screen, the full width, not a card in the middle. Cancel leaves Settings as it was.
+    name: 'no-boxes-confirm',
+    title: 'No boxes: "Log out?" rises from the foot',
+    async run(page) {
+      await page.reveal({ label: 'Log out' });
+      await page.tap({ label: 'Log out' });
+      await page.waitForStill({ text: 'Log out?' });
+      const sheet = await page.eval(`(() => {
+        const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'Log out?');
+        if (!heading) return 'no heading';
+        for (let el = heading.parentElement; el; el = el.parentElement) {
+          const r = el.getBoundingClientRect();
+          if (r.left <= 1 && r.right >= innerWidth - 1 && Math.abs(r.bottom - innerHeight) <= 2 && r.top > innerHeight * 0.4) return 'foot';
+        }
+        const r = heading.getBoundingClientRect();
+        return 'the question sits at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' with no full-width sheet under it at the foot';
+      })()`);
+      if (sheet !== 'foot') throw new Error(`"Log out?" is not a sheet from the foot (${sheet}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
+    },
+    expect: [{ text: 'You can log back in any time.' }, { label: 'Cancel' }],
+    after: async (page) => { await page.tap({ label: 'Cancel' }); await page.gone({ text: 'Log out?' }); },
   },
   {
     // Oct 16, owner: "changing themes in settings has a slight delay in animation, lets make it instant".

@@ -4,14 +4,19 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { Button, Screen } from '@/components/ui';
+import { Avatar, Button, Screen } from '@/components/ui';
 import { goBack } from '@/lib/goBack';
 import { goToTab } from '@/features/navigation/startTab';
 import { money } from '@/lib/format';
 import { dueText, turnaround } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
+import { InkButton, PLAIN_CENTER_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes): the result in plain words at the left, no round mark, one ink button. */
+const PLAIN = noBoxes(36);
 
 /**
  * Where Stripe sends a player back after paying (and where the app goes
@@ -52,6 +57,60 @@ export default function BookingDone() {
     else router.replace(`/coach/${coach.id}`);
   };
   const toCoaching = () => goToTab('/coaches');
+
+  if (PLAIN) {
+    // No boxes (owner, Nov 28: "36 new looks worse. optimzie again"): today's centred confirmation is the bar, so it
+    // stays a single statement in the middle, finished in the plain look. One group at the page's optical middle
+    // (PlainPage): the coach who has it (their face, with the tick) or, with no face to show, the tick alone; the
+    // page's headline; what happens next; the booking's facts; then the way on in ink, the other way as words.
+    const mark = state === 'paid' ? (
+      coachUser ? (
+        <View style={styles.plainFace}>
+          <Avatar name={coachUser.name} seed={coachUser.avatarSeed} uri={coachUser.avatarUrl} size={64} />
+          <View style={styles.plainTick}><Ionicons name="checkmark" size={14} color={colors.brandInk} /></View>
+        </View>
+      ) : <View style={styles.mark}><Ionicons name="checkmark" size={30} color={colors.brandInk} /></View>
+    ) : state === 'checking' ? <CourtSpinner size={32} /> : <View style={[styles.mark, styles.markQuiet]}><Ionicons name="close" size={28} color={colors.textMuted} /></View>;
+    return (
+      <Screen title="Booking" compactTitle onBack={() => (coach ? toCoach() : goBack('/coaches'))} fill>
+        <PlainPage center groupStyle={styles.plainGroup}>
+          {mark}
+          {state === 'checking' ? (
+            <>
+              <Text accessibilityRole="header" style={styles.plainTitle}>Checking your payment</Text>
+              <Text style={styles.plainLead}>This takes a second or two.</Text>
+            </>
+          ) : state === 'paid' ? (
+            <>
+              <Text accessibilityRole="header" style={styles.plainTitle}>Booked</Text>
+              <Text style={styles.plainLead}>
+                {first} has your request{request?.dueAt ? ` and will answer by ${dueText(request.dueAt)}` : service ? ` and will answer within ${turnaround(service.turnaroundHours)}` : ''}. You will get a notification when it is in.
+              </Text>
+              {service ? <Text style={styles.plainService}>{service.title}</Text> : null}
+              {request?.priceCents ? <Text style={styles.plainFine}>Paid {money(request.priceCents)}. If {first} has not answered in time, you can have it back.</Text> : null}
+              <PlainActions align="center" style={styles.plainActions}>
+                {request ? <InkButton label="See your booking" onPress={() => router.replace(`/coach-request/${request.id}`)} /> : null}
+                {request ? <TextAction label="Back to Coaching" onPress={toCoaching} /> : <InkButton label="Back to Coaching" onPress={toCoaching} />}
+              </PlainActions>
+            </>
+          ) : (
+            <>
+              <Text accessibilityRole="header" style={styles.plainTitle}>{state === 'cancelled' ? 'Payment cancelled' : 'Not paid yet'}</Text>
+              <Text style={styles.plainLead}>
+                {state === 'cancelled'
+                  ? 'Nothing was charged. You can book again whenever you like.'
+                  : 'Stripe has not confirmed a payment for this booking. If your card was charged, the booking will show up under Coaching within a few minutes. If it doesn’t, write to support@courtsidebase.com.'}
+              </Text>
+              <PlainActions align="center" style={styles.plainActions}>
+                {coach ? <InkButton label={`Back to ${first}`} onPress={toCoach} /> : null}
+                {coach ? <TextAction label="Back to Coaching" onPress={toCoaching} /> : <InkButton label="Back to Coaching" onPress={toCoaching} />}
+              </PlainActions>
+            </>
+          )}
+        </PlainPage>
+      </Screen>
+    );
+  }
 
   return (
     <Screen title="Booking" compactTitle onBack={() => (coach ? toCoach() : goBack('/coaches'))}>
@@ -104,5 +163,14 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22, maxWidth: 380 },
   service: { ...typography.smallStrong, color: colors.text, textAlign: 'center' },
   fine: { ...typography.small, color: colors.textFaint, textAlign: 'center', lineHeight: 19, maxWidth: 360 },
+  // No boxes: one centred group. The mark, 16 to the headline, 8 to its line, 12 to the facts, 24 to the answers.
+  plainGroup: { paddingHorizontal: spacing.md },
+  plainFace: { width: 64, height: 64 },
+  plainTick: { position: 'absolute', right: -spacing.xs, bottom: -spacing.xs, width: spacing.xl, height: spacing.xl, borderRadius: radius.pill, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  plainTitle: { ...plainText.titleXl, textAlign: 'center', marginTop: spacing.lg },
+  plainLead: { ...plainText.bodyLg, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
+  plainService: { ...typography.smallStrong, color: colors.text, textAlign: 'center', marginTop: spacing.md },
+  plainFine: { ...plainText.fine, textAlign: 'center', maxWidth: PLAIN_CENTER_MEASURE },
+  plainActions: { marginTop: spacing.xl },
   actions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg, maxWidth: 420, width: '100%', marginHorizontal: 'auto' },
 });

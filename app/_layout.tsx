@@ -34,13 +34,15 @@ import { LaunchLookGate } from '@/theme/LaunchLookGate';
 import { whiteRootAfterLaunch } from '@/lib/launchLook';
 import { Platform } from 'react-native';
 import { noteThemedStatusStyle } from '@/lib/statusBarStyle';
-import { buttonShape, colors, font, lightColors } from '@/theme';
+import { buttonShape, colors, font, lightColors, radius, spacing } from '@/theme';
 import { BrandMark } from '@/components/BrandMark';
 import { LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_LAUNCH_LIGHT, NEW_SPLASH } from '@/lib/splashLook';
 import { installCrashReporting, reportError } from '@/lib/crashReporting';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { SignOutCurtainHost } from '@/components/SignOutCurtain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { CourtTimeHost } from '@/components/place/CourtTimeHost';
 import { AlertsWhyHost } from '@/components/AlertsWhyHost';
@@ -57,6 +59,26 @@ installCrashReporting();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { void reportError(error, { fatal: true, where: 'screen' }); }, [error]);
+  // No boxes: the same words at the left, no mark on top, Try again in ink. A page that states one
+  // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
+  // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page
+  // stands in for the whole app, outside the theme's provider. plainText is written in the light palette when
+  // the app loads, so its colours are read again here, live: on dark or a dark court the words stay readable.
+  if (noBoxes(39)) {
+    return (
+      <View style={{ flex: 1, paddingHorizontal: spacing.xl, backgroundColor: colors.bg }}>
+        <View style={PLAIN_ABOVE} />
+        <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <Text accessibilityRole="header" style={[plainText.titleXl, { color: colors.text }]}>Something went wrong</Text>
+          <Text style={[plainText.bodyLg, { color: colors.textMuted }]}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
+            <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
+          </Pressable>
+        </View>
+        <View style={PLAIN_BELOW} />
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32, backgroundColor: colors.bg }}>
       <BrandMark size={52} />

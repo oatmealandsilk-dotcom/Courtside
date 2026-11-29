@@ -11,6 +11,14 @@ import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/
 import { TextScale } from '@/theme/textScale';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { corner, trackCorner } from '@/theme/look';
+import { usePathname } from 'expo-router';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/**
+ * The sheets the no-boxes look leaves exactly as they are: the log-session sheet and the Session sheet (owner's
+ * standing rule: never change the log-session sheet), and the live session sheet (the Start/Finish flow he signed off on Oct 7).
+ */
+const KEEP_SUBMIT = /^\/(log-session|new-session|live-session)(\/|$)/;
 
 /*
  * The pieces every sheet's form is built from, in the app's own language
@@ -23,14 +31,17 @@ import { corner, trackCorner } from '@/theme/look';
 /** The sheet's title, a line under it that can change as you fill it in, and a round close. `lines`: how many lines the line may run to (one unless said). */
 export function SheetTitle({ title, line, lineTone = 'muted', lines = 1, onClose, titleSize }: { title: string; /** Words, or words with a tappable part (nested Text). */ line?: React.ReactNode; lineTone?: 'muted' | 'brand'; lines?: number; onClose: () => void; /** A little smaller than the usual 24, for a longer title that should stay on one line on a phone. */ titleSize?: number }) {
   const styles = useThemedStyles(styleDefinitions);
+  // No boxes: the close is the plain ×, no disc and no shadow (not on the sheets it leaves as they are).
+  const path = usePathname();
+  const plainClose = noBoxes(42) && !KEEP_SUBMIT.test(path);
   return (
     <View style={styles.titleRow}>
       <View style={{ flex: 1, gap: 3 }}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, titleSize ? { fontSize: titleSize, letterSpacing: -0.03 * titleSize } : null]}>{title}</Text>
         {line ? <Text style={[styles.line, lineTone === 'brand' && styles.lineBrand]} numberOfLines={lines}>{line}</Text> : null}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
-        <Ionicons name="close" size={18} color={colors.textMuted} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.close, plainClose && styles.plainClose, pressed && { opacity: PRESS_DIM }]}>
+        <Ionicons name="close" size={plainClose ? 22 : 18} color={colors.textMuted} />
       </Pressable>
     </View>
   );
@@ -214,9 +225,27 @@ export function ChipStrip<T extends string | number>({ options, value, onChange,
  * in grey, saying what is missing; once pressed it stays green and turns a
  * small wheel while it works, saying what it is doing ("Signing in…").
  */
-export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number }) {
+export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner, page = false }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number; /** A whole page's main button, not a sheet's (the sign-in form, the reset-password page): it keeps today's green, as no board shows it in ink. */ page?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
+  const pathname = usePathname();
+  // No boxes: today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
+  // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
+  // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
+  if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }]}>
+        {busy ? (
+          <View style={styles.submitRow}>
+            <ActivityIndicator size="small" color={colors.bg} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText]}>{busyLabel ?? label}</Text>
+          </View>
+        ) : (
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</Text>
+        )}
+      </Pressable>
+    );
+  }
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.submitOn, styles.submitBusy] : off ? styles.submitOff : styles.submitOn, pressed && !off && { transform: [{ scale: 0.99 }] }]}>
       {busy ? (
@@ -316,6 +345,10 @@ const styleDefinitions = StyleSheet.create({
   // page's button, as the one thing a sheet or sign-in asks you to tap.
   submit: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
   submitShort: { minHeight: buttonShape.height },
+  plainSubmit: { borderRadius: radius.md },
+  plainSubmitOn: { backgroundColor: colors.text },
+  plainSubmitText: { color: colors.bg },
+  plainClose: { backgroundColor: 'transparent', boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
   submitOn: { backgroundColor: colors.brand, boxShadow: brandBoxShadow },
   submitOff: { backgroundColor: colors.surfaceAlt },
   submitBusy: { opacity: 0.92 },

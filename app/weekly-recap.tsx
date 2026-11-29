@@ -22,6 +22,12 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
+import { PlainNote } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { forced } from '@/features/noBoxes/demoForce';
+
+/** No boxes (features/noBoxes): a quiet week in plain words, no card or disc, the way back one ink button. */
+const PLAIN = noBoxes(31);
 
 const ACTIONS: { key: StoryAction; label: string; spoken: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
   { key: 'instagram', label: 'Stories', spoken: 'Share to Instagram Stories', icon: 'logo-instagram' },
@@ -80,12 +86,16 @@ export default function WeeklyRecap() {
   const restCard = (heading: string, words: string) => (
     <View style={styles.body}>
       {/* The page's own title already says which week: the card is the mark, the words and one way back on court. */}
+      {PLAIN ? (
+        <PlainNote size="md" style={styles.plainNote} title={heading} body={words} action={{ label: 'Find a hit', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }} />
+      ) : (
       <View style={styles.rest}>
         <View style={styles.restDisc}><HitGlyph size={26} color={colors.brand} /></View>
         <Text accessibilityRole="header" style={styles.restTitle}>{heading}</Text>
         <Text style={styles.restLine}>{words}</Text>
         <View style={styles.restButton}><Button label="Find a hit" onPress={() => { requestSection('/discuss', 'players'); goToTab('/discuss'); }} full /></View>
       </View>
+      )}
       <FriendsOnStreak />
     </View>
   );
@@ -98,7 +108,7 @@ export default function WeeklyRecap() {
   }
 
   // A rest week: the week before, and a way back on court.
-  if (!recap.sessions) {
+  if (!recap.sessions || forced('rest-week')) {
     return (
       <Screen title={title} subtitle={weekRange(week)} compactTitle onBack={() => goBack('/your-sessions')} bar={false}>
         {restCard('A quiet week', `You played ${duration(recap.prevMinutes)} the week before.`)}
@@ -160,6 +170,8 @@ const styleDefinitions = StyleSheet.create({
   restLine: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   restButton: { marginTop: spacing.md, alignSelf: 'stretch' },
   pressed: { opacity: PRESS_DIM },
+  // No boxes: the note leads the page from its top; the friends' streaks are the next section, a section's step below.
+  plainNote: { paddingTop: spacing.sm, paddingBottom: spacing.xl },
   actions: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, marginTop: spacing.sm },
   action: { alignItems: 'center', gap: 6, width: 64 },
   actionCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

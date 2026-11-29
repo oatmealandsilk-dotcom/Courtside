@@ -102,6 +102,13 @@ import { ACTIVITIES_LOOK, isGalleryLook } from '@/features/activity/feedLooks/ac
 import { simAction } from '@/lib/simDriver';
 import { ActivitiesList, hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
 import { inActivitiesGallery, reachable, unfinishedClip, useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
+import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { forced } from '@/features/noBoxes/demoForce';
+
+/** No boxes (features/noBoxes): For you's last pages (#4) and an empty group (#5) as plain words, no card, wash or tile. */
+const PLAIN = noBoxes(4);
+const PLAIN_GROUP = noBoxes(5);
 
 /**
  * The heart that blooms when you double tap a clip.
@@ -2039,6 +2046,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Kept quiet on purpose: a dark page nobody is told about, found only by
   // scrolling all the way down.
   // Activities' own last page (Oct 4, owner): a soft card to land on rather than a hard stop.
+  // No boxes: For you's last pages place their words as PlainPage does, in the height the top row and the bar leave.
+  const plainEndRoom = { paddingTop: insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT, paddingBottom: barInset };
   const caughtUp = (
     <View key="caught-up" style={styles.endPage}>
       <View style={styles.endCard}>
@@ -2076,15 +2085,21 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     const last = !below.some((i) => i.type === 'post' || i.type === 'question' || i.type === 'hit');
     const label = below.some((i) => i.type === 'post') ? 'Earlier posts' : 'More from the community';
     return (
-      <View key={CAUGHT_UP} style={styles.endPage}>
-        <View style={styles.endCard}>
-          <Wash height={300} strength={0.65} fade={colors.surface} />
-          <View style={styles.endTile}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>
+      <View key={CAUGHT_UP} style={[styles.endPage, PLAIN && [styles.plainEndPage, plainEndRoom]]}>
+        {PLAIN ? <View style={styles.plainAbove} /> : null}
+        <View style={PLAIN ? styles.plainEnd : styles.endCard}>
+          {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
+          {PLAIN ? null : <View style={styles.endTile}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
           <View style={styles.caughtWords}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.endTitle}>You're all caught up</Text>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endBody}>{`You've seen all new posts from ${pastDays(caughtUpDays)}.`}</Text>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={[styles.endTitle, PLAIN && styles.plainEndTitle]}>You're all caught up</Text>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>{`You've seen all new posts from ${pastDays(caughtUpDays)}.`}</Text>
           </View>
-          {last ? (
+          {last && PLAIN ? (
+            <PlainActions align="start" style={styles.plainEndActions}>
+              <InkButton label="Share something" onPress={() => router.push('/compose')} />
+              <TextAction label="↑ Back to the top" tone="muted" onPress={() => pager.current?.scrollToTop()} />
+            </PlainActions>
+          ) : last ? (
             <View style={styles.endActions}>
               <Button label="Share something" onPress={() => router.push('/compose')} full />
               <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
@@ -2100,25 +2115,36 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
             </View>
           )}
         </View>
+        {PLAIN ? <View style={styles.plainBelow} /> : null}
       </View>
     );
   };
   // With nothing you have seen under "You're all caught up", it is the last page itself (no second card after it).
   const lineLast = !scope && feed.length > 0 && feed[feed.length - 1].type === 'caught-up';
   const endPage = (
-    <View key="the-end" style={styles.endPage}>
-      <View style={styles.endCard}>
-        <Wash height={300} strength={0.65} fade={colors.surface} />
-        <View style={styles.endTile}><MarkDraw size={30} /></View>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endTitle}>You found the bottom of CourtSide.</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endBody}>Almost nobody scrolls this far. You are one of the first people ever on here — remember this page, it will mean something later.</Text>
-        <View style={styles.endActions}>
-          <Button label="Leave something here" onPress={() => router.push('/compose')} full />
-          <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
-            <Text style={styles.endBack}>↑ Back to the top</Text>
-          </Pressable>
-        </View>
+    <View key="the-end" style={[styles.endPage, PLAIN && [styles.plainEndPage, plainEndRoom]]}>
+      {PLAIN ? <View style={styles.plainAbove} /> : null}
+      <View style={PLAIN ? styles.plainEnd : styles.endCard}>
+        {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
+        {PLAIN ? null : <View style={styles.endTile}><MarkDraw size={30} /></View>}
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endTitle, PLAIN && styles.plainEndTitle]}>You found the bottom of CourtSide.</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>Almost nobody scrolls this far. You are one of the first people ever on here — remember this page, it will mean something later.</Text>
+        {PLAIN ? (
+          <PlainActions align="start" style={styles.plainEndActions}>
+            <InkButton label="Leave something here" onPress={() => router.push('/compose')} />
+            <TextAction label="↑ Back to the top" tone="muted" onPress={() => pager.current?.scrollToTop()} />
+          </PlainActions>
+        ) : null}
+        {PLAIN ? null : (
+          <View style={styles.endActions}>
+            <Button label="Leave something here" onPress={() => router.push('/compose')} full />
+            <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
+              <Text style={styles.endBack}>↑ Back to the top</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
+      {PLAIN ? <View style={styles.plainBelow} /> : null}
     </View>
   );
 
@@ -2142,11 +2168,21 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   return (
     <TopBandContext.Provider value={banded ? TOP_BAND_DROP : 0}>
     <View style={styles.root}>
-      {!ready || !feed.length ? (
-        <View style={[styles.emptyWrap, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
+      {!ready || !feed.length || (!!scope?.groupId && forced('group-empty')) ? (
+        <View style={[styles.emptyWrap, PLAIN_GROUP && scope?.groupId && ready && styles.plainEndPage, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
           {scope?.groupId && ready ? (
             // An empty group: its face, one line, and the two things to do about it.
             // Its feed is everything its members post, so more people is the way to fill it.
+            PLAIN_GROUP ? (
+              <PlainPage groupStyle={styles.plainGroupEmpty}>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.plainEndTitle}>When members post, it shows up here</Text>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainEndBody}>{`${groupName ?? 'A group'}’s feed shows everything its members post.`}</Text>
+                <PlainActions align="start" style={styles.plainEndActions}>
+                  <InkButton label="Invite people" onPress={() => router.push({ pathname: '/group-invite', params: { id: scope.groupId } })} />
+                  <TextAction label="Post something" onPress={() => router.push('/compose')} />
+                </PlainActions>
+              </PlainPage>
+            ) : (
             <View style={styles.groupEmpty}>
               <GroupTile name={groupName ?? 'Group'} look={app.feedGroups.find((g) => g.id === scope.groupId)?.look} size={72} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.groupEmptyTitle}>When members post, it shows up here</Text>
@@ -2156,8 +2192,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                 <Button label="Post something" variant="secondary" onPress={() => router.push('/compose')} full />
               </View>
             </View>
+            )
           ) : (
             <EmptyState
+              inset
               title={scope?.groupId ? 'Loading the group' : scope?.activities ? (ready ? 'No activities yet' : 'Loading activities') : scope ? 'Nothing here yet' : ready && !awaitingSeen ? 'Your court is quiet' : 'Loading your clips'}
               body={scope?.activities ? 'Log a session after you play, or follow players, and their sessions show up here.' : scope || awaitingSeen ? undefined : instantsOn ? 'Be the first on it: a clip, a photo, or an Instant after you play.' : 'Be the first on it: a clip or a photo after you play.'}
               // "Log a session" opens the log sheet itself (Oct 5: it opened the + menu).
@@ -2171,7 +2209,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
           {/* Pull-to-refresh is for phones: the app and a phone's browser (`phone`, above). Asking
               isDesktopBrowser() alone took it off the iPhone app: the app has no browser to read,
               so the check answered "computer" there, and the pull strip was never built. */}
-          <VerticalPager ref={pager} key={visit} initialIndex={active} onIndex={setActive} onSwiped={onSwiped} onReach={reachFirst ? onReach : undefined} row={topRow || rowed ? liveRow : undefined} onRefresh={scope || !phone ? undefined : refreshFeed} pullTop={topRow ? TOP_BAND_TOP + (TOP_BAND_HEIGHT - 44) / 2 : 0} pullAlign={topRow ? 'left' : 'center'} pullHeader={scope ? undefined : <BrandMark size={topRow ? 22 : 40} />}
+          <VerticalPager ref={pager} key={visit} initialIndex={!scope && forced('feed-end') ? feed.length : !scope && forced('feed-challenge') ? Math.max(0, feed.findIndex((i) => i.type === 'challenge')) : active} onIndex={setActive} onSwiped={onSwiped} onReach={reachFirst ? onReach : undefined} row={topRow || rowed ? liveRow : undefined} onRefresh={scope || !phone ? undefined : refreshFeed} pullTop={topRow ? TOP_BAND_TOP + (TOP_BAND_HEIGHT - 44) / 2 : 0} pullAlign={topRow ? 'left' : 'center'} pullHeader={scope ? undefined : <BrandMark size={topRow ? 22 : 40} />}
             looks={followLive ? followLooks : undefined} startEarly={swipeFollow} onHead={swipeFollow ? headStore.set : undefined}>
             {[...feed.map((item, index) => {
               const distance = Math.abs(index - active);
@@ -2779,6 +2817,16 @@ const styleDefinitions = StyleSheet.create({
   endPage: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   // Centred in its page on every screen size (it sat to the left on a wide computer window).
   endCard: { ...lift, alignSelf: 'center', maxWidth: 520, width: '100%', gap: spacing.lg, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  // No boxes: a whole page of the feed states one thing, so it is placed as PlainPage places one (its top a third
+  // of the way down the height the top row and the bar leave), on the page's own 16 margin, with a page's headline.
+  plainEndPage: { alignItems: 'stretch', justifyContent: 'flex-start' },
+  plainAbove: PLAIN_ABOVE,
+  plainBelow: PLAIN_BELOW,
+  plainEnd: { alignSelf: 'center', maxWidth: PLAIN_MEASURE, width: '100%' },
+  plainEndTitle: { ...plainText.titleXl },
+  plainEndBody: { ...plainText.bodyLg },
+  plainEndActions: { marginTop: spacing.xl },
+  plainGroupEmpty: { width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.lg },
   endTile: { width: 56, height: 56, borderRadius: radius.lg, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   endTitle: { ...typography.title, color: colors.text },
   endBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },

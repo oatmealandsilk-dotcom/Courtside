@@ -12,7 +12,7 @@ import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/Fo
 import { LevelPill } from '@/components/LevelPill';
 import { useNearCourts } from '@/components/place/CourtsNear';
 import { Avatar, Button } from '@/components/ui';
-import { QuietButton, SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { QuietButton, SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
@@ -49,6 +49,12 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
+import { forced } from '@/features/noBoxes/demoForce';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
+
+/** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
+const PLAIN = noBoxes(22);
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(Easing.out(Easing.cubic));
 
@@ -94,6 +100,7 @@ export default function FirstMove() {
   const styles = useThemedStyles(styleDefinitions);
   // Clear of the status bar and the home bar, the same as every page before the app.
   const space = useGateSpace();
+  const foot = useFootEdge();
   const { currentUser, currentUserId, users, lastSeen, followingIds, followRequests, blockedIds, blockedMeIds, coaches, actions } = useApp();
   const { findable } = useFindable();
   const { leave, curtain } = useLeave();
@@ -224,7 +231,7 @@ export default function FirstMove() {
           .forEach(({ u, c }) => { if (list.length < MOST) list.push({ user: u, meta: c.headline, section: 'coaches' }); });
       }
     }
-    setPicks(list);
+    setPicks(forced('first-move-empty') ? [] : list);
   }, [picks, currentUser, adult, heard, waited, city, cityPending, near, suggested, followingIds, inviter, overApp, fills, fillPending, cityFill, teens, coaches, users, blockedIds, blockedMeIds, currentUserId, findable]);
   const empty = !!picks && !picks.length;
 
@@ -315,7 +322,17 @@ export default function FirstMove() {
       </Pressable>
     );
     const sectionLabel = (section: Pick['section']) => (section === 'city' ? `Most active in ${homeCityName ?? cityName ?? 'your city'}` : section === 'coaches' ? 'Coaches' : null);
-    const ways = (
+    // No boxes: with nobody to suggest, inviting is the page's point: an ink button, Search by @handle as words beside it.
+    const plainInvite = PLAIN && empty;
+    const ways = plainInvite ? (
+      <>
+        <PlainActions align="start" style={styles.plainInvite}>
+          <InkButton label={inviteLabel} onPress={() => { void share(); }} />
+          <TextAction label="Search by @handle" tone="muted" onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} />
+        </PlainActions>
+        {contacts && adult ? contactsRow : null}
+      </>
+    ) : (
       <>
         <View style={empty ? null : styles.v2InviteGap}>
           <QuietButton label={inviteLabel} icon="paper-plane-outline" onPress={() => { void share(); }} />
@@ -330,7 +347,7 @@ export default function FirstMove() {
     return (
       <View style={styles.root}>
         <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top }]}>
+        <ScrollView {...foot.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, styles.v2Scroll, { paddingTop: setupCount ? space.header : space.top }]}>
           {setupCount ? <Animated.View entering={enter(0)} style={styles.v2Bar}><SetupProgress count={setupCount} /></Animated.View> : null}
           <Animated.View entering={enter(0)} style={styles.head}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : 'People you may know'}</Text>
@@ -377,7 +394,7 @@ export default function FirstMove() {
           </Animated.View>
         </ScrollView>
         <Animated.View entering={enter(2)}>
-          <SetupFooter primary={{ label: finishLabel, onPress: () => done(null) }} />
+          <SetupFooter edge={foot.under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />
         </Animated.View>
         <StatusShade wash={setupLook.wash} />
         {curtain}
@@ -388,7 +405,7 @@ export default function FirstMove() {
   return (
     <View style={styles.root}>
       <Wash height={420} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingTop: space.top }]}>
+      <ScrollView {...foot.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingTop: space.top }]}>
         {setupCount ? <Animated.View entering={enter(0)}><SetupProgress count={setupCount} /></Animated.View> : null}
         <Animated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>People you may know</Text>
@@ -430,7 +447,7 @@ export default function FirstMove() {
               </Pressable>
             </View>
           ) : null}
-          <View style={[styles.card, (picks === null || empty) && styles.main]}>
+          <View style={[styles.card, (picks === null || empty) && styles.main, PLAIN && empty && styles.plainMain]}>
             {picks === null ? (
               <View style={styles.waiting}><ActivityIndicator color={colors.textFaint} /></View>
             ) : picks.length ? (
@@ -451,13 +468,13 @@ export default function FirstMove() {
               // Nobody to offer yet: bring the people you play with.
               <Animated.View entering={FadeIn.duration(220)} style={{ gap: spacing.lg }}>
                 <View style={styles.mainHead}>
-                  <View style={styles.tile}><Ionicons name={adult ? 'paper-plane' : 'people'} size={20} color={colors.brand} /></View>
+                  {PLAIN ? null : <View style={styles.tile}><Ionicons name={adult ? 'paper-plane' : 'people'} size={20} color={colors.brand} /></View>}
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mainTitle}>{adult ? 'Bring your hitting partners' : FRIENDS_TITLE}</Text>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mainBody}>{!adult ? FRIENDS_LINE : court ? `Send your link. It opens on ${court.name}.` : 'Send your link. Whoever joins follows you.'}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.mainTitle, PLAIN && styles.plainTitle]}>{adult ? 'Bring your hitting partners' : FRIENDS_TITLE}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.mainBody, PLAIN && styles.plainBody]}>{!adult ? FRIENDS_LINE : court ? `Send your link. It opens on ${court.name}.` : 'Send your link. Whoever joins follows you.'}</Text>
                   </View>
                 </View>
-                <Button label="Share my link" onPress={() => { void share(); }} full />
+                {PLAIN ? <View style={{ alignItems: 'flex-start' }}><InkButton small label="Share my link" onPress={() => { void share(); }} /></View> : <Button label="Share my link" onPress={() => { void share(); }} full />}
               </Animated.View>
             )}
           </View>
@@ -495,7 +512,7 @@ export default function FirstMove() {
       {/* Continue, always in reach: following anyone is optional. */}
       {/* Setup's bottom, the same on every setup page (Oct 20 sweep). */}
       <Animated.View entering={enter(4)}>
-        <SetupFooter primary={{ label: setupCount && setupCount.index === setupCount.total - 1 ? 'Finish' : 'Continue', onPress: () => done(null) }} />
+        <SetupFooter edge={foot.under} primary={{ label: setupCount && setupCount.index === setupCount.total - 1 ? 'Finish' : 'Continue', onPress: () => done(null) }} />
       </Animated.View>
       {/* What scrolls up stops at the status bar instead of running under the clock. */}
       <StatusShade wash={{ height: 420 }} />
@@ -514,6 +531,10 @@ const styleDefinitions = StyleSheet.create({
   // The prompt card, the same as "You're early" and "Looking for someone to play?" on Find Players.
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   main: { padding: spacing.lg },
+  plainMain: { backgroundColor: 'transparent', boxShadow: 'none', paddingHorizontal: 0 },
+  plainTitle: { ...plainText.titleMd },
+  plainInvite: { marginTop: spacing.xs },
+  plainBody: { ...plainText.bodyMd },
   waiting: { height: 120, alignItems: 'center', justifyContent: 'center' },
   mainHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // The icon on Dim Green, one tile for both cards here and for the cards on Find Players.

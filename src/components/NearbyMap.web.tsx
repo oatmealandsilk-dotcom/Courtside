@@ -11,6 +11,9 @@ import { loadCardShots } from '@/components/map/cardShot';
 import { loadMapCss } from '@/components/map/mapCss';
 import { Button } from '@/components/ui';
 import { colors, radius, spacing, typography } from '@/theme';
+import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
+import { forced } from '@/features/noBoxes/demoForce';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 export type { NearbyMapProps };
 
@@ -63,6 +66,8 @@ export function nearbyMapSettled(): Promise<void> {
 
 const WebMap = lazy(() => loadMap().then((m) => {
   try { sessionStorage.removeItem(RELOADED); } catch {}
+  // For the no-boxes pictures only (demo website, ?force=map-fail): as if the engine never came.
+  if (forced('map-fail')) return { default: MapUnavailable };
   return { default: m.NearbyMap };
 }, () => {
   // A tab left open across an update asks for the old file, which is gone:
@@ -108,6 +113,17 @@ function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
       </Pressable>
     );
   }
+  // No boxes: the words at the left, Go back in ink. A page that states one thing, placed as one
+  // (PlainPage), with the same headline and button as its sibling pages (Something went wrong, Could not load).
+  if (noBoxes(41)) {
+    return (
+      <View style={[styles.fill, styles.plainFill]}>
+        <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <PlainNote size="xl" title="The map didn’t load" body="Check your connection, then refresh the page." action={onBack ? { label: 'Go back', onPress: onBack } : null} />
+        </PlainPage>
+      </View>
+    );
+  }
   return (
     <View style={expanded ? styles.fill : styles.card}>
       <Text style={styles.title}>The map didn’t load</Text>
@@ -122,4 +138,5 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
   title: { ...typography.bodyStrong, color: colors.text, textAlign: 'center' },
   body: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
+  plainFill: { alignItems: 'stretch', justifyContent: 'flex-start', paddingVertical: 0 },
 });

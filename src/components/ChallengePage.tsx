@@ -13,6 +13,8 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
+import { InkButton, TextAction } from '@/components/plain/Plain';
+import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /**
  * Enters the challenge: the Create box opens straight onto your videos (a
@@ -57,12 +59,22 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
           </View>
           {entries.length ? (
             <ChallengeEntries entries={(featured.length ? featured : entries).slice(0, 3)} />
+          ) : noBoxes(47) ? (
+            // No boxes: the same line as plain words, no dashed box or icon around it.
+            <Text style={styles.plainEmpty}>No entries yet. Yours could be the first.</Text>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="videocam-outline" size={20} color={colors.textFaint} />
               <Text style={styles.emptyText}>No entries yet. Yours could be the first.</Text>
             </View>
           )}
+          {noBoxes(47) ? (
+            // No boxes: ink, sized to its words, and See all as words.
+            <View style={styles.plainActions}>
+              <InkButton label={posting ? 'Your entry is posting…' : 'Enter with a clip'} accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`} disabled={posting} onPress={() => enterChallenge(challenge)} />
+              {entries.length ? <TextAction label={entries.length > 3 ? `All ${entries.length}` : 'See all'} accessibilityLabel={`See all ${entries.length} entries`} onPress={() => router.push('/challenge')} /> : null}
+            </View>
+          ) : (
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
@@ -81,6 +93,7 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
               </Pressable>
             ) : null}
           </View>
+          )}
           {last ? <Text style={styles.last}>Last week, {last.title.toLowerCase()}: won by @{last.handle}</Text> : null}
         </View>
       </View>
@@ -100,7 +113,10 @@ const styleDefinitions = StyleSheet.create({
   tag: { ...font('600'), color: colors.text },
   empty: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, borderRadius: corner(20), borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
   emptyText: { ...typography.small, color: colors.textMuted, flex: 1 },
+  plainEmpty: { ...typography.body, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },
+  // The answer a generous step under the words (the column's 16 and 8 more), the words a tight group above it.
+  plainActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
   primaryBusy: { opacity: 0.6 },
   primaryText: { ...typography.bodyStrong, color: colors.brandInk },
