@@ -49,7 +49,7 @@ import { keptAvgHr, keptKcal, readManualStats, wholeNumber, type ManualRead } fr
 import { ManualStats } from '@/components/session/ManualStats';
 import { useHealthChoice } from '@/features/activity/useHealthChoice';
 import type { CardPerson } from '@/components/session/SessionCard';
-import { KIND_LABEL, activityDay, activityHour, fromWho, loggedLabel, sessionTitle } from '@/features/activity/format';
+import { KIND_LABEL, activityDay, activityHour, fromWho, loggedLabel, sessionOnly, sessionTitle } from '@/features/activity/format';
 import { isTennisActivity, workoutName } from '@/features/activity/workouts';
 import { canTagKind } from '@/features/activity/sessionTags';
 import { shareAction, showLogged, useTrackerSession } from '@/features/activity/useTrackerSession';
@@ -73,6 +73,9 @@ import { colors, radius, spacing, typography, font } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { askSheet } from '@/features/community/sheetAsk';
+import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -112,6 +115,15 @@ const WITH_DRILLS: typeof KINDS = [...KINDS.slice(0, 2), { value: 'drills', labe
 // nothing to close down to: it is swapped for the tabs rather than left under them.
 // (Discover in the Feed's place, DISCOVER: its Posts, where your post goes first once it lands.)
 const landOnFeed = () => { askDiscoverPosts(); if (router.canDismiss()) goHome(); else router.replace('/(tabs)'); };
+/**
+ * After a post (not to a group): where it shows. On the iPhone with Discover (DISCOVER), a session with no photo or clip
+ * is never in Discover's Posts: it lands on Community's activity instead, the sheet up full, where it is (as the posting
+ * strip's "tap to see it" takes it). Everything else, and everywhere else, as landOnFeed.
+ */
+const landAfterPost = (post: Parameters<typeof sessionOnly>[0]) => {
+  if (DISCOVER && sessionOnly(post)) { askSheet('full'); goToTab('/discuss'); return; }
+  landOnFeed();
+};
 /**
  * Closing without posting: back to the page underneath, or, when this is the
  * first page open (a lock-screen alert, a link, a reload), to the tabs; a
@@ -1060,7 +1072,7 @@ function Compose() {
         session,
       }, { quiet: shareAfter });
       const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
-      if (shareTo) openGroupFeed(shareTo); else landOnFeed();
+      if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: openedClip ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label });
       // Then the Share session screen over the feed, Strava's way (sharesAfter). It says "Posted" itself, so no note does (quiet).
       if (shareAfter) openShareAfterPost(postId);
       // Said once the post has actually landed, never while it is still going up (or if it fails).
@@ -1102,7 +1114,7 @@ function Compose() {
     // The first post is the moment to ask who they hit with, but only after
     // they have seen it go up: a light nudge on the feed, not a whole screen.
     const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
-    if (shareTo) openGroupFeed(shareTo); else landOnFeed();
+    if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: mode === 'clip' ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label });
     // With a session on it, the Share session screen over the feed (sharesAfter), as above.
     if (shareAfter) openShareAfterPost(postId);
     if (firstPost) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Your first post is up', body: 'Tap to invite the people you hit with.', icon: 'people-outline', href: '/invite?first=1' }), 1800));
@@ -1191,7 +1203,8 @@ function Compose() {
     celebrate('share');
     const shareId = shareAfter ? postId : undefined;
     if (shareId) setUploadAside(shareId, true);
-    leaveAfter(() => { landOnFeed(); if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
+    const posted = { kind: openedClip ? 'clip' : 'note', session: postSession ?? undefined, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label };
+    leaveAfter(() => { landAfterPost(posted); if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
     const next = afterLog(freshLog ? logId : undefined, shareInput, day, shareInput.minutes ?? baseMinutes);
     const record = freshLog ? next.record : null;
     // Said once the post has actually landed, never while it is still going up (or if it fails).

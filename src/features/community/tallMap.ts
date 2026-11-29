@@ -101,9 +101,10 @@ export interface SheetRests { low: number; mid: number; full: number }
  *  - `midH`: at its middle rest (the handle, Open to hit, what sits under it, and the first activity's header), measured;
  *    never so tall that less than SHEET_MAP_LEAST of the map shows above it.
  * `still` (a search under way, the map laid aside) keeps where the map starts as it was. Null rests until all of it is
- * known (the map at the card's height meanwhile).
+ * known (the map at the card's height meanwhile). `cover`: how much of the map's foot the sheet and the bar cover at the
+ * middle rest as it really is (the middle height after its limit), for centring the map in what shows; 0 until known.
  */
-export function useSheetMap(on: boolean, { lowH, midH, still }: { lowH: number; midH: number; still: boolean }): { height: number | undefined; rests: SheetRests | null; barTop: number; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+export function useSheetMap(on: boolean, { lowH, midH, still }: { lowH: number; midH: number; still: boolean }): { height: number | undefined; rests: SheetRests | null; cover: number; barTop: number; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
   const [slotY, setSlotY] = useState(0);
   const [paneH, setPaneH] = useState(0);
@@ -126,5 +127,7 @@ export function useSheetMap(on: boolean, { lowH, midH, still }: { lowH: number; 
     const mid = Math.max(0, Math.min(Math.round(Math.min(midH, midMost) - lowH), full));
     rests = { low: 0, mid, full };
   }
-  return { height, rests, barTop, onSlotLayout, onPaneHeight: setPaneH };
+  // At the middle rest the sheet stands lowH + mid above the bar's top.
+  const cover = rests ? barTop + lowH + rests.mid : 0;
+  return { height, rests, cover, barTop, onSlotLayout, onPaneHeight: setPaneH };
 }

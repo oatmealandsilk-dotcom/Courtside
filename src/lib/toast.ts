@@ -12,6 +12,11 @@ export interface ToastMessage {
   /** Where a tap on the toast goes. */
   href?: string;
   /**
+   * With href '/': the post the tap is about ("Posted"). On the iPhone with Discover it is brought up where it shows
+   * (revealPost: the top of Discover's Posts, a group's own feed, or Community's activity for a session without a photo).
+   */
+  reveal?: string;
+  /**
    * A mark drawn in a brand-coloured disc instead of the plain icon:
    * 'session' (the zone bars, "Tennis detected"), 'logged' (a tick that
    * draws itself, "Logged"), 'flyby' (two people, "3 others were at Alder

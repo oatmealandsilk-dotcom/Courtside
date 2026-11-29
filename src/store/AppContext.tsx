@@ -269,11 +269,11 @@ function withNotification(
  */
 function celebratePosted(
   state: AppState,
-  entry: { userId: ID; targetId: ID; targetKind: NotificationTarget; preview: string; title: string; body: string; href: string; icon: string; quiet?: boolean },
+  entry: { userId: ID; targetId: ID; targetKind: NotificationTarget; preview: string; title: string; body: string; href: string; icon: string; quiet?: boolean; reveal?: ID },
 ): AppState {
   haptics.reward();
   // The posting strip has already said it landed; no banner on top of that.
-  if (!entry.quiet) toast.show({ title: entry.title, body: entry.body, href: entry.href, icon: entry.icon });
+  if (!entry.quiet) toast.show({ title: entry.title, body: entry.body, href: entry.href, icon: entry.icon, reveal: entry.reveal });
   const notification: Notification = {
     id: nextId('n'),
     userId: entry.userId,
@@ -5315,7 +5315,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
         title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
         body: post.groupId ? 'It is in the group’s feed.' : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
-        href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark',
+        href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark', reveal: post.id,
       };
       // A carousel's later photos are sent after the cover, each its own file.
       const extraPhotos = (post.imageUrls ?? []).slice(1);

@@ -18,7 +18,8 @@ import { ZoneGlyph } from '@/components/session/ZoneGlyph';
 import { DrawnTick } from '@/components/session/DrawnTick';
 import { RECORD_ICON } from '@/features/records/records';
 import { useBelowBanner } from '@/features/messages/bannerSpace';
-import { requestScrollToTop } from '@/features/navigation/scrollToTop';
+import { requestScrollToTop, revealPost } from '@/features/navigation/scrollToTop';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { closed, onWithdraw, useToast, type ToastClosed, type ToastMessage } from '@/lib/toast';
@@ -218,8 +219,10 @@ export function Toast() {
     hide('tap');
     // Home is a tab, not a page to push: go there and put the feed at the top.
     // (goHome, never '/': that is also the splash screen's address.)
-    // (Discover in the Feed's place, DISCOVER: its Posts, where a post just made sits first.)
-    if (toast.href === '/') { askDiscoverPosts(); goHome(); requestScrollToTop('/'); }
+    // (Discover in the Feed's place, DISCOVER: its Posts, where a post just made sits first; a post Posts never shows, a
+    // group's or a session without a photo, where it does show: revealPost, as the posting strip and the alert do.)
+    if (toast.href === '/' && DISCOVER && toast.reveal) { goHome(); revealPost(toast.reveal); }
+    else if (toast.href === '/') { askDiscoverPosts(); goHome(); requestScrollToTop('/'); }
     else router.push(toast.href as never);
   };
   // A look picked in theme/look.ts (TOAST_LOOK), on the notes that wear it; today's capsule otherwise.

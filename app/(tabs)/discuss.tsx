@@ -280,8 +280,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     setSearch('');
     searchInput.current?.blur();
     setSearching(false);
-    // To the top of the page, never into the pull strip above it (that started a refresh). (One page: the sheet's middle rest, as it opens.)
-    playersRef.current?.scrollTo({ y: DISCOVER ? sheetRestsRef.current?.mid ?? 0 : pageTop, animated: true });
+    // To the top of the page, never into the pull strip above it (that started a refresh). (One page: the sheet's middle
+    // rest, as it opens. With words in the box the sheet is down until the box is empty again, a draw from now, and the
+    // page is only the results' height meanwhile: it goes there once it is back up, below.)
+    if (!DISCOVER) { playersRef.current?.scrollTo({ y: pageTop, animated: true }); return; }
+    const rests = sheetRestsRef.current;
+    if (rests) playersRef.current?.scrollTo({ y: rests.mid, animated: true });
+    else midAfterSearch.current = true;
   };
   const location = useLocationToggle();
   // The check-in zoom (mapGrow): this page is what pushes in toward the map card as it grows into the full map.
@@ -627,7 +632,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   //  - full: the friends' activity, scrolling on (People you may know and the page's other rows among it, as before).
   // Strangers' faces are only ever inside the solid sheet, with "N players free in <town>" (Apple 5.1.2(i)). A finger
   // that lands on the map never moves the sheet (mapHold); a tap on the map opens the full map exactly as before.
-  const sheetPage = DISCOVER && !!currentUser && !isGuest;
+  // (With no city to show, the card that asks for one is short and has its buttons at its foot: no sheet then, the parts
+  // stacked under it as the map-then-activity page has them, so "Add my city" is never under the sheet. `sheetOn` is for
+  // what the page is given for its whole life; `sheetPage` is whether the sheet is up.)
+  const sheetOn = DISCOVER && !!currentUser && !isGuest;
+  const sheetPage = sheetOn && !mapCityless;
   // The low rest's one line, measured (it grows with larger text).
   const [lowLineH, setLowLineH] = useState(0);
   const sheetLowH = SHEET_HANDLE + lowLineH;
@@ -641,6 +650,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   sheetRestsRef.current = sheetRests;
   const restMid = sheetRests?.mid ?? 0;
   const restFull = sheetRests?.full ?? 0;
+  // Cancel out of a search with words in the box (cancelSearch): the sheet to its middle rest as soon as it is back up,
+  // the frame after the page has its height again.
+  const midAfterSearch = useRef(false);
+  useEffect(() => {
+    if (!midAfterSearch.current || restMid <= 0) return;
+    midAfterSearch.current = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => { const r = sheetRestsRef.current; if (r) playersRef.current?.scrollTo({ y: r.mid, animated: true }); }));
+  }, [restMid]);
   // The map's size: the sheet's (one page) or the map-then-activity page's.
   const mapSize = DISCOVER ? sheetMap : homeMap;
   // The search and the map, held still behind the sheet as it moves (and as an iPhone's bounce stretches the page at its
@@ -656,6 +673,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // The low rest's line lies over Open to hit (and what is under it) on the sheet's own ground, and gives way to it over
   // the first half of the rise to the middle rest: at the low rest no face shows, not even under the glass bar.
   const lowCover = useAnimatedStyle(() => ({ opacity: restMid > 0 ? Math.min(1, Math.max(0, 1 - playersY.value / Math.max(1, restMid / 2))) : 0 }));
+  // And below that line down to the screen's foot (the bar's height: sheetLowFoot), over the activity's first rows, which
+  // otherwise showed under and beside the bar at the low rest wherever Open to hit is shorter than the bar is tall (or
+  // not there at all). Outside the list, so it lies over the rows; it rides with the sheet and gives way as the line does.
+  const lowFoot = useAnimatedStyle(() => ({
+    opacity: restMid > 0 ? Math.min(1, Math.max(0, 1 - playersY.value / Math.max(1, restMid / 2))) : 0,
+    transform: [{ translateY: -playersY.value }],
+  }));
   // Whether the sheet is nearer its low rest (that line is what shows): what a tap and a screen reader reach there.
   const [sheetLow, setSheetLow] = useState(false);
   useAnimatedReaction(() => restMid > 0 && playersY.value < restMid / 2, (low, was) => { if (low !== was) runOnJS(setSheetLow)(low); }, [restMid]);
@@ -709,8 +733,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     })
     .onTouchesUp(() => { 'worklet'; mapHold.value = false; })
     .onTouchesCancelled(() => { 'worklet'; mapHold.value = false; })
-    .onFinalize(() => { 'worklet'; mapHold.value = false; }), [mapHold, mapTouch]);
-  const holdOnMap = (slot: React.ReactElement) => (sheetPage ? <GestureDetector gesture={mapHoldGesture}>{slot}</GestureDetector> : slot);
+    .onFinalize(() => { 'worklet'; mapHold.value = false; })
+    // Off while there is no sheet (the card asking for a city): the page then scrolls from it as any page does.
+    .enabled(sheetPage), [mapHold, mapTouch, sheetPage]);
+  // (The same holder whether the sheet is up or not, so the map is never built again when it comes or goes.)
+  const holdOnMap = (slot: React.ReactElement) => (sheetOn ? <GestureDetector gesture={mapHoldGesture}>{slot}</GestureDetector> : slot);
   // The simulator's proof (demo builds only): "sheet at=low|mid|full" puts the sheet there; "sheetinfo" logs its numbers.
   useEffect(() => {
     if (!SIM_DRIVER || !sheetPage || previewSection) return undefined;
@@ -979,7 +1006,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
   const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={{ gap: HEAD_GAP }}>
         {/* (One page, DISCOVER: the search and the map, held still behind the sheet as it moves.) */}
-        <BehindSheet on={sheetPage} style={behindSheet}>
+        <BehindSheet on={sheetOn} style={behindSheet}>
         {/* Cancel beside the box while you search, the way iPhone search boxes do: one tap clears it, puts the keyboard away and brings the map back (Oct 5, owner: "there should be an easier way to exit here"). */}
         {/* (One page: a tap in the box first lowers the sheet to its low rest, so the results start right under the box.) */}
         <View style={styles.searchRow}>
@@ -1003,7 +1030,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // Kept (hidden, not taken down) while you search, so clearing the search finds it already drawn
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
-          ? holdOnMap(<View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? mapSize.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: mapSize.height, onCityless: setMapCityless, ...(sheetPage && restFull > 0 ? { cardCover: sheetMap.barTop + sheetMidH } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{sheetPage ? null : homeStrip}</View>)
+          ? holdOnMap(<View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? mapSize.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: mapSize.height, onCityless: setMapCityless, ...(sheetPage && sheetMap.cover > 0 ? { cardCover: sheetMap.cover } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{sheetPage ? null : homeStrip}</View>)
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
         </BehindSheet>
@@ -1128,7 +1155,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
       follow={homeFollow}
       slots={homeSlots}
-      {...(DISCOVER ? { sheet: sheetRests, hold: sheetPage ? mapHold : undefined } : null)}
+      {...(DISCOVER ? { sheet: sheetRests, hold: sheetOn ? mapHold : undefined } : null)}
     >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
   ) : null;
   return (
@@ -1158,7 +1185,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* First, so everything else covers it: where a phone draws Courts near you's little maps, one at a time, while this page is on show (the chat's own way). */}
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
       {/* Community as one page (DISCOVER): the map's page alone, with no row over it (Discussions is Discover's). */}
-      {DISCOVER ? <View style={styles.onePage}>{homePane}</View> : <>
+      {DISCOVER ? <View style={styles.onePage}>{homePane}{sheetPage ? <Reanimated.View pointerEvents={sheetLow ? 'auto' : 'none'} style={[styles.sheetLowFoot, { height: sheetMap.barTop }, lowFoot]} /> : null}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1296,6 +1323,8 @@ const styleDefinitions = StyleSheet.create({
   sheetUnder: { paddingTop: HEAD_GAP },
   // The low rest's line, over Open to hit on the sheet's own ground (edge to edge, as Open to hit runs), at its top.
   sheetLowCover: { position: 'absolute', top: 0, left: -spacing.lg, right: -spacing.lg, bottom: 0, paddingHorizontal: spacing.lg, backgroundColor: colors.bg },
+  // Under that line at the low rest, from the bar's top to the screen's foot (its height given: the bar's), over the rows.
+  sheetLowFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg },
   sheetLowPress: { minHeight: 44, justifyContent: 'center' },
   sheetLowText: { ...typography.bodyStrong, color: colors.text },
   solidRow: { backgroundColor: colors.bg },

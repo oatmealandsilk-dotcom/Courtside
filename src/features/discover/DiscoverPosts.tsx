@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -12,12 +12,13 @@ import { askSheet } from '@/features/community/sheetAsk';
 import { demotedPosts } from '@/features/feed/demoted';
 import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
 import { rankFeed } from '@/features/feed/rankFeed';
-import { seenOnPhone } from '@/features/feed/seenPosts';
+import { loadSeen, seenOnPhone } from '@/features/feed/seenPosts';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { requestScrollToTop, subscribeReveal } from '@/features/navigation/scrollToTop';
 import { goToTab } from '@/features/navigation/startTab';
 import { requestSection } from '@/features/navigation/swipeOrder';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
@@ -42,11 +43,15 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
+/** How long a deal waits for the server to say what you have seen on other phones, at most (For you's SEEN_WAIT_MS). */
+const SEEN_WAIT_MS = 1500;
+/** Posts comes back dealt afresh, from the top, after the app has been away this long (For you's AWAY_REDEAL_MS). */
+const AWAY_REDEAL_MS = 10 * 60_000;
 
 /** For you's own rule for what it may deal (the Feed's `forYou`), less the people rules (useDiscoverPosts). */
 export const forDiscover = (p: Post) => reachable(p) && !p.groupId && !p.removed && !p.archived && !sessionOnly(p);
 
-/** The posts Posts shows, in its order: dealt once (and again on a pull), as For you is. */
+/** The posts Posts shows, in its order: dealt once (and again on a pull, the fresh load, a return after a while), as For you is. */
 function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post[]; ready: boolean } {
   const { ready, posts, users, comments, followingIds, followEdges, blockedIds, blockedMeIds, mutedIds, currentUserId } = useApp();
   const shown = useMemo(() => {
@@ -55,15 +60,26 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
     const unfollowedPrivate = new Set(users.filter((u) => u.isPrivate && u.id !== currentUserId && !follows.has(u.id)).map((u) => u.id));
     return posts.filter((p) => forDiscover(p) && !hidden.has(p.authorId) && !unfollowedPrivate.has(p.authorId) && !unfinishedClip(p, currentUserId));
   }, [posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId]);
-  // The ranking's scores asked for once the posts are in and again on each pull (an effect, never inside the render).
-  useEffect(() => { if (ready) void loadFeedScores({ userId: currentUserId }); }, [ready, deal, currentUserId]);
+  // Each deal waits (briefly) to know what you have already seen, as For you's does: this phone's own list (read from the
+  // phone) and the server's, for other phones and earlier visits (the ranking's scores, asked afresh for a later deal),
+  // the server at most SEEN_WAIT_MS. Until the first is dealt, Posts shows nothing rather than an order about to change.
+  const [dealtAt, setDealtAt] = useState<{ n: number; user: string | null } | null>(null);
+  useEffect(() => {
+    if (!ready) return undefined;
+    let live = true;
+    const me = currentUserId;
+    void Promise.all([loadSeen(me), Promise.race([loadFeedScores({ userId: me, force: deal > 0 }), new Promise((resolve) => setTimeout(resolve, SEEN_WAIT_MS))])])
+      .then(() => { if (live) setDealtAt((was) => ({ n: (was?.n ?? 0) + 1, user: me })); });
+    return () => { live = false; };
+  }, [ready, deal, currentUserId]);
   // Dealt once (and again on a pull), as For you is: a like or a page arriving never reshuffles what is on screen.
   // (rankFeed puts people you follow first: closeness +6, and +3 when they follow you back, so friends' photos are
-  // lifted here too.) Keyed on the deal only, on purpose.
-  const order = useMemo(() => (ready
+  // lifted here too. What you have seen, this visit or before, on this phone or another, goes below what you have not:
+  // seenOnPhone, which the gallery marks as rows are looked at, and the server's scores.) Keyed on the deal only, on purpose.
+  const order = useMemo(() => (ready && dealtAt && dealtAt.user === currentUserId
     ? rankFeed(shown, [], comments, currentUserId, [], { followingIds, followEdges, users, seen: new Set(), seenOnPhone: seenOnPhone(currentUserId), scores: feedScores(), demoted: demotedPosts() })
       .flatMap((i) => (i.type === 'post' ? [i.post.id] : []))
-    : null), [ready, deal]); // eslint-disable-line react-hooks/exhaustive-deps
+    : null), [ready, dealtAt, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const byId = new Map(shown.map((p) => [p.id, p]));
     const dealt = order ?? [];
@@ -78,7 +94,7 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
     const up = new Set(top.map((p) => p.id));
     return [...top, ...[...mineLater, ...dealt.flatMap((id) => byId.get(id) ?? []), ...theirsLater].filter((p) => !up.has(p.id))];
   }, [shown, order, lifted, currentUserId]);
-  return { list, ready };
+  return { list, ready: order !== null };
 }
 
 /**
@@ -88,7 +104,8 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
  */
 export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<PaneScrollerProps, 'list' | 'children'> & { paused: boolean; preview: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { feedGroups, posts, currentUserId, actions } = useApp();
+  const app = useApp();
+  const { feedGroups, posts, currentUserId, actions, snapshotShown, remoteLoaded } = app;
   // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
   useEffect(() => { if (currentUserId && !preview) void actions.loadFeedGroups(); }, [currentUserId, preview]); // eslint-disable-line react-hooks/exhaustive-deps
   const [deal, setDeal] = useState(0);
@@ -97,6 +114,49 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview, postsIn: ready, start: null, slots: NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);
+  // Opened on the saved copy from last time (the app shows it at once, the server's fresh posts a moment later): when
+  // the fresh load lands, Posts is dealt again, as For you is, so today's posts are not left under every post of
+  // yesterday's. Unless the reader is already down the list: then what is new waits at its end until the next pull, so
+  // nothing above the thumb moves. (Usually long before anyone looks: the app opens on Community.)
+  const { offsetY, scrollRef } = pane;
+  const dealtFromCopy = useRef(false);
+  useEffect(() => { if (!preview && snapshotShown && !remoteLoaded && ready) dealtFromCopy.current = true; }, [preview, snapshotShown, remoteLoaded, ready]);
+  useEffect(() => {
+    if (!remoteLoaded || !dealtFromCopy.current) return;
+    dealtFromCopy.current = false;
+    if ((offsetY?.value ?? 0) > 4) return;
+    setDeal((n) => n + 1);
+  }, [remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Coming back to the app after a while (AWAY_REDEAL_MS) is a new visit, as For you's is: the posts fetched again, the
+  // server asked afresh what you have seen (on any phone), and Posts dealt again from its top. A shorter trip away
+  // leaves every post exactly where it was.
+  const latest = useRef(app);
+  latest.current = app;
+  const awaySince = useRef<number | null>(null);
+  useEffect(() => {
+    if (preview) return undefined;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') { if (awaySince.current === null) awaySince.current = Date.now(); return; }
+      const since = awaySince.current;
+      awaySince.current = null;
+      const data = latest.current;
+      if (since === null || Date.now() - since < AWAY_REDEAL_MS || !data.ready) return;
+      const me = data.currentUserId;
+      void (async () => {
+        // An open on the saved copy is already fetching again as the app comes back: not asked twice.
+        await Promise.all([
+          data.remoteLoaded || !isSupabaseConfigured ? data.actions.refresh({ quiet: true }) : undefined,
+          loadFeedScores({ force: true, userId: me }),
+        ]);
+        if (latest.current.currentUserId !== me) return;
+        setLifted([]);
+        setDeal((n) => n + 1);
+        reopen();
+        scrollRef?.current?.scrollTo({ y: 0, animated: false });
+      })();
+    });
+    return () => sub.remove();
+  }, [preview, reopen, scrollRef]);
   // "Posted — tap to see it" (the posting strip, which has already brought Discover up): your post at the very top and
   // Posts taken there. Kept until the post is on this phone; one that Posts never shows goes where it does show: a
   // group's to that group's feed, a session without a photo to Community's activity (the sheet up).

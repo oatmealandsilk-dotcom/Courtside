@@ -481,6 +481,25 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     const frame = requestAnimationFrame(sheetGo);
     return () => cancelAnimationFrame(frame);
   }, [sheet, sheetGo]);
+  // A rest that moves while the sheet rests on it (the middle rest growing as Open to hit's faces arrive, or shrinking as
+  // "You're early" goes) takes the sheet with it, quietly, so it is never left between its rests, off the picture, until
+  // the next drag. Never while a finger, a glide or a pull has it.
+  const lastRests = useRef<SheetRests | null>(null);
+  useEffect(() => {
+    const was = lastRests.current;
+    lastRests.current = sheet ?? null;
+    if (!sheet || !was || !sheetPlaced.current) return;
+    if (dragging.value || holding.value || gliding.value || busy.current) return;
+    const y = scrollY.value;
+    const to = was.mid !== sheet.mid && Math.abs(y - was.mid) < 1 ? sheet.mid
+      : was.full !== sheet.full && was.full > was.mid && Math.abs(y - was.full) < 1 ? sheet.full
+        : null;
+    if (to === null) return;
+    hush(to);
+    scroller.current?.scrollTo({ y: to, animated: false });
+    here.current = to;
+    scrollMemory.set(memoryKey, to);
+  }, [sheet?.mid, sheet?.full]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The scroller's own setup, the same for the plain scroller and the list form (`list`).
   const scrollProps = {

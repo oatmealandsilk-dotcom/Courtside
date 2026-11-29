@@ -149,7 +149,10 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         keepMounted
         index={sectionIndex}
         panes={[
-          <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'posts'} preview={!!previewSection} />,
+          // A picture of the tab (a thread's swipe back shows Discussions): Posts is never in sight there, so it is an empty
+          // page, never a second ranking of every post run in the middle of the thread opening.
+          previewSection ? <View key="posts" style={styles.standIn} />
+            : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} paused={section !== 'posts'} preview={false} />,
           <PaneScroller key="discussions" memoryKey="discover:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh}>
             <DiscussionsSection tab="/" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
           </PaneScroller>,
@@ -175,6 +178,7 @@ const styleDefinitions = StyleSheet.create({
   sectionWord: { ...typography.bodyStrong, fontSize: 16 },
   section: { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 16 },
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
+  standIn: { flex: 1 },
 });
 
 /** Discover, as a tab of the phone's tab row (TabsPager puts it in the Feed's place), or a picture of it (a thread's swipe back). */

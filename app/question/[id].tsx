@@ -261,7 +261,9 @@ function QuestionDetail() {
   const report = isGuest ? () => afterMenu(() => openJoinSheet('report this', { report: `question:${question.id}` })) : () => confirmReport('thread', () => {
     const asker = users.find((u) => u.id === question.authorId);
     afterReport(actions.reportUser(question.authorId, `question:${question.id}`), asker, actions);
-    goBack('/discuss');
+    // Opened first (a link, an alert: nothing to go back to): to Discussions, where it is (Discover's on the iPhone).
+    if (DISCOVER && !router.canGoBack()) openDiscussions();
+    else goBack('/discuss');
   }, true);
   const edit = question.authorId === currentUserId && !removed ? () => afterMenu(() => router.push({ pathname: '/edit-post', params: { id: question.id, kind: 'question' } })) : undefined;
   // The menu's rows, in this order, only those that apply: Edit (yours), the Question of the week pin and Take down
