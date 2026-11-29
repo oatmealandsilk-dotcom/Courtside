@@ -535,8 +535,8 @@ const BUTTON_CORNER = radius.md;
 
 /** ConfirmHost's own test: a computer's browser gets the wider card. */
 const desktop = isDesktopBrowser();
-/** No boxes (demo only): the plain words and answers; a sheet from the foot on a phone, a plain letter on a computer. */
-const PLAIN = noBoxes();
+/** No boxes: the plain words and answers; a sheet from the foot on a phone, a plain letter on a computer. */
+const PLAIN = noBoxes(6);
 const SHEET = PLAIN && !desktop;
 
 const styleDefinitions = StyleSheet.create({

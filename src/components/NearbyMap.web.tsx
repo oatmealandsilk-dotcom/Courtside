@@ -113,9 +113,9 @@ function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
       </Pressable>
     );
   }
-  // No boxes (demo only): the words at the left, Go back in ink. A page that states one thing, placed as one
+  // No boxes: the words at the left, Go back in ink. A page that states one thing, placed as one
   // (PlainPage), with the same headline and button as its sibling pages (Something went wrong, Could not load).
-  if (noBoxes()) {
+  if (noBoxes(41)) {
     return (
       <View style={[styles.fill, styles.plainFill]}>
         <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>

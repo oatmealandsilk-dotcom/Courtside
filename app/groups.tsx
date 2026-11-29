@@ -111,8 +111,8 @@ export default function Groups() {
       ) : null}
 
       <View style={styles.start}>
-        {/* No boxes (demo only): ink, sized to its words, at the left, not a full-width green slab. */}
-        {noBoxes() ? <View style={{ alignItems: 'flex-start' }}><InkButton label="Start a group" onPress={() => router.push('/group-form')} disabled={full || off} /></View> : <Button
+        {/* No boxes: ink, sized to its words, at the left, not a full-width green slab. */}
+        {noBoxes(44) ? <View style={{ alignItems: 'flex-start' }}><InkButton label="Start a group" onPress={() => router.push('/group-form')} disabled={full || off} /></View> : <Button
           label="Start a group"
           onPress={() => router.push('/group-form')}
           disabled={full || off}

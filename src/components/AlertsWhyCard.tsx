@@ -18,7 +18,7 @@ const TITLE_ID = 'courtside-alerts-why-title';
  * a browser never asks for alerts.
  *
  * Today: the "Who can see you" card's own look (app/map-visibility, design E1), with a short list of
- * reasons in place of its faces. No boxes (demo only, features/noBoxes): the same words on a sheet from
+ * reasons in place of its faces. No boxes (features/noBoxes): the same words on a sheet from
  * the foot, the button at the right sized to its word. On an iPhone, before Apple's own question, it
  * still says Continue and is the one way on (Apple 5.1.1(iv)).
  */
@@ -85,7 +85,7 @@ export function AlertsWhyCard({ words, settings, onlyOn, dimStyle, cardStyle, re
   );
 }
 
-const PLAIN = noBoxes();
+const PLAIN = noBoxes(7);
 
 /** Lines that wrap as a sentence does, never one word alone on the last (as the "Who can see you" card). */
 const EVEN = { lineBreakStrategyIOS: 'push-out', textBreakStrategy: 'balanced' } as const;

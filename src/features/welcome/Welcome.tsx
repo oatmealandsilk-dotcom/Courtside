@@ -15,8 +15,8 @@ import { MOMENTS, MOMENT_H, MOMENT_W, Moment } from './Moments';
 import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
+const PLAIN = noBoxes(18);
 
 /** From this width up (a desktop, a tablet) everything is one centred column, rather than the buttons sitting at the foot of a tall window. */
 const WIDE = 768;

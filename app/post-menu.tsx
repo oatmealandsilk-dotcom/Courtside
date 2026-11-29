@@ -36,8 +36,8 @@ import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): what happened in plain words at the left, the way on at the right. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): what happened in plain words at the left, the way on at the right. */
+const PLAIN = noBoxes(33);
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 

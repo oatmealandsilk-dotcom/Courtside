@@ -182,8 +182,8 @@ export default function AutoLogAsk() {
             {/* Apple 5.1.3: who sees them and exactly what of them, said before the yes. */}
             <Text nativeID={LINE_ID} {...EVEN} style={[styles.cardLine, PLAIN && styles.plainLine, EVEN_WEB]}>{askLine(sourcesWords(currentUserId, detectedActivities), currentUser, teen)}</Text>
             {PLAIN
-              // The small print on the body's own width, a line to each fact.
-              ? <Text style={styles.plainFine}>{'Only friends who follow you back.\nChange anytime in Settings.'}</Text>
+              // The small print on the body's own width.
+              ? <Text {...EVEN} style={[styles.plainFine, EVEN_WEB]}>Only friends who follow you back · change anytime in Settings</Text>
               : <Text {...EVEN} style={[styles.cardLine, styles.cardSmall, EVEN_WEB]}>Only friends who follow you back · change anytime in Settings</Text>}
           </ScrollView>
           {PLAIN ? (
@@ -224,8 +224,8 @@ const CARD_PAD = spacing.lg + spacing.xs;
 /** The button's corner: a step under the card's, as the map's card. */
 const BUTTON_CORNER = radius.md;
 const desktop = isDesktopBrowser();
-/** No boxes (demo only): the plain words and answers; a sheet from the foot on a phone, a plain letter on a computer. */
-const PLAIN = noBoxes();
+/** No boxes: the plain words and answers; a sheet from the foot on a phone, a plain letter on a computer. */
+const PLAIN = noBoxes(8);
 const SHEET = PLAIN && !desktop;
 
 const styleDefinitions = StyleSheet.create({

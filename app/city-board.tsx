@@ -22,8 +22,8 @@ import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the foot's ask as plain words at the left, the way one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the foot's ask as plain words at the left, the way one ink button. */
+const PLAIN = noBoxes(32);
 
 /** The podium's rows are taller, their numbers bigger: the top 3 read first. */
 const PODIUM_H = 74;

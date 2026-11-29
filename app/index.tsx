@@ -190,15 +190,15 @@ export default function Index() {
   // says so and offers another try.
   // A saved copy that does not say you are set up is no answer either: the same page, not setup.
   if (failed) {
-    // No boxes (demo only): the words at the left, no mark on top, Try again in ink and Sign out as words.
-    if (noBoxes()) {
+    // No boxes (#40): the words at the left, no mark on top, Try again in ink and Sign out as words.
+    if (noBoxes(40)) {
       return (
         // A page that states one thing, placed as one (PlainPage), on the gate pages' 24 margin.
         <View style={[styles.splash, { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: spacing.xl }]}>
           <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
           <PlainNote size="xl" title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
             action={{ label: retrying ? 'Trying…' : 'Try again', loading: retrying, onPress: async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } } }}
-            secondary={{ label: 'Log out', onPress: () => leaveGently(() => actions.signOut()) }} />
+            secondary={{ label: 'Sign out', onPress: () => leaveGently(() => actions.signOut()) }} />
           </PlainPage>
         </View>
       );

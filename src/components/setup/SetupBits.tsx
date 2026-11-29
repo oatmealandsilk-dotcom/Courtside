@@ -97,8 +97,8 @@ export function QuietButton({ label, onPress, icon, disabled, loading, dim, acce
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const inactive = !!disabled || !!loading;
-  // No boxes (demo only): the quiet way on as words with its icon, at the left, no grey fill.
-  if (noBoxes()) {
+  // No boxes: the quiet way on as words with its icon, at the left, no grey fill.
+  if (noBoxes(21)) {
     return (
       <Pressable disabled={inactive} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} hitSlop={6} style={({ pressed }) => [styles.plainQuiet, (inactive || !!dim) && styles.quietOff, pressed && styles.linkPressed]}>
         {loading ? <CourtSpinner size={18} ink={colors.text} /> : icon ? <Ionicons name={icon} size={17} color={colors.text} /> : null}
@@ -138,11 +138,11 @@ interface Action { label: string; onPress: () => void; disabled?: boolean; loadi
 export function SetupFooter({ primary, secondary, link, children, quietPrimary = false, edge = false }: {
   primary: Action;
   /**
-   * No boxes (demo only): the step's words run on under the foot (a small phone, large text), so the foot draws a
+   * No boxes: the step's words run on under the foot (a small phone, large text), so the foot draws a
    * hairline on its top edge and the cut line reads as scrolled under it, not dropped. From useFootEdge.
    */
   edge?: boolean;
-  /** No boxes (demo only): the page's own main action sits above (an ink button), so the way on is words here. */
+  /** No boxes: the page's own main action sits above (an ink button), so the way on is words here. */
   quietPrimary?: boolean;
   /** A second choice of equal standing (Connect WHOOP beside Connect Apple Health), full width under the main one. */
   secondary?: Action;
@@ -152,8 +152,8 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
-  // No boxes (demo only): the ways on as words, the main one an ink button at the right sized to its word.
-  if (noBoxes()) {
+  // No boxes: the ways on as words, the main one an ink button at the right sized to its word.
+  if (noBoxes(21)) {
     return (
       // The gate pages' foot (plainFoot): the home bar's inset on a Face ID phone, never less than 16 elsewhere, 8 above it.
       <View style={[styles.footer, edge && styles.plainEdge, { paddingBottom: plainFoot(space.footer - spacing.md) }]}>
@@ -221,7 +221,7 @@ export function useFootEdge() {
     onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => { box.current.y = e.nativeEvent.contentOffset.y; check(); },
     scrollEventThrottle: 32,
   }), [check]);
-  return { under: noBoxes() && under, scroll };
+  return { under: noBoxes(21) && under, scroll };
 }
 
 const styleDefinitions = StyleSheet.create({

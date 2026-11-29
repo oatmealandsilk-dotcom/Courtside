@@ -230,13 +230,13 @@ function SweepBand({ width }: { width: number }) {
 /** The still card when its map did not come after every retry: one quiet message. The card itself takes the tap that tries again. */
 export function MapCardFailed() {
   const styles = useThemedStyles(styleDefinitions);
-  // No boxes (demo only): a placeholder in a fixed frame, so the one place the words are centred, in the frame's
+  // No boxes: a placeholder in a fixed frame, so the one place the words are centred, in the frame's
   // middle: the full map's own wording, and the way on drawn as what it is, a small ink Try again (the card around
   // it takes the tap, as today, and says so to a screen reader; this is its visible mark, not a second button).
-  if (noBoxes()) {
+  if (noBoxes(49)) {
     return (
       <View style={[styles.fill, styles.plainFill, still.fill]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainTitle}>The map didn’t load</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainTitle}>Map didn’t load</Text>
         <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.plainAgain}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainAgainText}>Try again</Text>
         </View>

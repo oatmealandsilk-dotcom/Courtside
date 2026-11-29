@@ -26,8 +26,8 @@ import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
-/** No boxes (demo only, features/noBoxes): a quiet week in plain words, no card or disc, the way back one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): a quiet week in plain words, no card or disc, the way back one ink button. */
+const PLAIN = noBoxes(31);
 
 const ACTIONS: { key: StoryAction; label: string; spoken: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
   { key: 'instagram', label: 'Stories', spoken: 'Share to Instagram Stories', icon: 'logo-instagram' },

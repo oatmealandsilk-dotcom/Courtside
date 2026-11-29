@@ -105,8 +105,9 @@ import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, Plain
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
-/** No boxes (demo only, features/noBoxes): For you's last pages and an empty group as plain words, no card, wash or tile. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): For you's last pages (#4) and an empty group (#5) as plain words, no card, wash or tile. */
+const PLAIN = noBoxes(4);
+const PLAIN_GROUP = noBoxes(5);
 
 /**
  * The heart that blooms when you double tap a clip.
@@ -2183,11 +2184,11 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     <TopBandContext.Provider value={banded ? TOP_BAND_DROP : 0}>
     <View style={styles.root}>
       {!ready || !feed.length || (!!scope?.groupId && forced('group-empty')) ? (
-        <View style={[styles.emptyWrap, PLAIN && scope?.groupId && ready && styles.plainEndPage, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
+        <View style={[styles.emptyWrap, PLAIN_GROUP && scope?.groupId && ready && styles.plainEndPage, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
           {scope?.groupId && ready ? (
             // An empty group: its face, one line, and the two things to do about it.
             // Its feed is everything its members post, so more people is the way to fill it.
-            PLAIN ? (
+            PLAIN_GROUP ? (
               <PlainPage groupStyle={styles.plainGroupEmpty}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.plainEndTitle}>When members post, it shows up here</Text>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainEndBody}>{`${groupName ?? 'A group'}’s feed shows everything its members post.`}</Text>

@@ -26,8 +26,8 @@ import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
-/** No boxes (demo only, features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
+const PLAIN = noBoxes(34);
 
 /*
  * The court page's sections (see PlaceCard). Every section opens the same

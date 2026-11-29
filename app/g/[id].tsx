@@ -29,10 +29,10 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
 
 /**
- * No boxes (demo only, features/noBoxes): the group's head as a profile's is (its picture at the left, the name
+ * No boxes (features/noBoxes): the group's head as a profile's is (its picture at the left, the name
  * and its facts beside it), Join as one ink button sized to its word.
  */
-const PLAIN = noBoxes();
+const PLAIN = noBoxes(27);
 /** The app's ease-out for things settling into place (Fold's curve). */
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
@@ -127,7 +127,7 @@ function GroupPage() {
   if (!group && card === undefined && cardFailed) {
     return (
       <Screen title="Group" compactTitle onBack={() => goBack('/groups')}>
-        <EmptyState icon="cloud-offline-outline" title="This group didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setCardFailed(false); void readCard(); } }} />
+        <EmptyState spot={27} icon="cloud-offline-outline" title="This group didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setCardFailed(false); void readCard(); } }} />
       </Screen>
     );
   }
@@ -137,7 +137,7 @@ function GroupPage() {
   if (!group && !card) {
     return (
       <Screen title="Group" compactTitle onBack={() => goBack('/groups')}>
-        <EmptyState icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group has gone." />
+        <EmptyState spot={27} icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group has gone." />
       </Screen>
     );
   }

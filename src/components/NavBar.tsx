@@ -526,8 +526,8 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               <Ionicons name="person-add-outline" size={22} color={colors.brand} />
             </Pressable>
           ) : (
-            // No boxes (demo only): ink, sized to its words, at the menu's left edge, not a full-width green slab.
-            noBoxes()
+            // No boxes: ink, sized to its words, at the menu's left edge, not a full-width green slab.
+            noBoxes(17)
               ? <InkButton small label="Join CourtSide" style={styles.sidebarJoinPlain} onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'create' } })} />
               : <Button label="Join CourtSide" size="sm" full style={styles.sidebarJoin} onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'create' } })} />
           )

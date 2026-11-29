@@ -22,8 +22,8 @@ import { TextScale } from '@/theme/textScale';
 import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the way in as one ink button sized to its words, Log in as words. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the way in as one ink button sized to its words, the other way in as words. */
+const PLAIN = noBoxes(16);
 
 const spotsText = (n: number) => (n === 1 ? '1 spot left' : `${n} spots left`);
 const DENIED_NOTE = 'Location is off for this site, so here are the soonest hits.';
@@ -223,10 +223,10 @@ export function GuestJoinCard({ title, body, profile = false }: { /** Left out w
       {title ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.plainTitle}>{title}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainBody}>{body}</Text>
       {PLAIN ? (
-        // A note on the page: the way in first at the left, Log in as words after it.
+        // A note on the page: the way in first at the left, the other way in as words after it.
         <PlainActions align="start" style={styles.plainRow}>
           <InkButton label="Create a free account" onPress={toCreate} />
-          <TextAction label="Log in" accessibilityLabel="I already have an account" onPress={toSignIn} />
+          <TextAction label="I already have an account" onPress={toSignIn} />
         </PlainActions>
       ) : <>
       <Button label="Create a free account" full onPress={toCreate} />

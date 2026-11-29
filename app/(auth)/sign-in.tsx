@@ -36,8 +36,8 @@ import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PlainActions, TextAction, plainTex
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): "Check your inbox" as plain words, the answers as words and one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes, #19): "Check your inbox" as plain words, the answers as words and one ink button. */
+const PLAIN = noBoxes(19);
 
 type Mode = 'sign-in' | 'sign-up';
 
@@ -465,10 +465,9 @@ export default function SignIn() {
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
                 We sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
                 {sent.kind === 'reset' ? 'Follow the link to create a new password. It expires in one hour.'
-                  : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : `Follow the link to confirm your email, then ${PLAIN ? 'log in' : 'sign in'} here.`}
+                  : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then sign in here.'}
               </Text>
-              {/* No boxes: "Resend email" sits right under it as its own answer, so the line does not say it twice. */}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>{PLAIN ? 'Didn’t get it? Check your spam folder.' : 'Didn’t get it? Check your spam folder, or resend the email.'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the email.</Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
               {PLAIN ? (
@@ -477,7 +476,7 @@ export default function SignIn() {
                   <PlainActions align="start" style={styles.plainActions}>
                     {canContinue
                       ? <InkButton label={busy ? 'Signing in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
-                      : <InkButton label="Back to log in" onPress={backToForm} />}
+                      : <InkButton label="Back to sign in" onPress={backToForm} />}
                     <TextAction label={(sent.kind === 'reset' ? busy : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? busy : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
                   </PlainActions>
                   {canContinue ? (

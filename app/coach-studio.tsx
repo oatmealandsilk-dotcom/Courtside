@@ -129,16 +129,16 @@ export default function CoachStudio() {
   if (!coach) {
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
-      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} fill={noBoxes() && !loading}>
-        {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : noBoxes() ? (
-          // No boxes (demo only; owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
+      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} fill={noBoxes(45) && !loading}>
+        {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : noBoxes(45) ? (
+          // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
           <PlainPage center>
-            <EmptyState page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply') } : undefined} />
+            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply') } : undefined} />
           </PlainPage>
         ) : (
           <>
-            <EmptyState icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." />
+            <EmptyState spot={45} icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." />
             {!currentUser?.isCoach ? <Button label="Apply to coach" onPress={() => router.push('/coach-apply')} full /> : null}
           </>
         )}

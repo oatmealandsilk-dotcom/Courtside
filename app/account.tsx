@@ -32,8 +32,8 @@ import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): "Password updated" as plain words, no tick tile. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes, #20): "Password updated" as plain words, no tick tile. */
+const PLAIN = noBoxes(20);
 
 type Sheet = 'password' | 'email' | 'delete' | null;
 
@@ -337,7 +337,7 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
               {PLAIN ? null : <View style={styles.doneIcon}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
               <View style={PLAIN ? null : { gap: 6 }}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.pageTitle, PLAIN && styles.plainTitle]}>Password updated</Text>
-                <Text style={[styles.pageLine, PLAIN && styles.plainLine]}>You’re all set. Use your new password the next time you {PLAIN ? 'log in' : 'sign in'}{email ? ` with ${email}` : ''}.</Text>
+                <Text style={[styles.pageLine, PLAIN && styles.plainLine]}>You’re all set. Use your new password the next time you sign in{email ? ` with ${email}` : ''}.</Text>
               </View>
               {/* No boxes: a page, so its one way on sits at the left under the words. */}
               {PLAIN ? <View style={styles.plainActions}><InkButton label="Continue to CourtSide" onPress={() => router.replace('/')} /></View> : <Submit label="Continue to CourtSide" onPress={() => router.replace('/')} />}

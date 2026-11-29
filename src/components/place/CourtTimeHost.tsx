@@ -475,8 +475,8 @@ const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as T
 const CARD_PAD = spacing.lg + spacing.xs;
 const BUTTON_CORNER = radius.md;
 const ROUND = 48;
-/** No boxes (demo only, features/noBoxes): a sheet from the foot, the words left, no court drawing or wash. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): a sheet from the foot, the words left, no court drawing or wash. */
+const PLAIN = noBoxes(9);
 
 const styleDefinitions = StyleSheet.create({
   layer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xxxl },

@@ -32,8 +32,8 @@ import { TextScale } from '@/theme/textScale';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only): a guest's way in is a group of its own, so the next row stands a full step (24) under it. */
-const PLAIN = noBoxes();
+/** No boxes: a guest's way in is a group of its own, so the next row stands a full step (24) under it. */
+const PLAIN = noBoxes(16);
 
 function Coaching() {
   useSimTrace('Coaching');

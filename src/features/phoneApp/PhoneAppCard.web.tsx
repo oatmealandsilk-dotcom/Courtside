@@ -19,8 +19,9 @@ import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText }
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): a plain row on Profile, a plain letter after sign-up. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): a plain row on Profile (#15), a plain letter after sign-up (#14). */
+const PLAIN_ROW = noBoxes(15);
+const PLAIN_WELCOME = noBoxes(14);
 
 /*
  * "Get CourtSide on your iPhone" on the website (Oct 20 sweep, R3: "People
@@ -81,12 +82,12 @@ export function PhoneAppRow({ style }: { style?: object }) {
   useEffect(() => { setClosed(!!currentUserId && kept(rowKey(currentUserId))); }, [currentUserId]);
   if (!(none || forced('phone-app')) || closed || !currentUserId) return null;
   const close = () => { keep(rowKey(currentUserId)); setClosed(true); };
-  if (PLAIN) {
+  if (PLAIN_ROW) {
     // A line on the page between hairlines, not a tinted box: the words, the way there as words, and the ×.
     return (
       <View style={[styles.plainRow, style]}>
         {/* The words are the way there (one tap target, with its ›), and the × beside them: two targets, not three. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Get CourtSide on your iPhone" onPress={open} style={({ pressed }) => [styles.plainRowLink, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={({ pressed }) => [styles.plainRowLink, pressed && { opacity: PRESS_DIM }]}>
           <View style={{ flex: 1 }}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Get CourtSide on your iPhone ›</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>So you hear when someone wants to hit or replies to you.</Text>
@@ -146,8 +147,8 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
       <Animated.View entering={FadeIn.duration(380).easing(RISE)} exiting={FadeOut.duration(220).easing(FALL)} style={[StyleSheet.absoluteFill, styles.dim]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Not now" style={StyleSheet.absoluteFill} onPress={close} />
       </Animated.View>
-      <Animated.View entering={SlideInDown.duration(380).easing(RISE)} exiting={SlideOutDown.duration(220).easing(FALL)} accessibilityViewIsModal style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]}>
-        {PLAIN ? (
+      <Animated.View entering={SlideInDown.duration(380).easing(RISE)} exiting={SlideOutDown.duration(220).easing(FALL)} accessibilityViewIsModal style={[styles.sheet, PLAIN_WELCOME && styles.plainSheet, { paddingBottom: PLAIN_WELCOME ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]}>
+        {PLAIN_WELCOME ? (
           <View style={[styles.inner, styles.plainInner]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.plainTitle}>Get CourtSide on your iPhone</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainBody}>The app tells you when someone near you wants to hit, or replies to you. The website can’t.</Text>

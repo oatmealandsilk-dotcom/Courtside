@@ -16,8 +16,8 @@ import { LESS_AI as LESS_AI_LOOK, corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
 
-/** No boxes (demo only, features/noBoxes): the hand-made row (a small Join at its end, Not now in words), Join in ink. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the hand-made row (a small Join at its end, Not now in words), Join in ink. */
+const PLAIN = noBoxes(44);
 const LESS_AI = LESS_AI_LOOK || PLAIN;
 
 /*
@@ -116,7 +116,7 @@ export function GroupInvitesSection({ onOpen }: {
               ) : null}
               </View>
               {PLAIN ? (
-                // No boxes (demo only): the two answers together at the right, under the words: Not now, then Join in ink.
+                // No boxes: the two answers together at the right, under the words: Not now, then Join in ink.
                 <PlainActions style={styles.plainAnswers}>
                   <TextAction small tone="muted" label={busyHere && !answering?.accept ? 'Not now…' : 'Not now'} accessibilityLabel={`Not now, ${inv.name}`} disabled={!!answering} onPress={() => { void answer(inv, false); }} />
                   <InkButton small label="Join" accessibilityLabel={`Join ${inv.name}`} loading={busyHere && answering?.accept} disabled={!!answering || full} onPress={() => { void answer(inv, true); }} />

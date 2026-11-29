@@ -25,7 +25,7 @@ export default function CoachMemoryRoute() {
   if (!on) {
     return (
       <Screen title="Coach memory" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="sparkles-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
+        <EmptyState spot={46} icon="sparkles-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
       </Screen>
     );
   }
@@ -74,11 +74,11 @@ function CoachMemoryScreen() {
 
   const empty = !memory || (!memory.summary && memory.exchanges.length === 0);
 
-  // No boxes (demo only; owner, Nov 28: "redo 46"), with nothing remembered yet: three parts, each in its own place.
+  // No boxes (owner, Nov 28: "redo 46"), with nothing remembered yet: three parts, each in its own place.
   // What the page is, at the top as its opening line; the empty state centred in the space that is left (a single
   // statement, at its optical middle); and the way out of the AI coach at the foot of the page, on a hairline, as a
   // settings page ends with its account action, not floating under the note.
-  if (noBoxes() && memory !== undefined && (failed || empty)) {
+  if (noBoxes(46) && memory !== undefined && (failed || empty)) {
     return (
       <Screen title="Coach memory" compactTitle onBack={() => goBack()} fill>
         <Text style={[styles.lead, styles.plainLead]}>
@@ -86,8 +86,8 @@ function CoachMemoryScreen() {
         </Text>
         <PlainPage center>
           {failed
-            ? <EmptyState flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
-            : <EmptyState flush icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
+            ? <EmptyState spot={46} flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
+            : <EmptyState spot={46} flush icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
         </PlainPage>
         {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
         {consent.agreed ? (
@@ -105,9 +105,9 @@ function CoachMemoryScreen() {
         The coach keeps short notes so it does not start from zero each time: what you are working on, what it told you, and whether you said it helped. Only you can see this here; the coach is powered by Anthropic, which receives what it needs to answer you.
       </Text>
       {memory === undefined ? <View style={{ paddingVertical: 48, alignItems: 'center' }}><CourtSpinner size={28} /></View> : failed ? (
-        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
+        <EmptyState spot={46} icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
       ) : empty ? (
-        <EmptyState icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
+        <EmptyState spot={46} icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
       ) : (
         <>
           {memory.summary ? (
@@ -125,15 +125,15 @@ function CoachMemoryScreen() {
               </View>
             ))}
           </View>
-          {noBoxes() ? <TextAction label={busy ? 'Clearing…' : 'Clear everything the coach remembers'} tone="danger" disabled={busy} onPress={clear} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Clear everything the coach remembers" variant="danger" loading={busy} onPress={clear} full />}
+          {noBoxes(46) ? <TextAction label={busy ? 'Clearing…' : 'Clear everything the coach remembers'} tone="danger" disabled={busy} onPress={clear} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Clear everything the coach remembers" variant="danger" loading={busy} onPress={clear} full />}
         </>
       )}
       {/* Said whatever is above: a Stop that did not go through, with nothing remembered yet, said nothing before. */}
       {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
       {consent.agreed ? (
         <View style={{ paddingTop: spacing.lg }}>
-          {/* No boxes (demo only): a quiet way out in words, not a full-width box. */}
-          {noBoxes() ? <TextAction label={stopping ? 'Stopping…' : 'Stop using the AI coach'} tone="muted" disabled={stopping} onPress={stop} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Stop using the AI coach" variant="secondary" loading={stopping} onPress={stop} full />}
+          {/* No boxes: a quiet way out in words, not a full-width box. */}
+          {noBoxes(46) ? <TextAction label={stopping ? 'Stopping…' : 'Stop using the AI coach'} tone="muted" disabled={stopping} onPress={stop} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : <Button label="Stop using the AI coach" variant="secondary" loading={stopping} onPress={stop} full />}
         </View>
       ) : null}
     </Screen>

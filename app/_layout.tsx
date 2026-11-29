@@ -59,11 +59,11 @@ installCrashReporting();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { void reportError(error, { fatal: true, where: 'screen' }); }, [error]);
-  // No boxes (demo only): the same words at the left, no mark on top, Try again in ink. A page that states one
+  // No boxes: the same words at the left, no mark on top, Try again in ink. A page that states one
   // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
   // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page
   // stands in for the whole app, outside the theme's provider.
-  if (noBoxes()) {
+  if (noBoxes(39)) {
     return (
       <View style={{ flex: 1, paddingHorizontal: spacing.xl, backgroundColor: colors.bg }}>
         <View style={PLAIN_ABOVE} />

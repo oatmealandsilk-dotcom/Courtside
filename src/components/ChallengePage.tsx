@@ -59,8 +59,8 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
           </View>
           {entries.length ? (
             <ChallengeEntries entries={(featured.length ? featured : entries).slice(0, 3)} />
-          ) : noBoxes() ? (
-            // No boxes (demo only): the same line as plain words, no dashed box or icon around it.
+          ) : noBoxes(47) ? (
+            // No boxes: the same line as plain words, no dashed box or icon around it.
             <Text style={styles.plainEmpty}>No entries yet. Yours could be the first.</Text>
           ) : (
             <View style={styles.empty}>
@@ -68,8 +68,8 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
               <Text style={styles.emptyText}>No entries yet. Yours could be the first.</Text>
             </View>
           )}
-          {noBoxes() ? (
-            // No boxes (demo only): ink, sized to its words, and See all as words.
+          {noBoxes(47) ? (
+            // No boxes: ink, sized to its words, and See all as words.
             <View style={styles.plainActions}>
               <InkButton label={posting ? 'Your entry is posting…' : 'Enter with a clip'} accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`} disabled={posting} onPress={() => enterChallenge(challenge)} />
               {entries.length ? <TextAction label={entries.length > 3 ? `All ${entries.length}` : 'See all'} accessibilityLabel={`See all ${entries.length} entries`} onPress={() => router.push('/challenge')} /> : null}

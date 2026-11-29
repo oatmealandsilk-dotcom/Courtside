@@ -91,8 +91,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
           <Ionicons name="link-outline" size={16} color={colors.textMuted} />
           <Text style={styles.link} numberOfLines={1}>{link.replace('https://', '')}</Text>
         </View>
-        {noBoxes() ? (
-          // No boxes (demo only): Share link in ink sized to its words, Copy as words beside it.
+        {noBoxes(38) ? (
+          // No boxes: Share link in ink sized to its words, Copy as words beside it.
           <PlainActions align="start" style={styles.plainActions}>
             <InkButton label="Share link" accessibilityLabel="Share your invite link" onPress={onShare} />
             <TextAction label={copied ? 'Copied' : 'Copy'} accessibilityLabel="Copy your invite link" onPress={onCopy} />
@@ -307,8 +307,8 @@ function People({ people, asked, invited, counted, onOpen }: { people: Invitee[]
           })}
         </View>
       ) : (
-        noBoxes() ? (
-          // No boxes (demo only): plain words under the heading, no card or icon tile.
+        noBoxes(38) ? (
+          // No boxes: plain words under the heading, no card or icon tile.
           // Under its section heading: words, not a second heading, on the heading's own edge.
           <PlainWords size="sm" title="No one yet" body="When someone joins with your link or code, they show up here." style={{ paddingTop: spacing.xs, paddingBottom: spacing.sm, paddingHorizontal: spacing.xs }} />
         ) : (

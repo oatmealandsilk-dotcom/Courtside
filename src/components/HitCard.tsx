@@ -34,8 +34,8 @@ import { surfaceKind, surfaceLabel, surfaceAdjective } from '@/features/places/c
 import { useLoadedSurface } from '@/features/players/courts';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): I'm in in ink, as every other main button in that look. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): I'm in in ink, as every other main button in that look. */
+const PLAIN = noBoxes(10);
 
 /**
  * A "Looking for a hit" post: who, when, where, what level and format, and
@@ -299,7 +299,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           </SwipePressable>
         ) : full ? null : (
           <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} disabled={busy} onPress={(e) => { e.stopPropagation?.(); void join(); }} style={({ pressed }) => [styles.button, styles.primary, PLAIN && styles.plainPrimary, busy && { opacity: 0.6 }, pressed && styles.buttonPressed]}>
-            {/* No boxes (demo only): the ink of every other main button, no green wash. */}
+            {/* No boxes: the ink of every other main button, no green wash. */}
             {PLAIN ? null : <BrandWash radius={buttonShape.smallRadius} curve />}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.primaryText, PLAIN && styles.plainPrimaryText]}>{busy ? 'Joining…' : 'I’m in'}</Text>
           </SwipePressable>

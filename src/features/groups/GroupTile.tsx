@@ -30,7 +30,7 @@ export function groupInitials(name: string): string {
 }
 
 /**
- * `picture`: the tile as the group's own picture at the head of its page (no boxes, demo only), the way a
+ * `picture`: the tile as the group's own picture at the head of its page (no boxes), the way a
  * contact's emoji poster fills its frame: the emoji drawn large, and no hairline round a tile of colour, so it
  * reads as the group's face rather than an icon set on a plate. A photo keeps its hairline (a photo's edge).
  */

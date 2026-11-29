@@ -37,8 +37,8 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
-/** No boxes (demo only, features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
+const PLAIN = noBoxes(37);
 
 type BlockIconName = keyof typeof Ionicons.glyphMap | 'court';
 // The tint is a palette slot, looked up when the week draws: read once at load,

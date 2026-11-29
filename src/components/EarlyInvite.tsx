@@ -20,8 +20,8 @@ import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): plain words on the page, no tinted card, no wash, no icon tile. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): plain words on the page, no tinted card, no wash, no icon tile. */
+const PLAIN = noBoxes(23);
 
 /**
  * "You're early in Columbus": Find Players with nobody sharing a spot

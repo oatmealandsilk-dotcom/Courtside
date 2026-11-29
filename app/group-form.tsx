@@ -31,8 +31,8 @@ import { PLAIN_CENTER_MEASURE, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): a stop says so in plain words at the left, no icon disc on top. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): a stop says so in plain words at the left, no icon disc on top. */
+const PLAIN = noBoxes(28);
 
 /*
  * Start a group, in three short steps on one tall sheet (the way Strava

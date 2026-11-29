@@ -20,28 +20,33 @@ interface Props {
   body?: string;
   /** Where to go from here: an empty screen should never be a dead end. */
   action?: { label: string; onPress: () => void };
-  /** No boxes (demo only): a page with no side margin of its own (a full-screen feed, a map): the note keeps the usual one. */
+  /** No boxes: a page with no side margin of its own (a full-screen feed, a map): the note keeps the usual one. */
   inset?: boolean;
   /**
-   * No boxes (demo only): the note is the whole page and a PlainPage around it places it, so it brings no air of
+   * No boxes: the note is the whole page and a PlainPage around it places it, so it brings no air of
    * its own, and its headline is a page's (as its sibling pages': the done page, the locked page).
    */
   page?: boolean;
-  /** No boxes (demo only): placed by a PlainPage around it (a part of a page that is otherwise empty), so no air of its own. */
+  /** No boxes: placed by a PlainPage around it (a part of a page that is otherwise empty), so no air of its own. */
   flush?: boolean;
+  /**
+   * The board spot whose look this note follows (features/noBoxes): empty pages are #3; a page that places its note
+   * itself passes its own number, so it keeps or drops the new look as one.
+   */
+  spot?: number;
 }
 
 /** One soft arrival for every empty card, instead of popping in from a spinner or a list. */
 const ARRIVE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 
 /** Nothing here yet: a quiet mark, a line on why, and air around it. */
-export function EmptyState({ icon, glyph, title, body, action, inset, page, flush }: Props) {
+export function EmptyState({ icon, glyph, title, body, action, inset, page, flush, spot = 3 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
-  // No boxes (demo only): today's centred arrangement, kept (owner, Nov 28: "keep 3 but optimize more ui"), finished
+  // No boxes: today's centred arrangement, kept (owner, Nov 28: "keep 3 but optimize more ui"), finished
   // in the plain look: the same quiet mark, a regular-weight headline, the line under it, and the way out as the
   // ink button instead of the outlined box. One group, tight inside (mark 12, headline 4, line), the button a
   // generous step under it.
-  if (noBoxes()) {
+  if (noBoxes(spot)) {
     return (
       <Reanimated.View entering={ARRIVE} style={[styles.wrap, styles.plainWrap, inset && styles.plainInset, (page || flush) && styles.plainPage]}>
         {glyph ?? (icon ? <Ionicons name={icon} size={page ? 32 : 28} color={colors.textFaint} /> : <MarkDraw size={30} color={colors.borderStrong} play={false} />)}

@@ -79,8 +79,8 @@ import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the map's asks as plain words, words and one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
+const PLAIN = noBoxes(25);
 
 // Kept here too, for the screens that already import it from the map's chrome.
 export { CourtGlyph };

@@ -134,7 +134,7 @@ export function NowRow({ view }: { view: CourtView }) {
           <Text style={now.said || now.playing ? styles.nowSaid : styles.nowAsk} numberOfLines={1}>{now.title}</Text>
           {now.said && now.playing ? <Text style={styles.nowSub} numberOfLines={1}>{now.playing}</Text> : null}
         </View>
-        {now.said ? <Text style={[styles.update, noBoxes() && styles.plainUpdate]}>Update</Text> : <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
+        {now.said ? <Text style={[styles.update, noBoxes(35) && styles.plainUpdate]}>Update</Text> : <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
       </Pressable>
       <Collapse open={now.youHere}><View style={styles.here}><HereTag until={now.youUntil} onCheckOut={() => { void actions.checkOutOfCourt(); }} /></View></Collapse>
     </View>
@@ -155,8 +155,8 @@ export function PlayAndSquares({ view }: { view: CourtView }) {
   return (
     <View style={styles.second}>
       <View style={styles.playGrow}>
-        {!view.closed && noBoxes() ? (
-          // No boxes (demo only): words, not a tinted slab.
+        {!view.closed && noBoxes(35) ? (
+          // No boxes: words, not a tinted slab.
           <TextAction label="Find someone to play" accessibilityLabel={`Find someone to play. Post a hit at ${view.name}`} onPress={() => playHere(view.here)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         ) : !view.closed ? (
           <Tappable accessibilityLabel={`Find someone to play. Post a hit at ${view.name}`} onPress={() => playHere(view.here)} hoverTo={1.02} style={styles.play}>
@@ -167,12 +167,12 @@ export function PlayAndSquares({ view }: { view: CourtView }) {
           </Tappable>
         ) : null}
       </View>
-      {/* No boxes (demo only): the two as plain icons in ink, no outlined squares around them. */}
-      <Tappable dim accessibilityLabel={`Directions to ${view.name}`} onPress={view.onDirections} style={[styles.square, noBoxes() && styles.plainSquare]}>
-        <Ionicons name="car-outline" size={21} color={noBoxes() ? colors.text : colors.brand} />
+      {/* No boxes: the two as plain icons in ink, no outlined squares around them. */}
+      <Tappable dim accessibilityLabel={`Directions to ${view.name}`} onPress={view.onDirections} style={[styles.square, noBoxes(35) && styles.plainSquare]}>
+        <Ionicons name="car-outline" size={21} color={noBoxes(35) ? colors.text : colors.brand} />
       </Tappable>
-      <Tappable dim accessibilityLabel={`Share ${view.name} in a chat`} onPress={view.onShare} style={[styles.square, noBoxes() && styles.plainSquare]}>
-        <Ionicons name="paper-plane-outline" size={20} color={noBoxes() ? colors.text : colors.brand} />
+      <Tappable dim accessibilityLabel={`Share ${view.name} in a chat`} onPress={view.onShare} style={[styles.square, noBoxes(35) && styles.plainSquare]}>
+        <Ionicons name="paper-plane-outline" size={20} color={noBoxes(35) ? colors.text : colors.brand} />
       </Tappable>
     </View>
   );

@@ -31,9 +31,9 @@ const KEEP_SUBMIT = /^\/(log-session|new-session|live-session)(\/|$)/;
 /** The sheet's title, a line under it that can change as you fill it in, and a round close. `lines`: how many lines the line may run to (one unless said). */
 export function SheetTitle({ title, line, lineTone = 'muted', lines = 1, onClose, titleSize }: { title: string; /** Words, or words with a tappable part (nested Text). */ line?: React.ReactNode; lineTone?: 'muted' | 'brand'; lines?: number; onClose: () => void; /** A little smaller than the usual 24, for a longer title that should stay on one line on a phone. */ titleSize?: number }) {
   const styles = useThemedStyles(styleDefinitions);
-  // No boxes (demo only): the close is the plain ×, no disc and no shadow (not on the sheets it leaves as they are).
+  // No boxes: the close is the plain ×, no disc and no shadow (not on the sheets it leaves as they are).
   const path = usePathname();
-  const plainClose = noBoxes() && !KEEP_SUBMIT.test(path);
+  const plainClose = noBoxes(42) && !KEEP_SUBMIT.test(path);
   return (
     <View style={styles.titleRow}>
       <View style={{ flex: 1, gap: 3 }}>
@@ -229,10 +229,10 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
   const pathname = usePathname();
-  // No boxes (demo only): today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
+  // No boxes: today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
   // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
-  if (noBoxes() && !KEEP_SUBMIT.test(pathname)) {
+  if (noBoxes(42) && !KEEP_SUBMIT.test(pathname)) {
     return (
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }]}>
         {busy ? (

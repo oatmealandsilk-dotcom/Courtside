@@ -15,8 +15,8 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { InkButton, PLAIN_CENTER_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the result in plain words at the left, no round mark, one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): the result in plain words at the left, no round mark, one ink button. */
+const PLAIN = noBoxes(36);
 
 /**
  * Where Stripe sends a player back after paying (and where the app goes

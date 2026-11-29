@@ -53,8 +53,8 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
+const PLAIN = noBoxes(22);
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(Easing.out(Easing.cubic));
 
@@ -322,7 +322,7 @@ export default function FirstMove() {
       </Pressable>
     );
     const sectionLabel = (section: Pick['section']) => (section === 'city' ? `Most active in ${homeCityName ?? cityName ?? 'your city'}` : section === 'coaches' ? 'Coaches' : null);
-    // No boxes (demo only): with nobody to suggest, inviting is the page's point: an ink button, Search by @handle as words beside it.
+    // No boxes: with nobody to suggest, inviting is the page's point: an ink button, Search by @handle as words beside it.
     const plainInvite = PLAIN && empty;
     const ways = plainInvite ? (
       <>

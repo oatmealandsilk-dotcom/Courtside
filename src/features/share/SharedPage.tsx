@@ -24,8 +24,8 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): the locked note as plain words, the join as words and one ink button. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
+const PLAIN = noBoxes(13);
 
 /**
  * What a link shared outside the app shows someone with no account: the
@@ -109,12 +109,12 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void go(false); }}>
-              <Text style={styles.signIn}>{PLAIN ? 'Log in' : 'Sign in'}</Text>
+              <Text style={styles.signIn}>Sign in</Text>
             </Pressable>
           </View>
 
-          {/* No boxes: a locked page says who shared it in its own first line. */}
-          {sharer && !waiting && !(PLAIN && (!open || !preview)) ? (
+          {/* No boxes: a locked page says who shared it inside its own group of words (below). */}
+          {sharer && !waiting && !lockedPage ? (
             <Animated.View entering={FadeIn.duration(240)} style={styles.invited}>
               <Ionicons name="paper-plane-outline" size={13} color={colors.brand} />
               <Text style={styles.invitedText} numberOfLines={1}>@{sharer.handle} shared this with you</Text>
@@ -123,16 +123,17 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
 
           {lockedPage ? (
             <PlainPage>
-              <Locked group={kind === 'group'} by={sharer?.handle} />
+              {sharer ? <Text style={styles.plainBy} numberOfLines={1}>@{sharer.handle} shared this with you</Text> : null}
+              <Locked group={kind === 'group'} />
               <PlainActions align="start" style={styles.plainPageActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
-                <TextAction label="Log in" onPress={() => { void go(false); }} />
+                <TextAction label="Sign in" onPress={() => { void go(false); }} />
               </PlainActions>
             </PlainPage>
           ) : waiting ? (
             <View style={styles.loading}><CourtSpinner size={32} /></View>
           ) : !open || !preview ? (
-            <Locked group={kind === 'group'} by={sharer?.handle} />
+            <Locked group={kind === 'group'} />
           ) : kind === 'post' && preview.post ? (
             <PostCard preview={preview} />
           ) : kind === 'hit-request' && preview.hit ? (
@@ -152,7 +153,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               {open && preview ? <Text style={styles.plainPitch}>{pitch}</Text> : null}
               <PlainActions align="start" style={styles.plainActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
-                <TextAction label="Log in" onPress={() => { void go(false); }} />
+                <TextAction label="Sign in" onPress={() => { void go(false); }} />
               </PlainActions>
             </View>
           ) : (
@@ -188,13 +189,12 @@ function Person({ person, line }: { person: SharePerson; line?: string }) {
   );
 }
 
-function Locked({ group = false, by }: { group?: boolean; by?: string }) {
+function Locked({ group = false }: { group?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   if (PLAIN) {
-    // Who shared what, then what to do about it (review: "Join CourtSide to join this group" said join twice).
-    const who = by ? `@${by}` : 'Someone';
+    // Today's words, as a page's headline and its line.
     return (
-      <PlainWords size="xl" title={group ? `${who} shared a group with you.` : `${who} shared this with you.`} body="Make a free account to see it." />
+      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It's shared with players on CourtSide. Make a free account and it opens right here." />
     );
   }
   return (
@@ -403,6 +403,8 @@ const styleDefinitions = StyleSheet.create({
   alreadyLink: { ...typography.smallStrong, color: colors.brand },
   // A locked page: the column takes the height under the bar, so PlainPage can place the words in it.
   plainColumn: { flexGrow: 1 },
+  // Who shared it: the first line of the locked page's group, small and muted, 8 above the headline.
+  plainBy: { ...typography.small, color: colors.textMuted, marginBottom: spacing.sm },
   plainPageActions: { marginTop: spacing.xl },
   plainJoin: { paddingTop: spacing.xs },
   plainPitch: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },

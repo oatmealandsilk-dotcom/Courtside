@@ -1154,8 +1154,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                 )}
                 <View ref={nextRef}>
                   {shownLast ? (
-                    // No boxes (demo only): the last tip's button in ink, small, not a green pill.
-                    noBoxes() ? <InkButton small label={LAST_BUTTON} onPress={() => act.current.next()} /> : <Button label={LAST_BUTTON} onPress={() => act.current.next()} style={styles.pill} />
+                    // No boxes: the last tip's button in ink, small, not a green pill.
+                    noBoxes(43) ? <InkButton small label={LAST_BUTTON} onPress={() => act.current.next()} /> : <Button label={LAST_BUTTON} onPress={() => act.current.next()} style={styles.pill} />
                   ) : (
                     <Pressable accessibilityRole="button" accessibilityLabel="Next tip" onPress={() => act.current.next()} style={styles.next}>
                       <Text selectable={false} style={styles.nextText}>Next</Text>

@@ -17,8 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
-/** No boxes (demo only, features/noBoxes): a sheet from the foot on a phone, a plain letter on a computer. */
-const PLAIN = noBoxes();
+/** No boxes (features/noBoxes): a sheet from the foot on a phone, a plain letter on a computer. */
+const PLAIN = noBoxes(2);
 /** How far the sheet travels as it rises (its own height is unknown before it draws; this is past any question's). */
 const RISE_FROM = 360;
 

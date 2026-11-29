@@ -25,8 +25,13 @@ import { InkButton, PlainActions, PlainNote, TextAction, plainFoot, plainSheet, 
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
-/** No boxes (demo only, features/noBoxes): the notes left-aligned, the asks as plain words with one ink button. */
-const PLAIN = noBoxes();
+/**
+ * No boxes (features/noBoxes) on the open hits page: the join sheet, the hit cards' I'm in and the location words
+ * (#10), the notes in place of the list (#11), the sign-up bar at the foot (#12).
+ */
+const PLAIN_ASK = noBoxes(10);
+const PLAIN_NOTES = noBoxes(11);
+const PLAIN_BAR = noBoxes(12);
 
 /** Further than this, a hit is "further away", not "near you". */
 const NEAR_KM = 40;
@@ -159,7 +164,7 @@ export default function Peek() {
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
-              <Text style={styles.signIn}>{PLAIN ? 'Log in' : 'Sign in'}</Text>
+              <Text style={styles.signIn}>Sign in</Text>
             </Pressable>
           </View>
 
@@ -177,7 +182,7 @@ export default function Peek() {
                   <Ionicons name="close" size={15} color={colors.brand} />
                 </Pressable>
               </View>
-            ) : PLAIN ? (
+            ) : PLAIN_ASK ? (
               // No boxes: words with their arrow, in ink, not a green pill.
               <Pressable accessibilityRole="button" onPress={() => { void locate(); }} disabled={locating} hitSlop={8} style={({ pressed }) => [styles.plainLocate, pressed && styles.pressed]}>
                 <Ionicons name="navigate-outline" size={15} color={colors.text} />
@@ -203,11 +208,11 @@ export default function Peek() {
 
           {loading ? (
             <View style={styles.loading}><CourtSpinner size={32} /></View>
-          ) : PLAIN && hits === null ? (
+          ) : PLAIN_NOTES && hits === null ? (
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT}>
               <PlainNote style={styles.plainNote} title="Couldn’t load the hits" body="Check your connection and try again." action={{ label: 'Try again', loading: retrying, onPress: () => { if (retrying) return; setRetrying(true); load(near); } }} />
             </Animated.View>
-          ) : PLAIN && (nothing || noneNear) ? (
+          ) : PLAIN_NOTES && (nothing || noneNear) ? (
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} layout={LIST_GLIDE}>
               <PlainNote style={styles.plainNote} title="No open hits near you yet" body="Be the first to post one. Players near you see it straight away." action={{ label: 'Post the first hit', onPress: () => { void signUp(null, true); } }} />
             </Animated.View>
@@ -244,11 +249,11 @@ export default function Peek() {
       </ScrollView>
 
       {/* Always in reach: a free account, whatever they are looking at. */}
-      <View style={[styles.sticky, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.md }]}>
-        {PLAIN ? (
+      <View style={[styles.sticky, { paddingBottom: PLAIN_BAR ? plainFoot(insets.bottom) : insets.bottom + spacing.md }]}>
+        {PLAIN_BAR ? (
           <View style={styles.stickyInner}>
             <PlainActions style={styles.plainBar}>
-              <TextAction label="Log in" onPress={() => { void signUp(null, false); }} />
+              <TextAction label="Sign in" onPress={() => { void signUp(null, false); }} />
               <InkButton label="Create a free account" onPress={() => { void signUp(null, true); }} />
             </PlainActions>
           </View>
@@ -290,7 +295,7 @@ function HitCard({ hit, index, onJoin }: { hit: PeekHit; index: number; onJoin: 
       <View style={styles.cardFoot}>
         {/* Signed out there is no name (Oct 17 privacy pass): "A player is looking for a hit". */}
         <Text style={styles.host} numberOfLines={1}><Text style={styles.hostName}>{hit.hostFirst || 'A player'}</Text> is looking for a hit</Text>
-        {PLAIN ? <InkButton small label="I'm in" onPress={onJoin} /> : <Button label="I'm in" size="sm" onPress={onJoin} />}
+        {PLAIN_ASK ? <InkButton small label="I'm in" onPress={onJoin} /> : <Button label="I'm in" size="sm" onPress={onJoin} />}
       </View>
     </Animated.View>
   );
@@ -309,17 +314,15 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
       </Animated.View>
       ) : null}
       {hit ? (
-      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]} accessibilityViewIsModal>
-        {PLAIN ? (
+      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN_ASK && styles.plainSheet, { paddingBottom: PLAIN_ASK ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]} accessibilityViewIsModal>
+        {PLAIN_ASK ? (
           <View style={[styles.sheetInner, styles.plainSheetInner]}>
-            {/* The hit first, as the plain letter says the post first ("Kai posted this."), then the ask. */}
-            <Text accessibilityRole="header" style={styles.plainTitle}>{hit.hostFirst ? `${hit.hostFirst}’s hit, ${whenInWords(hit.startsAt)}.` : `An open hit, ${whenInWords(hit.startsAt)}.`}{'\n'}Make a free account to join it.</Text>
+            {/* Today's words, in the plain sheet: the ask, the hit's facts, the small print, the answers at the right. */}
+            <Text accessibilityRole="header" style={styles.plainTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
             <Text style={styles.plainBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
-            {/* The same two facts, one to a line, so neither is lost in a block of grey. */}
-            <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you.</Text>
-            <Text style={[styles.sheetNote, styles.plainNoteGap]}>Hits with players you don’t follow yet are for 18 and over, so add your birthday when you sign up.</Text>
+            <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
             <PlainActions style={styles.plainSheetActions}>
-              <TextAction label="Log in" onPress={() => onGo(false)} />
+              <TextAction label="I already have an account" onPress={() => onGo(false)} />
               <InkButton label="Create a free account" onPress={() => onGo(true)} />
             </PlainActions>
             <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.plainClose, pressed && styles.pressed]}>
@@ -331,7 +334,7 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
           <View style={styles.sheetIcon}><HitGlyph size={22} color={colors.brand} /></View>
           <Text style={styles.sheetTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
           <Text style={styles.sheetBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
-          <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
+          <Text style={styles.sheetNote}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
           <Button label="Create a free account" full onPress={() => onGo(true)} />
           <Button label="I already have an account" variant="secondary" full onPress={() => onGo(false)} />
           <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
@@ -402,7 +405,6 @@ const styleDefinitions = StyleSheet.create({
   sheetNote: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   plainNote: { paddingHorizontal: 0, paddingVertical: spacing.xl },
   plainBar: { marginTop: 0 },
-  plainNoteGap: { marginTop: spacing.sm },
   plainNoteFirst: { marginTop: spacing.md },
   // One sheet rhythm: headline to its line 8, the line to the small print 12, the last words to the answers 24.
   plainSheetInner: { gap: 0 },
