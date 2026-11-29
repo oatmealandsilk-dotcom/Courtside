@@ -9,7 +9,7 @@ import { TextScale } from '@/theme/textScale';
 /**
  * The pieces of the no-boxes look (features/noBoxes): the website sign-up ask
  * the owner chose (D, "Plain", Nov 28) taken apart so every other spot can be
- * put together from it. Words left-aligned in sentence case, a regular-weight
+ * put together from it. Words left-aligned in sentence case, a medium-weight
  * headline, the main action a compact ink button sized to its word (the
  * theme's text colour: near-black on a light court, cream on a dark one), the
  * other choice as words, small corners, no icon tile, no glow, no green slab.
@@ -276,9 +276,9 @@ export const plainDialog = {
 
 /** Plain-look text styles for spots that keep their own layout. */
 export const plainText = {
-  /** A whole page's headline (a locked page, an error, a done page). */
-  titleXl: { ...font('400'), fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.text, ...BALANCE_WEB },
-  titleLg: { ...font('400'), fontSize: 22, lineHeight: 29, letterSpacing: -0.3, color: colors.text, ...BALANCE_WEB },
+  /** A whole page's headline (a locked page, an error, a done page). Medium, not regular (Nov 29, owner on "Log out?": "a tiny hair too thin"). */
+  titleXl: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.text, ...BALANCE_WEB },
+  titleLg: { ...font('500'), fontSize: 22, lineHeight: 29, letterSpacing: -0.3, color: colors.text, ...BALANCE_WEB },
   titleMd: { ...font('500'), fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: colors.text, ...BALANCE_WEB },
   bodyLg: { ...typography.body, lineHeight: 22, color: colors.textMuted, marginTop: spacing.sm, ...PRETTY_WEB },
   bodyMd: { ...typography.body, fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: spacing.xs, ...PRETTY_WEB },
