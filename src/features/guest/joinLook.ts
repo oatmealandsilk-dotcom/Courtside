@@ -1,46 +1,20 @@
-import { Platform } from 'react-native';
-
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { noBoxes } from '@/features/noBoxes/noBoxes';
-
 /**
- * Which sign-up ask a visitor sees on the website (Nov 28, owner: "The new web
- * link pop ups are better could could be even better" / "I just feel like the
- * square and green button does not seem human and seems like ai toy like").
- * Four takes to look at side by side before one is kept; nothing changes for
- * anyone until he picks:
- *   today  the live prompt (X's signed-out prompt): the default
- *   a      a small bubble by the button that was tapped (YouTube)
- *   b      a person-first sheet: their face and the post, the ask in ink
- *   c      no pop-up: a slim bar at the foot says it, until the next swipe (Instagram web)
- *   d      a plain letter: words, then two quiet buttons at the right
- * Add ?joinlook=a (b, c, d) to the demo website's address to choose; the
- * choice is kept for the rest of that visit. The live website (a build with
- * Supabase) and the phones always get today's.
+ * Which sign-up ask a visitor sees on the website when they try something that
+ * needs an account (a like, a comment, a follow, a save, I'm in, a report …).
+ *
+ *   plain  the plain letter (Nov 28, owner, shown four takes: "i think d is
+ *          solid"): the person first in two short lines, one plain line under
+ *          it, then "Log in" and an ink "Join CourtSide" at the right. No icon,
+ *          no box in the middle of a computer: it rises from the foot of the
+ *          clip's column; a sheet from the foot on a phone (JoinPlain.tsx).
+ *   x      the one before it (Nov 28 morning): X's signed-out prompt, an icon of
+ *          the action, a centred headline, a full-width "Create account" and an
+ *          outlined "Log in"; a dialog in the middle on a computer (JoinSheet.tsx).
+ *
+ * To go back to the one before, set JOIN_LOOK to 'x'. The other takes he was
+ * shown (a bubble at the heart, a person-first sheet, a line at the foot) are
+ * kept on the branch design/join-human, not here.
  */
-export type JoinLook = 'today' | 'a' | 'b' | 'c' | 'd';
+export type JoinLook = 'plain' | 'x';
 
-const KEY = 'courtside-joinlook';
-const LOOKS: readonly JoinLook[] = ['today', 'a', 'b', 'c', 'd'];
-const isLook = (v: unknown): v is JoinLook => typeof v === 'string' && (LOOKS as readonly string[]).includes(v);
-
-let chosen: JoinLook | null = null;
-
-export function joinLook(): JoinLook {
-  if (chosen) return chosen;
-  chosen = 'today';
-  if (Platform.OS !== 'web' || isSupabaseConfigured || typeof window === 'undefined') return chosen;
-  // No boxes (demo only): the plain letter he chose, D, as everywhere else in that look.
-  if (noBoxes()) { chosen = 'd'; return chosen; }
-  try {
-    const asked = new URLSearchParams(window.location.search).get('joinlook');
-    if (isLook(asked)) {
-      window.sessionStorage.setItem(KEY, asked);
-      chosen = asked;
-    } else {
-      const kept = window.sessionStorage.getItem(KEY);
-      if (isLook(kept)) chosen = kept;
-    }
-  } catch { /* no storage: today's */ }
-  return chosen;
-}
+export const JOIN_LOOK: JoinLook = 'plain';
