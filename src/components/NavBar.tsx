@@ -30,8 +30,10 @@ import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSw
 import { TextScale, colors, pageIsDark, radius, spacing, typography, font, withAlpha, wordmarkFont } from '@/theme';
 import { useTourOpen, useTourTarget } from '@/features/tour/tourStore';
 import { TAB_BAR_LOOK } from '@/features/navigation/tabBarLook';
-import { useBarIg, useBarLens } from '@/features/navigation/barLens';
+import { useBarApple, useBarIg, useBarLens } from '@/features/navigation/barLens';
+import { setPhoneBar } from '@/features/navigation/phoneBar';
 import { LookBar } from './TabBarLooks';
+import { NativeBar, nativeBarSymbols, prepareNativeBarIcons, settleNativeBarIcons, useNativeBarIcons } from './NativeBar';
 import { useSwipeFollow } from '@/features/feed/swipeFollow';
 import { HOLD_MS, holdFeedTab, requestFeedWindows, useFeedWindowsOn } from '@/features/feed/feedWindows';
 import { FeedHold } from '@/features/feed/FeedHold';
@@ -98,6 +100,15 @@ const ITEMS: NavItem[] = [
 ];
 
 /**
+ * AppShell, from the app's first moments: once it is known this person has Apple's bar (barLens's useBarApple; a saved
+ * account is known under the splash), its icons start being drawn (NativeBar), long before the bar first comes up.
+ */
+export function useNavBarPrepare() {
+  const apple = useBarApple();
+  useEffect(() => { if (apple) prepareNativeBarIcons(ITEMS); }, [apple]);
+}
+
+/**
  * Drawn again only when what it is handed changes (AppShell keeps those steady) or the counts and
  * the rest it reads from the app do: the shell redraws with every change anywhere in the app, and
  * the bar used to with it, adding to every tap's redraw (Oct 25 audit).
@@ -132,6 +143,10 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   // The website's bar (Nov 27, owner picked option C for the guest Community screen): the new capsule with its lens,
   // on calm frosted glass (TabBarLooks' WEB_BAR), for everyone on the website. The iPhone app keeps "Bar A".
   const webBar = Platform.OS === 'web';
+  // Apple's own bar (barLens's useBarApple, Nov 28: "Apples own bottom bar"; admins first, iPhones with Liquid Glass only),
+  // with our own icons drawn into pictures for it (NativeBar), or Apple's symbols if those are not in as it comes up.
+  const apple = useBarApple() && isPhone;
+  const nativeIcons = useNativeBarIcons(apple, ITEMS);
   // Everything waiting for you, in one number. The phone bar has no room for
   // separate bell and inbox entries the way the sidebar does, so Profile
   // carries the lot — it is where both of those live.
@@ -192,6 +207,16 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const curtainDown = useCurtainDown();
   const behindCurtain = !barUp && !warm && !curtainDown && isStartTab(pathname);
   if (behindCurtain && !waitUntil) waitUntil = Date.now() + BAR_WAIT_MS;
+  // Apple's bar about to come up for the first time without its icons (the curtain lifting before they were drawn, or no
+  // curtain at all): Apple's own symbols for this run, at once (Nov 28 review). The bar waits for our icons only while
+  // the curtain holds it below the edge anyway, never past it: it rises with the page in the same frame as today's bar,
+  // never shows without icons, and never swaps them once up. (Usually they are in long before: drawn under the splash.)
+  // A bar already up as today's (an account found to be an admin's only later) turns into A once they are in.
+  const iconsLate = apple && !nativeIcons && !barUp && !behindCurtain;
+  const barIcons = nativeIcons ?? (iconsLate ? nativeBarSymbols(ITEMS) : null);
+  useLayoutEffect(() => {
+    if (iconsLate) settleNativeBarIcons(ITEMS, curtainDown ? 'no curtain to wait under' : 'not drawn by the time the curtain lifted');
+  }, [iconsLate, curtainDown]);
   // Where the bar is on that first rise, and what holds it there (Oct 22, owner's iPhone: Community
   // with no tab bar at all, after an open that left the app busy):
   //   'held'   below the edge under the curtain, by the bar's own plain style; nothing is animating
@@ -239,6 +264,36 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const onTab = useCallback((route: string) => navigation.navigate(route), [navigation]);
   const onTabPressIn = useCallback((route: string) => navigation.prepare?.(route), [navigation]);
   const outerStyle = useMemo(() => [lift === 'up' ? null : styles.held, lift === 'held' ? null : duck], [lift, styles.held, duck]);
+  // Apple's own bar (A), where this person has it: as soon as there is a bar, even while it is held below the edge under
+  // the curtain with its icons still coming, so the phone builds it with the rest of the first screen rather than as the
+  // bar comes up.
+  const appleDrawn = apple && (!!barIcons || lift === 'held');
+  // Which bar this is, for the pages that run under it (barTop's useBarTop: the Community map).
+  const drawnBar = appleDrawn ? 'apple' : barIg || webBar ? 'new' : 'quiet';
+  useEffect(() => { if (isPhone) setPhoneBar(drawnBar); }, [isPhone, drawnBar]);
+  if (appleDrawn) {
+    return (
+      <NativeBar
+        items={ITEMS}
+        icons={barIcons}
+        activeRoute={activeRoute}
+        feedUnder={feedUnder}
+        tabsUnder={tabsUnder}
+        profileAlerts={profileAlerts}
+        onTab={onTab}
+        onCreate={openCreate}
+        tourRef={tourRef}
+        tourCreate={tourCreate}
+        inset={insets.bottom}
+        outerStyle={outerStyle}
+        hideFromReader={hideFromReader}
+        veilStyle={veilStyle}
+        veilBlocks={veilBlocks}
+        onVeil={closeVeil}
+        onFeedHold={onFeedHold}
+      />
+    );
+  }
   // The quiet pill in place of the round one (tabBarLook, Oct 25): the same bar and the same glass, a new shape.
   if (isPhone && TAB_BAR_LOOK !== 'now') {
     return (
