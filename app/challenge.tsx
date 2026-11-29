@@ -13,7 +13,7 @@ import { useTagPosting } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
-import { InkButton } from '@/components/plain/Plain';
+import { InkButton, PlainPage } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** Every entry in this week's challenge, in its standing, with a way to enter. */
@@ -28,8 +28,8 @@ export default function ChallengeScreen() {
   // until then the button says so (and waits), so it is not entered twice.
   const posting = useTagPosting(challenge.tag);
   return (
-    <Screen title={challenge.title} onBack={() => goBack()}>
-      <View style={styles.body}>
+    <Screen title={challenge.title} onBack={() => goBack()} fill={noBoxes() && !entries.length}>
+      <View style={[styles.body, noBoxes() && !entries.length && styles.plainBody]}>
         <View style={styles.head}>
           <View style={styles.eyebrow}>
             <Ionicons name="trophy-outline" size={14} color={colors.brand} />
@@ -55,7 +55,13 @@ export default function ChallengeScreen() {
           </Pressable>
           )}
         </View>
-        {entries.length ? <ChallengeEntries entries={entries} /> : <EmptyState icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />}
+        {entries.length ? <ChallengeEntries entries={entries} /> : noBoxes() ? (
+          // No boxes (owner, Nov 28: "47 does not have to avoid the middle"): with no entries, the rest of the page is
+          // one statement, so it sits centred in the space under the challenge, at that space's optical middle.
+          <PlainPage center>
+            <EmptyState flush icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />
+          </PlainPage>
+        ) : <EmptyState icon="videocam-outline" title={posting ? 'Yours is on its way' : 'No entries yet'} body={posting ? 'It shows here as soon as it has posted.' : 'Yours could be the first.'} />}
       </View>
     </Screen>
   );
@@ -70,6 +76,7 @@ const styleDefinitions = StyleSheet.create({
   tag: { ...font('600'), color: colors.text },
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
   primaryBusy: { opacity: 0.6 },
-  plainRow: { alignItems: 'flex-start' },
+  plainRow: { alignItems: 'flex-start', marginTop: spacing.sm },
+  plainBody: { flexGrow: 1, paddingBottom: 0 },
   primaryText: { ...typography.bodyStrong, color: colors.brandInk },
 });

@@ -19,7 +19,7 @@ import { colors, lightColors, spacing, typography, font, wordmarkFont } from '@/
 import { Button } from '@/components/ui';
 import { leaveGently } from '@/components/SignOutCurtain';
 import { dropWebLoader } from '@/lib/webLoader';
-import { PlainNote } from '@/components/plain/Plain';
+import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -193,10 +193,13 @@ export default function Index() {
     // No boxes (demo only): the words at the left, no mark on top, Try again in ink and Sign out as words.
     if (noBoxes()) {
       return (
-        <View style={[styles.splash, { alignItems: 'stretch', padding: spacing.xl }]}>
-          <PlainNote size="lg" style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }} title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
+        // A page that states one thing, placed as one (PlainPage), on the gate pages' 24 margin.
+        <View style={[styles.splash, { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: spacing.xl }]}>
+          <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <PlainNote size="xl" title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
             action={{ label: retrying ? 'Trying…' : 'Try again', loading: retrying, onPress: async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } } }}
             secondary={{ label: 'Log out', onPress: () => leaveGently(() => actions.signOut()) }} />
+          </PlainPage>
         </View>
       );
     }

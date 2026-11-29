@@ -1202,8 +1202,8 @@ export function WhereCard({ locating, onLocation }: { locating?: boolean; onLoca
   return (
     <View style={[styles.sheet, { paddingTop: spacing.lg }]}>
       <View style={[styles.personWords, { paddingHorizontal: spacing.lg }]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName}>Where do you play?</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>{appleNext ? 'Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.' : 'Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole={PLAIN ? 'header' : undefined} style={[styles.personName, PLAIN && styles.plainWhereTitle]}>Where do you play?</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, PLAIN && styles.plainWhereBody]}>{appleNext ? 'Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.' : 'Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.'}</Text>
       </View>
       {PLAIN ? (
         // Before Apple's own question its one button still says Continue, with nothing beside it (Apple 5.1.1(iv)).
@@ -1888,18 +1888,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
  */
 export function CitylessCard({ onOpenMap }: { onOpenMap?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  if (PLAIN) {
-    return (
-      <View style={styles.plainCityless}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.plainTitle}>Where do you play?</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainBody}>Add your city to see the courts and players in your town.</Text>
-        <PlainActions align="start" style={styles.plainCitylessActions}>
-          <InkButton small label="Add my city" onPress={() => router.push('/edit-profile')} />
-          {onOpenMap ? <TextAction small label="Open the map" onPress={onOpenMap} /> : null}
-        </PlainActions>
-      </View>
-    );
-  }
+  // No boxes: left as it is today (owner, Nov 28: "keep 24").
   return (
     <View style={styles.cityless}>
       <View style={styles.citylessDisc}><Ionicons name="location-outline" size={20} color={colors.brand} /></View>
@@ -2322,11 +2311,10 @@ const styleDefinitions = StyleSheet.create({
   citylessTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   citylessBody: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
   citylessActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  plainCityless: { paddingVertical: spacing.lg },
-  plainTitle: { ...plainText.titleMd },
-  plainBody: { ...plainText.bodyMd },
-  plainCitylessActions: { marginTop: spacing.md },
-  plainWhere: { marginTop: spacing.sm, paddingHorizontal: spacing.lg },
+  // No boxes, the full map's "Where do you play?": a sheet's headline, its line 8 under it, the answers 24 under that.
+  plainWhereTitle: { ...plainText.titleLg },
+  plainWhereBody: { ...plainText.bodyLg },
+  plainWhere: { marginTop: spacing.lg, paddingHorizontal: spacing.lg }, // and the sheet's own 8 between its parts
   previewBar: { position: 'absolute', left: 10, right: 30, bottom: 10, alignSelf: 'auto' },
   previewWeather: { position: 'absolute', left: 12, bottom: 12 },
   previewChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

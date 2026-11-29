@@ -13,7 +13,7 @@ import { relativeTime } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
 import { colors, radius, spacing, typography, lift } from '@/theme';
 import { corner } from '@/theme/look';
-import { TextAction } from '@/components/plain/Plain';
+import { PlainPage, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** Nothing is kept until the coach is switched on, so the screen says so. */
@@ -74,6 +74,31 @@ function CoachMemoryScreen() {
 
   const empty = !memory || (!memory.summary && memory.exchanges.length === 0);
 
+  // No boxes (demo only; owner, Nov 28: "redo 46"), with nothing remembered yet: three parts, each in its own place.
+  // What the page is, at the top as its opening line; the empty state centred in the space that is left (a single
+  // statement, at its optical middle); and the way out of the AI coach at the foot of the page, on a hairline, as a
+  // settings page ends with its account action, not floating under the note.
+  if (noBoxes() && memory !== undefined && (failed || empty)) {
+    return (
+      <Screen title="Coach memory" compactTitle onBack={() => goBack()} fill>
+        <Text style={[styles.lead, styles.plainLead]}>
+          The coach keeps short notes so it does not start from zero each time: what you are working on, what it told you, and whether you said it helped. Only you can see this here; the coach is powered by Anthropic, which receives what it needs to answer you.
+        </Text>
+        <PlainPage center>
+          {failed
+            ? <EmptyState flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
+            : <EmptyState flush icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
+        </PlainPage>
+        {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
+        {consent.agreed ? (
+          <View style={styles.plainFoot}>
+            <TextAction label={stopping ? 'Stopping…' : 'Stop using the AI coach'} disabled={stopping} onPress={stop} style={styles.plainStop} />
+          </View>
+        ) : null}
+      </Screen>
+    );
+  }
+
   return (
     <Screen title="Coach memory" compactTitle onBack={() => goBack()}>
       <Text style={styles.lead}>
@@ -117,6 +142,10 @@ function CoachMemoryScreen() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
+  // No boxes: the opening line at body size (it is the page's own words, not a caption), the account action at the foot.
+  plainLead: { ...typography.body, lineHeight: 22, paddingTop: spacing.sm, paddingBottom: 0 },
+  plainFoot: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, paddingBottom: spacing.lg },
+  plainStop: { alignSelf: 'flex-start', paddingHorizontal: 0, alignItems: 'flex-start' },
   card: { ...lift, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, gap: spacing.sm, marginBottom: spacing.lg },
   cardTitle: { ...typography.smallStrong, color: colors.textMuted, paddingBottom: spacing.xs },
   error: { ...typography.small, color: colors.danger, textAlign: 'center', paddingBottom: spacing.sm },

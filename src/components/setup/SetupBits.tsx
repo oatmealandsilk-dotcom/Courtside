@@ -13,7 +13,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
@@ -150,22 +150,19 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
   // No boxes (demo only): the ways on as words, the main one an ink button at the right sized to its word.
   if (noBoxes()) {
     return (
-      <View style={[styles.footer, { paddingBottom: space.footer }]}>
+      // The gate pages' foot (plainFoot): the home bar's inset on a Face ID phone, never less than 16 elsewhere, 8 above it.
+      <View style={[styles.footer, { paddingBottom: plainFoot(space.footer - spacing.md) }]}>
         {children}
         {secondary ? (
-          // Two ways on of equal standing (Connect Apple Health, Connect WHOOP): stacked at the left, the main one an ink
-          // button and the other as words right under it, on the same edge. The skip (Not now) quiet and apart, at the right.
-          <View style={styles.plainStack}>
-            <View style={styles.plainStackLead}>
-              <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} style={primary.dim ? styles.plainDim : undefined} />
-            </View>
-            <View style={styles.plainUnderRow}>
-              <PlainActions align="start" style={styles.plainUnder}>
-                <TextAction label={secondary.label} disabled={secondary.disabled || secondary.loading} onPress={secondary.onPress} />
-              </PlainActions>
-              {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
-            </View>
-          </View>
+          // Two ways on of equal standing (Connect Apple Health, Connect WHOOP) and the skip: one group, at the right
+          // as every step's foot and every sheet's answers are, in reading order: Not now quiet, the other way as
+          // words, the main one the ink button last. On a phone too narrow for one line, the words take the upper
+          // line and the button the one under it, both at the right. One alignment, where it was three.
+          <PlainActions style={styles.plainStack}>
+            {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
+            <TextAction label={secondary.label} disabled={secondary.disabled || secondary.loading} onPress={secondary.onPress} />
+            <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} style={primary.dim ? styles.plainDim : undefined} />
+          </PlainActions>
         ) : (
           <PlainActions style={styles.plainRow}>
             {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
@@ -193,6 +190,12 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
   );
 }
 
+/**
+ * No boxes: the height a step's foot keeps whatever its answers (a button and a line of words under it on a small
+ * phone), so the page above does not jump between steps: a button (44) and a row of words under it (32, and 4 between).
+ */
+const FOOT_ROOM = buttonShape.height + spacing.xxl + spacing.xs;
+
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.sm },
   track: { height: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
@@ -204,12 +207,9 @@ const styleDefinitions = StyleSheet.create({
   linkText: { ...typography.smallStrong, color: colors.textMuted },
   // The same height with no second way on, so the main button sits at one height on every page.
   linkSpace: { height: 36 },
-  plainRow: { marginTop: spacing.xs, minHeight: 80, alignItems: 'flex-start' },
+  plainRow: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignItems: 'flex-start' },
   plainDim: { opacity: 0.45 },
-  plainStack: { marginTop: spacing.xs, minHeight: 80 },
-  plainStackLead: { alignItems: 'flex-start' },
-  plainUnderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.xs },
-  plainUnder: { marginTop: 0, flexShrink: 1 },
+  plainStack: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-start' },
   plainQuiet: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   plainQuietText: { ...typography.bodyStrong, color: colors.text },
   // ONBOARDING_V2's pieces.

@@ -11,7 +11,7 @@ import { loadCardShots } from '@/components/map/cardShot';
 import { loadMapCss } from '@/components/map/mapCss';
 import { Button } from '@/components/ui';
 import { colors, radius, spacing, typography } from '@/theme';
-import { PlainNote } from '@/components/plain/Plain';
+import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -113,11 +113,14 @@ function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
       </Pressable>
     );
   }
-  // No boxes (demo only): the words at the left, Go back in ink sized to its words.
+  // No boxes (demo only): the words at the left, Go back in ink. A page that states one thing, placed as one
+  // (PlainPage), with the same headline and button as its sibling pages (Something went wrong, Could not load).
   if (noBoxes()) {
     return (
-      <View style={[styles.fill, { alignItems: 'stretch' }]}>
-        <PlainNote size="lg" style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }} title="The map didn’t load" body="Check your connection, then refresh the page." action={onBack ? { label: 'Go back', onPress: onBack } : null} />
+      <View style={[styles.fill, styles.plainFill]}>
+        <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <PlainNote size="xl" title="The map didn’t load" body="Check your connection, then refresh the page." action={onBack ? { label: 'Go back', onPress: onBack } : null} />
+        </PlainPage>
       </View>
     );
   }
@@ -135,4 +138,5 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
   title: { ...typography.bodyStrong, color: colors.text, textAlign: 'center' },
   body: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
+  plainFill: { alignItems: 'stretch', justifyContent: 'flex-start', paddingVertical: 0 },
 });

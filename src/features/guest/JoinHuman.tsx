@@ -17,6 +17,7 @@ import { buttonShape, colors, font, radius, spacing, typography } from '@/theme'
 import { closeJoinSheet, type JoinAsk } from './joinAsk';
 import { humanCopy } from './joinHumanCopy';
 import type { JoinLook } from './joinLook';
+import { plainFoot } from '@/components/plain/Plain';
 
 /**
  * Four other takes on the website's sign-up ask (Nov 28, owner: "The new web
@@ -428,7 +429,7 @@ function JoinLetter({ ask }: { ask: JoinAsk }) {
         <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={closeJoinSheet} />
       </Animated.View>
       {/* The same letter on every screen: a sheet from the foot; on a computer, from the foot of the clip's column. */}
-      <Animated.View entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, styles.letterSheet, column ? { left: column.left, width: column.width } : styles.sheetFull, { paddingBottom: (column ? 0 : insets.bottom) + spacing.xl }]}>
+      <Animated.View entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, styles.letterSheet, column ? { left: column.left, width: column.width } : styles.sheetFull, { paddingBottom: column ? spacing.xl : plainFoot(insets.bottom) }]}>
         <View ref={box} style={styles.focusBox} {...webDialog(true)}>
           <Text nativeID={TITLE_ID} accessibilityRole="header" style={[styles.letterTitle, EVEN_WEB]}>{copy.title}</Text>
           <Text nativeID={LINE_ID} style={[styles.letterLine, EVEN_WEB]}>{copy.line}</Text>
@@ -504,7 +505,8 @@ const styleDefinitions = StyleSheet.create({
   barTitle: { ...typography.bodyStrong, lineHeight: 20, color: colors.text, flex: 1, minWidth: 0 },
 
   // d: words, then the two buttons at the right, Log in as words before the one filled button.
-  letterSheet: { paddingTop: spacing.xl + spacing.xs },
+  // The sheet rule (Plain): 24 on top and at the sides, plainFoot under the answers.
+  letterSheet: { paddingTop: spacing.xl },
   letterTitle: { ...font('400'), fontSize: 22, lineHeight: 29, letterSpacing: -0.3, color: colors.text, paddingRight: 36 },
   letterLine: { ...typography.body, lineHeight: 22, color: colors.textMuted, marginTop: spacing.sm, paddingRight: spacing.lg },
   letterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.xl },

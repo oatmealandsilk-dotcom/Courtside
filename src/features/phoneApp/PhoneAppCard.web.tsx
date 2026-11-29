@@ -15,7 +15,7 @@ import { colors, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
-import { InkButton, PlainActions, TextAction, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -146,9 +146,9 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
       <Animated.View entering={FadeIn.duration(380).easing(RISE)} exiting={FadeOut.duration(220).easing(FALL)} style={[StyleSheet.absoluteFill, styles.dim]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Not now" style={StyleSheet.absoluteFill} onPress={close} />
       </Animated.View>
-      <Animated.View entering={SlideInDown.duration(380).easing(RISE)} exiting={SlideOutDown.duration(220).easing(FALL)} accessibilityViewIsModal style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+      <Animated.View entering={SlideInDown.duration(380).easing(RISE)} exiting={SlideOutDown.duration(220).easing(FALL)} accessibilityViewIsModal style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]}>
         {PLAIN ? (
-          <View style={styles.inner}>
+          <View style={[styles.inner, styles.plainInner]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.plainTitle}>Get CourtSide on your iPhone</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainBody}>The app tells you when someone near you wants to hit, or replies to you. The website can’t.</Text>
             <Text style={styles.plainFoot}>No iPhone? Everything works here in your browser too.</Text>
@@ -190,12 +190,14 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.title, color: colors.text },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, marginTop: -spacing.xs },
   foot: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
-  plainRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  plainRow: { marginTop: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   plainRowClose: { paddingVertical: spacing.sm, paddingLeft: spacing.xs },
   plainRowLink: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   plainSheet: { ...plainSheet },
   plainTitle: { ...plainText.titleLg, paddingRight: spacing.xl },
-  plainBody: { ...plainText.bodyLg, marginTop: 0 },
-  plainActions: { marginTop: spacing.sm },
-  plainFoot: { ...typography.small, color: colors.textMuted },
+  // One sheet rhythm: headline to its line 8, the line to the small print 12, the last words to the answers 24.
+  plainInner: { gap: 0 },
+  plainBody: { ...plainText.bodyLg },
+  plainActions: { marginTop: spacing.xl },
+  plainFoot: { ...plainText.fine, marginTop: spacing.md },
 });

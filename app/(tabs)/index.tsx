@@ -101,7 +101,7 @@ import { corner } from '@/theme/look';
 import { ACTIVITIES_LOOK, isGalleryLook } from '@/features/activity/feedLooks/activitiesLook';
 import { simAction } from '@/lib/simDriver';
 import { ActivitiesList, hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
-import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
+import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
@@ -2050,6 +2050,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Kept quiet on purpose: a dark page nobody is told about, found only by
   // scrolling all the way down.
   // Activities' own last page (Oct 4, owner): a soft card to land on rather than a hard stop.
+  // No boxes: For you's last pages place their words as PlainPage does, in the height the top row and the bar leave.
+  const plainEndRoom = { paddingTop: insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT, paddingBottom: barInset };
   const caughtUp = (
     <View key="caught-up" style={styles.endPage}>
       <View style={styles.endCard}>
@@ -2087,7 +2089,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     const last = !below.some((i) => i.type === 'post' || i.type === 'question' || i.type === 'hit');
     const label = below.some((i) => i.type === 'post') ? 'Earlier posts' : 'More from the community';
     return (
-      <View key={CAUGHT_UP} style={styles.endPage}>
+      <View key={CAUGHT_UP} style={[styles.endPage, PLAIN && [styles.plainEndPage, plainEndRoom]]}>
+        {PLAIN ? <View style={styles.plainAbove} /> : null}
         <View style={PLAIN ? styles.plainEnd : styles.endCard}>
           {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
           {PLAIN ? null : <View style={styles.endTile}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
@@ -2116,13 +2119,15 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
             </View>
           )}
         </View>
+        {PLAIN ? <View style={styles.plainBelow} /> : null}
       </View>
     );
   };
   // With nothing you have seen under "You're all caught up", it is the last page itself (no second card after it).
   const lineLast = !scope && feed.length > 0 && feed[feed.length - 1].type === 'caught-up';
   const endPage = (
-    <View key="the-end" style={styles.endPage}>
+    <View key="the-end" style={[styles.endPage, PLAIN && [styles.plainEndPage, plainEndRoom]]}>
+      {PLAIN ? <View style={styles.plainAbove} /> : null}
       <View style={PLAIN ? styles.plainEnd : styles.endCard}>
         {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
         {PLAIN ? null : <View style={styles.endTile}><MarkDraw size={30} /></View>}
@@ -2134,13 +2139,16 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
             <TextAction label="↑ Back to the top" tone="muted" onPress={() => pager.current?.scrollToTop()} />
           </PlainActions>
         ) : null}
-        <View style={[styles.endActions, PLAIN && { display: 'none' }]}>
-          <Button label="Leave something here" onPress={() => router.push('/compose')} full />
-          <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
-            <Text style={styles.endBack}>↑ Back to the top</Text>
-          </Pressable>
-        </View>
+        {PLAIN ? null : (
+          <View style={styles.endActions}>
+            <Button label="Leave something here" onPress={() => router.push('/compose')} full />
+            <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
+              <Text style={styles.endBack}>↑ Back to the top</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
+      {PLAIN ? <View style={styles.plainBelow} /> : null}
     </View>
   );
 
@@ -2165,19 +2173,19 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     <TopBandContext.Provider value={banded ? TOP_BAND_DROP : 0}>
     <View style={styles.root}>
       {!ready || !feed.length || (!!scope?.groupId && forced('group-empty')) ? (
-        <View style={[styles.emptyWrap, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
+        <View style={[styles.emptyWrap, PLAIN && scope?.groupId && ready && styles.plainEndPage, { paddingTop: banded ? insets.top + TOP_BAND_TOP + TOP_BAND_HEIGHT : insets.top, paddingBottom: barInset }]}>
           {scope?.groupId && ready ? (
             // An empty group: its face, one line, and the two things to do about it.
             // Its feed is everything its members post, so more people is the way to fill it.
             PLAIN ? (
-              <View style={styles.plainGroupEmpty}>
+              <PlainPage groupStyle={styles.plainGroupEmpty}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.plainEndTitle}>When members post, it shows up here</Text>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainEndBody}>{`${groupName ?? 'A group'}’s feed shows everything its members post.`}</Text>
                 <PlainActions align="start" style={styles.plainEndActions}>
                   <InkButton label="Invite people" onPress={() => router.push({ pathname: '/group-invite', params: { id: scope.groupId } })} />
                   <TextAction label="Post something" onPress={() => router.push('/compose')} />
                 </PlainActions>
-              </View>
+              </PlainPage>
             ) : (
             <View style={styles.groupEmpty}>
               <GroupTile name={groupName ?? 'Group'} look={app.feedGroups.find((g) => g.id === scope.groupId)?.look} size={72} />
@@ -2813,11 +2821,16 @@ const styleDefinitions = StyleSheet.create({
   endPage: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   // Centred in its page on every screen size (it sat to the left on a wide computer window).
   endCard: { ...lift, alignSelf: 'center', maxWidth: 520, width: '100%', gap: spacing.lg, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
-  plainEnd: { alignSelf: 'center', maxWidth: 520, width: '100%' },
-  plainEndTitle: { ...plainText.titleLg },
+  // No boxes: a whole page of the feed states one thing, so it is placed as PlainPage places one (its top a third
+  // of the way down the height the top row and the bar leave), on the page's own 16 margin, with a page's headline.
+  plainEndPage: { alignItems: 'stretch', justifyContent: 'flex-start' },
+  plainAbove: PLAIN_ABOVE,
+  plainBelow: PLAIN_BELOW,
+  plainEnd: { alignSelf: 'center', maxWidth: PLAIN_MEASURE, width: '100%' },
+  plainEndTitle: { ...plainText.titleXl },
   plainEndBody: { ...plainText.bodyLg },
   plainEndActions: { marginTop: spacing.xl },
-  plainGroupEmpty: { width: '100%', maxWidth: 520, paddingHorizontal: spacing.lg },
+  plainGroupEmpty: { width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.lg },
   endTile: { width: 56, height: 56, borderRadius: radius.lg, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   endTitle: { ...typography.title, color: colors.text },
   endBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },

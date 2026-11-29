@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Submit } from '@/components/sheet/SheetForm';
-import { InkButton, PlainActions, TextAction, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
@@ -45,7 +45,7 @@ export function AlertsWhyCard({ words, settings, onlyOn, dimStyle, cardStyle, re
     <View style={[styles.layer, PLAIN && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       <View style={[styles.box, PLAIN && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={onEscape}>
-        <Animated.View style={PLAIN ? [styles.plainSheet, { paddingBottom: insets.bottom + spacing.lg }, sheetStyle] : [styles.card, cardStyle]}>
+        <Animated.View style={PLAIN ? [styles.plainSheet, { paddingBottom: plainFoot(insets.bottom) }, sheetStyle] : [styles.card, cardStyle]}>
           {/* Only scrolls if the phone's largest text would push the buttons off the screen. */}
           <ScrollView style={styles.cardScroll} contentContainerStyle={PLAIN ? null : styles.cardWords} bounces={false} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
             <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} {...EVEN} style={[styles.cardTitle, PLAIN && styles.plainTitle, EVEN_WEB]}>{words.title}</Text>

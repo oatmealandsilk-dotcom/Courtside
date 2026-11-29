@@ -21,7 +21,7 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
 import { isOfficial } from '@/features/players/official';
 import { OfficialCheck } from '@/components/OfficialCheck';
-import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
+import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (demo only, features/noBoxes): the locked note as plain words, the join as words and one ink button. */
@@ -97,10 +97,12 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
     router.push({ pathname: '/sign-in', params: { mode: create ? 'create' : 'sign-in' } });
   };
 
+  // No boxes: a locked page states one thing, so it is placed as one (PlainPage) rather than stacked under the bar.
+  const lockedPage = PLAIN && !waiting && (!open || !preview);
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: space.top, paddingBottom: spacing.xxxl }]}>
-        <View style={styles.column}>
+        <View style={[styles.column, lockedPage && styles.plainColumn]}>
           <View style={styles.bar}>
             <View style={styles.brand}>
               <BrandMark size={26} />
@@ -119,7 +121,15 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
             </Animated.View>
           ) : null}
 
-          {waiting ? (
+          {lockedPage ? (
+            <PlainPage>
+              <Locked group={kind === 'group'} by={sharer?.handle} />
+              <PlainActions align="start" style={styles.plainPageActions}>
+                <InkButton label={cta} onPress={() => { void go(true); }} />
+                <TextAction label="Log in" onPress={() => { void go(false); }} />
+              </PlainActions>
+            </PlainPage>
+          ) : waiting ? (
             <View style={styles.loading}><CourtSpinner size={32} /></View>
           ) : !open || !preview ? (
             <Locked group={kind === 'group'} by={sharer?.handle} />
@@ -135,7 +145,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
             <CourtCard name={courtName} preview={preview} />
           ) : <Locked />}
 
-          {waiting ? null : PLAIN ? (
+          {waiting || lockedPage ? null : PLAIN ? (
             // A page, so the way in sits at the left under the words, the button first. No rule above it, and a
             // locked page leaves out the pitch: its own two lines already say it (and "players near you" is not true in every town).
             <View style={styles.plainJoin}>
@@ -184,7 +194,7 @@ function Locked({ group = false, by }: { group?: boolean; by?: string }) {
     // Who shared what, then what to do about it (review: "Join CourtSide to join this group" said join twice).
     const who = by ? `@${by}` : 'Someone';
     return (
-      <PlainWords size="lg" style={styles.plainLocked} title={group ? `${who} shared a group with you.` : `${who} shared this with you.`} body="Make a free account to see it." />
+      <PlainWords size="xl" title={group ? `${who} shared a group with you.` : `${who} shared this with you.`} body="Make a free account to see it." />
     );
   }
   return (
@@ -391,7 +401,9 @@ const styleDefinitions = StyleSheet.create({
   already: { alignSelf: 'center', paddingVertical: spacing.xs },
   alreadyText: { ...typography.small, color: colors.textMuted },
   alreadyLink: { ...typography.smallStrong, color: colors.brand },
-  plainLocked: { paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  // A locked page: the column takes the height under the bar, so PlainPage can place the words in it.
+  plainColumn: { flexGrow: 1 },
+  plainPageActions: { marginTop: spacing.xl },
   plainJoin: { paddingTop: spacing.xs },
   plainPitch: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },
   plainActions: { marginTop: spacing.lg },

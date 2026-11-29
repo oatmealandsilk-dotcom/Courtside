@@ -13,7 +13,7 @@ import { quietTintFor, quietTints } from '@/components/ui/Avatar';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import type { MapVisibility, User } from '@/data/types';
 import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou } from '@/features/players/mapPrivacy';
@@ -225,7 +225,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       {/* The dialog's own box is a plain view (a browser drops dialog settings from an animated one), raised over the dimmed screen. */}
       <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
-        <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: insets.bottom + spacing.lg }, cardStyle]}>
+        <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: plainFoot(insets.bottom) }, cardStyle]}>
           {/* Only scrolls if the phone's largest text would push the buttons off the screen; then its bar says so. */}
           <ScrollView
             ref={scroll}
@@ -609,6 +609,6 @@ const styleDefinitions = StyleSheet.create({
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },
-  plainLine: { ...plainText.bodyLg, fontSize: 15 },
+  plainLine: { ...plainText.bodyLg },
   plainError: { marginTop: spacing.md },
 });

@@ -33,7 +33,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { useDemotedPosts } from '@/features/feed/demoted';
 import type { Post, Story } from '@/data/types';
 import { corner } from '@/theme/look';
-import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (demo only, features/noBoxes): what happened in plain words at the left, the way on at the right. */
@@ -432,13 +432,15 @@ export default function PostMenu() {
     </Pressable>
   );
 
+  // The foot under a plain panel's answers: the sheet rule's (plainFoot) less what the sheet already keeps there.
+  const plainPanelFoot = { paddingBottom: Math.max(0, plainFoot(insets.bottom) - insets.bottom - spacing.md) };
   const body = PLAIN && !item ? (
-    <View style={styles.plainPanel} accessibilityLiveRegion="polite">
+    <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite">
       <Text style={styles.plainText}>{isHit ? 'This Instant isn’t here any more.' : 'This post isn’t here any more.'}</Text>
       <PlainActions style={styles.plainActions}><InkButton label="Done" onPress={close} /></PlainActions>
     </View>
   ) : PLAIN && done ? (
-    <View style={styles.plainPanel} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
+    <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
       <Text style={[styles.plainText, !done.ok && styles.labelDanger]}>{done.text}</Text>
       <PlainActions style={styles.plainActions}>
         {done.retry ? <TextAction label="Try again" onPress={() => { const again = done.retry; setDone(null); again?.(); }} /> : null}
@@ -449,7 +451,7 @@ export default function PostMenu() {
       </PlainActions>
     </View>
   ) : PLAIN && working ? (
-    <View style={styles.plainPanel} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
+    <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
       <Text style={styles.plainText}>{storyMedia?.kind === 'photo' ? 'Getting your photo ready for Instagram…' : 'Getting your clip ready for Instagram…'}</Text>
       {asIsNote ? <Text style={[styles.panelNote, styles.plainNote]}>{asIsNote}</Text> : null}
       <PlainActions style={styles.plainActions}><CourtSpinner size={20} /><TextAction label="Cancel" tone="muted" onPress={cancelStory} /></PlainActions>
@@ -633,10 +635,12 @@ const styleDefinitions = StyleSheet.create({
   removedBox: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: spacing.md, marginBottom: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   removedTitle: { ...typography.body, ...font('600'), color: colors.danger },
   // What happened, in the sheet's place: an icon, a line or two, and the way on.
-  plainPanel: { paddingTop: spacing.md, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg },
-  plainText: { ...font('400'), fontSize: 19, lineHeight: 26, letterSpacing: -0.2, color: colors.text },
+  // The sheet rule (Plain): words 24 in from the sheet's edge (the sheet's own 12 and 12 more), under the grabber.
+  plainPanel: { paddingTop: spacing.xs, paddingHorizontal: spacing.md },
+  // What happened is the sheet's headline: a sheet's headline size.
+  plainText: { ...plainText.titleLg },
   plainNote: { textAlign: 'left', marginTop: spacing.sm },
-  plainActions: { marginTop: spacing.lg },
+  plainActions: { marginTop: spacing.xl },
   panel: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.md, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg },
   panelText: { ...typography.body, ...font('500'), color: colors.text, textAlign: 'center', lineHeight: 21 },
   panelNote: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },

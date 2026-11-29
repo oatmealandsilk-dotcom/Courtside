@@ -288,7 +288,7 @@ const styleDefinitions = StyleSheet.create({
   nowSub: { ...typography.small, color: colors.textMuted },
   update: { ...typography.smallStrong, fontSize: 14, color: colors.brand },
   plainUpdate: { color: colors.text },
-  plainSquare: { backgroundColor: 'transparent', borderWidth: 0, width: 40 },
+  plainSquare: { backgroundColor: 'transparent', borderWidth: 0 }, // still 44 wide: the finger's target, the icon its mark
   here: { paddingTop: spacing.sm, alignItems: 'flex-start' },
   // Play here and the two squares.
   second: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: spacing.md },

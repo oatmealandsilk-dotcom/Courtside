@@ -14,7 +14,7 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (demo only, features/noBoxes): a sheet from the foot on a phone, a plain letter on a computer. */
@@ -231,7 +231,7 @@ export function ConfirmHost() {
         onAccessibilityEscape={() => answer('cancel')}
         {...webDialog}
       >
-        <Animated.View style={[desktop ? styles.plainDialog : styles.plainSheet, !desktop && { paddingBottom: insets.bottom + spacing.lg }, sheetStyle]}>
+        <Animated.View style={[desktop ? styles.plainDialog : styles.plainSheet, !desktop && { paddingBottom: plainFoot(insets.bottom) }, sheetStyle]}>
           <ScrollView style={styles.scroll} bounces={false} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
             <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" style={styles.plainTitle}>{request.title}</Text>
             {request.message ? <Text nativeID={MESSAGE_ID} style={styles.plainMessage}>{request.message}</Text> : null}

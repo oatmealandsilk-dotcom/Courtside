@@ -87,7 +87,7 @@ export default function WeeklyRecap() {
     <View style={styles.body}>
       {/* The page's own title already says which week: the card is the mark, the words and one way back on court. */}
       {PLAIN ? (
-        <PlainNote size="lg" style={{ paddingHorizontal: 0, paddingTop: 0 }} title={heading} body={words} action={{ label: 'Find a hit', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }} />
+        <PlainNote size="lg" style={styles.plainNote} title={heading} body={words} action={{ label: 'Find a hit', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }} />
       ) : (
       <View style={styles.rest}>
         <View style={styles.restDisc}><HitGlyph size={26} color={colors.brand} /></View>
@@ -170,6 +170,8 @@ const styleDefinitions = StyleSheet.create({
   restLine: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   restButton: { marginTop: spacing.md, alignSelf: 'stretch' },
   pressed: { opacity: PRESS_DIM },
+  // No boxes: the note leads the page from its top; the friends' streaks are the next section, a section's step below.
+  plainNote: { paddingTop: spacing.sm, paddingBottom: spacing.xl },
   actions: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, marginTop: spacing.sm },
   action: { alignItems: 'center', gap: 6, width: 64 },
   actionCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

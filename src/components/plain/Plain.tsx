@@ -98,28 +98,32 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
 }
 
 /**
- * The answers. A sheet, a bar or a footer (end): at the right, the words first and the one filled button last;
- * when they do not fit on one line (a small phone, large text) the button keeps the line at the right and the
- * words go under it, never a lone word on a line of its own above the button. A note on a page (start): at the
- * page's left edge, the filled button first and the words after it, or under it.
+ * The answers. A sheet, a bar or a footer (end): at the right, the words first and the one filled button last.
+ * When they do not fit on one line (a small phone, large text) they wrap in reading order, every line at the
+ * right: the words on the upper line, the button under them, so what a screen reader reads first is drawn
+ * first. A note on a page (start): at the page's left edge, the filled button first and the words after it,
+ * or under it. A statement in the middle of a page (center): the same, centred under the words.
  */
-export function PlainActions({ children, align = 'end', style }: { children: React.ReactNode; align?: 'end' | 'start'; style?: StyleProp<ViewStyle> }) {
+export function PlainActions({ children, align = 'end', style }: { children: React.ReactNode; align?: 'end' | 'start' | 'center'; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <ActionsSide.Provider value={align}>
-      <View style={[styles.actions, align === 'start' ? styles.actionsStart : styles.actionsEnd, style]}>{children}</View>
+    <ActionsSide.Provider value={align === 'center' ? 'start' : align}>
+      <View style={[styles.actions, align === 'start' ? styles.actionsStart : align === 'center' ? styles.actionsCenter : styles.actionsEnd, style]}>{children}</View>
     </ActionsSide.Provider>
   );
 }
 
 /**
- * The words: a regular-weight headline and one plain line under it, left-aligned.
- * `size` lg for a page of its own (a pop-up, a whole screen), md for a note in a list.
+ * The words: a regular-weight headline and one plain line under it, left-aligned (or centred, for a single
+ * statement in the middle of a page). The headline's size follows the surface it sits on: `xl` a whole page,
+ * `lg` a sheet or pop-up, `md` a note in a list, `sm` a note under a section heading of its own (the heading
+ * leads; the note's first line reads as words, not as a second heading).
  */
-export function PlainWords({ title, body, size = 'md', titleId, bodyId, titleRef, children, style }: {
+export function PlainWords({ title, body, size = 'md', center = false, titleId, bodyId, titleRef, children, style }: {
   title: string;
   body?: string | null;
-  size?: 'md' | 'lg';
+  size?: PlainSize;
+  center?: boolean;
   titleId?: string;
   bodyId?: string;
   titleRef?: React.Ref<Text>;
@@ -127,42 +131,108 @@ export function PlainWords({ title, body, size = 'md', titleId, bodyId, titleRef
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const titleStyle = size === 'xl' ? styles.titleXl : size === 'lg' ? styles.titleLg : size === 'sm' ? styles.titleSm : styles.titleMd;
+  const bodyStyle = size === 'xl' || size === 'lg' ? styles.bodyLg : styles.bodyMd;
   return (
     <View style={style}>
-      <Text ref={titleRef} nativeID={titleId} accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={[size === 'lg' ? styles.titleLg : styles.titleMd, EVEN_WEB]}>{title}</Text>
-      {body ? <Text nativeID={bodyId} maxFontSizeMultiplier={TextScale.CARD} style={[size === 'lg' ? styles.bodyLg : styles.bodyMd, EVEN_WEB]}>{body}</Text> : null}
+      <Text ref={titleRef} nativeID={titleId} accessibilityRole="header" maxFontSizeMultiplier={size === 'xl' ? TextScale.TITLE : TextScale.CARD} style={[titleStyle, center && styles.center, EVEN_WEB]}>{title}</Text>
+      {body ? <Text nativeID={bodyId} maxFontSizeMultiplier={TextScale.CARD} style={[bodyStyle, center && styles.center, EVEN_WEB]}>{body}</Text> : null}
       {children}
     </View>
   );
 }
 
+type PlainSize = 'sm' | 'md' | 'lg' | 'xl';
+
 /**
  * A note in place of a list or a page (nothing here yet, a failed load, a locked page): the words at the
- * left of the page's own margin, the way out as a compact button or words under them. No mark on top.
+ * left of the page's own margin, the way out as a button or words under them. No mark on top.
+ *
+ * `size` follows the surface (PlainWords): `xl` when the note is the whole page (put it in a PlainPage), with
+ * a full-size button; `md` in a list, with a compact one; `sm` under a section heading, with no air of its own
+ * (the section owns it). `center` for a single statement centred on its page or in its frame.
  */
-export function PlainNote({ title, body, action, secondary, style, size = 'md', children }: {
+export function PlainNote({ title, body, action, secondary, style, size = 'md', center = false, children }: {
   title: string;
   body?: string | null;
   action?: { label: string; onPress: () => void; loading?: boolean; accessibilityLabel?: string } | null;
   secondary?: { label: string; onPress: () => void; accessibilityLabel?: string } | null;
   style?: StyleProp<ViewStyle>;
-  size?: 'md' | 'lg';
+  size?: PlainSize;
+  center?: boolean;
   children?: React.ReactNode;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const page = size === 'xl';
   return (
-    <View style={[styles.note, style]}>
-      <PlainWords title={title} body={body} size={size} />
+    <View style={[styles.note, page && styles.notePage, size === 'sm' && styles.noteUnder, center && styles.noteCenter, style]}>
+      <PlainWords title={title} body={body} size={size} center={center} />
       {children}
       {action || secondary ? (
-        <PlainActions align="start" style={styles.noteActions}>
-          {action ? <InkButton small label={action.label} onPress={action.onPress} loading={action.loading} accessibilityLabel={action.accessibilityLabel} /> : null}
-          {secondary ? <TextAction small label={secondary.label} onPress={secondary.onPress} accessibilityLabel={secondary.accessibilityLabel} /> : null}
+        <PlainActions align={center ? 'center' : 'start'} style={page ? styles.pageActions : size === 'sm' ? styles.underActions : styles.noteActions}>
+          {action ? <InkButton small={!page} label={action.label} onPress={action.onPress} loading={action.loading} accessibilityLabel={action.accessibilityLabel} /> : null}
+          {secondary ? <TextAction small={!page} label={secondary.label} onPress={secondary.onPress} accessibilityLabel={secondary.accessibilityLabel} /> : null}
         </PlainActions>
       ) : null}
     </View>
   );
 }
+
+/**
+ * A page that states one thing (a locked page, an error, a done page, an empty page of its own): the group
+ * sits in the upper middle, its top a third of the way down the free height (PLAIN_ABOVE / PLAIN_BELOW, 1:2), so
+ * it is never glued under the header with a void below and never floating at the dead centre. The free height is whatever the screen
+ * leaves (header, tab bar, a foot bar, safe areas), so it holds on a small phone and a tall one; on a small
+ * phone or at large text both spaces fall to their floor and the page scrolls. Put it where it can fill the
+ * height: a Screen with `fill`, or a ScrollView whose content container has `flexGrow: 1`.
+ *
+ * `foot` pins a bar to the bottom (a flow step's way on). `center` centres the group's words.
+ */
+export function PlainPage({ children, foot, center = false, style, groupStyle }: {
+  children: React.ReactNode;
+  foot?: React.ReactNode;
+  center?: boolean;
+  style?: StyleProp<ViewStyle>;
+  groupStyle?: StyleProp<ViewStyle>;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View style={[styles.page, style]}>
+      <View style={styles.pageAbove} />
+      <View style={[styles.pageGroup, center && styles.pageGroupCenter, groupStyle]}>{children}</View>
+      <View style={styles.pageBelow} />
+      {foot}
+    </View>
+  );
+}
+
+/**
+ * PlainPage's two spaces, for a page that places its group itself (a scroller of its own, a page outside the
+ * theme): the free height split 1:2 above and below the group, neither under 32.
+ */
+export const PLAIN_ABOVE = { flexGrow: 1, flexBasis: 0, minHeight: spacing.xxl } as const;
+export const PLAIN_BELOW = { flexGrow: 2, flexBasis: 0, minHeight: spacing.xxl } as const;
+
+/** The widest a column of words gets: about 65 characters of 15pt body. Past it the column stays put. */
+export const PLAIN_MEASURE = 480;
+
+/**
+ * The space under a sheet's or a bar's answers: the home bar's own inset on a Face ID phone, never less than
+ * the side gutter elsewhere (a browser, a phone with a home button), and a step of air above either.
+ */
+export function plainFoot(insetBottom: number): number {
+  return Math.max(insetBottom, spacing.lg) + spacing.sm;
+}
+
+/** The plain look's spacing roles, on the app's scale (theme spacing). */
+export const plainSpace = {
+  /** Inside a group: a headline to its line. */
+  tight: spacing.sm,
+  /** Between the groups of a page or a sheet (the words, the proof, the answers). */
+  group: spacing.xl,
+  /** Between sections of a page. */
+  section: spacing.xxl,
+} as const;
 
 /** The sheet a pop-up becomes on a phone: the surface from the foot, small top corners, a hairline edge. */
 export const plainSheet = {
@@ -172,7 +242,8 @@ export const plainSheet = {
   borderWidth: StyleSheet.hairlineWidth,
   borderBottomWidth: 0,
   borderColor: colors.border,
-  paddingTop: spacing.xl + spacing.xs,
+  // The same 24 on top and at the sides; the foot is plainFoot(insets.bottom), which the sheet sets itself.
+  paddingTop: spacing.xl,
   paddingHorizontal: spacing.xl,
   boxShadow: '0px -4px 16px rgba(0, 0, 0, 0.10)',
   ...buttonShape.curve,
@@ -184,19 +255,21 @@ export const plainDialog = {
   borderRadius: radius.md,
   borderWidth: StyleSheet.hairlineWidth,
   borderColor: colors.border,
-  paddingTop: spacing.xl + spacing.xs,
-  paddingBottom: spacing.xl,
-  paddingHorizontal: spacing.xl,
+  padding: spacing.xl,
   boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.14)',
   ...buttonShape.curve,
 } as const;
 
 /** Plain-look text styles for spots that keep their own layout. */
 export const plainText = {
+  /** A whole page's headline (a locked page, an error, a done page). */
+  titleXl: { ...font('400'), fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.text, ...BALANCE_WEB },
   titleLg: { ...font('400'), fontSize: 22, lineHeight: 29, letterSpacing: -0.3, color: colors.text, ...BALANCE_WEB },
   titleMd: { ...font('500'), fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: colors.text, ...BALANCE_WEB },
   bodyLg: { ...typography.body, lineHeight: 22, color: colors.textMuted, marginTop: spacing.sm, ...PRETTY_WEB },
   bodyMd: { ...typography.body, fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: spacing.xs, ...PRETTY_WEB },
+  /** A note's first line under a section heading of its own: words at body size, not a second heading. */
+  titleSm: { ...font('500'), fontSize: 15, lineHeight: 21, color: colors.text, ...PRETTY_WEB },
   /** Lines evened out (a browser): never one word alone on the last line. */
   even: { ...PRETTY_WEB },
   /** Small print under a note's words: the same width as them, regular, muted. */
@@ -222,14 +295,30 @@ const styleDefinitions = StyleSheet.create({
   brand: { color: colors.brand },
   dangerText: { color: colors.danger },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xl },
-  // When they wrap, the lines stack upward: the button (last) on the upper line, the words on the line under it.
-  actionsEnd: { flexWrap: 'wrap-reverse', justifyContent: 'flex-end', columnGap: spacing.sm, rowGap: spacing.xs },
-  actionsStart: { flexWrap: 'wrap', justifyContent: 'flex-start', columnGap: spacing.lg + spacing.xs, rowGap: spacing.sm },
+  // When they wrap, they wrap in reading order: the words on the upper line, the button under them, all at the right.
+  actionsEnd: { flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: spacing.sm, rowGap: spacing.xs },
+  actionsStart: { flexWrap: 'wrap', justifyContent: 'flex-start', columnGap: spacing.xl, rowGap: spacing.sm },
+  actionsCenter: { flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.xl, rowGap: spacing.sm },
+  titleXl: plainText.titleXl,
   titleLg: plainText.titleLg,
   titleMd: plainText.titleMd,
+  titleSm: plainText.titleSm,
   bodyLg: plainText.bodyLg,
   bodyMd: plainText.bodyMd,
+  center: { textAlign: 'center' },
   // No side padding of its own: the page it sits on owns the margin, so the note starts on the page's left edge.
   note: { alignSelf: 'stretch', paddingVertical: spacing.xxl },
+  // A whole page: the PlainPage around it places it, so it brings no air of its own.
+  notePage: { paddingVertical: 0, maxWidth: PLAIN_MEASURE },
+  // Under a section heading: the section owns the air above and below.
+  noteUnder: { paddingTop: spacing.sm, paddingBottom: 0 },
+  noteCenter: { alignItems: 'center', alignSelf: 'center' },
   noteActions: { marginTop: spacing.lg },
+  underActions: { marginTop: spacing.md },
+  pageActions: { marginTop: spacing.xl },
+  page: { flexGrow: 1, alignSelf: 'stretch' },
+  pageAbove: PLAIN_ABOVE,
+  pageBelow: PLAIN_BELOW,
+  pageGroup: { alignSelf: 'stretch' },
+  pageGroupCenter: { alignItems: 'center' },
 });

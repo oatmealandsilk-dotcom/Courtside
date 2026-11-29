@@ -428,7 +428,8 @@ export default function GroupForm() {
     }[gate];
     body = (
       <View style={[styles.gate, PLAIN && styles.plainGate]} accessible accessibilityRole="alert" accessibilityLabel={`${g.title}. ${g.line}`}>
-        {PLAIN ? null : <View style={styles.gateIcon}><Ionicons name={g.icon as 'people-outline'} size={26} color={colors.textMuted} /></View>}
+        {/* No boxes: the same mark, bare (no disc), as an empty page's (EmptyState). */}
+        {PLAIN ? <Ionicons name={g.icon as 'people-outline'} size={28} color={colors.textFaint} /> : <View style={styles.gateIcon}><Ionicons name={g.icon as 'people-outline'} size={26} color={colors.textMuted} /></View>}
         <Text style={[styles.gateTitle, PLAIN && styles.plainTitle]}>{g.title}</Text>
         <Text style={[styles.gateBody, PLAIN && styles.plainBody]}>{g.line}</Text>
       </View>
@@ -487,7 +488,7 @@ export default function GroupForm() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
           >
-            <Animated.View style={[styles.stepBody, (gate || step === 3) && !PLAIN && styles.centred, stepStyle]} key={gate ?? `step-${step}`}>{body}</Animated.View>
+            <Animated.View style={[styles.stepBody, (gate || step === 3) && styles.centred, stepStyle]} key={gate ?? `step-${step}`}>{body}</Animated.View>
           </ScrollView>
         </KeyboardScrollContext.Provider>
         {primary ? (
@@ -537,9 +538,12 @@ const styleDefinitions = StyleSheet.create({
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   error: { ...typography.small, color: colors.danger, flex: 1, lineHeight: 18 },
   center: { alignItems: 'center', gap: spacing.md, paddingVertical: 60 },
-  plainGate: { alignItems: 'flex-start', gap: 0, paddingHorizontal: 0, paddingTop: spacing.sm },
-  plainTitle: { ...plainText.titleLg, textAlign: 'left' },
-  plainBody: { ...plainText.bodyLg, textAlign: 'left', maxWidth: 420 },
+  // No boxes (owner, Nov 28: "positioning on 28 needs to be better"): today's centred stop, kept in the middle of the
+  // sheet's open space (centred), finished in the plain look: the bare mark, 12 to a sheet's headline, its line 8 under
+  // it; the way on is the sheet's own black button at the foot.
+  plainGate: { gap: 0 },
+  plainTitle: { ...plainText.titleLg, textAlign: 'center', marginTop: spacing.md },
+  plainBody: { ...plainText.bodyLg, textAlign: 'center', maxWidth: 320 },
   gate: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.md },
   gateIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   gateTitle: { ...typography.title, color: colors.text, textAlign: 'center' },

@@ -12,7 +12,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, spacing, withAlpha, wordmarkFont } from '@/theme';
 import { MOMENTS, MOMENT_H, MOMENT_W, Moment } from './Moments';
-import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (demo only, features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
@@ -226,7 +226,7 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
     <View style={styles.root}>
       {PLAIN ? null : <Glow />}
       <ScrollView
-        contentContainerStyle={[styles.page, { paddingTop: wide ? spacing.xxxl : space.header, paddingBottom: wide ? spacing.xxxl : space.footer }]}
+        contentContainerStyle={[styles.page, { paddingTop: wide ? spacing.xxxl : space.header, paddingBottom: wide ? spacing.xxxl : PLAIN ? plainFoot(space.footer - spacing.md) : space.footer }]}
         bounces={false}
         showsVerticalScrollIndicator={false}
       >

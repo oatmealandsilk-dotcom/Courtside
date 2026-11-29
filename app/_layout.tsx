@@ -42,6 +42,7 @@ import { installCrashReporting, reportError } from '@/lib/crashReporting';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { SignOutCurtainHost } from '@/components/SignOutCurtain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { CourtTimeHost } from '@/components/place/CourtTimeHost';
 import { AlertsWhyHost } from '@/components/AlertsWhyHost';
@@ -58,19 +59,22 @@ installCrashReporting();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { void reportError(error, { fatal: true, where: 'screen' }); }, [error]);
-  // No boxes (demo only): the same words at the left, no mark on top, Try again in ink sized to its word.
-  // Drawn with plain styles: this page stands in for the whole app, outside the theme's provider.
+  // No boxes (demo only): the same words at the left, no mark on top, Try again in ink. A page that states one
+  // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
+  // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page
+  // stands in for the whole app, outside the theme's provider.
   if (noBoxes()) {
     return (
-      // The same size, margin and button as "Could not load your account" (PlainNote, size lg): its sibling page.
-      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.bg }}>
-        <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
-          <Text style={{ fontSize: 22, lineHeight: 29, letterSpacing: -0.3, ...font('400'), color: colors.text }}>Something went wrong</Text>
+      <View style={{ flex: 1, paddingHorizontal: spacing.xl, backgroundColor: colors.bg }}>
+        <View style={PLAIN_ABOVE} />
+        <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
+          <Text accessibilityRole="header" style={plainText.titleXl}>Something went wrong</Text>
           <Text style={{ fontSize: 15, lineHeight: 22, color: colors.textMuted, marginTop: spacing.sm }}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.lg, alignSelf: 'flex-start', minHeight: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.sm, ...buttonShape.curve, backgroundColor: colors.text }}>
-            <Text style={{ color: colors.bg, fontSize: buttonShape.smallLabel, ...font('600') }}>Try again</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
+            <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
           </Pressable>
         </View>
+        <View style={PLAIN_BELOW} />
       </View>
     );
   }

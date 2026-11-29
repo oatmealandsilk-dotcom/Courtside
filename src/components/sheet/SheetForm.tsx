@@ -12,7 +12,6 @@ import { TextScale } from '@/theme/textScale';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { corner, trackCorner } from '@/theme/look';
 import { usePathname } from 'expo-router';
-import { InkButton } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /**
@@ -230,12 +229,21 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
   const pathname = usePathname();
-  // No boxes (demo only): a compact ink button at the right, sized to its word, in place of the full-width green slab.
+  // No boxes (demo only): today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
+  // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
+  // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes() && !KEEP_SUBMIT.test(pathname)) {
     return (
-      <View style={styles.plainRow}>
-        <InkButton label={busy ? (busyLabel ?? label) : disabled && waiting ? waiting : label} onPress={onPress} loading={busy && !busyLabel} disabled={off} />
-      </View>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }]}>
+        {busy ? (
+          <View style={styles.submitRow}>
+            <ActivityIndicator size="small" color={colors.bg} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText]}>{busyLabel ?? label}</Text>
+          </View>
+        ) : (
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</Text>
+        )}
+      </Pressable>
     );
   }
   return (
@@ -337,7 +345,9 @@ const styleDefinitions = StyleSheet.create({
   // page's button, as the one thing a sheet or sign-in asks you to tap.
   submit: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
   submitShort: { minHeight: buttonShape.height },
-  plainRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  plainSubmit: { borderRadius: radius.md },
+  plainSubmitOn: { backgroundColor: colors.text },
+  plainSubmitText: { color: colors.bg },
   plainClose: { backgroundColor: 'transparent', boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
   submitOn: { backgroundColor: colors.brand, boxShadow: brandBoxShadow },
   submitOff: { backgroundColor: colors.surfaceAlt },

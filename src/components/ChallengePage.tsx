@@ -115,7 +115,8 @@ const styleDefinitions = StyleSheet.create({
   emptyText: { ...typography.small, color: colors.textMuted, flex: 1 },
   plainEmpty: { ...typography.body, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  plainActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // The answer a generous step under the words (the column's 16 and 8 more), the words a tight group above it.
+  plainActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
   primaryBusy: { opacity: 0.6 },
   primaryText: { ...typography.bodyStrong, color: colors.brandInk },

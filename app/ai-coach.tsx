@@ -187,8 +187,8 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
       <View style={PLAIN ? introStyles.plainCard : introStyles.card}>
         {LESS_AI || PLAIN ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
         <Text style={[introStyles.title, PLAIN && introStyles.plainTitle]}>Before you use the AI coach</Text>
-        <Text style={[introStyles.body, PLAIN && introStyles.plainBody]}>The AI coach is powered by Claude, an AI made by Anthropic. To answer you and plan your week, CourtSide sends Anthropic:</Text>
-        <View style={introStyles.list}>
+        <Text style={[introStyles.body, PLAIN && introStyles.plainBody, PLAIN && introStyles.plainIntro]}>The AI coach is powered by Claude, an AI made by Anthropic. To answer you and plan your week, CourtSide sends Anthropic:</Text>
+        <View style={[introStyles.list, PLAIN && introStyles.plainList]}>
           {sent.map((line) => (
             <View key={line} style={introStyles.item}>
               {LESS_AI ? null : <Ionicons name="checkmark" size={16} color={colors.brand} />}
@@ -196,9 +196,9 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
             </View>
           ))}
         </View>
-        <Text style={[introStyles.body, PLAIN && introStyles.plainBody]}>Numbers from WHOOP are never sent. Anthropic does not use it to train its AI. You can stop any time from Settings → Account center → Coach memory.</Text>
-        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8}><Text style={introStyles.link}>Read the privacy policy</Text></Pressable>
-        {failed ? <Text style={introStyles.error}>That didn’t save. Check your connection and try again.</Text> : null}
+        <Text style={[introStyles.body, PLAIN && introStyles.plainBody, PLAIN && introStyles.plainList]}>Numbers from WHOOP are never sent. Anthropic does not use it to train its AI. You can stop any time from Settings → Account center → Coach memory.</Text>
+        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}><Text style={introStyles.link}>Read the privacy policy</Text></Pressable>
+        {failed ? <Text style={[introStyles.error, PLAIN && introStyles.plainError]}>That didn’t save. Check your connection and try again.</Text> : null}
         {PLAIN ? (
           <PlainActions align="start" style={introStyles.plainActions}>
             <InkButton label={busy ? 'Saving…' : 'Agree'} disabled={busy} onPress={() => { void agree(); }} />
@@ -228,10 +228,15 @@ const introDefinitions = StyleSheet.create({
   go: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: buttonShape.height, paddingVertical: 10, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow, marginTop: spacing.sm },
   goText: { ...typography.bodyStrong, color: colors.brandInk },
   later: { ...typography.smallStrong, color: colors.textMuted, paddingVertical: spacing.sm },
-  plainCard: { gap: spacing.md, paddingTop: spacing.lg },
-  plainTitle: { ...plainText.titleLg, textAlign: 'left' },
+  // No boxes: a page of words to read, from the top. The page's headline, its line 8 under it; the paragraphs 12
+  // apart; the answer a generous 24 under the last of them.
+  plainCard: { gap: 0, paddingTop: spacing.md },
+  plainTitle: { ...plainText.titleXl, textAlign: 'left' },
   plainBody: { textAlign: 'left' },
-  plainActions: { marginTop: spacing.sm },
+  plainIntro: { marginTop: spacing.sm },
+  plainList: { marginTop: spacing.md },
+  plainError: { textAlign: 'left', marginTop: spacing.md },
+  plainActions: { marginTop: spacing.xl },
 });
 
 type Line = AiMessage & { handoff?: AiCoachReply['handoff'] };

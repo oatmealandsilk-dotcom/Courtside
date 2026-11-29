@@ -28,7 +28,7 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
-import { InkButton, plainText } from '@/components/plain/Plain';
+import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -322,23 +322,25 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
         ref={keyboard.scroller}
         onScroll={keyboard.onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.pageScroll, { paddingTop: space.top, paddingBottom: space.bottom }]}
+        contentContainerStyle={[styles.pageScroll, PLAIN && done && styles.plainScroll, { paddingTop: space.top, paddingBottom: space.bottom }]}
         keyboardShouldPersistTaps="handled"
         // The keyboard adds room below the fields, so the box you tapped and the
         // Update button can be scrolled clear of it; a drag down puts it away.
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         keyboardDismissMode={Platform.OS === 'android' ? 'on-drag' : 'interactive'}
       >
-        <Animated.View key={done ? 'done' : 'form'} entering={FadeIn.duration(320)} style={styles.column}>
+        {/* No boxes: the done page states one thing, placed at the optical middle (as PlainPage places it). */}
+        {PLAIN && done ? <View style={styles.plainAbove} /> : null}
+        <Animated.View key={done ? 'done' : 'form'} entering={FadeIn.duration(320)} style={[styles.column, PLAIN && done && styles.plainColumn]}>
           {done ? (
             <>
               {PLAIN ? null : <View style={styles.doneIcon}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
-              <View style={{ gap: 6 }}>
+              <View style={PLAIN ? null : { gap: 6 }}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.pageTitle, PLAIN && styles.plainTitle]}>Password updated</Text>
-                <Text style={styles.pageLine}>You’re all set. Use your new password the next time you {PLAIN ? 'log in' : 'sign in'}{email ? ` with ${email}` : ''}.</Text>
+                <Text style={[styles.pageLine, PLAIN && styles.plainLine]}>You’re all set. Use your new password the next time you {PLAIN ? 'log in' : 'sign in'}{email ? ` with ${email}` : ''}.</Text>
               </View>
               {/* No boxes: a page, so its one way on sits at the left under the words. */}
-              {PLAIN ? <View style={{ alignItems: 'flex-start' }}><InkButton label="Continue to CourtSide" onPress={() => router.replace('/')} /></View> : <Submit label="Continue to CourtSide" onPress={() => router.replace('/')} />}
+              {PLAIN ? <View style={styles.plainActions}><InkButton label="Continue to CourtSide" onPress={() => router.replace('/')} /></View> : <Submit label="Continue to CourtSide" onPress={() => router.replace('/')} />}
             </>
           ) : (
             <>
@@ -360,6 +362,7 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
             </>
           )}
         </Animated.View>
+        {PLAIN && done ? <View style={styles.plainBelow} /> : null}
         {KEYBOARD_ROOM ? <Animated.View pointerEvents="none" style={keyboardRoom} /> : null}
       </ScrollView>
       <StatusShade wash={{ height: 420, strength: 0.85 }} />
@@ -399,7 +402,14 @@ const styleDefinitions = StyleSheet.create({
   column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xxl },
   pageTitle: { ...typography.display, fontSize: 32, letterSpacing: -0.7, color: colors.text },
   pageLine: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted },
-  plainTitle: { ...plainText.titleLg, fontSize: 28, lineHeight: 34 },
+  // The done page: the page's headline, its line 8 under it, the way on 24 under that.
+  plainTitle: { ...plainText.titleXl },
+  plainLine: { ...plainText.bodyLg },
+  plainActions: { alignItems: 'flex-start', marginTop: spacing.xl },
+  plainColumn: { gap: 0 },
+  plainScroll: { justifyContent: 'flex-start' },
+  plainAbove: PLAIN_ABOVE,
+  plainBelow: PLAIN_BELOW,
   doneIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   notNow: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted },
   sheetNote: { ...typography.small, color: colors.textMuted, lineHeight: 19 },

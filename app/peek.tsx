@@ -20,8 +20,8 @@ import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useApp } from '@/store/AppContext';
-import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
-import { InkButton, PlainActions, PlainNote, TextAction, plainSheet, plainText } from '@/components/plain/Plain';
+import { buttonShape, colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
+import { InkButton, PlainActions, PlainNote, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 
@@ -244,7 +244,7 @@ export default function Peek() {
       </ScrollView>
 
       {/* Always in reach: a free account, whatever they are looking at. */}
-      <View style={[styles.sticky, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={[styles.sticky, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.md }]}>
         {PLAIN ? (
           <View style={styles.stickyInner}>
             <PlainActions style={styles.plainBar}>
@@ -309,14 +309,14 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
       </Animated.View>
       ) : null}
       {hit ? (
-      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: insets.bottom + spacing.lg }]} accessibilityViewIsModal>
+      <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN && styles.plainSheet, { paddingBottom: PLAIN ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]} accessibilityViewIsModal>
         {PLAIN ? (
-          <View style={styles.sheetInner}>
+          <View style={[styles.sheetInner, styles.plainSheetInner]}>
             {/* The hit first, as the plain letter says the post first ("Kai posted this."), then the ask. */}
             <Text accessibilityRole="header" style={styles.plainTitle}>{hit.hostFirst ? `${hit.hostFirst}’s hit, ${whenInWords(hit.startsAt)}.` : `An open hit, ${whenInWords(hit.startsAt)}.`}{'\n'}Make a free account to join it.</Text>
             <Text style={styles.plainBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
             {/* The same two facts, one to a line, so neither is lost in a block of grey. */}
-            <Text style={styles.sheetNote}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you.</Text>
+            <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you.</Text>
             <Text style={[styles.sheetNote, styles.plainNoteGap]}>Hits with players you don’t follow yet are for 18 and over, so add your birthday when you sign up.</Text>
             <PlainActions style={styles.plainSheetActions}>
               <TextAction label="Log in" onPress={() => onGo(false)} />
@@ -331,7 +331,7 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
           <View style={styles.sheetIcon}><HitGlyph size={22} color={colors.brand} /></View>
           <Text style={styles.sheetTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
           <Text style={styles.sheetBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
-          <Text style={styles.sheetNote}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
+          <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
           <Button label="Create a free account" full onPress={() => onGo(true)} />
           <Button label="I already have an account" variant="secondary" full onPress={() => onGo(false)} />
           <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
@@ -402,12 +402,15 @@ const styleDefinitions = StyleSheet.create({
   sheetNote: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   plainNote: { paddingHorizontal: 0, paddingVertical: spacing.xl },
   plainBar: { marginTop: 0 },
-  plainNoteGap: { marginTop: -spacing.xs },
-  plainLocate: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingVertical: spacing.sm },
-  plainLocateText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
+  plainNoteGap: { marginTop: spacing.sm },
+  plainNoteFirst: { marginTop: spacing.md },
+  // One sheet rhythm: headline to its line 8, the line to the small print 12, the last words to the answers 24.
+  plainSheetInner: { gap: 0 },
+  plainLocate: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, minHeight: buttonShape.smallHeight },
+  plainLocateText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   plainSheet: { ...plainSheet, paddingHorizontal: spacing.xl },
   plainTitle: { ...plainText.titleLg, paddingRight: spacing.xxl },
-  plainBody: { ...typography.body, color: colors.text },
-  plainSheetActions: { marginTop: spacing.sm },
+  plainBody: { ...typography.body, color: colors.text, marginTop: spacing.sm },
+  plainSheetActions: { marginTop: spacing.xl },
   plainClose: { position: 'absolute', top: -spacing.sm, right: -spacing.md, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
 });

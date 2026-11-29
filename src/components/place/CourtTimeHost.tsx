@@ -9,7 +9,7 @@ import { litTilePaint } from '@/components/map/markers';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { Submit } from '@/components/sheet/SheetForm';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 import { askCourtTime } from '@/features/places/courtTime';
@@ -277,7 +277,7 @@ export function CourtTimeHost() {
         onAccessibilityEscape={() => { if (!busy && !lit) leave(false); }}
         {...(Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID } : {})}
       >
-        <Animated.View style={[styles.card, PLAIN && [styles.plainSheet, { paddingBottom: insets.bottom + spacing.lg }], cardStyle]}>
+        <Animated.View style={[styles.card, PLAIN && [styles.plainSheet, { paddingBottom: plainFoot(insets.bottom) }], cardStyle]}>
           {PLAIN ? null : <Animated.View pointerEvents="none" style={[styles.wash, washStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <LivingWash id={`ctw${theme.replace(/[^a-zA-Z0-9]/g, '')}`} dark={dark} light={paint.top} />
           </Animated.View>}
@@ -523,9 +523,10 @@ const styleDefinitions = StyleSheet.create({
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainWords: { alignItems: 'stretch' },
   plainTitle: { ...plainText.titleLg, textAlign: 'left' },
-  plainCourt: { ...plainText.bodyLg, marginTop: spacing.xs, textAlign: 'left' },
+  plainCourt: { ...plainText.bodyLg, textAlign: 'left' },
   plainFine: { ...plainText.fine, textAlign: 'left', marginTop: spacing.lg },
-  plainActions: { marginTop: spacing.lg },
+  // The last words to the answers: the same step as every sheet's.
+  plainActions: { marginTop: spacing.xl },
   // No boxes: − and + as a hairline ring, no grey disc.
   plainRound: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   plainRoundOff: { opacity: 0.45 },

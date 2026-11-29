@@ -12,7 +12,7 @@ import { isDemo } from '@/features/activity/flags';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
@@ -165,7 +165,7 @@ export default function AutoLogAsk() {
     <View style={[styles.layer, SHEET && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
-        <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: insets.bottom + spacing.lg }, cardStyle]}>
+        <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: plainFoot(insets.bottom) }, cardStyle]}>
           <ScrollView
             ref={scroll}
             style={styles.cardScroll}
@@ -261,7 +261,8 @@ const styleDefinitions = StyleSheet.create({
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },
-  plainLine: { ...plainText.bodyLg, fontSize: 15 },
+  plainLine: { ...plainText.bodyLg },
   plainError: { marginTop: spacing.md },
-  plainFine: { ...plainText.fine, fontSize: 13, color: colors.textFaint },
+  // Body to small print: a step more than inside a paragraph, so the two read as two things.
+  plainFine: { ...plainText.fine, marginTop: spacing.md },
 });
