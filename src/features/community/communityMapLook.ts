@@ -23,11 +23,16 @@ export type CommunityMapLook = 'overlay' | 'now';
 export const COMMUNITY_MAP_LOOK = 'overlay' as CommunityMapLook;
 
 /*
- * THE ONE LINE TO GO BACK (Nov 28, owner, of the pictures: "Discover tab and full screen map"). The iPhone app's layout:
+ * THE ONE LINE TO GO BACK (Nov 28, owner, of the pictures: "Discover tab and full screen map"; Nov 29, after B on a test
+ * iPhone, "i dont like b", then of A Peek / B Sheet / C Heading: "heading is best, ship heading"). The iPhone app's layout:
  *
- *   'discover'  Community is ONE page: the map fills it, down under the bottom bar, behind a solid sheet that rests like
- *               Apple Maps' (low: its handle and one line, "Open to hit · 5 players free in Los Angeles"; middle, the
- *               default: Open to hit's faces and the first activity's header; full: the friends' activity, scrolling on).
+ *   'discover'  Community is ONE page, C "Heading": the search box, the map as large as it can be (from under the box
+ *               down to Open to hit, never under 360), Open to hit under the map ("5 players free in Los Angeles"), and
+ *               just above the bottom bar a plain "Friends' activity" heading (the first friends' faces, the newest one's
+ *               line, "June Park · Afternoon practice", a chevron). The page scrolls as any page does (no sheet; pull to
+ *               refresh) and the friends' activity comes up under the heading (the gallery + friends played, People you
+ *               may know among it); a tap on the heading scrolls the page so the activity starts at its top. A drag on
+ *               the map never opens the full map, only a tap. B (the sheet over a full-screen map, Nov 28) is gone.
  *               No "Find Players | Discussions" row. The bar's second tab is Discover (a compass) with its own row,
  *               "Posts | Discussions": Posts, everyone's photos, clips and posts as one Instagram-style scroll (a clip
  *               opens the full-screen reel), and Discussions, moved here from Community. The Feed tab and its hold for
@@ -75,7 +80,7 @@ export const HOME_LOOK = 'map-feed' as HomeLook;
 export const HOME_FEED = MAP_OVERLAY && HOME_LOOK === 'map-feed';
 
 /**
- * APP_LAYOUT 'discover' is on here: Community as one page (the full-screen map behind its sheet) and the Discover tab in
+ * APP_LAYOUT 'discover' is on here: Community as one page (the map, Open to hit, the "Friends' activity" heading) and the Discover tab in
  * the Feed's place. The iPhone (and any phone build) only, never the website.
  */
 export const DISCOVER = HOME_FEED && APP_LAYOUT === 'discover';

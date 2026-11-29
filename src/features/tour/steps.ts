@@ -14,7 +14,7 @@ import type { MapLead } from './mapLead';
  *
  * On the iPhone with communityMapLook's DISCOVER (Nov 28: Community is one page, the map, and Discover, "Posts |
  * Discussions", is in the Feed's place), the swipe tip slides from the map to Discover's Posts and says so, and the +
- * tip sits over Discover; the map tip is the same, lighting the one thing on the map page's sheet.
+ * tip sits over Discover; the map tip is the same, lighting the one thing under the map (Open to hit, or the card under it).
  *
  * "Phone" is the bottom-bar layout (the iPhone app, and a phone-width
  * browser). "Wide" is the sidebar layout (a computer or tablet browser),

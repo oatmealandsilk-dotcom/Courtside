@@ -65,9 +65,9 @@ export interface NearbyMapProps {
   /** With `edge`: told whether the card is the one asking for a city (no map, nothing over it), so the page shows Open to hit in its usual place then. */
   onCityless?: (cityless: boolean) => void;
   /**
-   * The still card's tap asks this first (the iPhone's Community sheet, which follows the finger on the map): false when
-   * the finger moved or stayed down long, a drag or a hold, never a tap, and the full map does not open. The phone's own
-   * file only, never the website.
+   * The still card's tap asks this first (the iPhone's Community as one page, which notes what a finger does on the map):
+   * false when the finger moved or stayed down long, a drag or a hold, never a tap, and the full map does not open. The
+   * phone's own file only, never the website.
    */
   tapOk?: () => boolean;
   /** Shown in its own screen (a pager page that can be swiped away): false while that page is hidden, so its load clocks wait. */

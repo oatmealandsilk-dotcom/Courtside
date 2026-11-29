@@ -217,7 +217,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
     }
     if (!communityLeft.current || TAB_PATHS[activeRef.current] === '/discuss') return;
     communityLeft.current = false;
-    // (One page, DISCOVER: back to the sheet's middle rest, the map with Open to hit; it has no Discussions.)
+    // (One page, DISCOVER: back to its top, the map with Open to hit; it has no Discussions.)
     requestScrollToTop('/discuss', true);
     if (DISCOVER) return;
     // Out of sight, so as background work: a tap on the tab you just reached goes first.

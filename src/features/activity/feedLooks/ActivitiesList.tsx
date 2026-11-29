@@ -150,6 +150,8 @@ const placeOf = (post: Post, author: User) => (author.ageGroup === 'teen' ? '' :
 
 /** "Evening match", from when it was posted and what it was. */
 const titleOf = (post: Post, s: SessionDetail) => sessionTitle(whatWord(s), { day: s.day ?? localDay(post.createdAt), startHour: new Date(post.createdAt).getHours() });
+/** A session post's title as its card shows it ("Afternoon practice"); null for any other post. (Community's "Friends' activity" heading.) */
+export const galleryTitleOf = (post: Post): string | null => (post.session ? titleOf(post, post.session) : null);
 
 /** "0:14", when the clip's trimmed length is known (a post carries no length of its own otherwise). */
 function clipLength(p: Post): string | null {

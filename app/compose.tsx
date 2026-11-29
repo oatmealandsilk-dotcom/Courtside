@@ -74,7 +74,7 @@ import { challengeFor } from '@/features/challenge/weekly';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
-import { askSheet } from '@/features/community/sheetAsk';
+import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
@@ -117,11 +117,11 @@ const WITH_DRILLS: typeof KINDS = [...KINDS.slice(0, 2), { value: 'drills', labe
 const landOnFeed = () => { askDiscoverPosts(); if (router.canDismiss()) goHome(); else router.replace('/(tabs)'); };
 /**
  * After a post (not to a group): where it shows. On the iPhone with Discover (DISCOVER), a session with no photo or clip
- * is never in Discover's Posts: it lands on Community's activity instead, the sheet up full, where it is (as the posting
+ * is never in Discover's Posts: it lands on Community's activity instead, the page scrolled to it, where it is (as the posting
  * strip's "tap to see it" takes it). Everything else, and everywhere else, as landOnFeed.
  */
 const landAfterPost = (post: Parameters<typeof sessionOnly>[0]) => {
-  if (DISCOVER && sessionOnly(post)) { askSheet('full'); goToTab('/discuss'); return; }
+  if (DISCOVER && sessionOnly(post)) { askActivity(); goToTab('/discuss'); return; }
   landOnFeed();
 };
 /**
