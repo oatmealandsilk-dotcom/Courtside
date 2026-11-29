@@ -47,7 +47,8 @@ module.exports = {
     // Android only reads this (its "primary" colour: the app's card in the recent-apps
     // view, and the edge glow on older phones), which was Expo's default navy. The
     // brand's green, as on the icon (Oct 5). The iPhone app and the website ignore it.
-    primaryColor: '#236B3F',
+    // Nov 29: the icon's deeper green with it (#236B3F until then). Next Play build.
+    primaryColor: '#1C5835',
     // Shown by Expo Go and native builds while the JS loads; matches app/index.tsx
     // so the loader fades straight into the in-app splash.
     // The refined icon he picked (Oct 6): the same green court mark, redrawn with even
@@ -56,6 +57,8 @@ module.exports = {
     // flat green on cream (no gradient or glow). icon-refined*.png stay in assets/.
     // Oct 26 (owner, of option A: "A is good"): on iOS 26 the thin mark came out a washed sage, so the
     // refined weight again and a deeper green (#236B3F), flat on the same cream. icon-thin*.png stay.
+    // Nov 29 (owner: "make it deeper green"): the mark in the loading screen's #1C5835 (icon-a.png, the
+    // Android foreground and CourtSideIcon.icon); only the green changed. Next store build.
     icon: green ? './assets/icon.png' : './assets/icon-a.png',
     splash: { image: './assets/splash-c.png', resizeMode: 'cover', backgroundColor: '#1C5835' },
     newArchEnabled: true,
