@@ -612,7 +612,7 @@ export function NearbyMap(props: NearbyMapProps) {
   if (!expanded && !cardUp && !photoIn) hint.current = cardHint(me.id);
   // headingTweaks 1B: the Community card (edge) centred on the town its label names, not near you; 1C: the town you are
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
-  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook });
+  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On });
   // The full map's side of the check-in zoom: your pin waits, and lands as the camera settles on you.
   const swoop = useMapSwoop(expanded && zoomOn, !!model.mePos);
   // A fix held back while the card is seen (cardHold): what the card says comes from the place it shows, not the new fix,

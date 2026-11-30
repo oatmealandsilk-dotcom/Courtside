@@ -148,11 +148,14 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * map asks for as it opens, so it makes no call the full map would not. `opts.seed` (the full map a card grew into): the
  * courts that card was drawing, kept alongside whatever loads after, so its pins at the hand-over are the card's.
  */
-export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; savedFirst?: boolean }) {
+export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; savedFirst?: boolean; townOnly?: boolean }) {
   const full = card && !!opts?.full;
   // headingTweaks MAP_ALIVE: the card's full courts from the ones kept on this phone (courts.ts) until the fresh answer comes,
   // as its count of places does, so its lit courts can be asked for (and drawn with the card) sooner on a cold start.
   const savedFirst = full && !!opts?.savedFirst;
+  // headingTweaks MAP_ALIVE without the check-in zoom: only the courts round the card's town (the very list, and call, the
+  // card's count of places already makes), never also round you and your rings: the card shows the town, so it asks nothing new.
+  const townOnly = full && !!opts?.townOnly;
   const onTown = card && !!opts?.onTown;
   const ownTown = onTown && !!opts?.ownTown;
   const { lastSeen, actions, hitRequests, users, followingIds, followEdges, currentUserId, blockedIds, mutedIds, courtRings, seeing } = useApp();
@@ -582,7 +585,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   useEffect(() => {
     if (!full || cityLat === undefined || cityLng === undefined) return undefined;
     const spots: LatLng[] = [{ lat: cityLat, lng: cityLng }];
-    if (homeLat !== undefined && homeLng !== undefined && (homeLat.toFixed(2) !== cityLat.toFixed(2) || homeLng.toFixed(2) !== cityLng.toFixed(2))) spots.push({ lat: homeLat, lng: homeLng });
+    if (!townOnly && homeLat !== undefined && homeLng !== undefined && (homeLat.toFixed(2) !== cityLat.toFixed(2) || homeLng.toFixed(2) !== cityLng.toFixed(2))) spots.push({ lat: homeLat, lng: homeLng });
     let on = true;
     let fresh = false;
     const kept = spots.map((at) => peekCourts(at));
@@ -591,7 +594,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     void Promise.all(spots.map((at) => fetchCourts(at).catch(() => peekCourts(at) ?? []))).then((lists) => { fresh = true; if (on) setCourts(withCourts(...lists)); });
     if (spots[1]) void loadCourtRings(ringBox(spots[1])).catch(() => undefined);
     return () => { on = false; };
-  }, [full, savedFirst, cityLat, cityLng, homeLat, homeLng, loadCourtRings]);
+  }, [full, savedFirst, townOnly, cityLat, cityLng, homeLat, homeLng, loadCourtRings]);
   // The still card's rings: the city's courts played on this week.
   useEffect(() => {
     if (!card || cityLat === undefined || cityLng === undefined) return;

@@ -117,7 +117,7 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
   useAsk(key, on, loadCourtsNow, askedNow, NOW_EVERY_MS, LEAVE_ASK_MS, seen, setNowFor);
   useAsk(key, todayOn, loadCourtsToday, askedToday, TODAY_EVERY_MS, null, seen, setTodayFor, () => setDay(dayKey()));
   // Never you: your own open hits neither light a court nor show on the card.
-  const hits = useMemo(() => model.hits.filter((h) => h.hit.authorId !== currentUserId), [model.hits, currentUserId]);
+  const theirHits = useMemo(() => model.hits.filter((h) => h.hit.authorId !== currentUserId), [model.hits, currentUserId]);
   const glow = useMemo(() => {
     if (!on) return null;
     // Never lit by you: your own check-in there is taken out (the server counts everyone else without you already). And
@@ -130,8 +130,8 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
       const friendIds = r.friendIds.filter((f) => !blocked.has(f) && following.has(f));
       noYou[id] = r.youHere || friendIds.length !== r.friendIds.length ? { ...r, youHere: false, friendIds } : r;
     }
-    return courtGlows({ courts: pool, courtNow: noYou, hits, shown, me: currentUserId, playingAt: null, users });
-  }, [on, pool, courtNow, hits, shown, currentUserId, users, blockedIds, followingIds]);
+    return courtGlows({ courts: pool, courtNow: noYou, hits: theirHits, shown, me: currentUserId, playingAt: null, users });
+  }, [on, pool, courtNow, theirHits, shown, currentUserId, users, blockedIds, followingIds]);
   const today = useMemo(() => {
     if (!todayOn) return null;
     void day;
