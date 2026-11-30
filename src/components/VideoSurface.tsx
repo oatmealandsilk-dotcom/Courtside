@@ -41,6 +41,9 @@ export const VideoSurface = forwardRef<VideoSurfaceHandle, {
     p.loop = false;
     p.muted = muted;
     p.timeUpdateEventInterval = 0.1;
+    // As every clip of ours (ClipVideo; owner, Nov 30: "should stop like instagrams"): the person's music stops once
+    // this preview plays, never while it only holds a frame (the Cover page). Already the iPhone player's default.
+    if (Platform.OS === 'ios') { try { p.audioMixingMode = 'doNotMix'; } catch { /* an older player: its default, the same */ } }
     return p;
   }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
   // Every call goes through this guard so a late call on a freed player is a no-op, not a crash.

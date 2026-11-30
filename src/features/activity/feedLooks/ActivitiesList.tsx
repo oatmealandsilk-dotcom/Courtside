@@ -447,11 +447,13 @@ const OWN_NOTE = 'Not in friends’ feeds';
 /*
  * The iPhone's feeds of cards (Discover's Posts, Community's friends' activity; features/motion/moveIn's FEED_AUTOPLAY,
  * admins first) play the main clip card on screen by itself (Nov 30, owner: "they should just play straight up in the
- * portrait screen"): muted and looping, its cover kept until its first frame is in, never music-stopping (`mix`). One at
- * a time: of the cards at least PLAY_SHOWN% on screen for PLAY_SETTLE_MS (a card flown past never starts), the topmost
- * clip. It holds still at once when the list is not the one in front (another section or tab, a page over it, the
- * tutorial, the app away) and its player is let go after PLAY_REST_MS of that; it goes at once when it stops being the
- * main card. Nothing off screen loads. Each clip is one full file (about 5 MB): a card that starts may fetch all of it.
+ * portrait screen"): muted and looping, its cover kept until its first frame is in. Once it plays, the person's music
+ * stops, as every clip of ours stops it (ClipVideo; owner, Nov 30: "should stop like instagrams"); a card only showing
+ * its cover never does. One at a time: of the cards at least PLAY_SHOWN% on screen for PLAY_SETTLE_MS (a card flown
+ * past never starts), the topmost clip. It holds still at once when the list is not the one in front (another section
+ * or tab, a page over it, the tutorial, the app away) and its player is let go after PLAY_REST_MS of that; it goes at
+ * once when it stops being the main card. Nothing off screen loads. Each clip is one full file (about 5 MB): a card
+ * that starts may fetch all of it.
  */
 export const PLAY_SHOWN = 70;
 export const PLAY_SETTLE_MS = 200;
@@ -492,8 +494,9 @@ function useCardPlay(postId: string): 0 | 1 | 2 {
 
 /**
  * The clip playing in its card: the app's own phone player (ClipVideo: one plays at a time, it holds still under a page
- * or another tab or with the app away), silent, looping, never stopping the person's music, as the card frames it (cover,
- * from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
+ * or another tab or with the app away), silent, looping, stopping the person's music as it plays (as every clip of ours
+ * does: ClipVideo) and playing on beside it if they start it again over the card (`yieldsToMusic`), as the card frames it
+ * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
  */
 const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(function CardClip({ post, live }, ref) {
   const [ready, setReady] = useState(false);
@@ -538,7 +541,7 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic onReady={setReady} onFirstFrame={() => setFramed(true)} />
       {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
           player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
       <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
