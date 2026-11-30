@@ -30,14 +30,15 @@ export const NO_BOXES_LIVE = true;
  *   30 Find friends from contacts ("keep 30")
  *   47 the weekly challenge: the card in the Feed and its page ("Don't ship new ... 47")
  *   48 People you may know / Suggested for you ("so keep current")
- *   10, 16 the open hits join sheet and the visitor's Coaching/Profile tabs: held at today's until he answers the
- *     "Sign in" → "Log in" question (with today's longer words their two answers no longer fit on one row as on
- *     his boards). Take them out of this list once the words are settled.
  * 24, 26, 30 and 48 have no new look in the code at all; they are listed so a later change asks the same way.
  * #29 (the group is made) is today's arrangement with only its bottom button in ink: that button is the sheets'
  * main button (#42), so it follows 42.
+ * 10 (the open hits join sheet, the hit cards' I'm in) and 16 (the visitor's Coaching/Profile asks, the visitor's
+ * Find Players I'm in) were held here until the "Sign in" → "Log in" question was settled (Nov 29, owner: "do
+ * login"). With "Log in" as the words beside the ink button their two answers sit on one row at 390 wide, as on
+ * his boards, so both show their new look; today's headline and small print stay.
  */
-export const NO_BOX_TODAY: ReadonlySet<number> = new Set([10, 16, 24, 26, 27, 30, 47, 48]);
+export const NO_BOX_TODAY: ReadonlySet<number> = new Set([24, 26, 27, 30, 47, 48]);
 
 /**
  * The demo website (no Supabase) can still show today's look for comparison pictures: ?noboxes=0 in its address

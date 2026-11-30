@@ -109,7 +109,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void go(false); }}>
-              <Text style={styles.signIn}>Sign in</Text>
+              <Text style={styles.signIn}>Log in</Text>
             </Pressable>
           </View>
 
@@ -127,7 +127,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               <Locked group={kind === 'group'} />
               <PlainActions align="start" style={styles.plainPageActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
-                <TextAction label="Sign in" onPress={() => { void go(false); }} />
+                <TextAction label="Log in" onPress={() => { void go(false); }} />
               </PlainActions>
             </PlainPage>
           ) : waiting ? (
@@ -153,7 +153,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               {open && preview ? <Text style={styles.plainPitch}>{pitch}</Text> : null}
               <PlainActions align="start" style={styles.plainActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
-                <TextAction label="Sign in" onPress={() => { void go(false); }} />
+                <TextAction label="Log in" onPress={() => { void go(false); }} />
               </PlainActions>
             </View>
           ) : (
@@ -161,7 +161,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               <Text style={styles.pitch}>{pitch}</Text>
               <Button label={cta} full onPress={() => { void go(true); }} />
               <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void go(false); }} style={styles.already}>
-                <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Sign in</Text></Text>
+                <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Log in</Text></Text>
               </Pressable>
             </View>
           )}

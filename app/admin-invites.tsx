@@ -140,7 +140,7 @@ export default function AdminInvites() {
   return (
     <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text style={styles.lead}>
-        Affiliates are paid $1 for each real player they bring: joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never signed in on the inviter's phone. "Suspicious" means their people share phones, more than 10 joined in an hour, or over 20 counted in a day; nothing is held back. Anyone else who has invited people is listed after the affiliates with counts only: they are not paid. {rows?.length ? (owedTotal ? `${dollars(owedTotal)} owed to affiliates in all.` : 'Nothing owed right now.') : ''}
+        Affiliates are paid $1 for each real player they bring: joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter's phone. "Suspicious" means their people share phones, more than 10 joined in an hour, or over 20 counted in a day; nothing is held back. Anyone else who has invited people is listed after the affiliates with counts only: they are not paid. {rows?.length ? (owedTotal ? `${dollars(owedTotal)} owed to affiliates in all.` : 'Nothing owed right now.') : ''}
       </Text>
       {unmarked ? <Text style={styles.error}>Affiliates can't be told apart until migration 156 runs in Supabase, so no money is shown.</Text> : null}
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}

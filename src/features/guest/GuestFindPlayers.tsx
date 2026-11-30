@@ -185,9 +185,10 @@ const toSignIn = () => router.push({ pathname: '/sign-in', params: { mode: 'sign
 /**
  * The way in for a guest (Nov 12, owner: the old card "looks crazy ai", then "A is the best"): no box and no icon
  * bubble. On Profile (`profile`) it is the page you will have, still empty: a blank photo and name, the words, one
- * button (Sign in stays at the top of the page), then the page's own tabs and tiles, drawn faintly and hidden from
- * screen readers. On Coaching, when nobody is listed for guests yet: the words, the button, and "I already have an
- * account" as a plain link.
+ * button (Log in stays at the top of the page), then the page's own tabs and tiles, drawn faintly and hidden from
+ * screen readers. On Coaching, when nobody is listed for guests yet: the words, the button, and the other way in as
+ * words: "Log in" beside the ink button on one row in the no-boxes look (spot 16), today's "I already have an
+ * account" link under the green button otherwise.
  */
 export function GuestJoinCard({ title, body, profile = false }: { /** Left out where the page's own heading already says it (Coaching's "Ask a coach"). */ title?: string; body: string; profile?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -226,7 +227,7 @@ export function GuestJoinCard({ title, body, profile = false }: { /** Left out w
         // A note on the page: the way in first at the left, the other way in as words after it.
         <PlainActions align="start" style={styles.plainRow}>
           <InkButton label="Create a free account" onPress={toCreate} />
-          <TextAction label="I already have an account" onPress={toSignIn} />
+          <TextAction label="Log in" onPress={toSignIn} />
         </PlainActions>
       ) : <>
       <Button label="Create a free account" full onPress={toCreate} />
