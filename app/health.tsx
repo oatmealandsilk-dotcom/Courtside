@@ -34,11 +34,11 @@ import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 /** What each source is, in a line, and how it connects. */
 const ABOUT: Partial<Record<Integration['provider'], { icon: keyof typeof Ionicons.glyphMap; line: string; how: string }>> = {
   'apple-health': { icon: 'heart-outline', line: 'Sleep, HRV, resting heart rate, steps, active energy, food.', how: 'Reads the Health app on this phone.' },
-  whoop: { icon: 'pulse-outline', line: 'Recovery, strain, HRV, resting heart rate, sleep.', how: 'Signs in to WHOOP once; then it syncs on its own.' },
+  whoop: { icon: 'pulse-outline', line: 'Recovery, strain, HRV, resting heart rate, sleep.', how: 'Logs in to WHOOP once; then it syncs on its own.' },
   // Tennis sessions only, through the server's trackers function (migration 69). Fitbit signs in with Google since Oct 10 (Google's Health API).
-  fitbit: { icon: 'watch-outline', line: 'Tennis sessions and your heart rate during them.', how: 'Sign in once with the Google account your Fitbit uses. Tennis you record shows up here.' },
-  oura: { icon: 'ellipse-outline', line: 'Tennis workouts and your heart rate during them.', how: 'Sign in to Oura once. Tennis it records shows up here.' },
-  polar: { icon: 'stopwatch-outline', line: 'Tennis sessions and their heart rate.', how: 'Sign in to Polar Flow once. Tennis you record shows up here.' },
+  fitbit: { icon: 'watch-outline', line: 'Tennis sessions and your heart rate during them.', how: 'Log in once with the Google account your Fitbit uses. Tennis you record shows up here.' },
+  oura: { icon: 'ellipse-outline', line: 'Tennis workouts and your heart rate during them.', how: 'Log in to Oura once. Tennis it records shows up here.' },
+  polar: { icon: 'stopwatch-outline', line: 'Tennis sessions and their heart rate.', how: 'Log in to Polar Flow once. Tennis you record shows up here.' },
   garmin: {
     icon: 'navigate-outline',
     line: 'Tennis activities and their heart rate.',
@@ -69,14 +69,14 @@ const ABOUT_WORKOUTS: Partial<Record<Integration['provider'], { line: string; ho
   },
   whoop: {
     line: 'Your workouts (tennis, runs, rides, the gym and more), recovery, strain, HRV, sleep.',
-    how: 'Sign in to WHOOP once. A workout it records arrives as an alert, usually within an hour; the past week’s show up in Notifications.',
+    how: 'Log in to WHOOP once. A workout it records arrives as an alert, usually within an hour; the past week’s show up in Notifications.',
   },
 };
 
 /** The same two, once tennis sessions are switched on for them on the server (migration 58). */
 const ABOUT_TENNIS: Partial<Record<Integration['provider'], { line: string; how: string }>> = {
   'apple-health': { line: 'Through Apple Health: tennis workouts and their heart rate, plus sleep, HRV, resting heart rate, steps, food.', how: 'Reads the Health app on this phone. Start a Tennis workout on your Apple Watch; CourtSide picks it up when you open the app.' },
-  whoop: { line: 'Tennis sessions, recovery, strain, HRV, sleep.', how: 'Sign in to WHOOP once. A tennis session it records arrives as an alert, usually within an hour.' },
+  whoop: { line: 'Tennis sessions, recovery, strain, HRV, sleep.', how: 'Log in to WHOOP once. A tennis session it records arrives as an alert, usually within an hour.' },
 };
 
 /**

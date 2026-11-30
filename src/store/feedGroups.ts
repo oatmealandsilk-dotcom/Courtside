@@ -221,7 +221,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const look = plainLook(input.look);
     if (!name) throw new Error(groupSentence('name_needed'));
     const you = me();
-    if (!you) throw new Error('Sign in to start a group.');
+    if (!you) throw new Error('Log in to start a group.');
     if (!live(you)) {
       // The demo says what the server says.
       if (stateRef.current.feedGroups.length >= MAX_GROUPS) throw new Error(groupSentence('group_limit'));
@@ -279,7 +279,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
 
   const joinFeedGroup = useCallback(async (id: ID) => {
     const you = me();
-    if (!you) throw new Error('Sign in to join a group.');
+    if (!you) throw new Error('Log in to join a group.');
     if (!live(you)) {
       // The demo says what the server says.
       const g = demoGroup(id);

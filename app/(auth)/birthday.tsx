@@ -139,8 +139,8 @@ export default function Birthday() {
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lead, styles.centred]}>You need to be a bit older to have an account. Nothing you entered has been kept.</Text>
         {/* Signed in, there was no way off this page: the account signs out here. */}
         {currentUserId
-          ? <Button label="Sign out" variant="ghost" onPress={() => leave(() => { actions.signOut(); router.replace('/sign-in'); })} />
-          : <Button label="Back to sign in" variant="ghost" onPress={() => router.replace('/sign-in')} />}
+          ? <Button label="Log out" variant="ghost" onPress={() => leave(() => { actions.signOut(); router.replace('/sign-in'); })} />
+          : <Button label="Back to log in" variant="ghost" onPress={() => router.replace('/sign-in')} />}
         {curtain}
       </View>
     );

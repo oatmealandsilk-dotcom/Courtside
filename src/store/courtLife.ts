@@ -195,7 +195,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
 
   const saveCourtReview = useCallback(async (review: CourtReview) => {
     const me = stateRef.current.currentUserId;
-    if (!me) throw new Error('Sign in to add what you know.');
+    if (!me) throw new Error('Log in to add what you know.');
     if (!isMapCourtId(review.courtId)) throw new Error('This place isn’t on the map, so it can’t take facts yet.');
     if (saysNothing(review)) throw new Error('Pick anything above first.');
     const clean: CourtReview = { ...review, notes: review.notes?.trim().slice(0, 280) || undefined, updatedAt: new Date().toISOString() };

@@ -61,7 +61,7 @@ export function SigningInAs({ name, handle, avatarUrl, seed }: { name: string; h
   const styles = useThemedStyles(styleDefinitions);
   const spin = useSpin();
   return (
-    <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Signing in as ${name}`}>
+    <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Logging in as ${name}`}>
       <Wash height={420} />
       <Animated.View entering={ZoomIn.duration(360).easing(Easing.out(Easing.cubic))} style={styles.center}>
         <View style={styles.ringBox}>
@@ -97,7 +97,7 @@ export function SigningInWith({ provider }: { provider: 'apple' | 'google' }) {
   const spin = useSpin();
   const label = provider === 'apple' ? 'Apple' : 'Google';
   return (
-    <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Signing in with ${label}`}>
+    <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Logging in with ${label}`}>
       <Wash height={420} />
       <Animated.View entering={ZoomIn.duration(360).easing(Easing.out(Easing.cubic))} style={styles.center}>
         <View style={styles.ringBox}>
@@ -112,7 +112,7 @@ export function SigningInWith({ provider }: { provider: 'apple' | 'google' }) {
             <View style={styles.badge}><Ionicons name={provider === 'apple' ? 'logo-apple' : 'logo-google'} size={18} color={colors.text} /></View>
           </View>
         </View>
-        <Text style={styles.name}>Signing in with {label}</Text>
+        <Text style={styles.name}>Logging in with {label}</Text>
         <Text style={styles.handle}>Getting CourtSide ready for you</Text>
       </Animated.View>
     </Animated.View>
