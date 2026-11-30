@@ -17,7 +17,8 @@ const TRIM_SECONDS = 59;
 /**
  * Adding a photo or clip to a post asks where from first, the way Instagram
  * and Strava do: "Take photo", "Record video" or "Choose from library", on
- * the app's own card of choices. A clip (`selection` 'video') is offered
+ * the app's own card of choices (Apple's own choice sheet on an iPhone since
+ * Nov 30, see features/noBoxes/choiceSheet). A clip (`selection` 'video') is offered
  * "Record video" and the library; a photo ('photo', the session log's Photo
  * tile) "Take photo" and the library's photos only (Oct 12, owner: "record
  * video shouldnt pop on photo"); anything else all three. `run` is called

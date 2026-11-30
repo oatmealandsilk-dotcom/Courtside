@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
@@ -14,6 +14,8 @@ import { courtRows, fetchCourts, isClosedCourt, peekCourts, peekSavedCourts, typ
 import { milesBetween, spotMilesKey } from '@/features/players/geo';
 import { homeFor, homeIsKnown, isRoughSpot, positionFor, wideView, type LatLng, type ViewBounds } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
+import { keptTownMiddle, knownTownMiddle, lookUpTownMiddle } from '@/features/players/townMiddle';
+import { CARD_REACH_MILES } from '@/features/community/headingTweaks';
 import { townLabel, useTownPlayers, type TownPlayer } from '@/features/players/nearMe';
 import { useApp } from '@/store/AppContext';
 import { levelsClose } from '@/lib/badges';
@@ -65,6 +67,13 @@ export const IN_TOWN_MILES = 30;
 export const CARD_CITY_MILES = 7;
 
 /**
+ * headingTweaks 1B: with Location on and no town named for this fix yet, the town the card showed last time (its middle,
+ * kept on this phone) is taken as the town you are in while you are this close to that middle, so the card opens on it
+ * at once; the map search's answer then confirms it, or moves the card to the town it names.
+ */
+const TOWN_HINT_MILES = 15;
+
+/**
  * The still card's centre with Location on (Oct 3): the big city you are
  * in, else where you are. It only frames the picture (and the city its
  * players are counted in): no distance is ever measured from it. That is
@@ -73,6 +82,98 @@ export const CARD_CITY_MILES = 7;
 export function liveCentre(fix: LatLng): LatLng {
   const place = nearestPlace(fix.lat, fix.lng);
   return milesBetween(fix, place) <= CARD_CITY_MILES ? { lat: place.lat, lng: place.lng } : fix;
+}
+
+/**
+ * headingTweaks 1C: a town's middle, or the spot `reach` miles from you on the way to it when it is further (straight
+ * along the map, near enough at a town's size), so you are always on the card however far out in the town you are.
+ */
+export function withinReach(you: LatLng, middle: LatLng, reach: number): LatLng {
+  const d = milesBetween(you, middle);
+  // (A hair over: a centre worked out this way last time, and kept, counts as within.)
+  if (d <= reach + 1e-6) return middle;
+  const k = reach / d;
+  return { lat: you.lat + (middle.lat - you.lat) * k, lng: you.lng + (middle.lng - you.lng) * k };
+}
+
+/**
+ * headingTweaks 1C (review, Nov 30): the card's centre is worked out from the square you are in (REACH_GRID, about 1.4 by
+ * 1.1 miles), never from your exact spot: the centre is kept on this phone (the card's hint, its picture's name) and its
+ * box asks the server for court rings, so it must not give your spot away (from a town's public middle and a centre
+ * exactly CARD_REACH_MILES from you, your spot could be worked back); and it stays the same from one opening to the next
+ * (a fix wanders 10 to 50 m), so the card's picture from last time still fits.
+ */
+const REACH_GRID = 0.02;
+/** The furthest your spot is from its square's middle (half the square's diagonal, a little over), in miles. */
+const REACH_GRID_MILES = 1;
+/**
+ * The latitude CARD_REACH_MILES is said at (Raleigh's). Further north a mile is more of the card (the map's own
+ * projection: at Seattle's 47.6°N, 7 miles is 177pt, past the least card's edge), so the reach there is shorter, the
+ * same points on the card; never longer than CARD_REACH_MILES further south.
+ */
+const REACH_LAT = 36;
+const RAD = Math.PI / 180;
+
+/**
+ * headingTweaks 1C: the card's centre for a town's middle, within reach of you (withinReach), from your square: the
+ * town's middle when that is within reach, else the spot on the way to it, at most CARD_REACH_MILES (at Raleigh's
+ * latitude, the same points further north) from anywhere in your square.
+ */
+export function cardReach(you: LatLng, middle: LatLng): LatLng {
+  const square = { lat: Math.round(you.lat / REACH_GRID) * REACH_GRID, lng: Math.round(you.lng / REACH_GRID) * REACH_GRID };
+  const reach = CARD_REACH_MILES * Math.min(1, Math.cos(square.lat * RAD) / Math.cos(REACH_LAT * RAD)) - REACH_GRID_MILES;
+  const at = withinReach(square, middle, Math.max(0, reach));
+  return at === middle ? middle : { lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 };
+}
+
+/** headingTweaks 1C: after a fix you asked for lands on the card you see, its town's answers follow it at once for this long. */
+const ASKED_MS = 15_000;
+
+type LivePlace = { at: LatLng; name: string; exact?: boolean } | null;
+const placeSig = (v: LivePlace) => (v ? `${v.at.lat},${v.at.lng}|${v.name}|${v.exact ? 1 : 0}` : '');
+
+/**
+ * headingTweaks 1C (review, Nov 30): the Community card's town and centre held still while the card is seen, as cardHold
+ * holds a new fix (Oct 22, owner: "The map blips in"). The town's name (the map search) and, for a town the app does not
+ * know, its middle (looked up by name) answer a second or two after the fix, often once the card is on screen: East
+ * Cary, last time's card "Raleigh", would jump 8 miles to Cary as you watched, its name, its line under it and its name
+ * block changing too. Now such a late answer reaches the card only while nobody can see it (before it has drawn,
+ * under the opening curtain, scrolled or slid away, the app in the background), where NearbyMap's cover-and-jump moves
+ * it unseen; seen, it waits, checked a few times a second. A new fix (which cardHold only lets through when the card
+ * may move) comes with its own at once, and so do its answers for a while after one you asked for (Location switched on,
+ * or asked for from the card) landed in view: that move is yours to see. `seen` unset: nothing held (every other card).
+ */
+function useHeldLive(next: LivePlace, fix: string, seen: (() => boolean) | undefined): LivePlace {
+  const kept = useRef(next);
+  const keptFix = useRef(fix);
+  const askedUntil = useRef(0);
+  const nextNow = useRef(next);
+  nextNow.current = next;
+  const seenNow = useRef(seen);
+  seenNow.current = seen;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  if (!seen) {
+    kept.current = next;
+    keptFix.current = fix;
+  } else if (keptFix.current !== fix) {
+    if (seen()) askedUntil.current = Date.now() + ASKED_MS;
+    keptFix.current = fix;
+    kept.current = next;
+  } else if (placeSig(kept.current) !== placeSig(next) && (Date.now() < askedUntil.current || !seen())) {
+    kept.current = next;
+  }
+  const waiting = !!seen && placeSig(kept.current) !== placeSig(next);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = setInterval(() => {
+      const s = seenNow.current;
+      if (s && s()) return;
+      kept.current = nextNow.current;
+      redraw();
+    }, 400);
+    return () => clearInterval(t);
+  }, [waiting]);
+  return kept.current;
 }
 
 /**
@@ -112,6 +213,12 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * keep, who or what is picked, the courts layer and the open hits. The two
  * map canvases (phone, browser) draw from this and hand back taps.
  *
+ * `opts.onTown` (the iPhone's Community card only, headingTweaks 1B): away from a big city's middle, the card is
+ * centred on the middle of the town its name says, not near you (see `live`).
+ * `opts.ownTown` (with `onTown`, headingTweaks 1C): the town you are in by your street address (the map search), even
+ * inside a big city's 7 miles (East Cary is Cary, not Raleigh), centred toward its middle but never more than
+ * CARD_REACH_MILES from you (see `live`).
+ *
  * `card` is the still map on Find Players: it shows your city's courts as
  * quiet dots and the soonest hits near you, and never loads the full court pins.
  * `focusHit` opens the map with that hit's card up; `focusPlace` (a place
@@ -122,8 +229,10 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * map asks for as it opens, so it makes no call the full map would not. `opts.seed` (the full map a card grew into): the
  * courts that card was drawing, kept alongside whatever loads after, so its pins at the hand-over are the card's.
  */
-export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null }) {
+export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean }) {
   const full = card && !!opts?.full;
+  const onTown = card && !!opts?.onTown;
+  const ownTown = onTown && !!opts?.ownTown;
   const { lastSeen, actions, hitRequests, users, followingIds, followEdges, currentUserId, blockedIds, mutedIds, courtRings, seeing } = useApp();
   const { findable } = useFindable();
   // One stable function (it never changes), so asking for rings never repeats because something else did.
@@ -149,12 +258,47 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     return () => { on = false; };
   }, [townKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const looked = townName && townName.key === townKey ? townName.name : null;
+  // headingTweaks 1B (opts.onTown; Nov 30, owner: "Raleigh should be in the middle on the map"): the middle of the town
+  // the map search named, for a town that is not one of the big cities the app knows (those need no asking): looked up
+  // once by name, near the fix. Until it answers (or with no answer), the card stays centred near you, as today.
+  const [townMid, setTownMid] = useState<{ key: string; at: LatLng | null } | null>(null);
+  useEffect(() => {
+    if (!onTown || !looked || fixLat === undefined || fixLng === undefined) return undefined;
+    const near = { lat: fixLat, lng: fixLng };
+    if (knownTownMiddle(looked, near) || keptTownMiddle(looked, near) !== undefined) return undefined;
+    let on = true;
+    const key = `${looked}@${townKey}`;
+    void lookUpTownMiddle(looked, near).then((at) => { if (on) setTownMid({ key, at }); });
+    return () => { on = false; };
+  }, [onTown, looked, townKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // In a big city the app knows, the card is that city, centred on its middle
   // (Oct 3, owner's call). Outside one (CARD_CITY_MILES, Oct 30: it was 30 miles,
   // so Durham read "Raleigh"), it is the town you are in, centred on you.
-  const live = useMemo<{ at: LatLng; name: string; exact?: boolean } | null>(() => {
+  const liveNext = useMemo<LivePlace>(() => {
     if (fixLat === undefined || fixLng === undefined) return null;
     const at = { lat: fixLat, lng: fixLng };
+    // headingTweaks 1B/1C: the middle of a named town (a big city the app knows, else the one looked up near you, else
+    // one looked up before), or last time's card while that is the same town; none found: null.
+    const near = onTown && cardHint && cardHint.name !== 'you' && milesBetween(at, cardHint) <= TOWN_HINT_MILES ? cardHint : null;
+    const middleOf = (named: string): LatLng | null => {
+      const looking = `${named}@${fixLat.toFixed(2)},${fixLng.toFixed(2)}`;
+      // (Last time's town, while the map search's answer is that same town and its middle is still being looked up.)
+      return knownTownMiddle(named, at)
+        ?? (townMid?.key === looking ? townMid.at : null)
+        ?? keptTownMiddle(named, at)
+        ?? (near && near.name === named ? { lat: near.lat, lng: near.lng } : null);
+    };
+    // headingTweaks 1C (Nov 30, owner: "if you're in Carrie, it's Carrie if you're in Raleigh Raleigh"): the town your
+    // street address is in (the map search's answer; until it comes, last time's town while you are close to it), before
+    // the big-city rule below, so East Cary is Cary and Glendale is Glendale, not the big city next door. Centred on the
+    // town's middle, pulled toward you when that is further than CARD_REACH_MILES, so you are always on the map (north
+    // Raleigh, 10 miles out: 7 miles from you toward downtown), worked out from your square, never your spot (cardReach).
+    // No name yet (the very first open) or no middle found: as today.
+    if (ownTown) {
+      const named = looked ?? near?.name ?? null;
+      const mid = named && named !== 'you' ? middleOf(named) : null;
+      if (named && mid) return { at: cardReach(at, mid), name: named };
+    }
     const centre = liveCentre(at);
     if (centre !== at) return { at: centre, name: nearestPlace(fixLat, fixLng).name.split(',')[0] };
     // The town you are in: centred near you, not on you (to a 0.05° square, a few km: you are always well inside the card),
@@ -163,8 +307,20 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     const town = { lat: Math.round(fixLat * 20) / 20, lng: Math.round(fixLng * 20) / 20 };
     // The same town as last time: its name at once, while the map search is asked again.
     const name = looked ?? (cardHint && Math.abs(cardHint.lat - town.lat) < 1e-6 && Math.abs(cardHint.lng - town.lng) < 1e-6 ? cardHint.name : null);
+    // headingTweaks 1B: centred on the middle of the town the name says (a big city the app knows, else the one looked up),
+    // the same zoom; with no name yet, last time's town while you are close to its middle (TOWN_HINT_MILES), centred on it.
+    // Nothing found: near you, as today.
+    if (onTown) {
+      const named = looked ?? near?.name ?? name;
+      if (named && named !== 'you') {
+        const mid = middleOf(named);
+        if (mid) return { at: mid, name: named };
+      }
+    }
     return name ? { at: town, name } : { at: town, name: 'you', exact: true };
-  }, [fixLat, fixLng, looked, cardHint?.lat, cardHint?.lng, cardHint?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fixLat, fixLng, looked, cardHint?.lat, cardHint?.lng, cardHint?.name, onTown, ownTown, townMid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // headingTweaks 1C (`opts.seen`, the iPhone's Community card): a town's late answer waits while the card is seen (useHeldLive).
+  const live = useHeldLive(liveNext, `${fixLat},${fixLng}`, onTown ? opts?.seen : undefined);
   // The still card only: with Location on and no fix yet this time, the town it showed last time
   // (cardShot's hint, kept on this phone), so it opens where it will most likely stay instead of on
   // your profile's city and then moving. Only the card's centre and name: never your pin or your spot.

@@ -57,8 +57,8 @@ const PLAIN = { sweep: SWEEP_IN_MS, tickDelay: TICK_DELAY, tick: TICK_MS };
 const TICK = 'M4.5 12.75l4.75 4.75L19.5 7';
 const TICK_LEN = 22;
 /** The pill's width: springs open just past its words and back (about 4%), shuts with a plain ease. */
-const WIDEN = { damping: 20, stiffness: 230, mass: 0.9 };
-const NARROW_MS = 240;
+export const WIDEN = { damping: 20, stiffness: 230, mass: 0.9 };
+export const NARROW_MS = 240;
 /** The swell as its tip shows waits for the bubble to ease in (TipBubble's 260 ms), so the two arrive as one. */
 const TIP_SWELL_DELAY = 180;
 /**
@@ -162,9 +162,10 @@ function FindingBand({ width, radius }: { width: number; radius: number }) {
 /**
  * The Find Players card's Up to hit pill (top right of the card): "Up to hit", or while it is on,
  * "Up to hit · till 10pm" on green. Its width glides between the two, laid out from unseen copies
- * of both, so the words never squeeze; while it shuts, the green keeps its words until it has gone.
+ * of both, so the words never squeeze; while it shuts, the green keeps its words until it has gone. `onWidths` is told
+ * the widths it rests at, off and on (the card's label keeps clear of it: headingTweaks 1A).
  */
-export function UpToHitPill({ control }: { control: CheckInControl }) {
+export function UpToHitPill({ control, onWidths }: { control: CheckInControl; onWidths?: (widths: { off: number; on: number }) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // Slipping out with the check-in zoom's grow: its quick moment (mapGrow).
@@ -179,6 +180,9 @@ export function UpToHitPill({ control }: { control: CheckInControl }) {
   const want = control.on ? onW : offW;
   // Its width rests as a plain style held by React (useRestLength): see restMotion.
   const w = useRestLength('width');
+  const onWidthsNow = useRef(onWidths);
+  onWidthsNow.current = onWidths;
+  useEffect(() => { if (offW && onW) onWidthsNow.current?.({ off: offW + 2, on: onW + 2 }); }, [offW, onW]);
   useEffect(() => {
     if (!want) return;
     const to = want + 2;

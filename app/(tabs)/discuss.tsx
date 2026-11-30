@@ -39,6 +39,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
+import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -537,6 +538,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // A hit posted by a teen (or anyone not known to be an adult) reaches only their followers (hits/visible), so the prompt says so.
   const hitsForFriends = !!currentUser && notKnownAdult(currentUser);
   const myCityName = (currentUser?.location ?? '').split(',')[0].trim() || null;
+  // headingTweaks 1C: the town the map card names, big in its middle (Cary in Cary), so Open to hit's line under it names
+  // that town too and the screen never names two (null: the card has none yet; then the line's town as today).
+  const [cardTown, setCardTown] = useState<string | null>(null);
+  const lineTown = MAP_OLD_MIDDLE && cardTown ? cardTown : homeCityName ?? myCityName ?? undefined;
+  // (And the row's title while your board city's regulars fill it, under a map naming another town: "Most active near
+  // Cary", not "in Raleigh"; the "You're early" card names the map's town too.)
+  const mapTownOther = MAP_OLD_MIDDLE && !!cardTown && !!homeCityName && cardTown.trim().toLowerCase() !== homeCityName.trim().toLowerCase();
+  const homeFillTitle = homeCityName ? (mapTownOther ? `Most active near ${cardTown}` : `Most active in ${homeCityName}`) : undefined;
   // "You're early in …" names where "early" was judged from (nearFrom): your profile's
   // city when that is where you are (or all we know), else the big city you are near,
   // the way the map card names it; far from any the app knows, just "here".
@@ -633,7 +642,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     under: homeUnder,
     short: mapShort,
     still: !!search,
-    ...(DISCOVER ? { heading: headingRoom, least: HEADING_MAP_MIN, barGap: 0 } : null),
+    // (headingTweaks 3B: the map HEADING_PEEK shorter, its least height too, so on every iPhone the first activity's face
+    // and name show above the bar on the first screen.)
+    ...(DISCOVER ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
   });
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
@@ -642,7 +653,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
   // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
   // where the activity starts in the page (`feedTop`, from the column's top).
-  const headingFoot = Math.max(0, barTop - HEAD_GAP);
+  // (headingTweaks 3A, Nov 30, owner: "too much gap before the photos activity start showing": none. Scrolled, that
+  // ground was an empty band the bar's height between the heading and the first activity; now the activity starts right
+  // under the heading, the column's own gap between, and at rest the first activity simply sits under the glass bar.)
+  // (headingTweaks 2C: no heading, and so no band either: the activity starts right under Open to hit.)
+  const headingFoot = HEADING_NO_GAP || HEADING_NONE ? 0 : Math.max(0, barTop - HEAD_GAP);
   const [feedTop, setFeedTop] = useState(0);
   const feedTopRef = useRef(0);
   feedTopRef.current = feedTop;
@@ -735,7 +750,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <View collapsable={false} style={styles.homeStrip} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeStripH) setHomeStripH(h); }}>
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View ref={early || friendsEarly ? undefined : leadRef} collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
-        <UpToday compact belowMap saysPlayers={DISCOVER} town={homeCityName ?? myCityName ?? undefined} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
+        <UpToday compact belowMap saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -924,7 +940,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
@@ -939,7 +955,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
                 on their map yet, the same card as "Bring your friends". */}
             {/* Under the map (whose frame is there at once), the sections arrive in a short, quiet
                 stagger as the opening curtain lifts, the first time only (FirstReveal, Oct 21). */}
-            {!search && early ? <FirstReveal order={0}><EarlyInvite city={earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
+            {!search && early ? <FirstReveal order={0}><EarlyInvite city={MAP_OLD_MIDDLE && cardTown ? cardTown : earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
             {!search && friendsEarly ? <FirstReveal order={0}><EarlyInvite friends city={myCityName} court={null} leadRef={leadRef} /></FirstReveal> : null}
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
@@ -952,10 +968,23 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             return (
               <>
                 {block}
-                <FeedHeading
-                  onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
-                  onPress={() => openActivity()}
-                />
+                {/* (headingTweaks 2C, Nov 30, owner: "I didn't like how it had the bar and then immediately like the who
+                    played today thing right under it": no heading. An unseen copy of it, out of the column's flow, is
+                    still measured, so the map keeps exactly today's size and the first activity takes the heading's
+                    place above the bar.) */}
+                {HEADING_NONE ? (
+                  <View pointerEvents="none" style={styles.headingUnseen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+                    <FeedHeading
+                      onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                      onPress={() => undefined}
+                    />
+                  </View>
+                ) : (
+                  <FeedHeading
+                    onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                    onPress={() => openActivity()}
+                  />
+                )}
                 <View pointerEvents="none" style={{ height: headingFoot }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; const at = Math.round(y + height); if (at > 0 && at !== feedTop) setFeedTop(at); }} />
               </>
             );
@@ -1189,14 +1218,18 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
 function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
-  const { list, showStart, nearCount, nearAuthors, ready } = useGalleryPosts(true);
+  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
   const start = useMemo(() => follow ?? (showStart ? <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={sessions} shown={startShown} onTop /> : null), [follow, showStart, nearCount, sessions, startShown]);
   // The posts are in: the store's own, not just the phone's copy from last time (the page's rows past them can show).
   const postsIn = ready && (remoteLoaded || !isSupabaseConfigured);
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots });
+  // People you may know under the first activity with a photo or clip (headingTweaks 4A; only People you may know, never
+  // the new player's "Follow more players", which keeps its place).
+  // (headingTweaks 3C: the newest activity with a picture first; 4B: Instagram's place for it; 2D: the first card
+  // picture first, right under Open to hit.)
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
@@ -1245,7 +1278,8 @@ function FeedHeading({ onPress, onLayout }: { onPress: () => void; onLayout: (e:
       onPress={onPress}
       style={({ pressed }) => [styles.feedHeading, pressed && { opacity: PRESS_DIM }]}
     >
-      {faces.length ? (
+      {/* (headingTweaks 2A, Nov 30, owner: "The bottom is too many circle looking": the words alone, no faces.) */}
+      {faces.length && !HEADING_NO_FACES ? (
         <View style={styles.headingFaces}>
           {faces.map((u, i) => <View key={u.id} style={[styles.headingFace, i > 0 && styles.headingFaceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></View>)}
         </View>
@@ -1267,6 +1301,8 @@ const styleDefinitions = StyleSheet.create({
   feedHeadingWords: { flex: 1, minWidth: 0, gap: 1 },
   feedHeadingText: { ...typography.heading, color: colors.text },
   feedHeadingLine: { ...typography.small, color: colors.textMuted },
+  // headingTweaks 2C: the heading's unseen copy, only measured (out of the column's flow, so no gap is kept for it).
+  headingUnseen: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   // The first friends' faces in it, overlapping as the gallery's "who played" row's do, each ringed in the page's ground.
   headingFaces: { flexDirection: 'row', alignItems: 'center' },
   headingFace: { borderRadius: 16, borderWidth: 2, borderColor: colors.bg },

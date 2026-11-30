@@ -31,6 +31,14 @@ export function onCard(center: LatLng, spot: LatLng, width: number, height = CAR
   return dx <= width / 2 - EDGE && dy <= height / 2 - EDGE;
 }
 
+/** Where a spot sits on the still card, in points from the card's middle (x right, y down), at CARD_ZOOM. */
+export function cardOffset(center: LatLng, spot: LatLng): { x: number; y: number } {
+  const c = project(center);
+  const p = project(spot);
+  const scale = 2 ** CARD_ZOOM;
+  return { x: (p.x - c.x) * scale, y: (p.y - c.y) * scale };
+}
+
 /**
  * The still card's centre moved south by this many points at CARD_ZOOM, so the city itself lands that much above the
  * card's middle: the middle of what shows when the card's lower part is covered (the iPhone's Community map,

@@ -37,6 +37,11 @@ export interface ClipVideoHandle {
  */
 const livePlayers = new Set<VideoPlayer>();
 
+/** The clip that started last (one plays at a time): the only one that may carry on by itself after the phone paused it (`yieldsToMusic`). */
+let lastStarted: VideoPlayer | null = null;
+/** How long a clip must stay stopped, while it should be playing and nothing of ours stopped it, to count as paused by the phone. */
+const YIELD_CHECK_MS = 700;
+
 /**
  * The app is not in front: on its way to the background, or covered by the
  * phone itself — the app switcher, Control Centre, Notification Centre, Siri,
@@ -59,9 +64,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   onGone?: () => void;
   held?: boolean;
   surfaceType?: SurfaceType;
-  mix?: boolean;
   onFirstFrame?: () => void;
-}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false, surfaceType, mix = false, onFirstFrame }: {
+  yieldsToMusic?: boolean;
+}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false, surfaceType, onFirstFrame, yieldsToMusic = false }: {
   uri: string; poster?: string; active?: boolean; muted?: boolean; paused?: boolean; fit?: 'cover' | 'contain';
   trimStart?: number; trimEnd?: number;
   /** The author's playback edits, honoured by the player rather than cut into the file: a rate (1 is normal) and a level (0–1). */
@@ -81,14 +86,15 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   held?: boolean;
   /** Android only: 'textureView' can be shrunk and moved smoothly (the comments stage); the default can't. */
   surfaceType?: SurfaceType;
-  /**
-   * Plays alongside whatever else the phone is playing (a clip card in a feed, always silent: features/motion/moveIn's
-   * FEED_AUTOPLAY): it never stops the person's music. Every other player is as before (an iPhone's player stops other
-   * sound by default). Read as the player is made.
-   */
-  mix?: boolean;
   /** Its first frame is on screen (the card's cover can go). */
   onFirstFrame?: () => void;
+  /**
+   * iPhone, a silent clip card playing by itself (features/motion/moveIn's FEED_AUTOPLAY): it stops the person's music
+   * as it starts, as every clip of ours does, but if the person starts their music again while it plays (AirPods, an
+   * Apple Watch, the car), the phone pauses it for that music; it then plays on, still silent, beside the music rather
+   * than holding a frozen frame. Its next start stops the music again.
+   */
+  yieldsToMusic?: boolean;
 }, ref) {
   // Plays only on the screen you are looking at: a page pushed over this one
   // (a profile, a thread, the comments) or a tab slid off screen holds it,
@@ -107,7 +113,6 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   // the hook freed a still-playing player when a page left the feed, and
   // its sound could run on after. Here it is silenced and stopped first,
   // then freed.
-  const mixing = useRef(mix);
   const player = useMemo(() => {
     const p = createVideoPlayer(videoSource(uri));
     // Looping is done by hand below, so a trimmed clip loops back to the
@@ -115,8 +120,16 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     p.loop = false;
     p.muted = true;
     p.timeUpdateEventInterval = 0.2;
-    // A clip card in a feed: never the reason the person's music stops (the phone's player's own default does).
-    if (mixing.current) { try { p.audioMixingMode = 'mixWithOthers'; } catch { /* an older player: as before */ } }
+    // The person's music stops once a clip of ours plays, as Instagram's does (owner, Nov 30: "Music or stuff playing in
+    // background like YouTube music, should stop like instagrams"): every clip, a silent one too (a clip card playing by
+    // itself in a feed), from the moment it plays, never while it only waits (its cover, a page fetched ahead, the app
+    // just opened). That is the iPhone player's 'doNotMix': expo-video turns the phone's sound over to us (a session that
+    // does not mix) only while a player so set is actually playing, muted or not, and never hands it back, so the music
+    // stays stopped until the person starts it again, as with Instagram (a silent card then plays on beside it:
+    // yieldsToMusic). It is the iPhone player's own default already (expo-video 57's docs say 'auto', which would let a
+    // muted clip leave the music on): said here so the rule never rests on an unwritten default. Our own sound is as
+    // before (heard with the phone on silent too); Android as it was.
+    if (Platform.OS === 'ios') { try { p.audioMixingMode = 'doNotMix'; } catch { /* an older player: its default, the same */ } }
     return p;
   }, [uri]);
   // Whether this clip's opening was on the phone before this player asked for it (primed ahead,
@@ -137,6 +150,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   // readiness clock and the status event can both fire, and a second start
   // must not seek the clip back to its beginning.
   const started = useRef(false);
+  // This player plays on beside the person's own music (yieldsToMusic), until its next start.
+  const gaveWay = useRef(false);
   // When the clip last came on screen: the swipe rule counts from then, even
   // if the player was still loading and only starts a moment later.
   const wantedAt = useRef(0);
@@ -340,6 +355,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     if (started.current || away()) return;
     started.current = true;
     for (const other of livePlayers) if (other !== player) { try { other.pause(); } catch { /* released */ } }
+    lastStarted = player;
+    // A fresh start stops the person's music again, as every start of ours does, though this card played on beside it before.
+    if (gaveWay.current) { gaveWay.current = false; safely(() => { player.audioMixingMode = 'doNotMix'; }); }
     if (playFromHere.current) {
       playFromHere.current = false;
       quickFrom.current = 0;
@@ -424,7 +442,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       safely(() => player.pause());
     }
   }, [player, active, paused, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { livePlayers.add(player); return () => { livePlayers.delete(player); }; }, [player]);
+  useEffect(() => { livePlayers.add(player); return () => { livePlayers.delete(player); if (lastStarted === player) lastStarted = null; }; }, [player]);
   // The app leaves the front (home, lock, the app switcher, Control Centre, a
   // call): the clip stops right there, picture and sound, where it stood.
   // Back in front, the clip that was playing carries on from that spot, and
@@ -437,10 +455,35 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       if (state !== 'active' || !wantPlay.current) return;
       if (!started.current) { if (readyRef.current) begin.current(); else checkNow.current(); return; }
       for (const other of livePlayers) if (other !== player) { try { other.pause(); } catch { /* released */ } }
+      lastStarted = player;
       safely(() => player.play());
     });
     return () => sub.remove();
   }, [player]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A silent card the phone paused for the person's own music (yieldsToMusic): the phone stops a clip of ours when other
+  // sound starts (our sound does not mix while a clip plays), and nothing here would start it again, so it held one
+  // frame, its cover gone, until scrolled away. Stopped a moment with nothing of ours having stopped it (not left the
+  // front, not paused, covered or swiped, not the end of a loop, not waiting on the network, no other clip started
+  // since), it plays on beside that music, once per start.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !yieldsToMusic) return undefined;
+    let confirm: ReturnType<typeof setTimeout> | undefined;
+    const sub = player.addListener('playingChange', ({ isPlaying }) => {
+      if (confirm) { clearTimeout(confirm); confirm = undefined; }
+      if (isPlaying) return;
+      confirm = setTimeout(() => {
+        confirm = undefined;
+        safely(() => {
+          if (gaveWay.current || lastStarted !== player || !wantPlay.current || !started.current || away()) return;
+          if (!player.muted || player.playing || player.status !== 'readyToPlay') return;
+          gaveWay.current = true;
+          player.audioMixingMode = 'mixWithOthers';
+          player.play();
+        });
+      }, YIELD_CHECK_MS);
+    });
+    return () => { if (confirm) clearTimeout(confirm); sub.remove(); };
+  }, [player, yieldsToMusic]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={StyleSheet.absoluteFill}>
       {/* Android draws on a texture unless told otherwise: a "surface" is punched through the
