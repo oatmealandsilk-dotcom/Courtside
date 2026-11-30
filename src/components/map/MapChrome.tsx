@@ -6,7 +6,7 @@ import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { useGrowAway, useGrowLabels } from '@/features/players/mapGrow';
-import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, type SharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, type SharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -68,7 +68,8 @@ import { mix } from '@/components/map/look';
 import { notKnownAdult } from '@/features/players/age';
 import { askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
 import type { CheckInControl } from '@/features/players/useLocationToggle';
-import { UpToHitPill, UpToHitRound } from '@/components/map/UpToHit';
+import { NARROW_MS as PILL_NARROW_MS, UpToHitPill, UpToHitRound, WIDEN as PILL_WIDEN } from '@/components/map/UpToHit';
+import { LABEL_MIDDLE, MAP_OLD_MIDDLE } from '@/features/community/headingTweaks';
 import { formatSpotMiles } from '@/features/players/geo';
 import type { MapVisibility } from '@/data/types';
 import type { FoundPlace } from '@/features/places/geocode';
@@ -1778,6 +1779,44 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
   );
 }
 
+/** headingTweaks 1C: a card pin's reach round its spot (its 34pt face and ring, a "+N" on its top right). */
+const PIN_REACH = { left: 22, right: 32, up: 32, down: 22 };
+/** headingTweaks 1C: the name block stays under Up to hit (12 from the top, 32 tall, and a gap) and above the map's credit. */
+const MARK_TOP = 52;
+const MARK_FOOT = 24;
+const MARK_STEP = 4;
+
+/**
+ * headingTweaks 1C: how far (points, up negative) the town's name block in the card's middle moves so no pin lies under
+ * its words: the least move that clears every pin, up before down at the same distance, within the card; 0 when none
+ * is in the way (or none clears).
+ */
+export function clearOfPins(pins: readonly { x: number; y: number }[] | undefined, areaH: number, block: { w: number; h: number } | null): number {
+  if (!pins?.length || !block || areaH <= 0) return 0;
+  const hw = block.w / 2;
+  const hh = block.h / 2;
+  const covers = (dy: number) => pins.some((p) => p.x + PIN_REACH.right > -hw && p.x - PIN_REACH.left < hw && p.y + PIN_REACH.down > dy - hh && p.y - PIN_REACH.up < dy + hh);
+  const up = areaH / 2 - MARK_TOP - hh;
+  const down = areaH / 2 - MARK_FOOT - hh;
+  for (let d = 0; d <= Math.max(up, down); d += MARK_STEP) {
+    if (d <= up && !covers(-d)) return -d;
+    if (d <= down && !covers(d)) return d;
+  }
+  return 0;
+}
+
+/** The card's label (PreviewOverlay's `label`): how far in from the card's edge it sits, as Up to hit does. */
+const LABEL_EDGE = 12;
+/** headingTweaks 1A: the least gap between the label in the middle and Up to hit. */
+const LABEL_CLEAR = 8;
+/**
+ * headingTweaks 1A: the label's slide as Up to hit widens (to the middle of the room left of the green) and narrows (back
+ * to the card's middle), with the pill's own spring and ease, so the pill reads as moving it aside. A move only (its
+ * place and size), never its see-through fill's strength; Reduce Motion: in place at once (the system's setting).
+ */
+const LABEL_SLIDE_WIDEN = LinearTransition.springify().damping(PILL_WIDEN.damping).stiffness(PILL_WIDEN.stiffness).mass(PILL_WIDEN.mass);
+const LABEL_SLIDE_NARROW = LinearTransition.duration(PILL_NARROW_MS).easing(Easing.bezier(0.3, 0, 0.2, 1));
+
 /**
  * The thin edge in the map's ground colour on the card's city words. A
  * browser draws it as a tight ring of three short shadows, close to a map
@@ -1795,8 +1834,22 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks 1C: the card's pins, in points from its middle: the town's name block moves up or down just clear of them. */ avoid?: readonly { x: number; y: number }[]; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
+  // headingTweaks 1C (`avoid`): the name block's room (the card's height) and its own size, and how far it moves (up
+  // or down, as little as clears every pin); the first place at once, a later one (pins coming in) eased there.
+  const [markH, setMarkH] = useState(0);
+  const [glowBox, setGlowBox] = useState<{ w: number; h: number } | null>(null);
+  const markShift = useMemo(() => clearOfPins(avoid, markH, glowBox), [avoid, markH, glowBox]);
+  const reduceShift = useReducedMotion();
+  const shiftY = useSharedValue(0);
+  const shiftPlaced = useRef(false);
+  useEffect(() => {
+    if (!avoid || !glowBox || markH <= 0) return;
+    shiftY.value = shiftPlaced.current && !reduceShift ? withTiming(markShift, { duration: 260, easing: Easing.bezier(0.3, 0, 0.2, 1) }) : markShift;
+    shiftPlaced.current = true;
+  }, [markShift, !!avoid, !!glowBox, markH > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shiftY.value }] }));
   // The check-in zoom's grow (mapGrow): the weather slips down out of the card at its own size as the page pushes in.
   const weatherAway = useGrowAway('bottom');
   const styles = useThemedStyles(styleDefinitions);
@@ -1829,10 +1882,38 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
   const labelAway = useGrowAway('top');
   const labelPlace = cityName === 'you' ? 'Near you' : cityName;
   const pillWide = !!checkIn?.on;
-  const labelWords = pillWide ? '' : hitCount ? `${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}`
+  const countWords = hitCount ? `${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}`
     : count ? `${count} ${count === 1 ? 'friend' : 'friends'} around`
       : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play` : '';
-  const small = label && !chip;
+  const labelWords = pillWide ? '' : countWords;
+  // headingTweaks 1C (Nov 30, owner: "it should've looked like how the old map looked with a display of a city on the
+  // middle"): no small label; the town's name big in the middle with its lines under it, exactly as the card before Nov 28
+  // drew them (below), and still no weather.
+  const small = label && !chip && !MAP_OLD_MIDDLE;
+  // headingTweaks 1A (Nov 30, owner: "Raleigh should be in the middle on the map"): the label in the top MIDDLE, Up to
+  // hit's width (and a gap) kept clear on BOTH sides so it stays centred and never meets the pill. The town with its
+  // words when that fits there, the town alone when only that does. While you're up, "Up to hit · till 10pm" reaches
+  // past the middle on every iPhone: the town alone (as today) slides left with the pill as it widens, to the middle of
+  // the room left of the green, and back as it narrows (never a jump to the far left). Today's place, top left, only when
+  // even the town alone fits neither (a long name, larger text). Drawn once all of it is measured (the card, the pill's
+  // two widths, both wordings), so it never shows in one place first.
+  const middleAsked = small && LABEL_MIDDLE;
+  const [cardW, setCardW] = useState(0);
+  const [pillWs, setPillWs] = useState<{ off: number; on: number } | null>(null);
+  const [fullW, setFullW] = useState(0);
+  const [placeW, setPlaceW] = useState(0);
+  // (Measured with its words whether or not you're up, so turning Up to hit off never shows them from a stale width.)
+  const fullWords = countWords ? `${labelPlace} · ${countWords}` : labelPlace;
+  const side = LABEL_EDGE + (checkIn && pillWs ? pillWs.off + LABEL_CLEAR : 0);
+  const room = cardW - 2 * side;
+  const measured = cardW > 0 && fullW > 0 && placeW > 0 && (!checkIn || !!pillWs);
+  const fitsFull = fullW <= room;
+  // While you're up: the room left of the green pill, and the town's place in its middle.
+  const freeRoom = cardW - 2 * LABEL_EDGE - (checkIn && pillWs ? pillWs.on + LABEL_CLEAR : 0);
+  const labelAt = !middleAsked || !measured ? null
+    : !pillWide && (fitsFull || placeW <= room) ? { x: Math.round((cardW - (fitsFull ? fullW : placeW)) / 2), words: fitsFull ? fullWords : labelPlace }
+      : pillWide && placeW <= freeRoom ? { x: Math.round(LABEL_EDGE + (freeRoom - placeW) / 2), words: labelPlace }
+        : null;
   const weatherChip = weather ? (
     <View style={styles.previewChip}>
       <Ionicons name={weather.icon as keyof typeof Ionicons.glyphMap} size={13} color={colors.text} />
@@ -1841,7 +1922,29 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
   ) : null;
   return (
     <>
-      {small ? (
+      {small && middleAsked ? (
+        <>
+          {/* What the middle has to fit in: the card's width, and each wording's width (unseen copies, free of the card). */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setCardW(Math.floor(e.nativeEvent.layout.width))} />
+          <View pointerEvents="none" style={styles.labelMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <View style={styles.label} onLayout={(e) => setFullW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{fullWords}</Text>
+            </View>
+            <View style={styles.label} onLayout={(e) => setPlaceW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelPlace}</Text>
+            </View>
+          </View>
+        </>
+      ) : null}
+      {small && labelAt ? (
+        <Animated.View pointerEvents="none" layout={pillWide ? LABEL_SLIDE_WIDEN : LABEL_SLIDE_NARROW} style={[styles.labelSpotAt, { left: labelAt.x }]}>
+          <Animated.View style={labelAway}>
+            <MapGlass radius={radius.pill} dense style={styles.label}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelAt.words}</Text>
+            </MapGlass>
+          </Animated.View>
+        </Animated.View>
+      ) : small && (!middleAsked || measured) ? (
         <Animated.View pointerEvents="none" style={[styles.labelSpot, pillWide && styles.labelSpotNarrow, labelAway]}>
           <MapGlass radius={radius.pill} dense style={styles.label}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelWords ? `${labelPlace} · ${labelWords}` : labelPlace}</Text>
@@ -1866,16 +1969,18 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           labels do, so it reads over roads and pins with nothing behind it
           (Oct 25, owner: "I don't like this big glare here", of the haze that was). */}
       {/* The check-in zoom's grow (mapGrow): the words step out of the way as the card grows into the full map (words only, no glass). */}
-      <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]}>
-        <View style={styles.cityGlow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1}>{cityName}</Text>
+      <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]} onLayout={avoid ? (e) => setMarkH(Math.round(e.nativeEvent.layout.height)) : undefined}>
+        <Animated.View style={[styles.cityGlow, avoid ? shiftStyle : null]} onLayout={avoid ? (e) => { const { width: w, height: h } = e.nativeEvent.layout; setGlowBox((was) => (was && Math.round(was.w) === Math.round(w) && Math.round(was.h) === Math.round(h) ? was : { w, h })); } : undefined}>
+          {/* (headingTweaks 1C, the iPhone's Community card: a long town's name at a large Text Size, "Rancho Palos Verdes",
+              shrinks a little to fit rather than ending in "…".) */}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, edge]}>{line}</Text>
           {hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.
             : !count && placeCount && hint ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hint}</Text>
               // Not with the "You're early" card under the map: that card is the one ask for this moment.
               : !count && placeCount && adult && !inviting ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>Tap Up to hit so friends see you</Text> : null}
-        </View>
+        </Animated.View>
       </Animated.View>
       </>}
       {checkIn ? (
@@ -1883,7 +1988,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           {copy ? null : <View pointerEvents="none" style={styles.previewPulse}><TipPulse where="card" size={32} /></View>}
           {/* The Up to hit pill (Oct 27, the owner's pick: "Up to hit"; migration 189): "Up to hit", or while it is on,
               "Up to hit · till 10pm" on green (a tap turns it off). UpToHit: it springs to its words as the green sweeps in. */}
-          <UpToHitPill control={checkIn} />
+          <UpToHitPill control={checkIn} onWidths={middleAsked ? setPillWs : undefined} />
           {copy ? null : <>
             <HideTip where="card" style={{ top: 52, right: 8 }} />
             <UpToHitTip ready={uthTip && !checkIn.on && !checkIn.busy} span={checkIn.span} />
@@ -1891,7 +1996,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           </>}
         </>
       ) : null}
-      {weatherChip && !chip && !small ? (
+      {weatherChip && !chip && !label ? (
         <Animated.View pointerEvents="none" style={[styles.previewWeather, weatherAway]}>{weatherChip}</Animated.View>
       ) : null}
       {/* The one-tap Check in bar over the map is gone (Oct 27, owner: "I don't like how there's two check in things take out the one on bottom of map"): the Check in button is the one way in. */}
@@ -2336,8 +2441,11 @@ const styleDefinitions = StyleSheet.create({
   previewBar: { position: 'absolute', left: 10, right: 30, bottom: 10, alignSelf: 'auto' },
   previewWeather: { position: 'absolute', left: 12, bottom: 12 },
   // The iPhone's Community map: its one small label, top left (Up to hit is top right), as tall as the pill beside it.
-  labelSpot: { position: 'absolute', left: 12, top: 12, maxWidth: '62%', zIndex: 10 },
+  labelSpot: { position: 'absolute', left: LABEL_EDGE, top: 12, maxWidth: '62%', zIndex: 10 },
   labelSpotNarrow: { maxWidth: '40%' },
+  // headingTweaks 1A: the label in the top middle (or, while you're up, the middle of the room left of the pill): its left set inline.
+  labelSpotAt: { position: 'absolute', top: 12, zIndex: 10 },
+  labelMeasure: { position: 'absolute', left: 0, top: 0, width: 2000, alignItems: 'flex-start', opacity: 0 },
   label: { height: 32, justifyContent: 'center', paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   labelText: { ...typography.smallStrong, color: colors.text },
   previewChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

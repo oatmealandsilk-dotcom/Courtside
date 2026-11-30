@@ -66,6 +66,11 @@ export interface NearbyMapProps {
   /** With `edge`: told whether the card is the one asking for a city (no map, nothing over it), so the page shows Open to hit in its usual place then. */
   onCityless?: (cityless: boolean) => void;
   /**
+   * With `edge`: told the town the still card names, as it names it (null: no town on it yet). The iPhone's Community
+   * (headingTweaks 1C) has Open to hit's line under it name the same town. The website's card never tells it.
+   */
+  onCardTown?: (town: string | null) => void;
+  /**
    * The still card's tap asks this first (the iPhone's Community as one page, which notes what a finger does on the map):
    * false when the finger moved or stayed down long, a drag or a hold, never a tap, and the full map does not open. The
    * phone's own file only, never the website.

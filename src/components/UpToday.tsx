@@ -22,7 +22,7 @@ import { show as showToast } from '@/lib/toast';
 import { eatClickAfterHold } from '@/lib/eatClick';
 import * as haptics from '@/lib/haptics';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 const FACE = 52;
@@ -134,18 +134,24 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
  * you). Strangers from neighbouring towns together (Santa Monica, Pasadena…): "free near" yours, never one of theirs for
  * everyone; with no town of yours, '' (the row says "N near you"). `saysPlayers` (Community as one page, DISCOVER): it
  * names what it counts, "5 players free in Los Angeles", so it never reads as the map label's "7 open hits" told twice.
+ * `townIsMap` (headingTweaks 1C: `town` is the town the map above names, big): the screen never names two towns, so
+ * players who all chose another town (Raleigh's, under a map that says Cary) are "free near Cary".
  */
-export function upFreeLine(people: Up[], town: string | undefined, saysPlayers = false): string {
+export function upFreeLine(people: Up[], town: string | undefined, saysPlayers = false, townIsMap = false): string {
   const n = saysPlayers ? `${people.length} ${people.length === 1 ? 'player' : 'players'}` : people.length;
   const towns = [...new Set(people.flatMap((p) => (p.town ? [p.town] : [])))];
   const mine = town?.trim();
-  if (towns.length === 1) return `${n} free in ${towns[0]}`;
+  if (towns.length === 1) return townIsMap && mine && towns[0].trim().toLowerCase() !== mine.toLowerCase() ? `${n} free near ${mine}` : `${n} free in ${towns[0]}`;
   if (!towns.length && mine) return `${n} free in ${mine}`;
   if (towns.length > 1 && mine) return `${n} free near ${mine}`;
   return '';
 }
 
-export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false }: { me: User; people: Up[];
+export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap }: { me: User; people: Up[];
+  /**
+   * At most this many faces after your own (players first, then the regulars), then a "+N more" pill that opens the whole
+   * row in place (headingTweaks 2B, Nov 30, owner: "The bottom is too many circle looking"). Unset: everyone, as always.
+   */ cap?: number;
   /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): the row laid over the map's foot, small (a smaller title, smaller faces, first names only, never a distance). */ compact?: boolean;
   /**
    * With `compact`: the small row right under the map, on the page's own ground rather than over the map (HOME_LOOK
@@ -156,9 +162,16 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
    */ belowMap?: boolean;
   /** With `belowMap`: your town (board city or profile), for that line when only friends are in it, or "free near" it when strangers chose different towns. */ town?: string;
   /** With `belowMap` (Community as one page, DISCOVER): that line names what it counts ("5 players free in Los Angeles"): upFreeLine. */ saysPlayers?: boolean;
+  /** `town` is the town the map above names (headingTweaks 1C): the line never names another one (upFreeLine). */ townIsMap?: boolean;
   /** City boards (migration 196; round 3 of the approved design): your home city's regulars after the ringed faces, so the row never looks empty. Empty while city boards are off for you. */ fill?: FillFace[];
   /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
+  // headingTweaks 2B (`cap`): the first few faces, then "+N more" until it is tapped.
+  const [allShown, setAllShown] = useState(false);
+  const capped = cap !== undefined && !allShown && people.length + fill.length > cap;
+  const shownPeople = capped ? people.slice(0, cap) : people;
+  const shownFill = capped ? fill.slice(0, Math.max(0, (cap ?? 0) - people.length)) : fill;
+  const moreCount = people.length + fill.length - shownPeople.length - shownFill.length;
   // Sizes: the page's own, or the small row over the map (compact).
   const face = compact ? (belowMap ? B_FACE : C_FACE) : FACE;
   const item = compact ? (belowMap ? B_ITEM : C_ITEM) : ITEM;
@@ -166,7 +179,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   // Your own held at a player's height: a ring and a name in the small row.
   const mineH = compact ? { minHeight: 2 + face + 13 + 3 + NAME_LINE + 2 } : null;
   // Under the map (belowMap): the line beside the title (upFreeLine); with no town of yours, "near you".
-  const freeLine = useMemo(() => (belowMap ? upFreeLine(people, town, saysPlayers) : ''), [belowMap, people, town, saysPlayers]);
+  const freeLine = useMemo(() => (belowMap ? upFreeLine(people, town, saysPlayers, townIsMap) : ''), [belowMap, people, town, saysPlayers, townIsMap]);
   // Your ring goes out by itself at the time you picked.
   useOpenClock([me.openToHitUntil]);
   const up = isOpenToHit(me);
@@ -254,7 +267,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
             </Pressable>
           ) : null}
         </View>
-        {people.map((p) => {
+        {shownPeople.map((p) => {
           const theirs = tillLabel(p.until);
           // A friend's check-in: how far. Anyone else: only the town they chose ("Raleigh"), never a distance.
           const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
@@ -271,8 +284,16 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
           );
         })}
         {/* City boards (round 3): then your city's regulars, plain (the ring only ever means up today), each with when they usually play. A tap opens their profile. */}
-        {fill.length ? <FillDivider size={face} /> : null}
-        {fill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
+        {shownFill.length ? <FillDivider size={face} /> : null}
+        {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
+        {/* headingTweaks 2B: the rest behind one quiet pill (a word, not another face), level with the faces' middles. */}
+        {capped && moreCount > 0 ? (
+          <View style={[styles.moreSlot, { height: face + 13 + 4 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Show ${moreCount} more`} hitSlop={8} onPress={() => { haptics.tap(); setAllShown(true); }} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.moreText}>{`+${moreCount} more`}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {!people.length && !fill.length ? (
           <View style={[styles.empty, compact && { height: face + 18 }]}>
             {onLocation ? (
@@ -337,4 +358,8 @@ const styleDefinitions = StyleSheet.create({
   emptyHint: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   emptyLink: { ...typography.smallStrong, color: colors.brand, marginTop: 2 },
   tip: { bottom: '100%', left: 0, right: 0, alignItems: 'flex-start' },
+  // headingTweaks 2B: "+N more" after the first faces.
+  moreSlot: { justifyContent: 'center', paddingLeft: spacing.xs, paddingRight: spacing.sm },
+  more: { height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' },
+  moreText: { ...typography.smallStrong, color: colors.text },
 });

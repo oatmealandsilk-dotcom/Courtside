@@ -2,10 +2,11 @@ import { isoDaysAgo, isoDaysAhead } from '@/lib/format';
 import { endOfToday } from '@/features/players/openToHit';
 import { DIEGO_TILL, LENA_TILL, NOOR_TILL } from './openTimes';
 import type { User } from '../types';
+import { SIM_TOWN, simTownOf } from './simTown';
 
 export const CURRENT_USER_ID = 'u-you';
 
-export const users: User[] = [
+const demoUsers: User[] = [
   {
     id: CURRENT_USER_ID,
     handle: 'you',
@@ -651,5 +652,11 @@ export const users: User[] = [
     },
   },
 ];
+
+/**
+ * The demo's players. The simulator's pictures only (EXPO_PUBLIC_SIM_TOWN, simTown): the demo player and every one whose
+ * town is Los Angeles live in that city instead. Every other build: exactly as above.
+ */
+export const users: User[] = SIM_TOWN ? demoUsers.map((u) => (u.location ? { ...u, location: simTownOf(u.location) } : u)) : demoUsers;
 
 export const userById = (id: string): User | undefined => users.find((u) => u.id === id);

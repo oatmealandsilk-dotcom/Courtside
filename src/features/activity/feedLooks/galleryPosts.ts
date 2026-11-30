@@ -40,6 +40,9 @@ export const inActivitiesGallery = (p: Post, me: string | null | undefined, foll
   !p.archived && !p.removed && !p.groupId && reachable(p) && !!p.session && (p.authorId === me || follows.has(p.authorId) || near.has(p.authorId))
   && (p.authorId === me || hasPicture(p) || (rollup && follows.has(p.authorId) && hasSessionStats(p.session)));
 
+/** The longest the iPhone's Community waits on a starting player's near sessions before having no picture to lead is kept. */
+const NEAR_WAIT_MS = 6000;
+
 /**
  * The gallery's posts and its start: the same people and rules as Home's Activities (blocked, whoever blocked you,
  * muted, unfollowed private, taken down, group-only, archived and unfinished posts left out; newest first; an admin's
@@ -57,10 +60,16 @@ export function useGalleryPosts(rollup: boolean) {
   if (!startKept.current && ready && (followingIds.length < START_UNDER || (connectRow.known && connectRow.offer))) startKept.current = true;
   const showStart = startKept.current;
   const askedNear = useRef(false);
+  // Those near sessions have answered (or were never asked for): the iPhone's Community may then keep having no picture
+  // to lead (headingTweaks 3C), rather than one of theirs being left under your own rows. At most NEAR_WAIT_MS.
+  const [nearAnswered, setNearAnswered] = useState(false);
   useEffect(() => {
     if (!showStart || askedNear.current) return;
     askedNear.current = true;
-    void actions.loadRecentSessionPosts();
+    // (Asked once only, so never let go by a re-run of this effect: a page closed meanwhile simply ignores it.)
+    const done = () => setNearAnswered(true);
+    setTimeout(done, NEAR_WAIT_MS);
+    void actions.loadRecentSessionPosts().catch(() => false).then(done);
   }, [showStart, actions]);
   const [demotedTick, setDemotedTick] = useState(0);
   useEffect(() => onDemotedChange(() => setDemotedTick((n) => n + 1)), []);
@@ -78,5 +87,5 @@ export function useGalleryPosts(rollup: boolean) {
     return sinkDemoted(acts.map((p) => `p:${p.id}`), down).flatMap((k) => byKey.get(k) ?? []);
   }, [rollup, posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId, nearAuthors, demotedTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearCount = useMemo(() => list.filter((p) => nearAuthors.has(p.authorId)).length, [list, nearAuthors]);
-  return { list, showStart, nearCount, nearAuthors, ready };
+  return { list, showStart, nearCount, nearAuthors, ready, nearIn: !showStart || nearAnswered };
 }
