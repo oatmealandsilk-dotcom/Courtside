@@ -1282,20 +1282,29 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     const out: InPageRow[] = [];
     const put = (n: number) => { for (const slot of slots) if (at.get(slot.key) === n) out.push({ key: `slot:${slot.key}`, kind: 'slot', node: slot.node }); };
     let n = 0;
-    for (const row of rows) {
+    // headingTweaks 4A (`startAfterPicture`): People you may know right under the first picture, so a page row due at
+    // the same place (Open hits after the 5th, say) comes under it rather than between the picture and it.
+    let held: number | null = null;
+    rows.forEach((row, i) => {
       if (row.kind !== 'start' && n === 0 && items > 0) put(0);
       out.push(feedItem(row));
-      if (row.kind === 'start') continue;
+      if (row.kind === 'start') {
+        if (held !== null) put(held);
+        held = null;
+        return;
+      }
       n += 1;
-      if (n < items) put(n);
-    }
+      if (n >= items) return;
+      if (startAfterPicture && rows[i + 1]?.kind === 'start') held = n;
+      else put(n);
+    });
     // The calm empty note, then the page's rows at the end, then the spinner / "Show older posts" / "You're all caught
     // up", under which a page landing adds its items.
     if (hasQuiet) out.push({ key: 'inpage:quiet', kind: 'quiet' });
     put(items);
     out.push({ key: 'inpage:end', kind: 'end' });
     return out;
-  }, [rows, slots, hasQuiet, postsIn, placing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A pull: the run of quiet pages starts over, and the page's rows go back to their usual places (the reader is at the top). */
   const reopen = useCallback(() => { placed.current.clear(); setPlacing((x) => x + 1); reopenFeed(); }, [reopenFeed]);
   const renderItem = useCallback(({ item }: { item: InPageRow }) => {
