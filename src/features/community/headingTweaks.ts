@@ -156,15 +156,18 @@ export const NEAR_YOU_SECTION = 'off' as NearYouSection;
  *                 Nadia and June" over "logged 4 activities this week" ("today", "on Tuesday", "last week", "Nov 9 – 15",
  *                 "since Nov 23"), a chevron; a tap opens their sessions in place, newest first, five then "Show all".
  *                 One row on its own stays as it is (a day row, your own row, a week's drop-down);
- *               - People you may know, Open hits, the courts, the city board and New on CourtSide each take a place where
- *                 there is nothing between two photos: People you may know the first after the first photo, the others
- *                 one every SPACE_EVERY photos (the 4th, 7th, 10th, 13th place) in today's order, never two places in a
- *                 row; a place holding a drop-down or a row is skipped (the next free one);
- *               - past the last photo (no more pictures loaded): its rows as ONE drop-down, then whatever has not found a
- *                 place yet, in today's order.
+ *               - People you may know keeps its 4B spot (after the 2nd row, the rows as drawn, never above the first
+ *                 photo; right under the first row for someone following fewer than FEW_FOLLOWS), and that place counts
+ *                 as taken; Open hits, the courts, the city board and New on CourtSide each take a place where there is
+ *                 nothing between two photos, one every SPACE_EVERY photos (the 4th, 7th, 10th, 13th place) in today's
+ *                 order, never two places in a row; a place holding a drop-down or a row is skipped (the next free one);
+ *               - past the last photo loaded: its rows as ONE drop-down, then, while more pages may come, only the next
+ *                 extra in order (the others wait for a free place a later page brings, so they never pile up between
+ *                 two photos); once the list has ended (or stopped asking), whatever has not found a place, in order.
  *              Your own sessions logged since the page opened keep their own rows on top (what you just logged is what you
  *              land on). Where each part sits is kept once you have had it on screen (or scrolled past it), until a pull: a
- *              later page only adds under, and a drop-down you opened stays as you opened it.
+ *              later page only adds under, a drop-down you opened stays as you opened it, a row you have seen stays a
+ *              row, and People you may know put away (Not now) leaves its place empty rather than pulling the next one up.
  *      'today' as before (the drop-downs and rows wherever they fall, the extras after the 5th, 9th, 13th and 21st item).
  * The iPhone's Community only (DISCOVER): the Feed tab, Discover and the website are exactly as they are.
  */

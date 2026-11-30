@@ -1521,6 +1521,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const yours = (r: Row) => (r.kind === 'own' || r.kind === 'post') && r.post.authorId === currentUserId && Date.parse(r.post.createdAt) > since;
       let top = 0;
       while (top < base.length && yours(base[top])) top += 1;
+      // A row drawn on its own that the reader has had on screen, or has passed (the last one before a page lands, say),
+      // stays on its own too: a later page's rows without a picture form their own drop-down under it rather than
+      // folding it into a new one under the thumb.
+      const drawn = lastRows.current;
+      let upTo = -1;
+      drawn.forEach((r, i) => { if (rowsSeen.current.has(r.key)) upTo = i; });
+      for (const r of drawn.slice(0, upTo + 2)) if (r.kind === 'rollup' || r.kind === 'own' || r.kind === 'week') alone.current.add(r.key);
       const runs = runsOf(base.map((r) => ({ key: r.key, photo: r.kind === 'post' })), top, alone.current);
       const out: Row[] = base.slice(0, top);
       let next = top;
@@ -1555,6 +1562,20 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, leadIn, startEpoch, leading, fewFollows, weeksOn, feedMore, feedCursor, oneBetween]); // eslint-disable-line react-hooks/exhaustive-deps
   /** headingTweaks 7 'one': the follow block, for the page to seat with its own rows (it is not among `rows` then). */
   const startRow = oneBetween && showStart ? START_ROW : null;
+  /**
+   * (7 'one') Its spot, as rows under the head it goes after: the one it has today (4B), counted on the rows as drawn
+   * (a drop-down is one row). People you may know: after the 2nd row, never above the first picture; right under the
+   * first row for someone following fewer than FEW_FOLLOWS, even before any picture is in. A new player's "Follow more
+   * players": after the 2nd row.
+   */
+  const startAt = useMemo(() => {
+    if (!startRow) return 0;
+    if (!pictureStart) return START_AFTER;
+    let first = -1;
+    for (let i = head; i < rows.length; i++) if (rows[i].kind === 'post') { first = i - head; break; }
+    const least = fewFollows ? 1 : START_AFTER;
+    return first < 0 ? least : Math.max(least, first + 1);
+  }, [startRow, pictureStart, rows, head, fewFollows]);
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
   const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || ((r.kind === 'week' || r.kind === 'gap') && r.posts.some((p) => p.authorId !== currentUserId)) || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
@@ -1971,7 +1992,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers]);
-  return { rows, head, startRow, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
+  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -2191,17 +2212,17 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   startCame?: { fresh: boolean };
   /**
    * At most one row between two pictures (the iPhone's Community, headingTweaks 7 'one'): the rows without a picture there
-   * as one drop-down (useGalleryFeed's `spaced`), and the follow block and the page's rows (`slots`) each in a place with
-   * nothing else between two pictures, spaced out (photoSpacing's placeExtras): the follow block the first after the first
-   * picture, the page's rows one every SPACE_EVERY pictures in their order; past the last picture, what has no place yet.
-   * A slot's `after` then only orders them.
+   * as one drop-down (useGalleryFeed's `spaced`), the follow block in its own 4B spot (useGalleryFeed's `startAt`), and
+   * the page's rows (`slots`) each in a place with nothing else between two pictures, spaced out (photoSpacing's
+   * placeExtras): one every SPACE_EVERY pictures in their order; past the last picture, the next one (all that have no
+   * place yet once the list has ended). A slot's `after` then only orders them.
    */
   spaced?: boolean;
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -2213,6 +2234,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const itemsSeen = useRef(new Set<string>());
   const lastData = useRef<InPageRow[]>([]);
   const pinned = useRef(new Map<string, string>());
+  // (And the order each was seated in, so one put away after it was seen keeps its room: placeExtras' `ghost`.)
+  const extraRank = useRef(new Map<string, number>());
   const oneBetween = spaced && rollup && !everything;
   const data = useMemo<InPageRow[]>(() => {
     if (oneBetween) {
@@ -2230,28 +2253,38 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         }
         if (above && !pinned.current.has(item.key)) pinned.current.set(item.key, above);
       }
-      // The follow block aims right under the first picture; the page's rows, in their order, every SPACE_EVERY pictures
-      // after it (the 4th place, the 7th…). Past the last picture: the follow block at once, the page's rows once the posts
-      // are in (as before).
-      const extras: SpacedExtra[] = [];
+      // The follow block in its own spot (useGalleryFeed's startAt: 4B's, the rows as drawn), its place taken; the page's
+      // rows, in their order, every SPACE_EVERY pictures (the 4th place, the 7th…) in a free place. Past the last
+      // picture: the follow block when there are fewer rows than its spot, the page's rows once the posts are in; while
+      // more pages may come only one of them waits there (placeExtras' `final`).
+      const extras: (SpacedExtra & { rank: number })[] = [];
       const extraItems = new Map<string, InPageRow>();
       if (startRow) {
-        extras.push({ key: startRow.key, target: 1, tail: true });
+        const i = head + startAt - 1;
+        extras.push({ key: startRow.key, target: 1, tail: true, under: i < rows.length ? rows[i].key : null, rank: -1 });
         extraItems.set(startRow.key, feedItem(startRow));
       }
       [...slots].sort((a, b) => a.after - b.after).forEach((slot, i) => {
         const key = `slot:${slot.key}`;
-        extras.push({ key, target: 1 + SPACE_EVERY * (i + 1), tail: postsIn });
+        extras.push({ key, target: 1 + SPACE_EVERY * (i + 1), tail: postsIn, rank: slot.after });
         extraItems.set(key, { key, kind: 'slot', node: slot.node });
       });
-      const places = placeExtras(rows.map((r) => ({ key: r.key, photo: r.kind === 'post', parts: r.kind === 'gap' ? r.parts.map((x) => x.key) : undefined })), head, extras, pinned.current);
+      for (const e of extras) extraRank.current.set(e.key, e.rank);
+      // One the reader had on screen and that has gone since (People you may know's Not now, say) keeps its room.
+      for (const key of pinned.current.keys()) {
+        if (extraItems.has(key)) continue;
+        extras.push({ key, target: 1, tail: false, ghost: true, rank: extraRank.current.get(key) ?? -1 });
+      }
+      extras.sort((a, b) => a.rank - b.rank);
+      const places = placeExtras(rows.map((r) => ({ key: r.key, photo: r.kind === 'post', parts: r.kind === 'gap' ? r.parts.map((x) => x.key) : undefined })), head, extras, pinned.current, listEnded);
       const out: InPageRow[] = [];
+      const draw = (key: string) => { const item = extraItems.get(key); if (item) out.push(item); };
       rows.forEach((row, i) => {
         out.push(feedItem(row));
-        for (const key of places.after.get(i) ?? []) out.push(extraItems.get(key)!);
+        (places.after.get(i) ?? []).forEach(draw);
       });
       if (hasQuiet) out.push({ key: 'inpage:quiet', kind: 'quiet' });
-      for (const key of places.end) out.push(extraItems.get(key)!);
+      places.end.forEach(draw);
       out.push({ key: 'inpage:end', kind: 'end' });
       lastData.current = out;
       return out;
@@ -2290,7 +2323,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     put(items);
     out.push({ key: 'inpage:end', kind: 'end' });
     return out;
-  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture, oneBetween, head, startRow]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture, oneBetween, head, startRow, startAt, listEnded]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A pull: the run of quiet pages starts over, and the page's rows go back to their usual places (the reader is at the top). */
   const reopen = useCallback(() => {
     placed.current.clear();
