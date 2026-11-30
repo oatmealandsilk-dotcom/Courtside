@@ -193,6 +193,20 @@ export function useKeyboardFollow(scroller: React.RefObject<RevealScroller | nul
     foldWatchers.add(contentChanged);
     return () => { pages.delete(page); foldWatchers.delete(contentChanged); };
   }, [scroller, reveal, contentChanged]);
+  // Keys that change height while up (the emoji keys are taller, another language's, the word bar): the box
+  // being typed in is kept clear of their new top edge too, not only of the one it was revealed against.
+  // (Their first rise is the reveal's own: nothing is followed until it has run.) On Android, once the room
+  // made for them has grown with them, as afterKeyboard waits.
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      if (!followed.current) return;
+      clearTimeout(later);
+      later = setTimeout(contentChanged, Platform.OS === 'android' ? 320 : 30);
+    });
+    return () => { sub.remove(); clearTimeout(later); };
+  }, [contentChanged]);
   return { reveal, contentChanged, letGo };
 }
 
