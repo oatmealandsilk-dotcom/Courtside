@@ -104,6 +104,8 @@ const BACK_LOOK_MS = 90;
 const BACK_FOLD_MS = 260;
 /** The open: Community's picture slides away off the map over this long, once Apple's zoom has faded the page in (unfold)... */
 const UNFOLD_AFTER_MS = 60;
+/** ...if Community's picture is on the page by then, or this soon after the zoom says it began (the two come together). */
+const UNFOLD_ARM_LATE_MS = 40;
 const UNFOLD_MS = 420;
 /** ...and is let go this long after the tap at the latest, should the zoom never say it began. */
 const UNFOLD_LATE_MS = 1200;
@@ -981,26 +983,32 @@ export function NearbyMap(props: NearbyMapProps) {
   // touch dimmer as iOS dims Community under it), and once it has faded in that slides away, up and down: the map grows out
   // of the card's strip to the screen's top and foot, its buttons coming in with it as they are uncovered. Only if both
   // halves are drawn before the zoom starts; otherwise as before.
+  // (iOS says the zoom has begun and that the picture is on the page in the same moment, in either order: drawn within a frame
+  // or so of it is drawn in its first frames, while the page has hardly begun to fade in. Any later: as before.)
   const unfoldT = useSharedValue(0);
-  const zoomBegun = useRef(false);
+  const zoomAt = useRef(0);
   const unfoldArmed = useRef(false);
+  const unfoldRun = (late: number) => {
+    unfoldT.value = withDelay(Math.max(0, UNFOLD_AFTER_MS - late), withTiming(0, { duration: UNFOLD_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }));
+  };
   const unfoldArm = () => {
-    if (zoomBegun.current || unfoldArmed.current || closingNow.current) return;
+    if (unfoldArmed.current || closingNow.current) return;
+    const late = zoomAt.current ? Date.now() - zoomAt.current : 0;
+    if (late > UNFOLD_ARM_LATE_MS) { if (SIM_DRIVER) simLog(`[move-in] unfold missed (${late} ms after the zoom began)`); return; }
     unfoldArmed.current = true;
     unfoldT.value = 1;
-    if (SIM_DRIVER) simLog('[move-in] unfold armed');
+    if (SIM_DRIVER) simLog(`[move-in] unfold armed${zoomAt.current ? ` ${late} ms after the zoom began` : ''}`);
+    if (zoomAt.current) unfoldRun(late);
   };
   const unfoldGo = () => {
-    if (zoomBegun.current) return;
-    zoomBegun.current = true;
-    if (!unfoldArmed.current) { if (SIM_DRIVER && pagePicNow.current) simLog('[move-in] unfold missed'); return; }
+    if (zoomAt.current) return;
+    zoomAt.current = Date.now();
+    if (!unfoldArmed.current) return;
     if (SIM_DRIVER) simLog('[move-in] unfold go');
-    unfoldT.value = withDelay(UNFOLD_AFTER_MS, withTiming(0, { duration: UNFOLD_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }));
+    unfoldRun(0);
   };
   // (In case the zoom never says it has begun: it is not left over the map.)
   useEffect(() => { if (!bridge) return undefined; const t = setTimeout(unfoldGo, UNFOLD_LATE_MS); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pagePicNow = useRef(pagePic);
-  pagePicNow.current = pagePic;
   const foldT = useSharedValue(0);
   useEffect(() => {
     if (!bridge?.page || !mapCloseClipOn()) return undefined;
