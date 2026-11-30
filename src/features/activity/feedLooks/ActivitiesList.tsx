@@ -36,13 +36,14 @@ import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion'
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
-import { FEW_FOLLOWS, WEEK_LEAST, WEEK_MORE_TIMES } from '@/features/community/headingTweaks';
+import { FEW_FOLLOWS, SPACE_EVERY, WEEK_LEAST, WEEK_MORE_TIMES } from '@/features/community/headingTweaks';
 import { weekStart } from '@/features/records/records';
 import { lastWeekStart, weekRange } from '@/features/recap/recap';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
+import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -986,6 +987,46 @@ function namesWords(names: string[]): string {
 /** An open week's drop-down: the sessions it showed when it was opened (kept until it is closed or the page pulled), and Show all. */
 export interface WeekOpen { ids: ReadonlySet<string>; all: boolean }
 
+/** The day a session was played, as the "who played" rows take it: its own day, unless that is still to come here (then the day it was posted). */
+const playedDay = (p: Post, today: string) => {
+  const day = p.session?.day;
+  return day && day <= today ? day : localDay(p.createdAt);
+};
+
+/** A date as the weekly recap writes it: "Nov 9" (with `month` false, "9"). */
+const shortDate = (day: string, month = true) => {
+  const at = new Date(`${day}T12:00:00`);
+  return month ? at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : String(at.getDate());
+};
+
+/**
+ * headingTweaks 7 'one': when a drop-down's sessions were played, for its second line: one day as the "who played" rows say
+ * it ("today", "on Tuesday"), one week as the week drop-downs do ("this week", "last week", "Nov 9 – 15"), else "since Nov
+ * 23" (up to today) or "Nov 2 – 15", "Oct 28 – Nov 3".
+ */
+function spanWords(posts: Post[]): string {
+  const today = localDay(new Date());
+  const days = posts.map((p) => playedDay(p, today)).sort();
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return '';
+  if (first === last) return dayWords(first);
+  if (weekStart(first) === weekStart(last)) return weekWords(weekStart(first));
+  if (last === today) return `since ${shortDate(first)}`;
+  const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+  return `${shortDate(first)} – ${shortDate(last, !sameMonth)}`;
+}
+
+/** headingTweaks 7 'one': a session in a drop-down, the day it was played: "Today", "Yesterday", "Sat" within the week gone, else "Nov 22". */
+function itemDay(p: Post): string {
+  const today = localDay(new Date());
+  const day = playedDay(p, today);
+  if (day === today) return 'Today';
+  if (day === localDay(new Date(Date.now() - 86_400_000))) return 'Yesterday';
+  const at = new Date(`${day}T12:00:00`);
+  return Date.now() - at.getTime() < 6 * 86_400_000 ? at.toLocaleDateString(undefined, { weekday: 'short' }) : shortDate(day);
+}
+
 /**
  * headingTweaks 5B (Nov 30, owner: "bundle up in two weeks like Robert and Griffin logged 20 activities this week and I'll
  * be dropped off menu instead of each day"): one week's sessions without a photo or clip (yours and the people you
@@ -996,9 +1037,12 @@ export interface WeekOpen { ids: ReadonlySet<string>; all: boolean }
  * 20"; the same Fold and turning chevron), each saying the day it was played ("Sat · 48m on court · 126 bpm"); a tap on
  * one opens its stats; your own keep their •••. Open, it lists what it held when opened (a page landing never grows it
  * under the thumb) until it is closed or the page pulled. "20+" while older posts of that week may still come.
+ * `gap` (headingTweaks 7 'one'): the same row for the rows without a picture that sat together between two pictures
+ * (`week` is then the row's key): "Tomás, Nadia and June" over "logged 4 activities this week" (spanWords: "today", "on
+ * Tuesday", "since Nov 23"…), each session opened saying its day ("Sat · 48m on court").
  */
-const WeekBundle = React.memo(function WeekBundle({ week, posts, whole, users, me, open, onToggle, onAll }: {
-  week: string; posts: Post[]; whole: boolean; users: Map<string, User>; me: string | null; open: WeekOpen | undefined;
+const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, whole, users, me, open, onToggle, onAll }: {
+  week: string; gap?: boolean; posts: Post[]; whole: boolean; users: Map<string, User>; me: string | null; open: WeekOpen | undefined;
   onToggle: (week: string) => void; onAll: (week: string) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -1013,7 +1057,7 @@ const WeekBundle = React.memo(function WeekBundle({ week, posts, whole, users, m
   const who = namesWords(people.map((u) => (u.id === me ? 'You' : firstName(u))));
   const n = shown.length;
   const count = whole ? `${n} ${n === 1 ? 'activity' : 'activities'}` : `${n}+ activities`;
-  const line = `logged ${count} ${weekWords(week)}`;
+  const line = `logged ${count} ${gap ? spanWords(shown) : weekWords(week)}`;
   const first = shown.slice(0, WHO_FIRST);
   const rest = shown.slice(WHO_FIRST);
   const all = !!open?.all;
@@ -1022,11 +1066,11 @@ const WeekBundle = React.memo(function WeekBundle({ week, posts, whole, users, m
     if (!u || !p.session) return null;
     const mine = p.authorId === me;
     const title = titleOf(p, p.session);
-    const numbers = `${playedWords(p, week)} · ${inlineWords(p.session)}`;
+    const numbers = `${gap ? itemDay(p) : playedWords(p, week)} · ${inlineWords(p.session)}`;
     const stats = openStats(p);
     return (
       <View key={p.id} style={styles.kItem}>
-        <Pressable testID="week-item" onPress={stats ?? (() => openPost(p))} accessibilityRole="button" accessibilityLabel={`${mine ? 'Your' : `${u.name},`} ${title}. ${numbers}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.kItemTap}>
+        <Pressable testID={gap ? 'gap-item' : 'week-item'} onPress={stats ?? (() => openPost(p))} accessibilityRole="button" accessibilityLabel={`${mine ? 'Your' : `${u.name},`} ${title}. ${numbers}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.kItemTap}>
           <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
           <View style={styles.kItemWords}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemTitle}><Text style={styles.wWho}>{mine ? 'You' : firstName(u)}</Text> · {title}</Text>
@@ -1045,9 +1089,9 @@ const WeekBundle = React.memo(function WeekBundle({ week, posts, whole, users, m
     );
   };
   return (
-    <View testID="week-group" style={styles.wGroup}>
+    <View testID={gap ? 'gap-group' : 'week-group'} style={styles.wGroup}>
       <Pressable
-        testID="week-row"
+        testID={gap ? 'gap-row' : 'week-row'}
         onPress={() => onToggle(week)}
         accessibilityRole="button"
         accessibilityLabel={`${who} ${line}, ${open ? 'hide' : 'show'} sessions`}
@@ -1098,7 +1142,14 @@ type Row =
   | { key: string; kind: 'rollup'; day: string; posts: Post[] }
   /** headingTweaks 5B: a week's sessions without a picture as one drop-down; `whole`: every post of that week is in. */
   | { key: string; kind: 'week'; week: string; posts: Post[]; whole: boolean }
+  /**
+   * headingTweaks 7 'one': the rows without a picture that sat together between two pictures (or past the last) as one
+   * drop-down: their sessions, newest first, and the rows they were (`parts`).
+   */
+  | { key: string; kind: 'gap'; posts: Post[]; parts: Row[] }
   | { key: string; kind: 'start' };
+/** headingTweaks 7 'one': the follow block, seated by the page among its own rows (one object, so it is never drawn again for nothing). */
+const START_ROW: Row = { key: 'start', kind: 'start' };
 /** The head of the list (follow suggestions and the rest) goes after this many items, when there are more: a gallery opens on pictures. */
 const START_AFTER = 2;
 /**
@@ -1317,6 +1368,12 @@ interface GalleryFeedArgs {
    * it unfolds in place rather than popping in, the first time only.
    */
   startCame?: { fresh: boolean };
+  /**
+   * The iPhone's Community (headingTweaks 7 'one', Nov 30, owner: "it should not be too many things between photos"), with
+   * `rollup`: the rows without a picture that sit together between two pictures (or past the last) as one drop-down, and
+   * the follow block left out of the rows (`startRow`: the page seats it with its own, useGalleryInPage).
+   */
+  spaced?: boolean;
 }
 
 /**
@@ -1325,7 +1382,7 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
@@ -1361,8 +1418,18 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // The rows the reader has had on screen since the last pull (their keys), and the rows as last drawn.
   const rowsSeen = useRef(new Set<string>());
   const lastRows = useRef<Row[]>([]);
+  // headingTweaks 7 'one' (`spaced`): the rows without a picture that sit together between two pictures (or above the first,
+  // or past the last) are drawn as one drop-down, worked out afresh from the rows each time: the rows above the reader
+  // never change (a later page only brings older posts, under them; a week folding later keeps what was seen: weekKept),
+  // and a drop-down keeps its key (its first row's) as a later page adds to it, so it changes its words in place. Your own
+  // sessions logged since the page opened (`spacedSince`, or the lead's / the weeks' own) stay on their rows on top. A
+  // day's row or a week's drop-down opened as it is (`alone`) stays on its own until a pull, so a page landing never
+  // closes it into a new drop-down under the thumb.
+  const oneBetween = spaced && rollup && !everything;
+  const spacedSince = useRef<number | null>(null);
+  const alone = useRef(new Set<string>());
   const { more: feedMore, cursor: feedCursor } = app.feed;
-  const rows = useMemo(() => {
+  const { rows, head } = useMemo((): { rows: Row[]; head: number } => {
     let weeks: WeekFolds | null = null;
     // The sessions on rows of their own (a "who played" row, your own row) the reader has had on screen, or has passed:
     // every row as last drawn down to the lowest one seen, and the one after it (it may be half on screen at the foot).
@@ -1371,10 +1438,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       let upTo = -1;
       drawn.forEach((r, i) => { if (rowsSeen.current.has(r.key)) upTo = i; });
       const out = new Set<string>();
-      for (const r of drawn.slice(0, upTo + 2)) {
+      const add = (r: Row) => {
         if (r.kind === 'rollup') for (const p of r.posts) out.add(p.id);
         else if (r.kind === 'own') out.add(r.post.id);
-      }
+        // (7 'one': a drop-down's rows of their own stay in it.)
+        else if (r.kind === 'gap') r.parts.forEach(add);
+      };
+      drawn.slice(0, upTo + 2).forEach(add);
       return out;
     };
     if (weeksOn) {
@@ -1444,7 +1514,33 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         }
       }
     }
-    if (!pictureStart) return galleryRows(posts, currentUserId, showStart, rollup, following, everything, START_AFTER, lead, weeks);
+    if (oneBetween) {
+      const base = galleryRows(posts, currentUserId, false, rollup, following, false, START_AFTER, lead, weeks);
+      if (spacedSince.current === null) spacedSince.current = Date.now();
+      const since = lead?.since ?? weeks?.since ?? spacedSince.current;
+      const yours = (r: Row) => (r.kind === 'own' || r.kind === 'post') && r.post.authorId === currentUserId && Date.parse(r.post.createdAt) > since;
+      let top = 0;
+      while (top < base.length && yours(base[top])) top += 1;
+      const runs = runsOf(base.map((r) => ({ key: r.key, photo: r.kind === 'post' })), top, alone.current);
+      const out: Row[] = base.slice(0, top);
+      let next = top;
+      for (const [from, to] of runs) {
+        for (; next < from; next += 1) out.push(base[next]);
+        const parts = base.slice(from, to);
+        if (parts.length === 1) out.push(parts[0]);
+        else {
+          const at = new Map<string, number>();
+          const sessions = parts.flatMap((r) => (r.kind === 'rollup' || r.kind === 'week' ? r.posts : r.kind === 'own' ? [r.post] : []));
+          sessions.forEach((p, i) => at.set(p.id, i));
+          sessions.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || at.get(a.id)! - at.get(b.id)!);
+          out.push({ key: `gap:${parts[0].key}`, kind: 'gap', posts: sessions, parts });
+        }
+        next = to;
+      }
+      for (; next < base.length; next += 1) out.push(base[next]);
+      return { rows: out, head: top };
+    }
+    if (!pictureStart) return { rows: galleryRows(posts, currentUserId, showStart, rollup, following, everything, START_AFTER, lead, weeks), head: 0 };
     let at = startPlaced.current;
     if (at === null) {
       const bare = galleryRows(posts, currentUserId, false, rollup, following, false, START_AFTER, lead, weeks);
@@ -1455,15 +1551,17 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       at = first < 0 ? least : Math.max(least, first + 1);
       if (postsIn && bare.length) startPlaced.current = at;
     }
-    return galleryRows(posts, currentUserId, true, rollup, following, false, at, lead, weeks);
-  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, leadIn, startEpoch, leading, fewFollows, weeksOn, feedMore, feedCursor]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { rows: galleryRows(posts, currentUserId, true, rollup, following, false, at, lead, weeks), head: 0 };
+  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, leadIn, startEpoch, leading, fewFollows, weeksOn, feedMore, feedCursor, oneBetween]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** headingTweaks 7 'one': the follow block, for the page to seat with its own rows (it is not among `rows` then). */
+  const startRow = oneBetween && showStart ? START_ROW : null;
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
-  const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || (r.kind === 'week' && r.posts.some((p) => p.authorId !== currentUserId)) || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
+  const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || ((r.kind === 'week' || r.kind === 'gap') && r.posts.some((p) => p.authorId !== currentUserId)) || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
   const [openDays, setOpenDays] = useState<ReadonlySet<string>>(() => new Set());
   const toggleDay = useCallback((day: string) => setOpenDays((was) => {
     const next = new Set(was);
-    if (next.has(day)) next.delete(day); else next.add(day);
+    if (next.has(day)) next.delete(day); else { next.add(day); alone.current.add(`day:${day}`); }
     return next;
   }), []);
   const { width: screenW } = useWindowDimensions();
@@ -1560,8 +1658,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const asking = useRef(false);
   const lenRef = useRef(rows.length);
   lenRef.current = rows.length;
-  // (5B) And the sessions the rows hold: a page whose sessions all go into a week's drop-down adds no row.
-  const sessionsIn = useMemo(() => rows.reduce((n, r) => n + (r.kind === 'start' ? 0 : r.kind === 'week' || r.kind === 'rollup' ? r.posts.length : 1), 0), [rows]);
+  // (5B) And the sessions the rows hold: a page whose sessions all go into a week's drop-down adds no row. (7 'one': only
+  // the weeks' drop-downs count, in a drop-down of their own or inside one of the rows between pictures: a page that only
+  // adds day rows to the drop-down past the last picture counts toward the quiet pages, so the list never asks page
+  // after page for a picture that may not come.)
+  const weekSessions = (r: Row): number => (r.kind === 'week' ? r.posts.length : r.kind === 'gap' ? r.parts.reduce((n, p) => n + weekSessions(p), 0) : 0);
+  const sessionsIn = useMemo(() => rows.reduce((n, r) => n + (oneBetween ? weekSessions(r) : r.kind === 'start' ? 0 : r.kind === 'week' || r.kind === 'rollup' ? r.posts.length : 1), 0), [rows, oneBetween]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessionsRef = useRef(sessionsIn);
   sessionsRef.current = sessionsIn;
   const askedSessions = useRef(0);
@@ -1615,7 +1717,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // with a picture that leads.
     // And (5B) the weeks that fold, where their drop-downs go, and your own sessions since: an open one lists what it
     // holds after the pull.
-    const again = startPlaced.current !== null || leadPlaced.current !== undefined || weekSince.current !== null;
+    const again = startPlaced.current !== null || leadPlaced.current !== undefined || weekSince.current !== null || spacedSince.current !== null;
     startPlaced.current = null;
     leadPlaced.current = undefined;
     leadSince.current = null;
@@ -1624,7 +1726,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     weekSince.current = null;
     weekKept.current = new Set();
     rowsSeen.current = new Set();
-    if (openWeeksRef.current.size) resnap.current = true;
+    // (7 'one': the drop-downs between the pictures worked out again from the fresh load.)
+    spacedSince.current = null;
+    alone.current = new Set();
+    if (openWeeksRef.current.size || openGapsRef.current.size) resnap.current = true;
     if (again) setStartEpoch((x) => x + 1);
   }, []);
   const rowsRef = useRef(rows);
@@ -1644,7 +1749,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const toggleWeek = useCallback((week: string) => setOpenWeeks((was) => {
     const next = new Map(was);
     if (next.has(week)) next.delete(week);
-    else next.set(week, { ids: heldBy(week), all: false });
+    else { next.set(week, { ids: heldBy(week), all: false }); alone.current.add(`week:${week}`); }
     return next;
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const showAllWeek = useCallback((week: string) => setOpenWeeks((was) => {
@@ -1652,10 +1757,30 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (!open || open.all) return was;
     return new Map(was).set(week, { ...open, all: true });
   }), []);
+  // headingTweaks 7 'one': the drop-downs between the pictures opened, by key, each the same way.
+  const [openGaps, setOpenGaps] = useState<ReadonlyMap<string, WeekOpen>>(() => new Map());
+  const openGapsRef = useRef(openGaps);
+  openGapsRef.current = openGaps;
+  const gapHeld = (key: string) => {
+    const r = rowsRef.current.find((x) => x.key === key);
+    return new Set(r && r.kind === 'gap' ? r.posts.map((p) => p.id) : []);
+  };
+  const toggleGap = useCallback((key: string) => setOpenGaps((was) => {
+    const next = new Map(was);
+    if (next.has(key)) next.delete(key); else next.set(key, { ids: gapHeld(key), all: false });
+    return next;
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const showAllGap = useCallback((key: string) => setOpenGaps((was) => {
+    const open = was.get(key);
+    if (!open || open.all) return was;
+    return new Map(was).set(key, { ...open, all: true });
+  }), []);
   useEffect(() => {
     if (!resnap.current) return;
     resnap.current = false;
     setOpenWeeks((was) => new Map([...was].map(([week, open]) => [week, { ...open, ids: heldBy(week) }])));
+    // (A pull may leave a drop-down by another key: one that is no longer there closes.)
+    setOpenGaps((was) => new Map([...was].flatMap(([key, open]) => (rowsRef.current.some((x) => x.key === key) ? [[key, { ...open, ids: gapHeld(key) }] as const] : []))));
   }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Seen, as Home's pages are (Oct 7, owner: "don't keep seeing the same videos"): a card, your own row or a "who
@@ -1684,7 +1809,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     view.glance = setTimeout(() => {
       view.glance = null;
       const r = rowsRef.current.find((x) => x.key === key);
-      const shown = !r || r.kind === 'start' ? [] : r.kind === 'rollup' || r.kind === 'week' ? r.posts : [r.post];
+      const shown = !r || r.kind === 'start' ? [] : r.kind === 'rollup' || r.kind === 'week' || r.kind === 'gap' ? r.posts : [r.post];
       for (const p of shown) markSeen(meRef.current, `p:${p.id}`);
     }, GLANCE_MS);
     views.current.set(key, view);
@@ -1794,6 +1919,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       return block;
     }
     if (r.kind === 'week') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} /></View>;
+    if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} /></View>;
     if (r.kind === 'own') return <View style={[styles.column, { maxWidth: cardW }]}><OwnRow post={r.post} joined={r.joined} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} /></View>;
     if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: cardW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} /></View>;
     const author = usersById.get(r.post.authorId);
@@ -1806,7 +1932,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         </CardPlayContext.Provider>
       </View>
     );
-  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, startLeaving, onStartGone, startCame]);
+  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -1845,7 +1971,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers]);
-  return { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
+  return { rows, head, startRow, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -2032,7 +2158,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, sim = 'homeclip' }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip' }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -2063,16 +2189,73 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   onStartGone?: () => void;
   /** The follow block came in where a folded one went (useGalleryFeed's `startCame`). */
   startCame?: { fresh: boolean };
+  /**
+   * At most one row between two pictures (the iPhone's Community, headingTweaks 7 'one'): the rows without a picture there
+   * as one drop-down (useGalleryFeed's `spaced`), and the follow block and the page's rows (`slots`) each in a place with
+   * nothing else between two pictures, spaced out (photoSpacing's placeExtras): the follow block the first after the first
+   * picture, the page's rows one every SPACE_EVERY pictures in their order; past the last picture, what has no place yet.
+   * A slot's `after` then only orders them.
+   */
+  spaced?: boolean;
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame });
+  const { rows, head, startRow, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
   const hasQuiet = !!quiet;
+  // headingTweaks 7 'one': the rows of the page's list the reader has had on screen (their keys), the list as last drawn,
+  // and the page's rows kept where they were once the reader has had them on screen or scrolled past them (the key of the
+  // gallery row just above each), so a later page, a slot coming or going, or the follow block put away never moves one
+  // the reader has seen; until a pull.
+  const itemsSeen = useRef(new Set<string>());
+  const lastData = useRef<InPageRow[]>([]);
+  const pinned = useRef(new Map<string, string>());
+  const oneBetween = spaced && rollup && !everything;
   const data = useMemo<InPageRow[]>(() => {
+    if (oneBetween) {
+      // Kept: every page row as last drawn down to the lowest row seen, and the one after it (half on screen at the foot).
+      const last = lastData.current;
+      let low = -1;
+      last.forEach((item, i) => { if (itemsSeen.current.has(item.key)) low = i; });
+      // (Under a drop-down: kept under the last row it holds, so it stays under whichever drop-down that row is in.)
+      let above: string | null = null;
+      for (const item of last.slice(0, low + 2)) {
+        const extra = item.kind === 'slot' || (item.kind === 'feed' && item.row.kind === 'start');
+        if (!extra) {
+          if (item.kind === 'feed') above = item.row.kind === 'gap' ? item.row.parts[item.row.parts.length - 1].key : item.key;
+          continue;
+        }
+        if (above && !pinned.current.has(item.key)) pinned.current.set(item.key, above);
+      }
+      // The follow block aims right under the first picture; the page's rows, in their order, every SPACE_EVERY pictures
+      // after it (the 4th place, the 7th…). Past the last picture: the follow block at once, the page's rows once the posts
+      // are in (as before).
+      const extras: SpacedExtra[] = [];
+      const extraItems = new Map<string, InPageRow>();
+      if (startRow) {
+        extras.push({ key: startRow.key, target: 1, tail: true });
+        extraItems.set(startRow.key, feedItem(startRow));
+      }
+      [...slots].sort((a, b) => a.after - b.after).forEach((slot, i) => {
+        const key = `slot:${slot.key}`;
+        extras.push({ key, target: 1 + SPACE_EVERY * (i + 1), tail: postsIn });
+        extraItems.set(key, { key, kind: 'slot', node: slot.node });
+      });
+      const places = placeExtras(rows.map((r) => ({ key: r.key, photo: r.kind === 'post', parts: r.kind === 'gap' ? r.parts.map((x) => x.key) : undefined })), head, extras, pinned.current);
+      const out: InPageRow[] = [];
+      rows.forEach((row, i) => {
+        out.push(feedItem(row));
+        for (const key of places.after.get(i) ?? []) out.push(extraItems.get(key)!);
+      });
+      if (hasQuiet) out.push({ key: 'inpage:quiet', kind: 'quiet' });
+      for (const key of places.end) out.push(extraItems.get(key)!);
+      out.push({ key: 'inpage:end', kind: 'end' });
+      lastData.current = out;
+      return out;
+    }
     const items = rows.reduce((n, r) => (r.kind === 'start' ? n : n + 1), 0);
     // Each slot's place: its own, or (past the items) where it was first shown, never further down.
     const at = new Map<string, number>();
@@ -2107,9 +2290,15 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     put(items);
     out.push({ key: 'inpage:end', kind: 'end' });
     return out;
-  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture, oneBetween, head, startRow]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A pull: the run of quiet pages starts over, and the page's rows go back to their usual places (the reader is at the top). */
-  const reopen = useCallback(() => { placed.current.clear(); setPlacing((x) => x + 1); reopenFeed(); }, [reopenFeed]);
+  const reopen = useCallback(() => {
+    placed.current.clear();
+    pinned.current.clear();
+    itemsSeen.current = new Set();
+    setPlacing((x) => x + 1);
+    reopenFeed();
+  }, [reopenFeed]);
   const renderItem = useCallback(({ item }: { item: InPageRow }) => {
     if (item.kind === 'feed') return renderRow(item.row);
     // In the gallery's column, as its cards are (on a wide screen, a phone's width).
@@ -2126,6 +2315,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // FlatList takes one handler and one setting for the list's whole life.
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
+    // (7 'one': every row of the list on screen, the page's own too, so what the reader has seen keeps its place.)
+    for (const t of viewableItems) if (t.isViewable && t.item) itemsSeen.current.add(t.item.key);
     onScreenNow(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : [])));
   }).current;
   // On an iPhone, a second pair beside it: the rows mostly on screen a moment, for the clip card that plays by itself
@@ -2155,6 +2346,10 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // (And for the weeks, headingTweaks 5B) "homewho" opens or closes the first week's drop-down (or, with none, the first
   // "who played" row) as its tap does, "homewho n=2" the second; "homeall" taps its Show all. Each row change is logged
   // ("[rows] lead week:2026-11-23(12) post post day:… start …") so a later page can be checked to only add.
+  // (headingTweaks 7 'one') "homegap" opens or closes the first drop-down between the pictures, "homegap n=2" the second;
+  // the list as drawn is logged too, a letter a row ("[spaced] P G5 P X:start P D P W12 P X:hits … | X:new"; P a picture,
+  // G a drop-down between them, D a day row, O your own row, W a week's drop-down, X the page's own; "|" the end), so the
+  // rows between two pictures can be counted on every screen.
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   useEffect(() => {
@@ -2171,13 +2366,30 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         if (week) toggleWeek(week.week); else if (day) toggleDay(day);
       }),
       simAction('homeall', (q) => { const week = nth(q); simLog(`[homeall] ${week?.week ?? 'none'}`); if (week) showAllWeek(week.week); }),
+      simAction('homegap', (q) => {
+        const gaps = rowsNow.current.filter((r): r is Extract<Row, { kind: 'gap' }> => r.kind === 'gap');
+        const gap = gaps[Math.max(0, (Number(q.n) || 1) - 1)];
+        simLog(`[homegap] ${gap ? `${gap.key} (${gap.posts.length})` : 'none'}`);
+        if (gap) toggleGap(gap.key);
+      }),
     ];
     return () => off.forEach((f) => f());
-  }, [paused, sim, toggleWeek, toggleDay, showAllWeek]);
+  }, [paused, sim, toggleWeek, toggleDay, showAllWeek, toggleGap]);
   useEffect(() => {
     if (!SIM_DRIVER || sim !== 'homeclip') return;
-    simLog(`[rows] ${rows.map((r) => (r.kind === 'week' ? `${r.key}(${r.posts.length}${r.whole ? '' : '+'})` : r.kind === 'rollup' ? `${r.key}(${r.posts.length})` : r.kind === 'post' ? `post:${r.post.id}` : r.kind === 'own' ? `own:${r.post.id}` : 'start')).join(' ')}`);
+    simLog(`[rows] ${rows.map((r) => (r.kind === 'week' ? `${r.key}(${r.posts.length}${r.whole ? '' : '+'})` : r.kind === 'rollup' || r.kind === 'gap' ? `${r.key}(${r.posts.length})` : r.kind === 'post' ? `post:${r.post.id}` : r.kind === 'own' ? `own:${r.post.id}` : 'start')).join(' ')}`);
   }, [rows, sim]);
+  useEffect(() => {
+    if (!SIM_DRIVER || sim !== 'homeclip' || !oneBetween) return;
+    const letter = (item: InPageRow) => {
+      if (item.kind === 'slot') return `X:${item.key.slice(5)}`;
+      if (item.kind === 'quiet') return 'Q';
+      if (item.kind === 'end') return '|';
+      const r = item.row;
+      return r.kind === 'post' ? 'P' : r.kind === 'gap' ? `G${r.posts.length}` : r.kind === 'week' ? `W${r.posts.length}` : r.kind === 'rollup' ? 'D' : r.kind === 'own' ? 'O' : 'X:start';
+    };
+    simLog(`[spaced] head ${head} ${data.map(letter).join(' ')}`);
+  }, [data, head, sim, oneBetween]);
   // The list's finger and coast (PaneScroller's onMoving), on an iPhone: the card that plays by itself starts only at rest.
   const onMoving = Platform.OS === 'ios' ? onMovingFeed : undefined;
   return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, onMoving, reopen, viewerNode };

@@ -145,8 +145,37 @@ export type NearYouSection = 'today' | 'off';
 export const NEAR_YOU_SECTION = 'off' as NearYouSection;
 
 /**
+ * 7  One thing between photos (Nov 30, owner, of Community's activity: "it should not be too many things between photos
+ *    two things between photos and I feel like that might be a lot too. What do you think?", then of the answer (at most
+ *    one; the sessions without a picture bundled; the extras one at a time, every few photos): "Just do what you think
+ *    looks best"; that morning's aim: "people can see more pictures ... look more like Strava and Hevy ... It's a bunch
+ *    of pictures"):
+ *      'one'   between two activities with a photo or clip there is at most ONE other row:
+ *               - the rows without a picture that would sit together there ("Tomás played today", your own sessions
+ *                 without one, a week's drop-down) are ONE drop-down, in the week drop-down's look: their faces, "Tomás,
+ *                 Nadia and June" over "logged 4 activities this week" ("today", "on Tuesday", "last week", "Nov 9 – 15",
+ *                 "since Nov 23"), a chevron; a tap opens their sessions in place, newest first, five then "Show all".
+ *                 One row on its own stays as it is (a day row, your own row, a week's drop-down);
+ *               - People you may know, Open hits, the courts, the city board and New on CourtSide each take a place where
+ *                 there is nothing between two photos: People you may know the first after the first photo, the others
+ *                 one every SPACE_EVERY photos (the 4th, 7th, 10th, 13th place) in today's order, never two places in a
+ *                 row; a place holding a drop-down or a row is skipped (the next free one);
+ *               - past the last photo (no more pictures loaded): its rows as ONE drop-down, then whatever has not found a
+ *                 place yet, in today's order.
+ *              Your own sessions logged since the page opened keep their own rows on top (what you just logged is what you
+ *              land on). Where each part sits is kept once you have had it on screen (or scrolled past it), until a pull: a
+ *              later page only adds under, and a drop-down you opened stays as you opened it.
+ *      'today' as before (the drop-downs and rows wherever they fall, the extras after the 5th, 9th, 13th and 21st item).
+ * The iPhone's Community only (DISCOVER): the Feed tab, Discover and the website are exactly as they are.
+ */
+export type PhotoSpacing = 'today' | 'one';
+export const PHOTO_SPACING = 'one' as PhotoSpacing;
+/** 7 'one': the extras' rhythm, one about every this many photos. */
+export const SPACE_EVERY = 3;
+
+/**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY" or "today" (every switch 'today'); a switch it does not name keeps its line
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY", "7TODAY" or "today" (every switch 'today'); a switch it does not name keeps its line
  * above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
@@ -155,9 +184,9 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-6])(AB|A|B|C|D|OFF|TODAY)$/);
-    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2]);
-    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6']) out.set(k, 'today');
+    const m = part.trim().toUpperCase().match(/^([1-7])(AB|A|B|C|D|OFF|ONE|TODAY)$/);
+    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2] === 'ONE' ? 'one' : m[2]);
+    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6', '7']) out.set(k, 'today');
   }
   return out;
 }
@@ -206,3 +235,6 @@ export const WEEK_BUNDLE = WEEK === 'B';
 const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
 /** 6 'off': no Near you players among the iPhone Community's activity. */
 export const NEAR_YOU_OFF = NEAR === 'off';
+const SPACING = DISCOVER ? pick<PhotoSpacing>('7', PHOTO_SPACING, ['today', 'one']) : 'today';
+/** 7 'one': at most one row between two photos (the rows without a picture there as one drop-down, the extras spaced out). */
+export const ONE_BETWEEN_PHOTOS = SPACING === 'one';
