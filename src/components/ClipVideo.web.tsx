@@ -21,8 +21,6 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   held?: boolean;
   /** The phone's Android drawing mode; a browser has no such choice. */
   surfaceType?: 'textureView' | 'surfaceView';
-  /** The phone's "plays alongside other sound" (a clip card in a feed); a browser's video never stops other tabs' sound. */
-  mix?: boolean;
   /** The phone's first-frame signal (a clip card's cover); no clip card plays by itself in a browser. */
   onFirstFrame?: () => void;
 }>(function ClipVideo({ uri, poster, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false }, ref) {
