@@ -672,6 +672,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   // (the list's chooser, CardPlayContext). Its link is the same object for the card's whole life (the clips the reel
   // shows are handed over at the tap: reelHandOver), so a like never draws the card again for it.
   const zoom = useClipZoom();
+  // Simulator proof: whether this clip card is drawn as the plain pressable (0) or the Link that moves in (1).
+  useEffect(() => { if (SIM_DRIVER && clip) simLog(`[card] link ${zoom ? 1 : 0} ${post.id}`); }, [clip, zoom, post.id]);
   const play = useCardPlay(clip ? post.id : '');
   const playNow = useRef(play);
   playNow.current = play;

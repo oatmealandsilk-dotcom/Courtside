@@ -23,7 +23,7 @@ import { requestScrollToTop, subscribeReveal } from '@/features/navigation/scrol
 import { goToTab } from '@/features/navigation/startTab';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { tabsOnShow } from '@/lib/goBack';
+import { reelOpenNow } from '@/features/feed/reelHandOver';
 import { clipZoomOn } from '@/features/motion/moveIn';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
@@ -149,10 +149,11 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   const { offsetY, scrollRef } = pane;
   // A reel moved in from one of Posts' cards (features/motion/moveIn) shrinks back into that very card: a deal while it
   // covers Posts would take the card away under it. So, with moving in on, a deal that comes then waits until Posts is
-  // back and the shrink has landed (HELD_DEAL_MS). Another tab on show is not "covered": that deals as before.
+  // back and the shrink has landed (HELD_DEAL_MS). Only while a moved-in reel is up: under any other page (or a sheet),
+  // or on another tab, it deals as before, unseen, never a reshuffle a moment after you come back.
   const heldDeal = useRef<(() => void) | null>(null);
   const whenShown = useCallback((work: () => void) => {
-    if (clipZoomOn() && !tabsOnShow()) { heldDeal.current = work; return; }
+    if (clipZoomOn() && reelOpenNow()) { heldDeal.current = work; return; }
     work();
   }, []);
   useFocusEffect(useCallback(() => {

@@ -1236,8 +1236,10 @@ export function NearbyMap(props: NearbyMapProps) {
   memSigNow.current = memSig;
   const keptCard = !keepNone && !!key && hasCardShot(key, 'card', markerHash);
   // On show this very moment (never once a page has started to cover it: a map page under another draws nothing, and
-  // its picture came out black, simulator proof, Nov 30), before and after the picture is taken.
-  const shownNow = useIsFocusedNow();
+  // its picture came out black, simulator proof, Nov 30), before and after the picture is taken. Heard only when the
+  // card can move in at all (moveInLinked: a module constant, so the hooks' order never changes): otherwise the card
+  // would redraw in the very tap that opens any page from Community, which useIsFocusedLater spares it (Oct 25).
+  const shownNow = moveInLinked('map') ? useIsFocusedNow() : false;
   const shownNowRef = useRef(shownNow);
   shownNowRef.current = shownNow;
   useEffect(() => {

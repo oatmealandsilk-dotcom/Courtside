@@ -140,6 +140,7 @@ type Align = { x: number; y: number; width: number; height: number };
  * Whether a tap of this kind may move in on this phone at all: an iPhone with the zoom and the switch not 'off'. Then
  * the Link below is always drawn (for admins and everyone else alike), so the switch arriving or changing never builds
  * the picture under it again (a map card's web view would reload); who actually moves in is decided at the tap (`on`).
+ * A clip card (ZoomPress) has no web view: there the Link is drawn only for whoever moves in.
  * With the switch 'off', nothing of this is drawn at all: the pressable exactly as before.
  */
 const linked = (kind: 'map' | 'clip') => ZOOM_CAPABLE && REACH[kind] !== 'off';
@@ -214,10 +215,12 @@ export function ZoomTargetBox({ kind, rect }: { kind: 'map' | 'clip'; rect: { le
 
 /**
  * The tap that opens a page by moving in, when the pressable itself is what grows (a clip card's picture): ZoomLink and
- * a zoom source in one, as expo-router documents them (Link, then Link.AppleZoom, then the pressable).
+ * a zoom source in one, as expo-router documents them (Link, then Link.AppleZoom, then the pressable). A clip card is
+ * no web view: for someone who does not move in (`on` false) it is the plain pressable, exactly as before, never a Link
+ * and a zoom source on every clip card (review, Nov 30); for an admin it becomes the Link as the flag arrives.
  */
 export function ZoomPress({ kind, on, href, open, alignmentRect, children }: { kind: 'map' | 'clip'; on: boolean; href: Href; open: (zoom: boolean) => boolean; alignmentRect?: Align; children: Pressable }) {
-  if (!linked(kind)) return React.cloneElement(children, { onPress: () => { open(false); } });
+  if (!linked(kind) || (kind === 'clip' && !on)) return React.cloneElement(children, { onPress: () => { open(false); } });
   return (
     <Link href={href} asChild push onPress={pressFor(on, open)}>
       <Link.AppleZoom alignmentRect={alignmentRect}>{forLink(children)}</Link.AppleZoom>
