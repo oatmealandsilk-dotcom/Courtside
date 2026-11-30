@@ -12,8 +12,8 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *   - "Add a clip" (Record video, Choose from library), "Add a photo" (Take photo, Choose from library) and "Add a
  *     photo or video" (Take photo, Record video, Choose from library): askMediaSource in
  *     src/features/compose/mediaSource.ts (no .web sibling), from app/compose.tsx (Create a clip, Create a post, the
- *     session post page's Photo and Clip tiles, a post's own "Add a photo or video", Back from "Trim or edit"). A
- *     computer's browser never asks: straight to the file box.
+ *     session post page's Photo and Clip tiles, a session post's own "Add a photo or video", and Back from the
+ *     editor in a new clip or post, to pick again). A computer's browser never asks: straight to the file box.
  *   - Someone else's comment under your post or Instant, held: "<Name>'s comment", Delete and Report, both red
  *     (src/components/CommentRow.tsx).
  *   - An admin holding their own reply: "Restore this reply?" Restore, Delete it instead (red); "Take down this
