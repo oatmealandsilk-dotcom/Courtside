@@ -203,3 +203,100 @@ async function shrink(uri: string, onProgress?: (fraction: number) => void): Pro
     input.dispose();
   }
 }
+
+/*
+ * The small copy (Nov 30, owner: "do whatever Instagram kind would do"), the website's way: see makePreviewCopy in
+ * shrinkVideo.ts. 540 pixels on the short edge, H.264 at 800 kbps, at most 30 frames a second, sound kept.
+ */
+export const PREVIEW_SHORT_EDGE = 540;
+export const PREVIEW_LONG_EDGE_MAX = 960;
+export const PREVIEW_BITRATE = 800_000;
+
+/** One small copy being made: `done` gives the new file (null: none), `cancel` stops it where it is. */
+export interface PreviewJob { done: Promise<string | null>; cancel: () => void }
+
+/**
+ * Starts the small copy of `uri` (a picked video, in the browser's memory): after any shrink already running, one
+ * try. Null when this browser cannot make video; anything that goes wrong gives null, never an error.
+ */
+export function makePreviewCopy(uri: string, onProgress?: (fraction: number) => void): PreviewJob | null {
+  if (!hasWebCodecs()) return null;
+  let cancelled = false;
+  let stop: (() => void) | null = null;
+  const done = queue.then(async (): Promise<string | null> => {
+    if (cancelled || !(await probe())) return null;
+    try {
+      return await smallCopy(uri, onProgress, (fn) => { stop = fn; }, () => cancelled);
+    } catch (err) {
+      if (!cancelled) void reportError(err, { where: 'video small copy (web)' });
+      return null;
+    }
+  });
+  queue = done.catch(() => undefined);
+  return { done, cancel: () => { cancelled = true; stop?.(); } };
+}
+
+async function smallCopy(uri: string, onProgress: ((fraction: number) => void) | undefined, onStop: (fn: () => void) => void, cancelled: () => boolean): Promise<string | null> {
+  const original = await (await fetch(uri)).blob();
+  const mb = await loadLibrary();
+  const input = new mb.Input({ source: new mb.BlobSource(original), formats: mb.ALL_FORMATS });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    if (!video || !(await video.canDecode())) return null;
+    const [width, height, frames] = await Promise.all([
+      video.getDisplayWidth(),
+      video.getDisplayHeight(),
+      video.computeFrameRateMetrics({ targetPacketCount: 300 }).catch(() => null),
+    ]);
+    if (!width || !height) return null;
+    const long = Math.max(width, height);
+    const short = Math.min(width, height);
+    const scale = Math.min(1, PREVIEW_SHORT_EDGE / short, PREVIEW_LONG_EDGE_MAX / long);
+    const outWidth = even(width * scale);
+    const outHeight = even(height * scale);
+    const fps = frames?.bestGuessFrameRate ?? 0;
+    const tooFast = fps > MAX_FPS + 0.5 || (frames?.underlyingFrameRate == null && (frames?.maxFrameRate ?? 0) > MAX_FPS + 15);
+    const quality = new mb.Quality({ bitrate: PREVIEW_BITRATE, bitrateMode: 'variable' });
+    if (!(await mb.canEncodeVideo('avc', { width: outWidth, height: outHeight, quality }))) return null;
+    const target = new mb.BufferTarget();
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const conversion = await mb.Conversion.init({
+      input,
+      output,
+      tracks: 'primary',
+      video: {
+        codec: 'avc',
+        forceTranscode: true,
+        // Only the long edge is given; the other follows the shape, upright (see shrink above).
+        ...(scale < 1 ? (width >= height ? { width: outWidth } : { height: outHeight }) : {}),
+        quality,
+        ...(tooFast ? { frameRate: MAX_FPS } : {}),
+        keyFrameInterval: 2,
+      },
+      audio: {},
+    });
+    if (!conversion.isValid || conversion.discardedTracks.some((d) => d.track.isVideoTrack())) return null;
+    onStop(() => { void conversion.cancel().catch(() => undefined); });
+    if (cancelled()) return null;
+    let shown = 0;
+    conversion.onProgress = (fraction) => {
+      const step = Math.floor(Math.min(1, Math.max(0, fraction)) * 100) / 100;
+      if (step > shown) { shown = step; onProgress?.(step); }
+    };
+    await conversion.execute();
+    const bytes = target.buffer;
+    if (cancelled() || !bytes || bytes.byteLength < 1024) return null;
+    onProgress?.(1);
+    return URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+  } finally {
+    input.dispose();
+  }
+}
+
+/** A file's size in bytes (0 if unknown): a browser's picked or made file is in memory, so it is simply looked at. */
+export const videoBytes = async (uri: string): Promise<number> => fetch(uri).then((r) => r.blob()).then((b) => b.size).catch(() => 0);
+
+/** Lets go of a small copy this module made (its memory), once it is sent or dropped; never throws. */
+export function dropCopy(uri: string) {
+  try { if (uri.startsWith('blob:')) URL.revokeObjectURL(uri); } catch { /* already gone */ }
+}

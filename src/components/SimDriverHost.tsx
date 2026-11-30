@@ -4,6 +4,7 @@ import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { simAction, simCheckIn, simLog, simThreadFetch, startSimPolling } from '@/lib/simDriver';
 import { startJsGapWatch } from '@/lib/simTrace';
+import { registerSimCopy } from '@/lib/simCopy';
 import { forceBarLook } from '@/features/navigation/barLens';
 import { forceTapFast } from '@/features/navigation/pressV2';
 import { useApp } from '@/store/AppContext';
@@ -110,6 +111,8 @@ export function SimDriverHost() {
           simLog(`[sim] launchlook atOpen ${launchLookAtOpen() ?? 'phone'} now ${launchLookNow() ?? 'phone'} ${JSON.stringify(status)}`);
         });
       }),
+      // "vcopy file=… fail=…": a clip's small copy made and "sent" as a post would (lib/simCopy).
+      registerSimCopy(),
     ];
     startSimPolling();
     startJsGapWatch();

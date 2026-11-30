@@ -19,9 +19,10 @@ const AUDIO_BITRATE = 128_000;
 /** Tries at one size before giving up: the phone stops a shrink when the app is left mid-way. */
 const TRIES = 3;
 
-type CompressOptions = { compressionMethod: 'manual'; maxSize: number; bitrate?: number; progressDivider?: number };
-type VideoCompressor = { compress(uri: string, options: CompressOptions, onProgress?: (p: number) => void): Promise<string> };
-type Library = { video: VideoCompressor; seconds: (uri: string) => Promise<number> };
+type CompressOptions = { compressionMethod: 'manual'; maxSize: number; bitrate?: number; progressDivider?: number; getCancellationId?: (id: string) => void };
+type VideoCompressor = { compress(uri: string, options: CompressOptions, onProgress?: (p: number) => void): Promise<string>; cancelCompression?: (id: string) => void };
+type Meta = { duration?: number; width?: number; height?: number };
+type Library = { video: VideoCompressor; seconds: (uri: string) => Promise<number>; shape: (uri: string) => Promise<{ width: number; height: number } | null> };
 let library: Library | null | undefined;
 
 /**
@@ -35,12 +36,18 @@ function load(): Library | null {
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return library;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const found = require('react-native-compressor') as { Video?: VideoCompressor; getVideoMetaData?: (uri: string) => Promise<{ duration?: number }> };
+    const found = require('react-native-compressor') as { Video?: VideoCompressor; getVideoMetaData?: (uri: string) => Promise<Meta> };
     if (found.Video?.compress) {
       const meta = found.getVideoMetaData;
       library = {
         video: found.Video,
         seconds: async (uri) => (meta ? Number((await meta(uri).catch(() => null))?.duration) || 0 : 0),
+        shape: async (uri) => {
+          const m = meta ? await meta(uri).catch(() => null) : null;
+          const width = Math.abs(Number(m?.width) || 0);
+          const height = Math.abs(Number(m?.height) || 0);
+          return width > 0 && height > 0 ? { width, height } : null;
+        },
       };
     }
   } catch { /* not in this build */ }
@@ -151,4 +158,75 @@ export async function shrinkVideo(uri: string, onProgress?: (fraction: number) =
   // The next one waits for this one, however it ends.
   queue = turn.catch(() => undefined);
   return turn;
+}
+
+/*
+ * The small copy (Nov 30, owner: "do whatever Instagram kind would do"). Instagram keeps every video in several sizes and
+ * a feed plays a small one; full screen plays the sharp one. Here: when a clip is posted, a second, small copy of it is
+ * made too, from the same picked file, and sent next to the main one as "<name>-pv.mp4" (lib/previewCopy). Feed cards
+ * that play by themselves play it; the full-screen reel plays the sharp file, as always.
+ *
+ * 540 pixels on its short edge (a card is about a phone's width: 540 is sharp there), H.264 at 800 kbps: a 12-second
+ * clip is about 1.3 MB instead of about 4.6.
+ */
+
+/** The small copy's short edge, its long edge at most (a very tall clip), and its picture's data a second. */
+export const PREVIEW_SHORT_EDGE = 540;
+export const PREVIEW_LONG_EDGE_MAX = 960;
+export const PREVIEW_BITRATE = 800_000;
+
+/** One small copy being made: `done` gives the new file (null: none), `cancel` stops it where it is. */
+export interface PreviewJob { done: Promise<string | null>; cancel: () => void }
+
+/**
+ * Starts the small copy of `uri` (a picked video, still on the phone): after any shrink already running (one at a time,
+ * as above), one try, never retried; null when this build has no compressor (Expo Go). Anything that goes wrong gives
+ * null, never an error: the post goes up with its main file only.
+ */
+export function makePreviewCopy(uri: string, onProgress?: (fraction: number) => void): PreviewJob | null {
+  const lib = load();
+  if (!lib) return null;
+  let cancelled = false;
+  let id: string | null = null;
+  const stop = () => { if (id) { try { lib.video.cancelCompression?.(id); } catch { /* already over */ } } };
+  const done = queue.then(async (): Promise<string | null> => {
+    if (cancelled) return null;
+    // The compressor's size is the long edge: worked out so the short edge comes out at 540 (960 for an upright phone clip).
+    const shape = await lib.shape(uri);
+    const long = shape ? Math.max(shape.width, shape.height) : 0;
+    const short = shape ? Math.min(shape.width, shape.height) : 0;
+    const maxSize = long > 0 && short > 0
+      ? Math.max(PREVIEW_SHORT_EDGE, Math.min(PREVIEW_LONG_EDGE_MAX, Math.round((PREVIEW_SHORT_EDGE * long) / short)))
+      : PREVIEW_LONG_EDGE_MAX;
+    if (cancelled) return null;
+    try {
+      const out = await lib.video.compress(
+        uri,
+        { compressionMethod: 'manual', maxSize, bitrate: PREVIEW_BITRATE, progressDivider: 10, getCancellationId: (c) => { id = c; if (cancelled) stop(); } },
+        (p) => onProgress?.(Math.min(1, Math.max(0, p))),
+      );
+      // The compressor hands the file it was given straight back when it has nothing to do (an empty or missing file):
+      // that is no copy, and must never be treated as one (it is deleted once sent).
+      const plain = (u: string) => decodeURI(u.replace(/^file:\/\//, ''));
+      if (cancelled || !out || plain(out) === plain(uri)) return null;
+      return out;
+    } catch (err) {
+      // Stopped on purpose (too slow, see previewCopy) or by leaving the app: nothing to file.
+      if (!cancelled && !wasInterrupted(err)) void reportError(err, { where: 'video small copy' });
+      return null;
+    }
+  });
+  queue = done.catch(() => undefined);
+  return { done, cancel: () => { cancelled = true; stop(); } };
+}
+
+/** A file's size in bytes on the phone (0 if unknown). */
+export const videoBytes = async (uri: string): Promise<number> => bytesOf(uri);
+
+/** Removes a small copy this module made, once it is sent or dropped; never throws. */
+export function dropCopy(uri: string) {
+  try {
+    const file = new DeviceFile(uri);
+    if (file.exists) file.delete();
+  } catch { /* already gone */ }
 }

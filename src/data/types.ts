@@ -545,6 +545,12 @@ export interface Post {
    */
   imageUrls?: string[];
   videoUrl?: string;
+  /**
+   * The clip's small copy (540p, about a quarter of the bytes: lib/previewCopy), set only when one was made. Feed cards
+   * that play by themselves play this; the full-screen reel and the post's page always play `videoUrl`. Absent: they
+   * play `videoUrl` too (every clip posted before Nov 30 2026 until the backfill gives it one, Expo Go, a failed copy).
+   */
+  previewUrl?: string;
   /** Cover image shown before a clip plays and in every grid tile. */
   thumbnailUrl?: string;
   /** How the clip was shot. Landscape plays letterboxed so nothing is cropped. */

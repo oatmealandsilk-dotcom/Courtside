@@ -65,6 +65,7 @@ import { simCheckIn, simThreadFetch } from '@/lib/simDriver';
 import { checkInEnds } from '@/features/players/checkIn';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
+import { previewName } from '@/lib/previewCopy';
 import { carouselFor } from '@/features/compose/carousel';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
@@ -5362,8 +5363,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           sentFiles.push(url);
           const small = args[4]?.smallCover ? smallCoverOf(url) : undefined;
           if (small) sentFiles.push(small);
+          // A clip's small copy goes with it, sent or not (one that went up after its wait ran out is taken down too).
+          if (args[4]?.previewCopy) sentFiles.push(previewName(url));
           return url;
         };
+        // The clip's small copy, once it is up (lib/previewCopy): saved on the post for feed cards.
+        let previewUrl: string | undefined;
         (async () => {
           try {
             // Media picked on the device goes up first so the row points at the
@@ -5380,7 +5385,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             // Whichever picture is the cover also gets a small copy for grid tiles (see smallCover.ts).
             const photoIsCover = !post.thumbnailUrl || post.thumbnailUrl === post.imageUrl;
             const imageUrl = local[0] ? await send(me, post.imageUrl!, 'photo', report(0), { smallCover: photoIsCover }) : post.imageUrl;
-            const videoUrl = local[1] ? await send(me, post.videoUrl!, 'video', report(1)) : post.videoUrl;
+            const videoUrl = local[1] ? await send(me, post.videoUrl!, 'video', report(1), { previewCopy: (url) => { previewUrl = url; } }) : post.videoUrl;
             const thumbnailUrl = post.thumbnailUrl === post.imageUrl ? imageUrl
               : local[2] ? await send(me, post.thumbnailUrl!, 'photo', report(2), { smallCover: true }) : post.thumbnailUrl;
             // Then the carousel's other photos, in order, without the small grid
@@ -5390,7 +5395,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             for (let k = 0; k < extraPhotos.length; k += 1) {
               extraHosted.push(extraLocal[k] ? await send(me, extraPhotos[k], 'photo', report(3 + k)) : extraPhotos[k]);
             }
-            let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
+            let hosted: Post = { ...post, imageUrl, videoUrl, previewUrl: local[1] ? previewUrl : post.previewUrl, thumbnailUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
             // Saved under the id made on this phone when Share was tapped:
             // sent twice, it is still one post (see remote.insertPost).
             await noteStep('saving the post');
@@ -5411,7 +5416,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...prev.posts.filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
               requestFeedRefresh(`p:${post.id}`);
             } else {
-              setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
+              setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, previewUrl: hosted.previewUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
             }
           } catch (error) {
             console.warn('[remote] post did not land', error);

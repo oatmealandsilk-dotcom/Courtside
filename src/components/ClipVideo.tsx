@@ -8,6 +8,7 @@ import { useWindowsHeld } from '@/features/feed/feedWindows';
 import { forgetLeft, noteLeft, peekLeft, takeLeft } from '@/features/feed/clipResume';
 import { RELEASE_LATER_MS, noteClipCovered, noteClipFirstFrame, noteClipPlaying, reelHoldsPlayers } from '@/features/feed/reelHandOver';
 import { usePageLeaving } from '@/features/feed/pageLeaving';
+import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import {
   EARLY_STALL_MS, PRELOAD_SECONDS, STALL_CONFIRM_MS, decideStart, heavyTrack, noteEarlyStall, noteOpeningCached,
   openingCached, quickStartOn, stalledEarly, type StartProbe, type TrackInfo,
@@ -117,6 +118,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     p.timeUpdateEventInterval = 0.2;
     // A clip card in a feed: never the reason the person's music stops (the phone's player's own default does).
     if (mixing.current) { try { p.audioMixingMode = 'mixWithOthers'; } catch { /* an older player: as before */ } }
+    // Simulator proof: each player made, and for which file (how many each started card or reel makes).
+    if (SIM_DRIVER) simLog(`[clip] player made ${uri.split('/').pop()}`);
     return p;
   }, [uri]);
   // Whether this clip's opening was on the phone before this player asked for it (primed ahead,
@@ -150,7 +153,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     try { player.muted = true; player.pause(); } catch { /* already freed */ }
     // A moved-in reel shrinking back (features/feed/reelHandOver): its picture keeps this player's last frame until it has
     // landed, so the player is let go a moment later rather than leaving a blank page to shrink. Silent and still already.
-    const free = () => { try { player.release(); } catch { /* already freed */ } };
+    const free = () => { if (SIM_DRIVER) simLog(`[clip] player freed ${uri.split('/').pop()}`); try { player.release(); } catch { /* already freed */ } };
     if (reelHoldsPlayers()) setTimeout(free, RELEASE_LATER_MS); else free();
     // The feed shows the page's cover again if it is rebuilt: a new player starts its fetch from nothing.
     latestGone.current?.();

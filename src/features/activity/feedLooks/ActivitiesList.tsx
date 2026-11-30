@@ -37,6 +37,9 @@ import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
+import { useClipPrimer, type PrimeTarget } from '@/features/feed/preloadMore';
+import type { PrimeLimits } from '@/features/feed/clipPrimer';
+import { linkState, onLinkChange } from '@/lib/netSpeed';
 import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
 
@@ -451,10 +454,26 @@ const OWN_NOTE = 'Not in friends’ feeds';
  * a time: of the cards at least PLAY_SHOWN% on screen for PLAY_SETTLE_MS (a card flown past never starts), the topmost
  * clip. It holds still at once when the list is not the one in front (another section or tab, a page over it, the
  * tutorial, the app away) and its player is let go after PLAY_REST_MS of that; it goes at once when it stops being the
- * main card. Nothing off screen loads. Each clip is one full file (about 5 MB): a card that starts may fetch all of it.
+ * main card. It plays the clip's small copy (post.previewUrl: 540p, about 1.3 MB for 12 s; lib/previewCopy), as
+ * Instagram's feed plays a small size, and the clip itself (about 5 MB) only when it has none; the reel it opens plays
+ * the clip itself, sharp, as always. Nothing off screen loads, except the very beginning of the next card's small copy
+ * on a quick link (NEXT_PRIME).
  */
 export const PLAY_SHOWN = 70;
 export const PLAY_SETTLE_MS = 200;
+/**
+ * Loading ahead, as Instagram's feed does (only the next one): while a card plays, the first second or so of the next
+ * clip card's small copy (about 0.1 MB), so it starts at once when it becomes the main card. Only on a quick link
+ * (lib/netSpeed: recent clips came in fast) with the app in front; nothing on a slow or not yet known link, and nothing
+ * for a card with no small copy (its full clip is never fetched ahead). Each is fetched once a session (preloadMore).
+ *
+ * OFF (NEXT_CARD_AHEAD): on an iPhone the player's cache fetches a clip to its end at the link's full speed, whatever
+ * buffer it is given, so "the first second" cannot be held to: in the simulator on a 20 Mbps link the whole small copy
+ * (1.38 MB) came down for each next card, and the last one was never played (Nov 30 proof). A card with a small copy
+ * starts in a fraction of a second on a quick link without it. Turning it on is this switch and an over-the-air update.
+ */
+const NEXT_CARD_AHEAD = false;
+const NEXT_PRIME: PrimeLimits = { seconds: 1, minSeconds: 0.6, bytes: 150_000, giveUpMs: 5000, stallMs: 1000 };
 /** ...and the list at rest this long (the finger up, no coast) before a new one starts. */
 const PLAY_REST_SETTLE_MS = 120;
 const PLAY_REST_MS = 2000;
@@ -536,9 +555,12 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   const cover = post.thumbnailUrl ?? post.imageUrl;
   const shown = ready && (framed || late);
   if (!post.videoUrl) return null;
+  // The small copy when the clip has one (Instagram's feed size), else the clip itself. Everything above that hears the
+  // reel's player (onClipPlaying, onClipCovered) still matches on post.videoUrl: that is what the reel plays.
+  const plays = post.previewUrl ?? post.videoUrl;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo ref={setRef} uri={plays} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
       {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
           player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
       <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
@@ -1269,6 +1291,25 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [settlePlay]);
   useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
   useEffect(() => onReelOpenChange(settlePlay), [settlePlay]);
+  // The next clip card's small copy, its first second (NEXT_PRIME), while a card plays here.
+  const playingId = useSyncExternalStore(cardPlay.subscribe, () => { const n = cardPlay.get(); return n.live ? n.id : null; }, () => null);
+  const nextPrime = useMemo((): PrimeTarget | null => {
+    if (!playingId) return null;
+    const at = rows.findIndex((r) => r.kind === 'post' && r.post.id === playingId);
+    if (at < 0) return null;
+    for (let i = at + 1; i < rows.length; i += 1) {
+      const r = rows[i];
+      if (r.kind !== 'post' || !isClip(r.post) || !r.post.videoUrl) continue;
+      return r.post.previewUrl ? { uri: r.post.previewUrl, from: r.post.trimStart ?? 0 } : null;
+    }
+    return null;
+  }, [playingId, rows]);
+  const primeTargets = useMemo(() => (nextPrime ? [nextPrime] : []), [nextPrime]);
+  // Known once a clip has loaded (the playing card's own, usually): read again as each measure comes in.
+  const link = useSyncExternalStore(onLinkChange, linkState, () => 'unknown' as const);
+  const primeOn = NEXT_CARD_AHEAD && autoplay && looking && !!nextPrime && link === 'quick';
+  useEffect(() => { if (SIM_DRIVER && nextPrime) simLog(`[card] next ${primeOn ? 'priming' : 'not primed'} ${nextPrime.uri.split('/').pop()} link ${link}`); }, [nextPrime, primeOn, link]);
+  useClipPrimer(primeTargets, primeOn, NEXT_PRIME);
   const onMoving = useCallback((now: boolean) => {
     if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; }
     if (now) { moving.current = true; return; }

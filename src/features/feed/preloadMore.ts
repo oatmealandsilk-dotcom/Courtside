@@ -82,8 +82,9 @@ let live: { cancel: () => void } | null = null;
  * Fetches the very beginning of each of `targets`, nearest first, one at a time, while `on`.
  * One that is no longer wanted (the Feed moved on and built it, or it fell out of reach), or `on`
  * going false (paused, hidden, the app left the front, the link got slow), stops it at once.
+ * `limits`: how much of each (the Feed's reels: PRIME_LIMITS; a feed card's small copy: its own).
  */
-export function useClipPrimer(targets: readonly PrimeTarget[], on: boolean) {
+export function useClipPrimer(targets: readonly PrimeTarget[], on: boolean, limits: PrimeLimits = PRIME_LIMITS) {
   const current = useRef<{ uri: string; cancel: () => void } | null>(null);
   const [turn, setTurn] = useState(0);
   const key = targets.map((t) => `${t.from}@${t.uri}`).join('\n');
@@ -98,7 +99,7 @@ export function useClipPrimer(targets: readonly PrimeTarget[], on: boolean) {
     const job: { uri: string; cancel: () => void } = { uri: next.uri, cancel: () => { if (live === job) live = null; stop(); } };
     current.current = job;
     live = job;
-    stop = primeClip(next.uri, next.from, PRIME_LIMITS, (ok) => {
+    stop = primeClip(next.uri, next.from, limits, (ok) => {
       // Its opening is on the phone: when its page is built, it may start on the quick rule (quickStart).
       if (ok) noteOpeningCached(next.uri);
       if (live === job) live = null;

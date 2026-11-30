@@ -18,6 +18,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { ANDROID_OAUTH_KEY, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
+import { previewName, startPreviewCopy, type CopyResult } from '@/lib/previewCopy';
 import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
 import { tooBigReason } from '@/lib/uploads';
 import { blankVideoLocation } from '@/lib/videoLocation';
@@ -263,6 +264,8 @@ type PostRow = {
   group_id?: string | null;
   id: string; author_id: string; kind: Post['kind']; body: string; media_label: string | null;
   image_url: string | null; video_url: string | null; thumbnail_url: string | null;
+  /** A clip's small copy for feed cards (lib/previewCopy, migration 212); absent before it, null on most posts. */
+  preview_url?: string | null;
   /** A carousel's photos in order, the cover first (migration 159). */
   image_urls?: string[] | null;
   match: Post['match'] | null; session: Post['session'] | null; tags: string[]; tagged_user_ids: string[];
@@ -417,6 +420,8 @@ const toPost = (row: PostRow): Post => withRemoved<Post>({
   imageUrl: media(row.image_url),
   imageUrls: carouselOf(row),
   videoUrl: media(row.video_url),
+  // Only with its clip: a small copy alone is never played.
+  previewUrl: row.video_url ? media(row.preview_url) : undefined,
   thumbnailUrl: media(row.thumbnail_url),
   orientation: (row.orientation as 'portrait' | 'landscape' | null) ?? undefined,
   trimStart: row.trim_start != null ? Number(row.trim_start) : undefined,
@@ -1769,7 +1774,7 @@ const needs75 = (what: string) => console.warn(`[remote] ${what} needs the messa
 const needs54 = (what: string) => console.warn(`[remote] ${what} needs the group chat update. Open Supabase → SQL Editor → New query, paste the file supabase/migrations/20261001000054_group_chats.sql and press Run. It is safe to run more than once.`);
 
 /** The edits a post can carry, and the migration file that adds each one's column. */
-const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls/;
+const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls|preview_url/;
 const MIGRATION_FOR: Record<string, string> = {
   trim_start: '20260916000002_post_trim.sql', trim_end: '20260916000002_post_trim.sql', muted: '20260916000002_post_trim.sql',
   crop: '20260916000003_post_crop.sql', location: '20260916000004_post_edit.sql',
@@ -1777,6 +1782,7 @@ const MIGRATION_FOR: Record<string, string> = {
   feature_ok: '20260926000028_feature_ok_referrals.sql',
   court_id: '20260930000051_post_court.sql', court_name: '20260930000051_post_court.sql', court_lat: '20260930000051_post_court.sql', court_lng: '20260930000051_post_court.sql',
   image_urls: '20261015000159_post_carousel.sql',
+  preview_url: '20261130000212_post_preview_copy.sql',
 };
 const missingColumnsNote = (cols: string[]) =>
   `[remote] The posts table has no "${cols.join('", "')}" column yet, so this post was saved without that edit (it still went up). To keep it next time, open Supabase → SQL Editor → New query, paste the file supabase/migrations/${MIGRATION_FOR[cols[0]] ?? '…'} and press Run. It is safe to run more than once.`;
@@ -4957,6 +4963,8 @@ export const remote = {
       // A carousel's photos (migration 159). Before that runs it is dropped
       // like any other edit and the post still goes up with its cover.
       ...(post.imageUrls && post.imageUrls.length > 1 ? { image_urls: post.imageUrls.slice(0, CAROUSEL_MAX) } : {}),
+      // A clip's small copy (migration 212). Before that runs it is dropped like any other edit: cards play the clip.
+      ...(post.previewUrl && post.videoUrl ? { preview_url: post.previewUrl } : {}),
     };
     const sending = { ...extras };
     const dropped: string[] = [];
@@ -4996,6 +5004,12 @@ export const remote = {
       if ('image_urls' in sending && /image_urls/.test(error.message)) {
         delete sending.image_urls;
         dropped.push('image_urls');
+        continue;
+      }
+      // The same for a small copy's address (posts_preview_url_shape): the post goes up, its cards play the clip.
+      if ('preview_url' in sending && /preview_url/.test(error.message)) {
+        delete sending.preview_url;
+        dropped.push('preview_url');
         continue;
       }
       // A message about one of ours that names no column: send the post bare.
@@ -5354,7 +5368,7 @@ const YEAR_SECONDS = 31536000;
  * refused for any reason, the plain upload runs instead, and the bar simply
  * jumps to the end.
  */
-async function uploadWithProgress(path: string, uri: string, contentType: string, onProgress?: (fraction: number) => void, bucket = 'media', cacheSeconds = YEAR_SECONDS): Promise<void> {
+async function uploadWithProgress(path: string, uri: string, contentType: string, onProgress?: (fraction: number) => void, bucket = 'media', cacheSeconds = YEAR_SECONDS, signal?: AbortSignal): Promise<void> {
   const db = need();
   const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const apikey = process.env.EXPO_PUBLIC_SUPABASE_KEY;
@@ -5384,6 +5398,12 @@ async function uploadWithProgress(path: string, uri: string, contentType: string
     xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}: ${xhr.responseText.slice(0, 200)}`)));
     xhr.onerror = () => reject(new Error('upload failed'));
+    // Stopped from here (a small copy taking too long: lib/previewCopy).
+    xhr.onabort = () => reject(new Error('upload stopped'));
+    if (signal) {
+      if (signal.aborted) { reject(new Error('upload stopped')); return; }
+      signal.addEventListener('abort', () => xhr.abort());
+    }
     xhr.send(form);
   });
 }
@@ -5448,8 +5468,8 @@ async function sendSmallCover(me: ID, path: string, picture: string): Promise<vo
 /**
  * The bucket takes at most 60 files from each player in any 24 hours (the
  * "upload into your folder" rule; 150 once migration 159 runs, for
- * carousels), and a small copy uses one of them like
- * any other file. So once a player has sent 40 in the last 24 hours, covers
+ * carousels), and a small copy (a cover's, or a clip's: lib/previewCopy) uses
+ * one of them like any other file. So once a player has sent 40 in the last 24 hours, covers
  * go up without a small copy and the last 20 are kept for real posts; a tile
  * without one just shows the full cover. If the count cannot be read, no
  * small copy is sent, to be safe.
@@ -5486,7 +5506,9 @@ function phoneError(message: string): string {
   return 'That didn’t go through. Try again.';
 }
 
-export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean }): Promise<string> {
+export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean; previewCopy?: (url: string) => void }): Promise<string> {
+  // A clip's small copy (lib/previewCopy), once started: stopped if the clip itself does not go up.
+  let copy: ReturnType<typeof startPreviewCopy> = null;
   try {
     const db = need();
     // A photo goes up at the size a feed shows it (1440 on its long edge),
@@ -5495,10 +5517,18 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     // A video is shrunk too, when this build can (see shrinkVideo): the first
     // part of the upload bar is the shrinking, the rest the sending.
     const shrinking = kind === 'video' && canShrinkVideo();
-    const upload = shrinking ? (f: number) => onProgress?.(0.35 + 0.65 * f) : onProgress;
+    // A clip posted to a feed (`previewCopy`) also gets its small copy where the shrinker is there to make it: the bar's
+    // last sliver is that copy going up, so the bar still runs smoothly to the end.
+    const wantsCopy = shrinking && !!options?.previewCopy;
+    const sendEnd = wantsCopy ? 0.92 : 1;
+    const upload = shrinking ? (f: number) => onProgress?.(0.35 + (sendEnd - 0.35) * f) : onProgress;
     // Noted before the shrinker (the phone's own code) starts: if it takes the app down, the next open says so.
     if (shrinking) await noteStep(`shrinking a ${megabytes(await sizeOf(uri))} video`);
     const sent = shrinking ? await shrinkVideo(uri, (f) => onProgress?.(0.35 * f)) : uri;
+    // The small copy is made from the same picked file (never from the shrunk one: shrinking twice blurs it), while the
+    // main file goes up. Whether today's upload limit has room for one more file is asked meanwhile too.
+    copy = wantsCopy ? startPreviewCopy(uri) : null;
+    const room = copy ? roomForSmallCover(me) : Promise.resolve(false);
     // Too big is the usual reason an upload fails, and it is worth saying
     // before the bytes go up rather than after. On a phone the size is read
     // from the file itself: reading a long clip into memory just to measure
@@ -5526,7 +5556,9 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     // (same kind of file, so the type worked out above still holds).
     const blanked = kind === 'video' ? await blankVideoLocation(sent, { inPlace: sent !== uri }) : null;
     const file = blanked?.uri ?? sent;
-    await noteStep(`sending a ${megabytes(size)} ${kind}${shrinking && sent === uri ? ' that could not be shrunk' : ''}`);
+    await noteStep(`sending a ${megabytes(size)} ${kind}${shrinking && sent === uri ? ' that could not be shrunk' : ''}${copy ? ' (its small copy being made)' : ''}`);
+    // How long the main file takes to go up: the small copy's own send is held to what that speed allows.
+    const sendStarted = Date.now();
     try {
       await uploadWithProgress(path, file, contentType, upload);
     } catch (direct) {
@@ -5565,12 +5597,24 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
       // The blanked copy, if one was made, is not needed once the upload is over, sent or not.
       blanked?.release();
     }
+    // The clip is up: its small copy goes next to it, if it is made and sent in time (lib/previewCopy). Never fails the post.
+    if (copy) {
+      const job = copy;
+      copy = null;
+      const target = previewName(path);
+      const result: CopyResult = (await room)
+        ? await job.finish((file, progress, signal) => uploadWithProgress(target, file, 'video/mp4', progress, 'media', YEAR_SECONDS, signal), { bytes: size, sendMs: Date.now() - sendStarted }, (f) => onProgress?.(sendEnd + (1 - sendEnd) * f))
+        : (job.cancel(), { sent: false, why: 'today\'s upload limit is near' });
+      if (result.sent) options?.previewCopy?.(db.storage.from('media').getPublicUrl(target).data.publicUrl);
+      else console.warn('[remote] small copy not sent:', result.why);
+    }
     // The bar is full once the post's own file is up; the small copy is extra.
     onProgress?.(1);
     // Made from the photo just sent (already shrunk), so it is quick.
     if (withSmall) await sendSmallCover(me, path, uri);
     return db.storage.from('media').getPublicUrl(path).data.publicUrl;
   } catch (error) {
+    copy?.cancel();
     fail('media upload')(error);
     const message = error instanceof Error ? error.message : String(error);
     // The shelf turns a file away with the database's own words ("new row
