@@ -1,16 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
-import Animated, { FadeOut, runOnJS, runOnUI, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeOut } from 'react-native-reanimated';
 
 import Home from './(tabs)/index';
 import { GlassHoldContext } from '@/components/ui/Glass';
 import { markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { cropLayer } from '@/lib/crop';
-import { instantExitNow } from '@/features/navigation/instantExit';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors } from '@/theme';
@@ -94,49 +93,19 @@ export default function ClipReel() {
     if (SIM_DRIVER) simLog(`[move-in] bridge on ${b.player ? 'player' : 'cover'}`);
     return () => { done = true; offPlaying(); offStopped(); offReady(); offFrame(); clearTimeout(cap); if (t) clearTimeout(t); };
   }, []);
-  // A tab tapped from it (instantExit): iOS runs a moved-in page's own close whatever the stack says (with the card off
-  // screen, a slide), so this page goes see-through as it is taken away (its screen is see-through already:
-  // app/_layout.tsx) and the tab under it is all that shows, as with every page. Only this page, and only as it goes:
-  // its removal waits until the phone has drawn it see-through (a frame or so), then goes on. Never earlier (the page
-  // under it is not drawn until the close starts: a blank page for a moment, simulator proof, Nov 30), never later (set
-  // in the same moment as the removal, iOS slid the reel away still drawn: the removal takes it before the change lands),
-  // and never another reel (one opened meanwhile).
-  const navigation = useNavigation();
-  const shown = useSharedValue(1);
-  const shownStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
-  useEffect(() => {
-    if (!moved || Platform.OS !== 'ios') return undefined;
-    let going = false;
-    type Leaving = { preventDefault: () => void; data: { action: Parameters<typeof navigation.dispatch>[0] } };
-    return navigation.addListener('beforeRemove', (e: Leaving) => {
-      if (going || !instantExitNow()) return;
-      going = true;
-      e.preventDefault();
-      let done = false;
-      const go = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(cap);
-        if (SIM_DRIVER) simLog('[move-in] reel leaves at once (tab)');
-        navigation.dispatch(e.data.action);
-      };
-      const cap = setTimeout(go, 150);
-      runOnUI(() => {
-        'worklet';
-        shown.value = 0;
-        runOnJS(go)();
-      })();
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tab tapped from it (instantExit): iOS runs a moved-in page's own close whatever the stack says, so this page slides
+  // off to the right over the tab coming in, for about 3 frames (50 ms), the tab drawn under it from the first. It is not
+  // hidden: hidden before it goes, the page under it is not drawn yet (a blank page for 0.2 s, then the card see-through
+  // over the tab); hidden as it goes, the stack takes it before the change lands (no effect). Simulator proof, Nov 30.
   return (
     // Moved in: a dark ground (a clip's), so nothing light ever shows round the picture as it grows or shrinks.
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: moved && Platform.OS === 'ios' ? '#000' : colors.bg }, shownStyle]}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: moved && Platform.OS === 'ios' ? '#000' : colors.bg }]}>
       {moved ? <MoveInEdge /> : null}
       <GlassHoldContext.Provider value={moved && !steady}>
         <Home scope={{ ids: ids.current, start: params.start, reel: true }} />
       </GlassHoldContext.Provider>
       {bridged && bridge.current ? <Bridge bridge={bridge.current} /> : null}
-    </Animated.View>
+    </View>
   );
 }
 
