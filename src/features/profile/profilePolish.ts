@@ -17,21 +17,28 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *  - followers / following: a 44pt tap target (nothing moves); VoiceOver hears the section row as one set of tabs
  *  - the loading page's section row as tall as the real one, its first row of tiles drawn as the polished grid
  *
- * PROFILE_POLISH_LIVE is the ship switch: false is the app exactly as it is for everyone. Until it ships, a demo build
- * (no Supabase) shows it with EXPO_PUBLIC_PROFILE_POLISH=1, and the demo website with ?profilepolish=1.
+ * LIVE for everyone (Nov 29, owner, after the today-vs-new pictures: "ship profile polish"): the website, the iPhone
+ * and Android, store builds included.
+ *
+ * Rollback: PROFILE_POLISH_LIVE = false, then an update (the app is then exactly as it was before Nov 29).
  */
-export const PROFILE_POLISH_LIVE = false;
+export const PROFILE_POLISH_LIVE = true;
 
+/**
+ * The demo website (no Supabase) can still show today's profile for comparison pictures: ?profilepolish=0 in its
+ * address (?profilepolish=1 the polish). A demo build can set EXPO_PUBLIC_PROFILE_POLISH=0|1. The live website and
+ * the store apps always follow PROFILE_POLISH_LIVE.
+ */
 function lookOn(): boolean {
-  if (PROFILE_POLISH_LIVE) return true;
-  if (isSupabaseConfigured) return false;
-  if (process.env.EXPO_PUBLIC_PROFILE_POLISH === '1') return true;
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  if (isSupabaseConfigured) return PROFILE_POLISH_LIVE;
+  const built = process.env.EXPO_PUBLIC_PROFILE_POLISH;
+  let on = built === '0' || built === '1' ? built === '1' : PROFILE_POLISH_LIVE;
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return on;
   try {
-    return new URLSearchParams(window.location.search).get('profilepolish') === '1';
-  } catch {
-    return false;
-  }
+    const asked = new URLSearchParams(window.location.search).get('profilepolish');
+    if (asked === '0' || asked === '1') on = asked === '1';
+  } catch { /* no address: the default */ }
+  return on;
 }
 
 /** Whether the polished profile is drawn (read once, as the app opens). */
