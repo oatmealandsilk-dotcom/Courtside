@@ -21,8 +21,21 @@ export const SIM_TOWN: string | null = town && town.name !== DEMO_CITY.name ? to
 /** A demo profile's town: Los Angeles moved to SIM_TOWN, any other as it is. */
 export const simTownOf = (location: string): string => (SIM_TOWN && location === DEMO_CITY.name ? SIM_TOWN : location);
 
-/** A demo spot round Los Angeles, moved with it to SIM_TOWN (the same place relative to the city's middle). */
+/**
+ * The simulator's pictures of the Community card alive only (headingTweaks MAP_ALIVE; EXPO_PUBLIC_SIM_LIFE with
+ * EXPO_PUBLIC_SIM_TOWN; nothing at all anywhere else): 'busy', the demo's day as it is (Sam and Marcus playing at Alder
+ * Park, courts lit round town, open hits) but with Omar up to hit on his own away from any court, so the card shows a
+ * friend's own pin beside the lit courts; 'quiet', nobody up and nothing lit (the open hits and the week's sessions as
+ * they are). Either way the demo's parks stand SIM_SPREAD times further from the town's middle than round Los Angeles
+ * (within about 10 km, as a real town's courts spread over it, not all under its name).
+ */
+const life = SIM_TOWN ? (process.env.EXPO_PUBLIC_SIM_LIFE ?? '').trim().toLowerCase() : '';
+export const SIM_LIFE: 'busy' | 'quiet' | null = life === 'busy' || life === 'quiet' ? life : null;
+const SIM_SPREAD = SIM_LIFE ? 2.6 : 1;
+
+/** A demo spot round Los Angeles, moved with it to SIM_TOWN (the same place relative to the city's middle; SIM_SPREAD times as far). */
 export function simMoved(lat: number, lng: number): { lat: number; lng: number } {
   if (!SIM_TOWN || !town) return { lat, lng };
+  if (SIM_SPREAD !== 1) return { lat: town.lat + (lat - DEMO_CITY.lat) * SIM_SPREAD, lng: town.lng + (lng - DEMO_CITY.lng) * SIM_SPREAD };
   return { lat: lat + (town.lat - DEMO_CITY.lat), lng: lng + (town.lng - DEMO_CITY.lng) };
 }

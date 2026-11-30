@@ -4,6 +4,7 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { demotedPosts } from '@/features/feed/demoted';
 import { DEMO_PARK } from './courts';
 import { CURRENT_USER_ID } from './users';
+import { SIM_LIFE } from './simTown';
 
 /*
  * The demo's stand-ins for migration 60, so every court feature shows in
@@ -76,7 +77,14 @@ export const DEMO_NOW: Record<string, CourtRightNow> = {
   [park(6).id]: { courtId: park(6).id, status: 'full', statusAt: minutesAgo(30), litStatus: 'full', litAt: minutesAgo(30), playing: 0, friendIds: [], youHere: false },
   [park(7).id]: { courtId: park(7).id, status: 'free', statusAt: minutesAgo(10), playing: 0, friendIds: [], youHere: false },
 };
-export const demoNowFor = (courtId: string): CourtRightNow => DEMO_NOW[courtId] ?? { courtId, playing: 0, friendIds: [], youHere: false };
+/**
+ * The simulator's pictures of the card alive only (simTown SIM_LIFE): 'quiet', nothing on at any court; 'busy', Bellwood
+ * without Omar (he is up to hit elsewhere: presence), so not lit by him.
+ */
+const SIM_NOW: Record<string, CourtRightNow> | null = SIM_LIFE === 'quiet' ? {}
+  : SIM_LIFE === 'busy' ? { ...DEMO_NOW, [park(2).id]: { courtId: park(2).id, playing: 0, friendIds: [], youHere: false } }
+    : null;
+export const demoNowFor = (courtId: string): CourtRightNow => (SIM_NOW ?? DEMO_NOW)[courtId] ?? { courtId, playing: 0, friendIds: [], youHere: false };
 
 /** Who follows each park (a count only), and the two the demo player follows. */
 export const DEMO_FOLLOWS: Record<string, CourtFollowCount> = {

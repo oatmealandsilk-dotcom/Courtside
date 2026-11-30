@@ -1779,6 +1779,11 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
   );
 }
 
+/**
+ * headingTweaks 1C: a pin on the card, in points from the card's middle (x right, y down); `box` (headingTweaks MAP_ALIVE):
+ * all it reaches round that spot [left, top, right, bottom], where it is more than a face (a lit court, a flag, a name).
+ */
+export interface CardPinAt { x: number; y: number; box?: readonly [number, number, number, number] }
 /** headingTweaks 1C: a card pin's reach round its spot (its 34pt face and ring, a "+N" on its top right). */
 const PIN_REACH = { left: 22, right: 32, up: 32, down: 22 };
 /** headingTweaks 1C: the name block stays under Up to hit (12 from the top, 32 tall, and a gap) and above the map's credit. */
@@ -1791,11 +1796,14 @@ const MARK_STEP = 4;
  * its words: the least move that clears every pin, up before down at the same distance, within the card; 0 when none
  * is in the way (or none clears).
  */
-export function clearOfPins(pins: readonly { x: number; y: number }[] | undefined, areaH: number, block: { w: number; h: number } | null): number {
+export function clearOfPins(pins: readonly CardPinAt[] | undefined, areaH: number, block: { w: number; h: number } | null): number {
   if (!pins?.length || !block || areaH <= 0) return 0;
   const hw = block.w / 2;
   const hh = block.h / 2;
-  const covers = (dy: number) => pins.some((p) => p.x + PIN_REACH.right > -hw && p.x - PIN_REACH.left < hw && p.y + PIN_REACH.down > dy - hh && p.y - PIN_REACH.up < dy + hh);
+  // A pin with its own reach (`box`: the card alive's lit courts, flags, named faces) is kept clear by all of it.
+  const covers = (dy: number) => pins.some((p) => (p.box
+    ? p.x + p.box[2] > -hw && p.x + p.box[0] < hw && p.y + p.box[3] > dy - hh && p.y + p.box[1] < dy + hh
+    : p.x + PIN_REACH.right > -hw && p.x - PIN_REACH.left < hw && p.y + PIN_REACH.down > dy - hh && p.y - PIN_REACH.up < dy + hh));
   const up = areaH / 2 - MARK_TOP - hh;
   const down = areaH / 2 - MARK_FOOT - hh;
   for (let d = 0; d <= Math.max(up, down); d += MARK_STEP) {
@@ -1834,7 +1842,7 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks 1C: the card's pins, in points from its middle: the town's name block moves up or down just clear of them. */ avoid?: readonly { x: number; y: number }[]; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks 1C: the card's pins, in points from its middle: the town's name block moves up or down just clear of them. */ avoid?: readonly CardPinAt[]; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
   // headingTweaks 1C (`avoid`): the name block's room (the card's height) and its own size, and how far it moves (up
   // or down, as little as clears every pin); the first place at once, a later one (pins coming in) eased there.

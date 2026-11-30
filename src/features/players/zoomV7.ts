@@ -236,6 +236,8 @@ export interface V7Card {
   radius: number;
   border: string;
   bg: string;
+  /** The card lays its pins out as the full map does (headingTweaks MAP_ALIVE): the layer's copy of them too. Read as its page is made. */
+  full?: boolean;
 }
 
 const subscribeTo = (set: Set<() => void>) => (fn: () => void) => { set.add(fn); return () => { set.delete(fn); }; };

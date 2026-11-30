@@ -14,7 +14,7 @@ const REFRESH_MS = 5 * 60_000;
  * the map came to rest, again every few minutes while it stays open and once more past midnight. Null while
  * it is switched off, and on the still card (as the lit courts: useCourtGlow), so the map is as before.
  */
-export function usePlayedToday(model: MapModel, expanded: boolean, card?: { full: boolean; seen: () => boolean }): Set<string> | null {
+export function usePlayedToday(model: MapModel, expanded: boolean, card?: { full: boolean; seen: () => boolean; /** false: reads the answers only (the card alive asks itself: headingTweaks MAP_ALIVE). */ ask?: boolean }): Set<string> | null {
   const on = PLAYED_TODAY_GLOW && (expanded || !!card?.full);
   const seen = useRef(card?.seen);
   seen.current = card?.seen;
@@ -24,8 +24,9 @@ export function usePlayedToday(model: MapModel, expanded: boolean, card?: { full
   // Which day it is: a map left open past midnight drops yesterday's and asks again.
   const [day, setDay] = useState(() => dayKey());
   const { loadCourtsToday } = actions;
+  const ask = card?.ask !== false;
   useEffect(() => {
-    if (!key) return undefined;
+    if (!key || !ask) return undefined;
     const ids = key.split(',');
     void loadCourtsToday(ids);
     const timer = setInterval(() => {
@@ -34,7 +35,7 @@ export function usePlayedToday(model: MapModel, expanded: boolean, card?: { full
       if (AppState.currentState === 'active' && (seen.current?.() ?? true)) void loadCourtsToday(ids);
     }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [key, loadCourtsToday]);
+  }, [key, ask, loadCourtsToday]);
   return useMemo(() => {
     if (!on) return null;
     const hidden = new Set([...blockedIds, ...mutedIds]);

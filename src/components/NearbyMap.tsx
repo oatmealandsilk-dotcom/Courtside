@@ -28,7 +28,8 @@ import type { NearbyMapProps } from '@/components/NearbyMap.types';
 import { placeZoom } from '@/features/places/geocode';
 import { milesBetween } from '@/features/players/geo';
 import { COURTS_MIN_ZOOM, useMapModel, type Listed, type MapFilter } from '@/features/players/mapModel';
-import { MAP_OLD_MIDDLE, MAP_ON_TOWN } from '@/features/community/headingTweaks';
+import { ALIVE_WAIT_MS, MAP_ALIVE, MAP_OLD_MIDDLE, MAP_ON_TOWN } from '@/features/community/headingTweaks';
+import { NAME_ROOM, aliveCardList, useCardAlive, useHeldWhileSeen } from '@/features/community/mapAlive';
 import { askWhoSeesYou, canChooseVisibility, nearbyLock, onTeenMap, type NearbyLock } from '@/features/players/mapPrivacy';
 import type { CourtRow } from '@/features/players/courts';
 import type { Weather } from '@/lib/weather';
@@ -80,6 +81,8 @@ const MOVE_COVER_MAX_MS = 2500;
 const CLOSE_SHOT_MS = 550;
 /** ...then dissolves into the live map under it this quickly. */
 const CLOSE_SHOT_OUT = FadeOut.duration(160);
+/** headingTweaks MAP_ALIVE: once the card's courts have answered, this long for what they brought to draw before it shows. */
+const ALIVE_DRAW_MS = 250;
 /** The full map, moved in to (the card's Link: the same object always). */
 const MOVE_IN_HREF = { pathname: '/map' as const, params: { [MOVE_IN_PARAM]: '1' } };
 
@@ -173,6 +176,9 @@ export function NearbyMap(props: NearbyMapProps) {
   // laid out as the full map lays them out) was the picture path's, which no phone takes any more (the website has its own,
   // NearbyMap.web). Everyone else's card is as it was (faces only).
   const fullCard = growsHere && zoomOn && !v7On;
+  // headingTweaks MAP_ALIVE (pictures first; 'today' here): the iPhone's Community card (edge) draws what makes the full
+  // map feel alive, its lit courts, open hits and friends as the full map draws them far out (features/community/mapAlive).
+  const aliveLook = edge && growsHere && !fullCard && MAP_ALIVE !== 'today' ? MAP_ALIVE : null;
   // As you are found: on the card that draws the full map's pins they all stay but yours (it lands on you at the end of the
   // dive), keeping their size on the screen as the page grows (its page follows the push-in: canvas lens, from growGo);
   // on any other, its pins step aside with its words (a quick fade in the map's own drawing). Back after.
@@ -606,7 +612,7 @@ export function NearbyMap(props: NearbyMapProps) {
   if (!expanded && !cardUp && !photoIn) hint.current = cardHint(me.id);
   // headingTweaks 1B: the Community card (edge) centred on the town its label names, not near you; 1C: the town you are
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
-  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE });
+  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook });
   // The full map's side of the check-in zoom: your pin waits, and lands as the camera settles on you.
   const swoop = useMapSwoop(expanded && zoomOn, !!model.mePos);
   // A fix held back while the card is seen (cardHold): what the card says comes from the place it shows, not the new fix,
@@ -908,15 +914,30 @@ export function NearbyMap(props: NearbyMapProps) {
   // Played here today (playedToday; off until approved; null: as before).
   const today = usePlayedToday(model, expanded, fullCard ? { full: true, seen: inViewNow } : undefined);
   const todayNow = playedTodayKey(today);
+  // headingTweaks MAP_ALIVE: the card's own answers for its courts (asked while it is in view, as the full map asks while
+  // open), its list for the look (mapAlive), and that list held while the card is drawn and in view: anything new waits
+  // until it is out of view, so nothing comes in on the card under anyone's eyes.
+  const alive = useCardAlive(model, cardPlayers, { on: !!aliveLook, today: aliveLook === 'C', seen: () => inViewNow() });
+  const aliveW = cardW || Math.round(windowW - 2 * spacing.lg);
+  const aliveMiddle = cardCity ?? model.city ?? start.center;
+  const aliveRaw = useMemo(
+    () => (aliveLook ? aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }) : null),
+    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const aliveSig = useMemo(() => (aliveRaw ? hashText(JSON.stringify(aliveRaw)) : ''), [aliveRaw]);
+  const aliveSeen = useRef<() => boolean>(() => false);
+  aliveSeen.current = () => cardUp && coverGone && inViewNow();
+  const aliveHeld = useHeldWhileSeen(aliveRaw, aliveSig, () => aliveSeen.current());
   // Everything drawn on the map, the same list the browser's map draws (pinList).
   const markers = useMemo<CanvasMarker[]>(
     () => {
+      if (aliveHeld) return aliveHeld.markers;
       // v7: your pin has landed in the zoom layer already, so here it is simply there (never held, never landed again).
       if (!fullCard) return mapMarkers({ model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: growFrom?.v7 ? null : swoop.meHold, land: growFrom?.v7 ? 0 : swoop.land });
       // The card drawing the full map's pins: the full map's own list, nothing picked; your pin out once the push-in starts.
       return onTheCard(mapMarkers({ model, expanded: true, me, shown, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: meOut ? 'out' : null }));
     },
-    [model.courts, model.ringed, model.cardCourts, model.cardRinged, model.hits, shown, selectedId, selectedCourtId, selectedHitId, expanded, me, theme, openToHit, model.mePos, hiddenMe, checkIn.on, playing?.courtId, playing?.courtName, pinClock, glowNow, todayNow, swoop.meHold, swoop.land, fullCard, meOut], // eslint-disable-line react-hooks/exhaustive-deps
+    [model.courts, model.ringed, model.cardCourts, model.cardRinged, model.hits, shown, selectedId, selectedCourtId, selectedHitId, expanded, me, theme, openToHit, model.mePos, hiddenMe, checkIn.on, playing?.courtId, playing?.courtName, pinClock, glowNow, todayNow, swoop.meHold, swoop.land, fullCard, meOut, aliveHeld], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // What "+N" pins look like, in this theme's colours.
   const tpl = useMemo(() => clusterTemplates(), [theme]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -950,10 +971,11 @@ export function NearbyMap(props: NearbyMapProps) {
   const [closeShot, setCloseShot] = useState<string | null>(null);
   // v7: the full map's own pins (its courts, lit ones too, open hits, friends up to hit; your pin waits to land), for the
   // zoom layer to switch to as the card covers the screen. The card keeps its own.
-  const glowFull = useCourtGlow(model, false, v7On ? model.ranked : [], playing?.courtId, v7On ? { full: true, seen: inViewNow } : undefined);
+  const glowFull = useCourtGlow(model, false, v7On ? model.ranked : [], playing?.courtId, v7On ? { full: true, seen: inViewNow, ask: !aliveLook } : undefined);
   const glowFullNow = glowKey(glowFull);
   // And its "Played here today" glow (playedToday), as the full map draws it.
-  const todayFull = usePlayedToday(model, false, v7On ? { full: true, seen: inViewNow } : undefined);
+  // (The card alive asks for the very same courts itself: the two read one answer, never ask twice.)
+  const todayFull = usePlayedToday(model, false, v7On ? { full: true, seen: inViewNow, ask: aliveLook !== 'C' } : undefined);
   const todayFullNow = playedTodayKey(todayFull);
   const fullMarkers = useMemo<CanvasMarker[]>(
     () => (v7On ? onTheCard(mapMarkers({ model, expanded: true, me, shown: model.ranked, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow: glowFull, today: todayFull, meHold: 'out' })) : NO_MARKERS),
@@ -982,7 +1004,7 @@ export function NearbyMap(props: NearbyMapProps) {
       // The map that shows (its covered foot left out, cardCover) and its middle; square corners for the edge-to-edge card.
       const rect = v7Cut(whole);
       if (!live || !fits(rect)) return;
-      v7Offer({ markers, fullMarkers, tpl, fullLook, city: v7Center ?? view.center, zoom: CARD_ZOOM, rect, radius: edge ? 0 : radius.xl, border: themes[theme].border, bg: themes[theme].bgElevated });
+      v7Offer({ markers, fullMarkers, tpl, fullLook, city: v7Center ?? view.center, zoom: CARD_ZOOM, rect, radius: edge ? 0 : radius.xl, border: themes[theme].border, bg: themes[theme].bgElevated, full: !!aliveLook });
     }).catch(() => undefined);
     return () => { live = false; };
   }, [growsHere, v7On, still, v7Warm, markers, fullMarkers, tpl, fullLook, theme, view.center.lat, view.center.lng, cardCover, edge]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1100,6 +1122,24 @@ export function NearbyMap(props: NearbyMapProps) {
     fade();
   };
   showCardRef.current = showCard;
+  // headingTweaks MAP_ALIVE: the card's map has drawn; its first showing waits for its courts' answers (at most ALIVE_WAIT_MS,
+  // the cover staying meanwhile), so its lit courts are drawn with it rather than coming in once it shows. Then a moment
+  // more for what they brought to draw (their faces), under the cover still.
+  const aliveSettled = useRef(alive.settled);
+  aliveSettled.current = alive.settled;
+  const aliveWait = useRef<{ go: () => void; t: ReturnType<typeof setTimeout> } | null>(null);
+  const aliveGo = () => { const w = aliveWait.current; if (!w) return; aliveWait.current = null; clearTimeout(w.t); w.go(); };
+  const aliveShow = () => {
+    if (cardUp || aliveSettled.current) { showCardRef.current(); return; }
+    if (aliveWait.current) return;
+    aliveWait.current = { go: () => showCardRef.current(), t: setTimeout(aliveGo, ALIVE_WAIT_MS) };
+  };
+  useEffect(() => {
+    if (!alive.settled || !aliveWait.current) return undefined;
+    const t = setTimeout(aliveGo, ALIVE_DRAW_MS);
+    return () => clearTimeout(t);
+  }, [alive.settled]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (aliveWait.current) clearTimeout(aliveWait.current.t); }, []);
   // Given up on: "Map didn't load" fades in over the cover (and back off for a retry), at once out of sight.
   const failed = !expanded && (mapStatus === 'failed' || lostFailed) && (!cardUp || !drawn);
   const failIn = useSharedValue(0);
@@ -1128,7 +1168,8 @@ export function NearbyMap(props: NearbyMapProps) {
       if (!hasCardShot(key, 'streets')) { shotFor.current = key; canvas.current?.shoot(); return; }
       clearInterval(t);
       // Never a picture with your own pin in it (the card drawing the full map's pins shows where you are): its streets only.
-      if (cardCaptureBroken() || hasCardShot(key, 'card', markerHash) || !mapBox.current || markers.some((m) => m.id === 'me')) return;
+      // Nor with a lit court moving on it (the card alive): its light would be caught mid-way and jump as the picture handed over.
+      if (cardCaptureBroken() || hasCardShot(key, 'card', markerHash) || !mapBox.current || markers.some((m) => m.id === 'me' || (!!aliveLook && m.html.includes('cs-lit-run')))) return;
       const k = key, h = markerHash;
       captureRef(mapBox.current, { format: 'jpg', quality: 0.92, result: 'base64' })
         .then((b64) => { if (k === keyNow.current && h === hashNow.current && !keepNoneNow.current) saveCardShot(k, h, b64); })
@@ -1194,10 +1235,10 @@ export function NearbyMap(props: NearbyMapProps) {
       popIn={expanded && !growFrom}
       now={!!growFrom}
       veil={veil}
-      full={fullCard}
+      full={fullCard || !!aliveLook}
       // v7: the card's and the full map's pulses keep the wall clock's phase, as the zoom layer's do (MapCanvas phaseLock).
       phaseLock={v7On || (expanded && zoomOn)}
-      onPainted={expanded ? undefined : () => showCard()}
+      onPainted={expanded ? undefined : () => (aliveLook ? aliveShow() : showCard())}
       onShot={expanded ? undefined : (data) => {
         // The check-in zoom's grow asked for the card's map alone (growReady), and the card's picture cover maybe too.
         shotWaiters.current.slice().forEach((give) => give(data));
@@ -1247,8 +1288,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // headingTweaks 1C: where the card's pins sit, from its middle, so the town's name block there moves clear of them.
   const pinsFrom = cardCity ?? model.city;
   const pinsAt = useMemo(
-    () => (edge && MAP_OLD_MIDDLE && !expanded && !fullCard && pinsFrom ? cardPlayers.map((p) => cardOffset(pinsFrom, p.at)) : undefined),
-    [edge, expanded, fullCard, cardPlayers, pinsFrom?.lat, pinsFrom?.lng], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (edge && MAP_OLD_MIDDLE && !expanded && !fullCard && pinsFrom ? aliveHeld ? aliveHeld.avoid : cardPlayers.map((p) => cardOffset(pinsFrom, p.at)) : undefined),
+    [edge, expanded, fullCard, cardPlayers, pinsFrom?.lat, pinsFrom?.lng, aliveHeld], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
   const overlayProps = { avoid: pinsAt, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };

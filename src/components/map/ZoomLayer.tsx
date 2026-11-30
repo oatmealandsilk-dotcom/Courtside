@@ -339,6 +339,7 @@ function Layer({ card }: { card: V7Card }) {
               zoom={card.zoom}
               look={card.fullLook as Look}
               interactive={false}
+              full={!!card.full}
               markers={(frozen.current ?? card.markers) as CanvasMarker[]}
               tpl={card.tpl as ClusterTemplates}
               onPainted={() => { painted.current = true; setPaintTick((n) => n + 1); simLog('[v7] layer ready'); }}

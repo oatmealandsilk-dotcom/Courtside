@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
@@ -144,3 +146,53 @@ const PYMK = DISCOVER ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B'
 export const PYMK_AFTER_PICTURE = PYMK === 'A' || PYMK === 'B';
 /** 4B: Instagram's place: as 4A, and right under the first item for someone following fewer than FEW_FOLLOWS. */
 export const PYMK_INSTAGRAM = PYMK === 'B';
+
+/*
+ * The Community map card alive (Nov 30, owner, of the iPhone's Community card: "The preview of the map on the community
+ * page should also show stuff and make it seem active like the courts. Maybe you know, icons of your friends or like the
+ * lit of courts basically like how it was before except now it's just like a bigger screen to the edge"). "How it was
+ * before": Oct 28's card (v5), which drew the full map's own pins (lit courts with friends' faces on their corner, "4 here",
+ * friends up to hit) until it was taken off because the town's name had left the middle. Here the town's name stays where
+ * 1C puts it (it moves just clear of what is on the map) and the card draws, at its own zoom and size, the same kinds of
+ * things that make the full map feel alive. Pictures first: one switch, 'today' here, so this commit changes nothing anyone sees.
+ *
+ *   'today'  the card as it is: friends who tapped Up to hit only, as plain faces gathered into "+N".
+ *   'A'      like the full map at the card's zoom: lit courts as the full map draws them zoomed out (the tile, its light,
+ *            "4 here" / "Playing now" / "Busy", friends' faces on its corner, anyone else only as a plain grey disc and
+ *            "+5"), courts with an open hit ("Hit 6pm", its "+2"), open hits elsewhere as their green flag ("Sat 9am", no
+ *            face), and friends up to hit as the full map shows them (face, first name; the "+N" splits where they have
+ *            room). Quiet courts stay off, as the full map hides them this far out. Two lit courts move at most (the
+ *            liveliest; the full map lets six), the rest glow, still.
+ *   'B'      calmer: only lit courts (the CALM_LIT liveliest) and friends, as A draws them. No hit courts, no flags.
+ *   'C'      A, and a quiet day too: courts played this week (their green ring) or today (the soft warm glow), as the
+ *            full map draws them from a city in, so a town with nobody up and nothing lit still shows where people play.
+ *
+ * For every look: never you (your own pin, or "You're here" on a court, stays on the full map), never anyone the full
+ * map would not show you right now (the same server answers: map_players for friends, court_right_now's counts for
+ * everyone else, the open hits you may see), nothing on top of another (a court whose tile or words would land on
+ * another's is left to the full map), and nothing new while the card is in view: a change waits until it is out of view
+ * (another tab, scrolled away), and the card's first showing waits up to ALIVE_WAIT_MS for the courts' answers so they
+ * are drawn with it. The iPhone's Community card only: the website and Android exactly as they are.
+ */
+export type AliveLook = 'today' | 'A' | 'B' | 'C';
+export const MAP_ALIVE_LOOK = 'today' as AliveLook;
+/** 'B': at most this many lit courts on the card (Oct 27's light-up had four on the card). */
+export const CALM_LIT = 4;
+/** At most this many lit courts move on the card (the liveliest); the rest wear the same light, still. The full map: six. */
+export const CARD_LIVE = 2;
+/** The card's first showing waits at most this long for the courts' answers (the cover stays meanwhile). */
+export const ALIVE_WAIT_MS = 650;
+
+/**
+ * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_MAP_ALIVE to "A", "B", "C" or "today",
+ * alongside EXPO_PUBLIC_HEADING_TWEAKS (e.g. "1C"). The live app always follows MAP_ALIVE_LOOK above.
+ */
+function alivePreview(): AliveLook | null {
+  if (isSupabaseConfigured) return null;
+  const built = (process.env.EXPO_PUBLIC_MAP_ALIVE ?? '').trim();
+  const v = built.toLowerCase() === 'today' ? 'today' : built.toUpperCase();
+  return v === 'today' || v === 'A' || v === 'B' || v === 'C' ? v : null;
+}
+
+/** The card alive's look here: the iPhone's Community card only (never Android, never the website). */
+export const MAP_ALIVE: AliveLook = DISCOVER && Platform.OS === 'ios' ? alivePreview() ?? MAP_ALIVE_LOOK : 'today';

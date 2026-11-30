@@ -302,7 +302,7 @@ export function nearestKey(courts: Court[]): string {
  * the full map will, from the same courts and the same answers (kept in the app, so the full map opens already lit). It
  * asks once for its courts, and again every few minutes only while it is on the screen (`card.seen`).
  */
-export function useCourtGlow(model: MapModel, expanded: boolean, shown: Placed[], playingAt?: string | null, card?: { full: boolean; seen: () => boolean }): Map<string, CourtGlow> | null {
+export function useCourtGlow(model: MapModel, expanded: boolean, shown: Placed[], playingAt?: string | null, card?: { full: boolean; seen: () => boolean; /** false: reads the answers only (the card alive asks for the same courts itself: headingTweaks MAP_ALIVE). */ ask?: boolean }): Map<string, CourtGlow> | null {
   const on = useLightUpCourts() && (expanded || !!card?.full);
   const seen = useRef(card?.seen);
   seen.current = card?.seen;
@@ -310,13 +310,14 @@ export function useCourtGlow(model: MapModel, expanded: boolean, shown: Placed[]
   const pool = model.courts;
   const key = useMemo(() => (on ? nearestKey(pool) : ''), [on, pool]);
   const { loadCourtsNow } = actions;
+  const ask = card?.ask !== false;
   useEffect(() => {
-    if (!key) return undefined;
+    if (!key || !ask) return undefined;
     const ids = key.split(',');
     void loadCourtsNow(ids);
     const timer = setInterval(() => { if (AppState.currentState === 'active' && (seen.current?.() ?? true)) void loadCourtsNow(ids); }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [key, loadCourtsNow]);
+  }, [key, ask, loadCourtsNow]);
   return useMemo(
     () => (on ? courtGlows({ courts: pool, courtNow, hits: model.hits, shown, me: currentUserId, playingAt, users }) : null),
     [on, pool, courtNow, model.hits, shown, currentUserId, playingAt, users],

@@ -1,7 +1,7 @@
 import type { ID, LastSeen } from '../types';
 import { DEMO_PARK } from './courts';
 import { endOfToday } from '@/features/players/openToHit';
-import { simTownOf } from './simTown';
+import { SIM_LIFE, simMoved, simTownOf } from './simTown';
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 /** When a check-in made `ago` minutes back for `long` minutes ends ("here till 6:30pm", migration 204). */
@@ -26,8 +26,13 @@ const SEEN_CITY = simTownOf('Los Angeles, CA').split(',')[0];
  * phone: they show only through a court they chose (an open hit, a count of
  * who is playing). Never a row for Ella, the teen.
  */
-export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries(([
+const DEMO_SEEN: LastSeen[] = [
   { userId: 'u-sam', ...atPark(1, 'Alder Park'), city: SEEN_CITY, seenAt: minutesAgo(12), openUntil: endOfToday(), mutual: true, hereUntil: hereTill(12, 90) },
   { userId: 'u-omar', ...atPark(2, 'Bellwood Recreation Center'), city: SEEN_CITY, seenAt: minutesAgo(48), mutual: true },
   { userId: 'u-marcus', ...atPark(1, 'Alder Park'), city: SEEN_CITY, seenAt: minutesAgo(25), mutual: true, hereUntil: hereTill(25, 120) },
-] satisfies LastSeen[]).map((r) => [r.userId, r]));
+];
+/** The simulator's pictures of the card alive only (simTown SIM_LIFE): 'busy', Omar up to hit on his own, at no court; 'quiet', nobody. */
+const SIM_SEEN: LastSeen[] | null = SIM_LIFE === 'quiet' ? []
+  : SIM_LIFE === 'busy' ? DEMO_SEEN.map((r) => (r.userId === 'u-omar' ? { userId: 'u-omar', ...simMoved(34.0708, -118.2077), place: 'exact' as const, city: SEEN_CITY, seenAt: minutesAgo(9), openUntil: endOfToday(), mutual: true } : r))
+    : null;
+export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries((SIM_SEEN ?? DEMO_SEEN).map((r) => [r.userId, r]));
