@@ -495,8 +495,8 @@ function useCardPlay(postId: string): 0 | 1 | 2 {
 /**
  * The clip playing in its card: the app's own phone player (ClipVideo: one plays at a time, it holds still under a page
  * or another tab or with the app away), silent, looping, stopping the person's music as it plays (as every clip of ours
- * does: ClipVideo), as the card frames it (cover, from the middle, no crop: as its cover shows), with the cover over it
- * until its first frame is in.
+ * does: ClipVideo) and playing on beside it if they start it again over the card (`yieldsToMusic`), as the card frames it
+ * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
  */
 const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(function CardClip({ post, live }, ref) {
   const [ready, setReady] = useState(false);
@@ -541,7 +541,7 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic onReady={setReady} onFirstFrame={() => setFramed(true)} />
       {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
           player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
       <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
