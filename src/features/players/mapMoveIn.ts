@@ -43,10 +43,19 @@ export interface MapBridge {
    * starts (memory only), and where it lies on the screen; none when it could not be had (then Back is Apple's own close).
    */
   page?: Promise<PagePicture | null>;
+  /**
+   * What that picture rests on, as it was at the tap: the app's own lists the Community page draws (each the same object until
+   * it changes) and cardShot's people count. Back folds over the picture only while all of it is still exactly so.
+   */
+  pageSig?: readonly unknown[];
+  pagePeople?: number;
 }
 
 /** A picture of a whole page (a JPEG data URI, held in memory only) and where it lies on the screen, in points. */
 export interface PagePicture { uri: string; x: number; y: number; w: number; h: number }
+
+/** Back folds over the picture of Community taken at the tap only this long after the tap, at most (then Apple's own close). */
+export const PAGE_PIC_MAX_MS = 30000;
 
 /** How far past the screen's top and bottom the card's map is drawn for the bridge (points): a card further than this from the screen's middle opens as before. */
 export const MAP_TALL_MARGIN = 120;

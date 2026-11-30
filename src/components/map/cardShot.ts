@@ -235,7 +235,11 @@ let tall: { sig: string; uri: string } | null = null;
 export function keepTallShot(sig: string, uri: string) { tall = { sig, uri }; }
 export function peekTallShot(sig: string): string | null { return tall && tall.sig === sig ? tall.uri : null; }
 export function hasTallShot(sig: string): boolean { return !!tall && tall.sig === sig; }
-const dropTall = () => { tall = null; };
+// Counted each time pictures with people on them are let go (who may be seen changed, Location off, signing out): a picture
+// of the Community page held for the map's Back (MAP_CLOSE_CLIP) is used only while this still says what it said at the tap.
+let peopleV = 0;
+export const peopleShotsVersion = () => peopleV;
+const dropTall = () => { tall = null; peopleV += 1; };
 
 /** Whether photographing the card has come out blank on this phone before (then only the streets are kept). */
 export const cardCaptureBroken = () => !!index.broken;

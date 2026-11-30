@@ -135,6 +135,7 @@ export function saveStreetsShot(key: string, dataUrl: string) {
 export function keepTallShot(_sig: string, _uri: string) {}
 export const peekTallShot = (_sig: string): string | null => null;
 export const hasTallShot = (_sig: string) => false;
+export const peopleShotsVersion = () => 0;
 
 /** No pictures with people in a browser. */
 export function saveCardShot(_key: string, _hash: string, _base64: string) {}

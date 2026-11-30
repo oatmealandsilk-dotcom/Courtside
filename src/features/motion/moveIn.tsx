@@ -188,11 +188,12 @@ export function ZoomLink({ kind, on, href, open, children }: { kind: 'map' | 'cl
  * (its own coordinates) that lines up with this place as the zoom starts and the close ends (the full map's middle), so
  * nothing jumps. Nothing at all with the switch off.
  */
-export function ZoomSourceBox({ kind, alignmentRect }: { kind: 'map' | 'clip'; alignmentRect?: Align }) {
+export function ZoomSourceBox({ kind, alignmentRect, height }: { kind: 'map' | 'clip'; alignmentRect?: Align; height?: number }) {
   if (!linked(kind)) return null;
+  // `height`: the place reaches that far down from its parent's top (past its foot), so the page grows from all of it.
   return (
     <Link.AppleZoom alignmentRect={alignmentRect}>
-      <View pointerEvents="none" collapsable={false} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" collapsable={false} style={height ? { position: 'absolute', left: 0, right: 0, top: 0, height } : StyleSheet.absoluteFill} />
     </Link.AppleZoom>
   );
 }

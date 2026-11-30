@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -73,6 +73,8 @@ export interface MapCanvasHandle {
   back: (to: LatLng, zoom: number, offsetY: number, ms: number, done: (moved: boolean) => void) => void;
   /** Its page says (onFrame) once it has drawn two frames from now: a page just back on show draws again only once it can. */
   ping: () => void;
+  /** Every pin its page makes over the next moment fades in over `ms` (the full map moved in to, as its own pins come in after the glide). */
+  softPins: (ms: number) => void;
 }
 
 /**
@@ -153,8 +155,11 @@ interface Props {
    * its picture (shoot) and everything else go by the part that shows. Read once, when the page is made.
    */
   tall?: { W: number; H: number } | null;
-  /** The card's streets picture asked for with tallShot (a JPEG data URL); never told for a blank one. */
-  onTallShot?: (dataUrl: string) => void;
+  /**
+   * The card's streets picture asked for with tallShot (a JPEG data URL), with the size its page drew it at (CSS points):
+   * never told for a blank one, nor by a page not made tall.
+   */
+  onTallShot?: (dataUrl: string, w: number, h: number) => void;
   /** The answer to ping. */
   onFrame?: () => void;
   /** The full map moved in to (firstLook): a finger has come down on the map itself (never on what lies over it). */
@@ -224,14 +229,28 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   const styled = useRef(false);
   // Getting the page going, and again if it fails (useMapLoad): each try is a new web view.
   const load = useMapLoad(interactive ? 'full map' : 'map card', active);
-  useEffect(() => { ready.current = false; styled.current = false; }, [load.attempt]);
+  // The card drawn tall (the map's bridge) is read as its page is made. A page not yet drawn is made again when it changes
+  // (the admin flag arrives a moment after the card's first drawing: review, Nov 30); a drawn one never is (its tallShot then
+  // gives nothing, and the card opens as before until its page is next made).
+  const tallKey = (t: { W: number; H: number } | null) => (t ? `${Math.round(t.W)}x${Math.round(t.H)}` : '');
+  const tallBuilt = useRef('');
+  const [tallRemake, setTallRemake] = useState(0);
+  useEffect(() => {
+    ready.current = false;
+    styled.current = false;
+    if (SIM_DRIVER && !layer) simLog(`[page ${interactive ? 'full' : 'card'}] web view made`);
+  }, [load.attempt, tallRemake]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = useRef({ onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame, onTouch });
   latest.current = { onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame, onTouch };
   // The way back's answer (back): one at a time.
   const backDone = useRef<((moved: boolean) => void) | null>(null);
-  // The card drawn tall (the map's bridge), as the page is made.
   const tallNow = useRef(tall);
   tallNow.current = tall;
+  useEffect(() => {
+    if (tallKey(tall) === tallBuilt.current || ready.current) return;
+    if (SIM_DRIVER) simLog(`[page ${interactive ? 'full' : 'card'}] made again (${tallKey(tall) || 'not tall'})`);
+    setTallRemake((n) => n + 1);
+  }, [tall?.W, tall?.H]); // eslint-disable-line react-hooks/exhaustive-deps
   // A fresh page (a retry, or one the phone stopped) starts where the map is meant to be now, not where it first was.
   const centerNow = useRef(center);
   centerNow.current = center;
@@ -275,6 +294,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
     v7: (js) => web.current?.injectJavaScript(`window.__cs&&(function(){${js}})();true;`),
     tallShot: () => send('window.__cs.tallShot()'),
     ping: () => send("requestAnimationFrame(function(){requestAnimationFrame(function(){post({type:'frame'})})})"),
+    softPins: (ms) => send(`window.__cs.softPins(${Math.round(ms)})`),
     names: (on, ms) => send(`window.__cs.names(${on ? 'true' : 'false'},${Math.round(ms)})`),
     cardLook: (on, ms) => send(`window.__cs.cardLook(${on ? 'true' : 'false'},${Math.round(ms)})`),
     ease: (to, z, ms, offsetY = 0) => send(`window.__cs.ease(${to.lat},${to.lng},${z},${Math.round(ms)},${Math.round(offsetY)})`),
@@ -349,7 +369,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   // The map's code and stylesheet arrive by ENGINE_JS, at the end; PAINT_WATCH_JS
   // says when the map is up and when it has drawn (and fetches again any streets
   // that failed on the way), so the card can show its loading look till then.
-  const html = useMemo(() => { lockBuilt.current = phaseLock; return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  const html = useMemo(() => { lockBuilt.current = phaseLock; tallBuilt.current = tallKey(tallNow.current); return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>html,body,#m{margin:0;height:100%;background:${look.background?.fill ?? '#F4EFE6'};overflow:hidden}.maplibregl-ctrl{display:none}.maplibregl-canvas{outline:none}${MAP_PIN_CSS.replace(/\n/g, '')}${GROW_CLEAR_CSS}${VEIL_CSS}${layer ? V7_CSS : ''}${tallNow.current ? `html,body{position:relative;width:100%}#m{position:absolute;left:50%;top:50%;width:${tallNow.current.W}px;height:${tallNow.current.H}px;margin:-${tallNow.current.H / 2}px 0 0 -${tallNow.current.W / 2}px}` : ''}</style></head>
 <body><div id="m"></div><script>
 var LOOK=${lookNow.current};var APPLIED=null;var INIT=${markersNow.current};var WARMED={};var SYNCED=false,SETTLING=false,MOVES=0;var SWOOPER=${interactive ? SWOOP_JS : 'null'},SWOOP=null,LOADED=false;
@@ -368,7 +388,7 @@ for(i=0;i<els.length;i++){bg=els[i].style&&els[i].style.backgroundImage;if(!bg||
 var left=urls.length,fin=false;function end(){if(fin)return;fin=true;requestAnimationFrame(function(){requestAnimationFrame(cb)})}
 if(!left){end();return}setTimeout(end,${fastPaint ? 250 : 800});urls.forEach(function(x){var im=new Image();im.onload=im.onerror=function(){if(--left<=0)end()};im.src=x})}
 // A move while it settles (a new place) means what drew is not what stays: it settles again once the new place has drawn.
-function settle(){if(SETTLING)return;SETTLING=true;var m0=MOVES;faces(function(){SETTLING=false;if(MOVES!==m0){map.once('idle',settle);return}post({type:'painted'});try{engine.calm(false)}catch(e){}})}
+function settle(){if(SETTLING)return;SETTLING=true;var m0=MOVES;faces(function(){SETTLING=false;if(MOVES!==m0){map.once('idle',settle);return}post({type:'painted'});try{engine.calm(false)}catch(e){}${SIM_DRIVER ? "setTimeout(function(){try{var n=0,st=map.style,sc=st&&(st.sourceCaches||st.tileManagers)||{};for(var k in sc){var tc=sc[k]&&(sc[k]._tiles||sc[k].tiles)||{};n+=Object.keys(tc).length}var c=map.getCanvas();post({type:'restat',detail:n+' tiles held, canvas '+c.width+'x'+c.height})}catch(e){}},1500);" : ''}})}
 var W=(${PAINT_WATCH_JS})(map,function(what,why){if(what==='painted'){settle();return}post({type:what,why:why})},{gate:function(){return SYNCED}});
 // The phone took the map's drawing back. MapLibre draws again by itself once it is given back, so the full map
 // (your pan, zoom and pick) is started afresh only if it is not back within 3 s; the still card at once, as its picture covers it meanwhile.
@@ -420,8 +440,15 @@ window.__cs={
   swoop:function(a){MOVES++;var was=SWOOP;SWOOP=null;if(was)try{was.stop()}catch(e){}a.up=LOADED;var s=null,fin=false;s=SWOOPER(map,a,function(ok){fin=true;if(SWOOP===s)SWOOP=null;try{engine.wake()}catch(e){}post({type:'swooped',ok:ok,sw:a.id})});if(!fin)SWOOP=s},
   shot:function(){try{var c=map.getCanvas(),out=c;if(TALL){var b=band(c);out=document.createElement('canvas');out.width=b.w;out.height=b.h;out.getContext('2d').drawImage(c,b.x,b.y,b.w,b.h,0,0,b.w,b.h)}post({type:'shot',data:out.toDataURL('image/jpeg',0.92),blank:blank(out)})}catch(e){}},
   // The map's bridge: all of the tall card's streets (no pins: they are not part of the drawing).
-  tallShot:function(){try{var c=map.getCanvas();${SIM_DRIVER ? 'var t=Date.now();' : ''}var d=c.toDataURL('image/jpeg',0.85);post({type:'tall',data:d,blank:blank(c)${SIM_DRIVER ? ",detail:(Date.now()-t)+'ms '+Math.round(d.length*0.75/1024)+'KB '+c.width+'x'+c.height" : ''}})}catch(e){}},
+  tallShot:function(){if(!TALL)return;try{var c=map.getCanvas();${SIM_DRIVER ? 'var t=Date.now();' : ''}var d=c.toDataURL('image/jpeg',0.85);post({type:'tall',data:d,blank:blank(c),tw:box.clientWidth,th:box.clientHeight${SIM_DRIVER ? ",detail:(Date.now()-t)+'ms '+Math.round(d.length*0.75/1024)+'KB '+c.width+'x'+c.height" : ''}})}catch(e){}},
   names:function(on,ms){names(on,ms)},
+  // For the next moment, each pin the engine adds fades in over ms (opacity only; its own entrance runs inside it). Unseen from
+  // the moment it is made, and its fade begun only two frames on: making a dozen pins holds the page still for a moment, and a
+  // fade begun inside that was mostly over before the first frame showed (simulator, Nov 30: the courts still popped in).
+  softPins:function(ms){try{if(window.__soft)window.__soft.disconnect();var ob=new MutationObserver(function(list){list.forEach(function(r){r.addedNodes&&Array.prototype.forEach.call(r.addedNodes,function(n){
+    if(n.nodeType!==1||!n.classList||!n.classList.contains('maplibregl-marker'))return;var was=n.style.opacity;n.style.opacity='0';
+    requestAnimationFrame(function(){requestAnimationFrame(function(){n.style.opacity=was;try{n.animate([{opacity:0},{opacity:1}],{duration:ms,easing:'cubic-bezier(.2,0,.2,1)'})}catch(e){}})})})})});
+    ob.observe(box,{childList:true,subtree:true});window.__soft=ob;setTimeout(function(){ob.disconnect();if(window.__soft===ob)window.__soft=null},ms+400)}catch(e){}},
   // Back to the card's look (no place names, only the card's own pins), or the full map's own again.
   // (the card's pins: its own list again, laid out here; the full map's comes back with its own look, and any newer one meanwhile).
   cardLook:function(on,ms){names(!on,ms);if(!CARDSET)return;if(on){if(!FULLSET){FULLSET=INIT;try{engine.set(CARDSET)}catch(e){}}}else if(FULLSET){var f=FULLSET;FULLSET=null;try{engine.set(f)}catch(e){}}},
@@ -460,7 +487,7 @@ function v7move(la,ln){if(!V7ME||!FULLE)return;V7ME=Object.assign({},V7ME,{lat:l
 ` : ''}
 }
 ${ENGINE_JS}
-</script></body></html>`; }, [load.attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+</script></body></html>`; }, [load.attempt, tallRemake]); // eslint-disable-line react-hooks/exhaustive-deps
   // The engine the app fetched during the splash (engineCopy), in place before the page starts: the
   // page then goes straight to its streets. Without it yet, the page fetches the engine itself.
   const engine = useMemo(() => engineInjection(), [load.attempt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -469,7 +496,7 @@ ${ENGINE_JS}
   return (
     <View style={[StyleSheet.absoluteFill, style]} pointerEvents={interactive ? 'auto' : 'none'}>
       <WebView
-        key={load.attempt}
+        key={`${load.attempt}.${tallRemake}`}
         ref={web}
         source={{ html, baseUrl: 'https://app.courtsidebase.com' }}
         injectedJavaScriptBeforeContentLoaded={engine}
@@ -486,7 +513,7 @@ ${ENGINE_JS}
         onContentProcessDidTerminate={lost}
         onRenderProcessGone={lost}
         onMessage={(e) => {
-          let msg: { type: string; ok?: boolean; sw?: number; data?: string; blank?: boolean; moved?: boolean; id?: string; lat?: number; lng?: number; zoom?: number; s?: number; w?: number; n?: number; e?: number; far?: boolean; stage?: string; detail?: string; why?: string };
+          let msg: { type: string; tw?: number; th?: number; ok?: boolean; sw?: number; data?: string; blank?: boolean; moved?: boolean; id?: string; lat?: number; lng?: number; zoom?: number; s?: number; w?: number; n?: number; e?: number; far?: boolean; stage?: string; detail?: string; why?: string };
           try { msg = JSON.parse(e.nativeEvent.data); } catch { return; }
           // The simulator's proof only: how each map's page is getting on (its kind, what it said), into sim-log.txt.
           if (SIM_DRIVER && msg.type !== 'move' && msg.type !== 'v7landed' && msg.type !== 'shot' && msg.type !== 'tap' && msg.type !== 'maptap' && msg.type !== 'back' && msg.type !== 'frame' && msg.type !== 'touch') simLog(`[page ${layer ? 'layer' : interactive ? 'full' : 'card'}] ${msg.type}${msg.why ? ` ${msg.why}` : ''}${msg.stage ? ` ${msg.stage}` : ''}${msg.detail ? ` ${msg.detail}` : ''}`);
@@ -501,7 +528,7 @@ ${ENGINE_JS}
             if (swoop) web.current?.injectJavaScript(`${swoop};true;`);
           }
           if (msg.type === 'shot') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onShot?.(msg.data); return; }
-          if (msg.type === 'tall') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onTallShot?.(msg.data); return; }
+          if (msg.type === 'tall') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onTallShot?.(msg.data, msg.tw ?? 0, msg.th ?? 0); return; }
           if (msg.type === 'back') { const give = backDone.current; backDone.current = null; give?.(!!msg.moved); return; }
           if (msg.type === 'frame') { latest.current.onFrame?.(); return; }
           if (msg.type === 'touch') { latest.current.onTouch?.(); return; }
