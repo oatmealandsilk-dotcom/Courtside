@@ -1199,7 +1199,7 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
-  const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
+  const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs };
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (Its posts for the "Friends' activity" heading in the head, one page: HomeListContext.)
   return <HomeListContext.Provider value={list}><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</HomeListContext.Provider>;

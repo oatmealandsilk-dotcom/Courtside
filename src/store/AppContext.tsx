@@ -15,6 +15,7 @@ import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { setPressV2Admin, tapFastOn } from '@/features/navigation/pressV2';
 import { setQuickStartAdmin } from '@/features/feed/quickStart';
+import { setMoveInAdmin } from '@/features/motion/moveIn';
 import { computeStats, localDay, publicStreak, streakAtRisk } from '@/features/practice/stats';
 import { streakSeen } from '@/features/practice/streakFlame';
 import { planStreakReminder } from '@/features/practice/reminder';
@@ -3417,6 +3418,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { setPressV2Admin(meAdmin); }, [meAdmin]);
   // So do reels that start on a second rather than three (features/feed/quickStart).
   useEffect(() => { setQuickStartAdmin(meAdmin); }, [meAdmin]);
+  // And "move in" (Apple's zoom from a card) and clips that play by themselves in the feeds (features/motion/moveIn).
+  useEffect(() => { setMoveInAdmin(meAdmin); }, [meAdmin]);
 
   // Keep a ref so async actions read fresh state without re-creating callbacks.
   const stateRef = React.useRef(state);

@@ -1,0 +1,203 @@
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { Platform, StyleSheet } from 'react-native';
+import { Link, useNavigation, usePreventZoomTransitionDismissal, type Href } from 'expo-router';
+
+import { isSupabaseConfigured } from '@/lib/supabase';
+
+/*
+ * "Move in" (Nov 30, owner: "when you tap in it shouldn't swipe to the side it should move in", "Tapping the map should
+ * move in as well instead of opening from side", "Look for spots where it should move in instead of swipe from side").
+ *
+ * A page opened from a picture grows out of that picture, and Back shrinks it back into it: Apple's own zoom
+ * transition (iOS 18 and later), which expo-router 57 hands us as `Link.AppleZoom`. Its native half is in every App
+ * Store build since the SDK 57 upgrade, so this goes over the air. iOS runs the whole move: the open, the close, a swipe
+ * back from the left edge that shrinks it under the finger, a tap or the app going away part way, Reduce Motion. Nothing
+ * of ours is left on screen afterwards (no layer, no animated value at rest: Oct 22's stuck map cannot happen here).
+ *
+ * The rules that make it work with this app's stack (app/_layout.tsx):
+ *  - the page's animation stays the stack's own ('slide_from_right' is iOS's default push, which the zoom replaces);
+ *    any other animation ('fade', 'none') would be react-native-screens' own and override the zoom;
+ *  - a tab tapped from the page still just closes it ('none', instantExit), exactly as today;
+ *  - iOS 16 and 17 have no zoom: a quick plain fade instead, never the sideways slide (no Liquid Glass there to break);
+ *  - the swipe that closes it starts only at the left edge (EDGE), so panning the map or paging the reel never does.
+ *
+ * Three switches, each 'off' | 'admins' | 'everyone' (admins first, as quickStart and the check-in zoom):
+ *  - MAP_ZOOM: Community's map card grows into the full map;
+ *  - CLIP_ZOOM: a clip card (Discover's Posts, Community's friends' activity) grows into the full-screen reel;
+ *  - FEED_AUTOPLAY: the main clip card on screen plays by itself, muted and looping (ActivitiesList's chooser).
+ * Rollback: 'off' and an over-the-air update. No database change, no native change. The website never takes any of it.
+ *
+ * The simulator's proof bundles (demo builds only, never a store build, an update or the website) turn them on without
+ * changing this file: EXPO_PUBLIC_MOVE_IN_PREVIEW=admins (all three for admins), =everyone, or one by one, e.g.
+ * "map=admins,clip=everyone,autoplay=off".
+ */
+
+export type Reach = 'off' | 'admins' | 'everyone';
+
+/** Community's map card grows into the full map. */
+export const MAP_ZOOM: Reach = 'off';
+/** A clip card grows into the full-screen reel. */
+export const CLIP_ZOOM: Reach = 'off';
+/** The main clip card on screen plays by itself (Discover's Posts, Community's activity), muted, looping. */
+export const FEED_AUTOPLAY: Reach = 'off';
+
+type Key = 'map' | 'clip' | 'autoplay';
+const asReach = (v: string | undefined): Reach | undefined => (v === 'off' || v === 'admins' || v === 'everyone' ? v : undefined);
+
+/** The proof bundles' preview (a demo build only: with Supabase set up, as every store build and update is, it is never read). */
+function readPreview(raw: string | undefined): Partial<Record<Key, Reach>> {
+  if (isSupabaseConfigured || !raw) return {};
+  const all = asReach(raw.trim());
+  if (all) return { map: all, clip: all, autoplay: all };
+  const out: Partial<Record<Key, Reach>> = {};
+  for (const part of raw.split(',')) {
+    const [k, v] = part.split('=').map((s) => s.trim());
+    const r = asReach(v);
+    if (r && (k === 'map' || k === 'clip' || k === 'autoplay')) out[k] = r;
+  }
+  return out;
+}
+const PREVIEW = readPreview(process.env.EXPO_PUBLIC_MOVE_IN_PREVIEW);
+const REACH: Record<Key, Reach> = { map: PREVIEW.map ?? MAP_ZOOM, clip: PREVIEW.clip ?? CLIP_ZOOM, autoplay: PREVIEW.autoplay ?? FEED_AUTOPLAY };
+
+const IOS = Platform.OS === 'ios';
+/** Apple's zoom transition is on this phone (iOS 18 and later). */
+export const ZOOM_CAPABLE = IOS && (parseInt(String(Platform.Version), 10) || 0) >= 18;
+/** How far in from the left edge a swipe that closes a moved-in page may start (a finger's width and a bit). */
+export const EDGE = 44;
+
+/**
+ * Whether the signed-in person is an admin, as AppContext last said (false signed out). Kept outside React so a tap
+ * reads it the moment it acts; the hooks below hear it change.
+ */
+let admin = false;
+const listeners = new Set<() => void>();
+export function setMoveInAdmin(on: boolean) {
+  if (admin === on) return;
+  admin = on;
+  listeners.forEach((fn) => fn());
+}
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const readAdmin = () => admin;
+const reaches = (key: Key, isAdmin: boolean) => IOS && (REACH[key] === 'everyone' || (REACH[key] === 'admins' && isAdmin));
+
+/** On for this person now (the iPhone only). */
+export const mapZoomOn = () => reaches('map', admin);
+export const clipZoomOn = () => reaches('clip', admin);
+export const feedAutoplayOn = () => reaches('autoplay', admin);
+/** The same, re-rendering when the admin flag arrives or changes. */
+export function useMapZoom(): boolean { return reaches('map', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
+export function useClipZoom(): boolean { return reaches('clip', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
+export function useFeedAutoplay(): boolean { return reaches('autoplay', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
+
+/**
+ * The stack animation of a page that moves in (app/_layout.tsx): the stack's own push, which Apple's zoom takes over
+ * when the page was opened through ZoomLink; a quick plain fade on an iPhone without the zoom; none when a tab was
+ * tapped from the page (instantExit), as every page.
+ */
+export function moveInAnimation(instantExit: boolean, on: boolean): 'none' | 'fade' | 'slide_from_right' {
+  if (instantExit) return 'none';
+  return on && !ZOOM_CAPABLE ? 'fade' : 'slide_from_right';
+}
+
+/** The search param a moved-in page is opened with, so it knows (its first view, the glass held, the edge swipe). */
+export const MOVE_IN_PARAM = 'mv';
+/** Whether a page's params say it was opened by moving in. */
+export const movedIn = (params: unknown): boolean => !!params && typeof params === 'object' && (params as Record<string, unknown>)[MOVE_IN_PARAM] === '1';
+
+type Pressable = React.ReactElement<{ style?: unknown; onPress?: unknown; role?: string; collapsable?: boolean }>;
+type Align = { x: number; y: number; width: number; height: number };
+
+/**
+ * Whether a tap of this kind may move in on this phone at all: an iPhone with the zoom and the switch not 'off'. Then
+ * the Link below is always drawn (for admins and everyone else alike), so the switch arriving or changing never builds
+ * the picture under it again (a map card's web view would reload); who actually moves in is decided at the tap (`on`).
+ * With the switch 'off', nothing of this is drawn at all: the pressable exactly as before.
+ */
+const linked = (kind: 'map' | 'clip') => ZOOM_CAPABLE && REACH[kind] !== 'off';
+
+/**
+ * The pressable as a Link hands it its props (Slot): a flat style (Slot cannot merge a list of styles), its own role, so
+ * a screen reader still hears a button, never "link", and a native view of its own (what the zoom grows from must be one).
+ */
+const forLink = (child: Pressable) => React.cloneElement(child, {
+  style: typeof child.props.style === 'function' ? child.props.style : StyleSheet.flatten(child.props.style as never),
+  role: child.props.role ?? 'button',
+  collapsable: false,
+});
+
+/**
+ * The tap. `open(zoom)` is called on every tap: it returns false to open nothing (a drag, a second tap, a map that
+ * failed to load and is being tried again); with `zoom` false it opens the page itself, exactly as before (router.push).
+ * With `zoom` true the Link opens `href` and iOS grows it out of the ZoomSource.
+ */
+const pressFor = (on: boolean, open: (zoom: boolean) => boolean) => (e: { preventDefault: () => void }) => {
+  const zoom = on;
+  if (!open(zoom) || !zoom) e.preventDefault();
+};
+
+/**
+ * The tap that opens a page by moving in, when what grows is something inside the pressable (ZoomSource), not all of
+ * it (Community's map card: only its map grows, never the Up to hit pill over it). `children` is the one pressable that
+ * takes the tap, drawn without an onPress of its own. `on`: this person moves in now (useMapZoom).
+ */
+export function ZoomLink({ kind, on, href, open, children }: { kind: 'map' | 'clip'; on: boolean; href: Href; open: (zoom: boolean) => boolean; children: Pressable }) {
+  if (!linked(kind)) return React.cloneElement(children, { onPress: () => { open(false); } });
+  return <Link href={href} asChild push onPress={pressFor(on, open)}>{forLink(children)}</Link>;
+}
+
+/**
+ * What the page grows out of, and shrinks back into: a single native view inside a ZoomLink of the same kind.
+ * `alignmentRect`: the part of the opened page (its own coordinates) that lines up with this view as the zoom starts
+ * and the shrink ends (the full map's middle), so nothing jumps.
+ */
+export function ZoomSource({ kind, alignmentRect, children }: { kind: 'map' | 'clip'; alignmentRect?: Align; children: React.ReactElement }) {
+  if (!linked(kind)) return children;
+  return <Link.AppleZoom alignmentRect={alignmentRect}>{children}</Link.AppleZoom>;
+}
+
+/**
+ * The tap that opens a page by moving in, when the pressable itself is what grows (a clip card's picture): ZoomLink and
+ * ZoomSource in one, as expo-router documents them (Link, then Link.AppleZoom, then the pressable).
+ */
+export function ZoomPress({ kind, on, href, open, alignmentRect, children }: { kind: 'map' | 'clip'; on: boolean; href: Href; open: (zoom: boolean) => boolean; alignmentRect?: Align; children: Pressable }) {
+  if (!linked(kind)) return React.cloneElement(children, { onPress: () => { open(false); } });
+  return (
+    <Link href={href} asChild push onPress={pressFor(on, open)}>
+      <Link.AppleZoom alignmentRect={alignmentRect}>{forLink(children)}</Link.AppleZoom>
+    </Link>
+  );
+}
+
+/**
+ * On a page that moves in: whether it is at rest (false from the moment it starts to open until it has landed, and
+ * again while it shrinks away or is being swiped back; true again if the swipe is let go). `on` false: always true,
+ * nothing listened to. Live glass waits for this (GlassHoldContext, components/ui/Glass): iOS glass under a scaled parent can turn
+ * see-through and stay that way (Oct 17), and the zoom scales the whole page.
+ */
+export function useMoveInSteady(on: boolean): boolean {
+  const navigation = useNavigation();
+  const [steady, setSteady] = useState(!on);
+  useEffect(() => {
+    if (!on) { setSteady(true); return undefined; }
+    type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
+    const listen = (navigation as unknown as { addListener?: Listen }).addListener;
+    if (!listen) { setSteady(true); return undefined; }
+    let fallback: ReturnType<typeof setTimeout> | null = null;
+    const settle = (ms: number) => { if (fallback) clearTimeout(fallback); fallback = setTimeout(() => { fallback = null; setSteady(true); }, ms); };
+    const offs = [
+      listen.call(navigation, 'transitionStart', (e) => { setSteady(false); if (!e?.data?.closing) settle(900); }),
+      listen.call(navigation, 'transitionEnd', (e) => { if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; setSteady(true); } }),
+      listen.call(navigation, 'gestureCancel', () => setSteady(true)),
+    ];
+    // In case it never says it has landed (opened without a transition): a moment, then at rest.
+    settle(900);
+    return () => { if (fallback) clearTimeout(fallback); offs.forEach((off) => off?.()); };
+  }, [on, navigation]);
+  return steady;
+}
+
+/** On a page that moves in: the swipe that closes it starts only at the left edge (nothing elsewhere, never a pan or a page swipe). */
+export function useMoveInEdge() {
+  usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: { maxX: EDGE } });
+}

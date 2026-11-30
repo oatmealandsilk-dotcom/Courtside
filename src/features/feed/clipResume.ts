@@ -16,12 +16,19 @@
  */
 export const RESUME_WINDOW_MS = 1000;
 
-const spots = new Map<string, { time: number; at: number }>();
+const spots = new Map<string, { time: number; at: number; within: number }>();
 
-/** The clip was swiped away `time` seconds in. */
-export function noteLeft(uri: string, time: number) {
-  spots.set(uri, { time, at: Date.now() });
+/**
+ * The clip was swiped away `time` seconds in. `within`: how long the spot holds (RESUME_WINDOW_MS, the swipe rule);
+ * a clip card playing in a feed, tapped, keeps its moment a little longer for the reel it opens (CARRY_MS), which may
+ * take a moment to build.
+ */
+export function noteLeft(uri: string, time: number, within = RESUME_WINDOW_MS) {
+  spots.set(uri, { time, at: Date.now(), within });
 }
+
+/** How long a clip card's moment waits for the reel it was tapped into (ActivitiesList, a card playing by itself). */
+export const CARRY_MS = 5000;
 
 /**
  * Where to pick the clip up if it was swiped away recently enough, or null to
@@ -34,8 +41,8 @@ export function takeLeft(uri: string, cameBack = Date.now()): number | null {
   const spot = spots.get(uri);
   spots.delete(uri);
   // Spots too old to matter are dropped as we go, so this never grows with the feed.
-  for (const [key, old] of spots) if (now - old.at > RESUME_WINDOW_MS) spots.delete(key);
-  return spot && cameBack - spot.at <= RESUME_WINDOW_MS ? spot.time : null;
+  for (const [key, old] of spots) if (now - old.at > old.within) spots.delete(key);
+  return spot && cameBack - spot.at <= spot.within ? spot.time : null;
 }
 
 /**
@@ -46,7 +53,7 @@ export function takeLeft(uri: string, cameBack = Date.now()): number | null {
  */
 export function peekLeft(uri: string, cameBack = Date.now()): number | null {
   const spot = spots.get(uri);
-  return spot && cameBack - spot.at <= RESUME_WINDOW_MS ? spot.time : null;
+  return spot && cameBack - spot.at <= spot.within ? spot.time : null;
 }
 
 /** The clip carried on from where it stood (it had been paused or covered): an older spot no longer applies. */

@@ -1,12 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from 'react-native';
-import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from 'react-native';
+import Reanimated, { Easing as REasing, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 
-import type { Post, SessionDetail, User } from '@/data/types';
+import type { MediaCrop, Post, SessionDetail, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
@@ -33,6 +33,10 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion';
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
+import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
+import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
+import { handReelIds } from '@/features/feed/reelHandOver';
+import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -72,6 +76,12 @@ type CardProps = {
   computer: boolean;
   /** A clip tapped: the full-screen reel of the feed's clips (videos only). */
   onOpenClip: (postId: string) => void;
+  /**
+   * A clip tapped, moving in (features/motion/moveIn): the once-per-tap guard and the reel's clips handed over; false
+   * when refused (a second quick tap). `zoom`: the card's Link opens the reel (Apple's zoom); otherwise this opens it
+   * itself (`on`: this person moves in, on an iPhone without the zoom: a quick fade).
+   */
+  onTapClip: (postId: string, zoom: boolean, on: boolean, carry: () => void) => boolean;
   /**
    * A photo tapped once: full screen, on the photo on show, growing out of where the picture sits (`home`). `turnTo`
    * turns the card's own photos to the one the viewer shows, so the one put back lands on itself.
@@ -254,7 +264,8 @@ function Dots({ n, at }: { n: number; at: number }) {
 }
 
 /** The picture, a clip's cover, or (demo, or no cover yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, turnRef, bare = false }: { post: Post; stand?: string; onPage?: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean }) {
+function Media({ post, stand, onPage, turnRef, bare = false, onAspect }: { post: Post; stand?: string; onPage?: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
+  /** A clip's cover in: its own width over height (the clip's shape), for where the reel's picture lines up with it as it moves in. */ onAspect?: (aspect: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const clip = isClip(post);
   // A clip's cover first; a photo post's own photo first (as MediaPostPage), never its smaller thumbnail.
@@ -265,7 +276,7 @@ function Media({ post, stand, onPage, turnRef, bare = false }: { post: Post; sta
   const label = post.mediaLabel ?? stand ?? 'Session';
   return (
     <View style={styles.media}>
-      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
+      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
         : <MediaPlaceholder fill label={label} seed={post.id} />}
       {/* A clip's small play mark and length; the demo's court card with a length in its label already carries one. */}
       {clip && (uri || !/·\s*\d+:\d+/.test(label)) ? (
@@ -428,8 +439,112 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
 }
 const OWN_NOTE = 'Not in friends’ feeds';
 
+/* ------------------------------------------------------------------ a clip card playing by itself, and moving in */
+
+/*
+ * The iPhone's feeds of cards (Discover's Posts, Community's friends' activity; features/motion/moveIn's FEED_AUTOPLAY,
+ * admins first) play the main clip card on screen by itself (Nov 30, owner: "they should just play straight up in the
+ * portrait screen"): muted and looping, its cover kept until its first frame is in, never music-stopping (`mix`). One at
+ * a time: of the cards at least PLAY_SHOWN% on screen for PLAY_SETTLE_MS (a card flown past never starts), the topmost
+ * clip. It holds still at once when the list is not the one in front (another section or tab, a page over it, the
+ * tutorial, the app away) and its player is let go after PLAY_REST_MS of that; it goes at once when it stops being the
+ * main card. Nothing off screen loads. Each clip is one full file (about 5 MB): a card that starts may fetch all of it.
+ */
+export const PLAY_SHOWN = 70;
+export const PLAY_SETTLE_MS = 200;
+const PLAY_REST_MS = 2000;
+/** The card's own cover leaving once its clip's first frame is in (the reel's poster's fade). */
+const CARD_COVER_OUT = FadeOut.duration(160);
+
+type CardPlayState = { id: string | null; live: boolean };
+/** One list's playing card: which (null: none) and whether it plays now or is held still. */
+interface CardPlay { get: () => CardPlayState; set: (next: CardPlayState) => void; subscribe: (fn: () => void) => () => void }
+function createCardPlay(): CardPlay {
+  let state: CardPlayState = { id: null, live: false };
+  const subs = new Set<() => void>();
+  return {
+    get: () => state,
+    set: (next) => {
+      if (next.id === state.id && next.live === state.live) return;
+      state = next;
+      subs.forEach((fn) => fn());
+    },
+    subscribe: (fn) => { subs.add(fn); return () => { subs.delete(fn); }; },
+  };
+}
+const CardPlayContext = createContext<CardPlay | null>(null);
+const noSubscribe = () => () => undefined;
+/** This card's player: 0 none, 1 held still, 2 playing. Only the card whose answer changed is drawn again. */
+function useCardPlay(postId: string): 0 | 1 | 2 {
+  const play = useContext(CardPlayContext);
+  const read = (): 0 | 1 | 2 => {
+    if (!play) return 0;
+    const now = play.get();
+    return now.id === postId ? (now.live ? 2 : 1) : 0;
+  };
+  return useSyncExternalStore(play ? play.subscribe : noSubscribe, read, read);
+}
+
+/**
+ * The clip playing in its card: the app's own phone player (ClipVideo: one plays at a time, it holds still under a page
+ * or another tab or with the app away), silent, looping, never stopping the person's music, as the card frames it (cover,
+ * from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
+ */
+const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(function CardClip({ post, live }, ref) {
+  const [ready, setReady] = useState(false);
+  const [framed, setFramed] = useState(false);
+  // A player that never says its first frame is in: the cover goes a moment after it can play.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const t = setTimeout(() => setLate(true), 400);
+    return () => clearTimeout(t);
+  }, [ready]);
+  const cover = post.thumbnailUrl ?? post.imageUrl;
+  const shown = ready && (framed || late);
+  if (!post.videoUrl) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <ClipVideo ref={ref} uri={post.videoUrl} active={live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      {!shown && cover ? (
+        <Reanimated.View exiting={CARD_COVER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <ExpoImage source={{ uri: cover }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} accessible={false} />
+        </Reanimated.View>
+      ) : null}
+    </View>
+  );
+});
+
+/**
+ * Where, on the reel's screen (W x H), the part of the clip a card shows lies: the clip as the reel draws it (filling the
+ * screen, or a landscape clip's band across it; the author's crop on top), then the card's 4:5 window from its middle,
+ * as the card's cover crops it. Apple's zoom lines this up with the card, so the clip grows out of the card with no jump.
+ * `aspect`: the clip's width over its height (its cover's, once in; else its orientation's).
+ */
+export function reelPictureRect(W: number, H: number, aspect: number, landscape: boolean, crop?: MediaCrop): { x: number; y: number; width: number; height: number } {
+  const a = aspect > 0 ? aspect : landscape ? 16 / 9 : 9 / 16;
+  // The clip's own box (a wide, 1 high), filling the screen ('cover') or across it ('contain', a landscape clip).
+  const k = landscape ? Math.min(W / a, H) : Math.max(W / a, H);
+  let w = a * k;
+  let h = k;
+  let cx = W / 2;
+  let cy = H / 2;
+  // The crop's layer (lib/crop): shifted by x/y of the frame, then scaled about its middle.
+  if (crop && (crop.scale > 1.001 || crop.x || crop.y)) {
+    cx += crop.x * W;
+    cy += crop.y * H;
+    w *= crop.scale;
+    h *= crop.scale;
+  }
+  // The card's 4:5 window from the clip's middle.
+  const card = 1 / GALLERY.portrait;
+  const ww = w / h > card ? h * card : w;
+  const hh = w / h > card ? h : w / card;
+  return { x: cx - ww / 2, y: cy - hh / 2, width: ww, height: hh };
+}
+
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -486,6 +601,32 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   }, [media, clip, post.id, likeIt]);
   // VoiceOver's own double tap is one tap to the app: liking a picture is its "Like" action instead.
   const onPictureAction = (e: AccessibilityActionEvent) => { if (e.nativeEvent.actionName === 'like') likeIt(); };
+  // A clip: moving in to the reel (Apple's zoom from this picture, features/motion/moveIn), and playing by itself here
+  // (the list's chooser, CardPlayContext). Its link is the same object for the card's whole life (the clips the reel
+  // shows are handed over at the tap: reelHandOver), so a like never draws the card again for it.
+  const zoom = useClipZoom();
+  const play = useCardPlay(clip ? post.id : '');
+  const playNow = useRef(play);
+  playNow.current = play;
+  const clipRef = useRef<ClipVideoHandle>(null);
+  const [aspect, setAspect] = useState(0);
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const reelHref = useMemo(() => ({ pathname: '/reel' as const, params: { start: post.id, [MOVE_IN_PARAM]: '1' } }), [post.id]);
+  const landscape = post.orientation === 'landscape';
+  const align = useMemo(() => (clip ? reelPictureRect(screenW, screenH, aspect, landscape, post.crop) : undefined), [clip, screenW, screenH, aspect, landscape, post.crop]);
+  const openClipHere = (zoomNow: boolean) => {
+    // Playing here: the reel carries on from this very moment (clipResume), once its player has it.
+    const carry = () => {
+      const uri = post.videoUrl;
+      if (!uri || playNow.current !== 2) return;
+      let at: number | undefined;
+      try { at = clipRef.current?.player?.currentTime; } catch { at = undefined; }
+      if (at !== undefined && at > 0) noteLeft(uri, at, CARRY_MS);
+    };
+    // Not moving in for this person: the reel opens exactly as before.
+    if (!zoomNow && !zoom) { carry(); onOpenClip(post.id); return true; }
+    return onTapClip(post.id, zoomNow, zoom, carry);
+  };
   const caption = post.body?.trim().replace(/\s+/g, ' ') ?? '';
   const nearLine = near ? <View style={styles.near}><NearYouTag user={author} /></View> : null;
   const captionView = (lines: number) => caption ? (
@@ -518,9 +659,12 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const picture = (
     <View ref={frameRef} collapsable={false} style={[styles.photo, (!s || ig) && styles.photoUnderHead, frame, computer && styles.photoCentred]}>
       {clip ? (
-        <Pressable onPress={() => onOpenClip(post.id)} accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
-          <Media post={post} stand={stand} bare={ig} />
-        </Pressable>
+        <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
+            <Media post={post} stand={stand} bare={ig} onAspect={zoom ? setAspect : undefined} />
+            {play ? <CardClip ref={clipRef} post={post} live={play === 2} /> : null}
+          </Pressable>
+        </ZoomPress>
       ) : (
         <Pressable
           onPress={tapPicture}
@@ -807,16 +951,25 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // One push per tap: a quick double tap on a clip (Instagram habit) must not stack two reels.
   const opening = useRef(false);
   const openingReset = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openClip = useCallback((postId: string) => {
-    if (opening.current) return;
+  // `zoom`: the card's own Link opens the reel, moving in (features/motion/moveIn): only the guard and the clips handed
+  // over here. `on`: moving in for this person, on an iPhone without Apple's zoom (a quick fade, never the slide).
+  // `carry`: the moment a card playing by itself was at, noted just before the reel opens. False: refused (a second tap).
+  const tapClip = useCallback((postId: string, zoom: boolean, on: boolean, carry?: () => void) => {
+    if (opening.current) return false;
     opening.current = true;
     if (openingReset.current) clearTimeout(openingReset.current);
     openingReset.current = setTimeout(() => { opening.current = false; }, 1000);
     const all = postsRef.current;
     const at = all.findIndex((p) => p.id === postId);
-    const ids = (at < 0 ? [] : all.slice(at)).filter(isClip).slice(0, 30).map((p) => p.id);
-    router.push({ pathname: '/reel', params: { ids: (ids.length ? ids : [postId]).join(','), start: postId } });
+    const found = (at < 0 ? [] : all.slice(at)).filter(isClip).slice(0, 30).map((p) => p.id);
+    const ids = found.length ? found : [postId];
+    carry?.();
+    if (SIM_DRIVER) simLog(`[move-in] clip tap ${postId} zoom=${zoom ? 1 : 0} on=${on ? 1 : 0}`);
+    if (zoom) { handReelIds(postId, ids); return true; }
+    router.push({ pathname: '/reel', params: { ids: ids.join(','), start: postId, ...(on ? { [MOVE_IN_PARAM]: '1' } : null) } });
+    return true;
   }, []);
+  const openClip = useCallback((postId: string) => { tapClip(postId, false, false); }, [tapClip]);
   // Back on show (from the reel, or any page over it): a clip can be opened again at once.
   useFocusEffect(useCallback(() => { opening.current = false; }, []));
   useEffect(() => () => { if (openingReset.current) clearTimeout(openingReset.current); }, []);
@@ -976,6 +1129,52 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [looking, startView, endView]);
   useEffect(() => () => { [...views.current.keys()].forEach(endView); }, [endView]);
 
+  // The clip card playing by itself (FEED_AUTOPLAY, the iPhone; see CardClip): of the rows at least PLAY_SHOWN% on screen
+  // for PLAY_SETTLE_MS (the list's second viewability pair, onPlayable), the topmost clip; only while this list is the one
+  // in front (`looking`), held still at once when it is not and let go after PLAY_REST_MS of that.
+  const autoplay = useFeedAutoplay();
+  const autoplayRef = useRef(autoplay);
+  autoplayRef.current = autoplay;
+  const cardPlay = useMemo(createCardPlay, []);
+  const candidate = useRef<string | null>(null);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settlePlay = useCallback(() => {
+    const was = cardPlay.get();
+    const stopRest = () => { if (restTimer.current) { clearTimeout(restTimer.current); restTimer.current = null; } };
+    let next: CardPlayState;
+    if (!autoplayRef.current) { stopRest(); next = { id: null, live: false }; }
+    else if (lookingRef.current) { stopRest(); next = { id: candidate.current, live: !!candidate.current }; }
+    else {
+      next = { id: was.id, live: false };
+      if (was.id && !restTimer.current) {
+        restTimer.current = setTimeout(() => {
+          restTimer.current = null;
+          if (lookingRef.current) return;
+          if (SIM_DRIVER && cardPlay.get().id) simLog(`[card] stop ${cardPlay.get().id} rest`);
+          cardPlay.set({ id: null, live: false });
+        }, PLAY_REST_MS);
+      }
+    }
+    if (SIM_DRIVER && (next.id !== was.id || next.live !== was.live)) {
+      if (was.id && was.id !== next.id) simLog(`[card] stop ${was.id} ${next.id ? 'next' : 'off'}`);
+      if (next.id) simLog(`[card] ${next.live ? 'playing' : 'held'} ${next.id}`);
+    }
+    cardPlay.set(next);
+  }, [cardPlay]);
+  /** The keys of the rows PLAY_SHOWN% on screen for PLAY_SETTLE_MS, top first (the list's second viewability pair). */
+  const onPlayable = useCallback((keys: string[]) => {
+    const now = rowsRef.current;
+    let id: string | null = null;
+    for (const key of keys) {
+      const r = now.find((x) => x.key === key);
+      if (r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl) { id = r.post.id; break; }
+    }
+    candidate.current = id;
+    settlePlay();
+  }, [settlePlay]);
+  useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
+  useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
+
   const renderRow = useCallback((r: Row) => {
     if (r.kind === 'start') {
       return (
@@ -989,8 +1188,14 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
-    return <View style={[styles.column, { maxWidth: cardW }]}><GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} /></View>;
-  }, [usersById, near, currentUserId, following, openClip, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything]);
+    return (
+      <View style={[styles.column, { maxWidth: cardW }]}>
+        <CardPlayContext.Provider value={cardPlay}>
+          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} />
+        </CardPlayContext.Provider>
+      </View>
+    );
+  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -1029,7 +1234,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers]);
-  return { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, viewerNode, onEnd, reopen, onScreenNow, quiet, end, cardW };
+  return { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, viewerNode, onEnd, reopen, onScreenNow, onPlayable, quiet, end, cardW };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -1234,7 +1439,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -1286,6 +1491,20 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
     onScreenNow(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : [])));
   }).current;
+  // On an iPhone, a second pair beside it: the rows mostly on screen a moment, for the clip card that plays by itself
+  // (FEED_AUTOPLAY; nothing happens with it off). FlatList takes the pairs once, for the list's whole life, and never
+  // both forms at once: the page hands the list `viewabilityPairs` (with the first pair in it) when there are some.
+  const playableRef = useRef(onPlayable);
+  playableRef.current = onPlayable;
+  const viewabilityPairs = useRef(Platform.OS === 'ios' ? [
+    { viewabilityConfig, onViewableItemsChanged },
+    {
+      viewabilityConfig: { itemVisiblePercentThreshold: PLAY_SHOWN, minimumViewTime: PLAY_SETTLE_MS },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
+        playableRef.current(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' ? [t.item.key] : [])));
+      },
+    },
+  ] : undefined).current;
   // The simulator proof harness only (simDriver: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER; nothing at all
   // elsewhere): "homeclip" opens the first clip in this feed as a tap on it would, to check the reel and the way back.
   useEffect(() => {
@@ -1296,7 +1515,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       if (clip) openClip(clip.id);
     });
   }, [paused, posts, openClip, sim]);
-  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, reopen, viewerNode };
+  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, reopen, viewerNode };
 }
 
 const styleDefinitions = StyleSheet.create({

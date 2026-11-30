@@ -1,6 +1,6 @@
 import { PaneShownContext } from '@/lib/loopShown';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Keyboard, Platform, ScrollView, StyleSheet, Text, View, type FlatList, type ListRenderItem, type ViewToken, type ViewabilityConfig, type ViewStyle } from 'react-native';
+import { Animated, Keyboard, Platform, ScrollView, StyleSheet, Text, View, type FlatList, type ListRenderItem, type ViewToken, type ViewabilityConfig, type ViewabilityConfigCallbackPairs, type ViewStyle } from 'react-native';
 import Reanimated, { type SharedValue, cancelAnimation, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -74,6 +74,11 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
   /** Which rows are on screen (one handler and one setting for the list's whole life, as FlatList asks). */
   onViewableItemsChanged?: (info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void;
   viewabilityConfig?: ViewabilityConfig;
+  /**
+   * Several settings each with its handler, in place of the one above (FlatList takes one form or the other): the
+   * gallery's "seen" rows and, on an iPhone, the clip card that plays by itself. Given or not for the list's whole life.
+   */
+  viewabilityPairs?: ViewabilityConfigCallbackPairs;
 }
 
 /**
@@ -439,8 +444,9 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               }
               onEndReached={rows.onEndReached}
               onEndReachedThreshold={1.5}
-              onViewableItemsChanged={rows.onViewableItemsChanged}
-              viewabilityConfig={rows.viewabilityConfig}
+              {...(rows.viewabilityPairs
+                ? { viewabilityConfigCallbackPairs: rows.viewabilityPairs }
+                : { onViewableItemsChanged: rows.onViewableItemsChanged, viewabilityConfig: rows.viewabilityConfig })}
               initialNumToRender={4}
               maxToRenderPerBatch={4}
               windowSize={7}
