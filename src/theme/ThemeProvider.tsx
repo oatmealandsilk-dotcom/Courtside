@@ -6,6 +6,7 @@ import { LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark
 import { NEW_SPLASH } from '@/lib/splashLook';
 import { catchUpNow, catchUpShown, installCatchUp, noteLive, tapped } from './catchUp';
 import { beginPageFade } from './ThemeFade';
+import { DEEPER_GREEN } from './deeperGreen';
 import { ScreenFadeHost, fadeScreen, screenDrawn } from './screenFade';
 import { PHONE_APPEARANCE, onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
 import { keysAtOpen, keysAtOpenNow, usedBefore } from '@/lib/usedBefore';
@@ -54,6 +55,8 @@ export const darkColors: Palette = {
  * Nov 27 (owner, of the icon's green next to the app's: "new green is better"): the app's greens are the
  * icon's own #236B3F (scripts/make-app-icon.py), each slot still a step apart, so icon, buttons and the
  * loading screen are one green.
+ * Nov 29 (owner: "make it deeper green"): those slots are the loading screen's #1C5835 while DEEPER_GREEN is
+ * on (CLEAN_DEEPER_GREEN, below); the values here are the way back.
  */
 const cleanColors: Palette = {
   bg: '#FFFFFE', bgElevated: '#F7F8F8', surface: '#FAFAFA', surfaceAlt: '#F0F1F1',
@@ -80,6 +83,18 @@ const cleanColors: Palette = {
   medalSilver: '#5A6673', medalSilverFill: '#E5E9ED',
   medalBronze: '#8C502F', medalBronzeFill: '#F2DDC6',
 };
+
+/**
+ * Clean in the loading screen's deeper green (Nov 29, owner: "make it deeper green"), on while DEEPER_GREEN
+ * (src/theme/deeperGreen.ts) is true. Every green slot above that is the icon's #236B3F family moves to
+ * #1C5835 (same hue, darker), each still a step apart so the theme switch tells slots apart. brandDim,
+ * open and brandBright stay as they are. With the switch off, Clean is exactly the palette above.
+ */
+const CLEAN_DEEPER_GREEN: Partial<Palette> = {
+  brand: '#1C5835', court: '#1C5836', success: '#1C5837', bubbleMine: '#1B5734',
+  cardFill: '#1C5935', cardGlowTop: '#1C5936', cardGlowBottom: '#1C5937', cardTouch: '#1C5838',
+};
+if (DEEPER_GREEN) Object.assign(cleanColors, CLEAN_DEEPER_GREEN);
 
 /**
  * Australian Open — the blue Plexicushion and its paler surround.
