@@ -18,6 +18,15 @@ import { colors } from '@/theme';
 const BRIDGE_AFTER_READY_MS = 200;
 /** ...and goes anyway this long after the reel opened (a slow link: the reel's own cover and loading then, as today). */
 const BRIDGE_MAX_MS = 1500;
+/**
+ * ...or this long, when the card was playing the clip's small copy (bridge.small): the reel's sharp file is not on the
+ * phone yet (the card never fetched it), so on an ordinary link its first moments take longer than 1.5 s, and lifting
+ * then showed the clip's cover (its very start) for a moment before it played on from the card's frame (simulator, 20
+ * Mbps, Nov 30). Held on the card's frame instead, the reel plays on from that very frame once it can.
+ */
+const BRIDGE_MAX_SMALL_MS = 4000;
+/** ...and the reel's own picture moving on under it, at most this long. */
+const HAND_OVER_MS = 800;
 const BRIDGE_OUT = FadeOut.duration(120);
 
 /**
@@ -72,10 +81,27 @@ export default function ClipReel() {
     // The reel's own player waits on the card's frame (where it starts) until the bridge lifts, then plays on: the picture
     // under the bridge is then the very frame on it, never a moment further on.
     let held: VideoPlayer | null = null;
+    // After a card that played the small copy (b.small): the moment the card was on, which the reel's sharp player seeks
+    // to (clipResume) and must have in hand before the bridge lifts. Its "ready" can come while that seek is still
+    // fetching (the sharp file is not on the phone), and lifting then showed the clip's first frame for most of a second
+    // before the card's moment came in (simulator, Nov 30). The card's own picture stays meanwhile, within the cap.
+    let cardAt: number | null = null;
+    if (b.small) { try { cardAt = b.player?.currentTime ?? null; } catch { cardAt = null; } }
+    let poll: ReturnType<typeof setTimeout> | null = null;
+    const inHand = () => {
+      if (cardAt === null) return true;
+      const p = held;
+      if (!p) return false;
+      try { return p.status === 'readyToPlay' && Math.abs(p.currentTime - cardAt) < 0.3 && p.bufferedPosition >= p.currentTime + 0.25; } catch { return true; }
+    };
     const lift = (why: string) => {
       if (done) return;
       done = true;
-      if (SIM_DRIVER) simLog(`[move-in] bridge off ${why}`);
+      if (SIM_DRIVER) {
+        let at = '';
+        try { at = held ? ` reel at ${held.currentTime.toFixed(2)} in hand to ${held.bufferedPosition.toFixed(2)}${cardAt !== null ? ` card at ${cardAt.toFixed(2)}` : ''}` : ' no reel player'; } catch { /* gone */ }
+        simLog(`[move-in] bridge off ${why}${at}`);
+      }
       setBridged(false);
       if (held) { try { held.play(); } catch { /* let go */ } }
     };
@@ -86,12 +112,30 @@ export default function ClipReel() {
     });
     // Stopped meanwhile (swiped on to the next clip, a page over it): not started again here.
     const offStopped = onClipCovered((uri, _time, from) => { if (from && from === held) held = null; });
-    const check = () => { if (ready && framed && !t) t = setTimeout(() => lift('ready'), BRIDGE_AFTER_READY_MS); };
+    const check = () => {
+      if (!ready || !framed || t || done) return;
+      if (!inHand()) { if (!poll) poll = setTimeout(() => { poll = null; check(); }, 100); return; }
+      if (cardAt === null || !held) { t = setTimeout(() => lift('ready'), BRIDGE_AFTER_READY_MS); return; }
+      // After a small copy: the reel's player plays on under the card's frame first, and the frame lifts once its own
+      // picture has moved on from the card's moment (its seek there done), never showing the frame it waited on before
+      // the seek (a moment earlier, simulator Nov 30). At most HAND_OVER_MS.
+      const p = held;
+      const from = cardAt;
+      const startedAt = Date.now();
+      try { p.play(); } catch { /* let go */ }
+      const moved = () => {
+        let on = true;
+        try { on = p.currentTime >= from + 0.06; } catch { /* gone */ }
+        if (on || Date.now() - startedAt > HAND_OVER_MS) lift('ready');
+        else t = setTimeout(moved, 33);
+      };
+      t = setTimeout(moved, 33);
+    };
     const offReady = onReelClipReady((uri) => { if (uri === b.uri) { ready = true; check(); } });
     const offFrame = onClipFirstFrame((uri) => { if (uri === b.uri) { framed = true; check(); } });
-    const cap = setTimeout(() => lift('max'), BRIDGE_MAX_MS);
-    if (SIM_DRIVER) simLog(`[move-in] bridge on ${b.player ? 'player' : 'cover'}`);
-    return () => { done = true; offPlaying(); offStopped(); offReady(); offFrame(); clearTimeout(cap); if (t) clearTimeout(t); };
+    const cap = setTimeout(() => lift('max'), b.small && b.player ? BRIDGE_MAX_SMALL_MS : BRIDGE_MAX_MS);
+    if (SIM_DRIVER) simLog(`[move-in] bridge on ${b.player ? 'player' : 'cover'}${b.small ? ' (small copy)' : ''}`);
+    return () => { done = true; offPlaying(); offStopped(); offReady(); offFrame(); clearTimeout(cap); if (t) clearTimeout(t); if (poll) clearTimeout(poll); };
   }, []);
   // A tab tapped from it (instantExit): iOS runs a moved-in page's own close whatever the stack says, so this page slides
   // off to the right over the tab coming in, for about 3 frames (50 ms), the tab drawn under it from the first. It is not

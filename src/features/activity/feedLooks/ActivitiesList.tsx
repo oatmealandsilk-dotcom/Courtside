@@ -717,7 +717,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
       const player = clipRef.current?.player ?? null;
       try { player?.pause(); at = player?.currentTime; } catch { at = undefined; }
       if (at !== undefined && at > 0) noteLeft(uri, at, CARRY_MS);
-      return { ...bridge, player };
+      return { ...bridge, player, small: !!post.previewUrl };
     };
     // Not moving in for this person: the reel opens exactly as before.
     if (!zoomNow && !zoom) { carry(); onOpenClip(post.id); return true; }
@@ -1305,8 +1305,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     return null;
   }, [playingId, rows]);
   const primeTargets = useMemo(() => (nextPrime ? [nextPrime] : []), [nextPrime]);
-  // Known once a clip has loaded (the playing card's own, usually): read again as each measure comes in.
-  const link = useSyncExternalStore(onLinkChange, linkState, () => 'unknown' as const);
+  // Known once a clip has loaded (the playing card's own, usually): read again as each measure comes in, only while it can
+  // matter (loading ahead on, a card playing here), so a clip loading anywhere else never draws this list again.
+  const link = useSyncExternalStore(NEXT_CARD_AHEAD && autoplay && !!nextPrime ? onLinkChange : noSubscribe, linkState, () => 'unknown' as const);
   const primeOn = NEXT_CARD_AHEAD && autoplay && looking && !!nextPrime && link === 'quick';
   useEffect(() => { if (SIM_DRIVER && nextPrime) simLog(`[card] next ${primeOn ? 'priming' : 'not primed'} ${nextPrime.uri.split('/').pop()} link ${link}`); }, [nextPrime, primeOn, link]);
   useClipPrimer(primeTargets, primeOn, NEXT_PRIME);

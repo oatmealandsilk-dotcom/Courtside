@@ -26,7 +26,12 @@ const fakeSend = (rate: number, keep: string, fail?: boolean): SendCopy => async
   }
   const out = new File(Paths.document, keep);
   if (out.exists) out.delete();
-  new File(file).copy(out);
+  try {
+    new File(file).copy(out);
+    simLog(`[vcopy] kept ${keep}: ${out.exists ? out.size : 'missing'} bytes (from ${file.split('/').pop()})`);
+  } catch (error) {
+    simLog(`[vcopy] could not keep ${keep}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 };
 
 export function registerSimCopy(): () => void {

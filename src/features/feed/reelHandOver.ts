@@ -19,6 +19,11 @@ const HOLD_MS = 10_000;
 export interface ReelBridge {
   uri: string;
   player: VideoPlayer | null;
+  /**
+   * The card's player played the clip's small copy (lib/previewCopy), not `uri`: the reel's own player starts its sharp
+   * file from nothing (it is not on the phone yet), so the bridge may wait longer for it (app/reel.tsx).
+   */
+  small?: boolean;
   cover: string | null;
   landscape: boolean;
   crop?: MediaCrop;
