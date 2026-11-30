@@ -1118,8 +1118,9 @@ export interface WeekFolds {
   /** The weeks the feed's pages have wholly brought in (their drop-downs say "20", not "20+"). */
   whole: ReadonlySet<string>;
   /**
-   * Sessions of a folded week that were already drawn on rows of their own (a "who played" row, your own row) before
-   * their week was known to fold (it came in a page at a time): they stay on those rows, so nothing on screen moves.
+   * Sessions of a folded week that the reader had already had on screen on rows of their own (a "who played" row, your
+   * own row) before their week was known to fold (it came in a page at a time): they stay on those rows, so nothing on
+   * screen moves.
    */
   kept: ReadonlySet<string>;
 }
@@ -1182,8 +1183,8 @@ const weekEnd = (week: string) => {
  * `weekly` (the iPhone Community's weeks, headingTweaks 5B, with `rollup`): in each week it names, the sessions without a
  * picture (the people you follow's that a "who played" row would take, and yours logged before `since`) are ONE drop-down
  * row instead of their day rows and own rows, placed at the time it gives for that week (where its newest one was when
- * it was first placed); those it lists as `kept` (drawn on their own rows before their week was known to fold) stay on
- * those rows; everything else is exactly as without it.
+ * it was first placed); those it lists as `kept` (seen on rows of their own before their week was known to fold) stay
+ * on those rows; everything else is exactly as without it.
  */
 export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false, startAt = START_AFTER, lead: { id: string; since: number } | null = null, weekly: WeekFolds | null = null): Row[] {
   const out: Row[] = [];
@@ -1347,20 +1348,35 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // headingTweaks 5B (`weekly`): which weeks fold and where each drop-down goes. A week comes in a page at a time (each
   // page the next 40 posts of the whole app), so it is judged on what is in: a "yes" is kept from the first time it is
   // drawn (the phone's copy too, so a drop-down never comes apart into rows under the thumb), a "no" only once the
-  // feed's pages have brought that whole week in (until then a later page may still tip it). Sessions drawn on rows of
-  // their own while their week could still tip stay on those rows when it does (`weekKept`): only the ones not drawn
-  // yet go into its drop-down, under them, so nothing on screen moves. Where each drop-down goes is kept from when it
-  // is first placed, and when the page was first drawn (your own sessions logged since keep their rows). All found
-  // again on a pull.
+  // feed's pages have brought that whole week in (until then a later page may still tip it). When it tips, its sessions
+  // on rows of their own that the reader has already had on screen (or scrolled past) stay on those rows (`weekKept`):
+  // only the others go into its drop-down, under them, so nothing on screen moves (rows still below the screen fold
+  // with it: nobody has seen them). Where each drop-down goes is kept from when it is first placed, and when the page
+  // was first drawn (your own sessions logged since keep their rows). All found again on a pull.
   const weeksOn = weekly && rollup && !everything;
   const weekFold = useRef(new Map<string, boolean>());
   const weekAt = useRef(new Map<string, number>());
   const weekSince = useRef<number | null>(null);
-  const weekDrawn = useRef(new Map<string, Set<string>>());
   const weekKept = useRef(new Set<string>());
+  // The rows the reader has had on screen since the last pull (their keys), and the rows as last drawn.
+  const rowsSeen = useRef(new Set<string>());
+  const lastRows = useRef<Row[]>([]);
   const { more: feedMore, cursor: feedCursor } = app.feed;
   const rows = useMemo(() => {
     let weeks: WeekFolds | null = null;
+    // The sessions on rows of their own (a "who played" row, your own row) the reader has had on screen, or has passed:
+    // every row as last drawn down to the lowest one seen, and the one after it (it may be half on screen at the foot).
+    const passedSessions = () => {
+      const drawn = lastRows.current;
+      let upTo = -1;
+      drawn.forEach((r, i) => { if (rowsSeen.current.has(r.key)) upTo = i; });
+      const out = new Set<string>();
+      for (const r of drawn.slice(0, upTo + 2)) {
+        if (r.kind === 'rollup') for (const p of r.posts) out.add(p.id);
+        else if (r.kind === 'own') out.add(r.post.id);
+      }
+      return out;
+    };
     if (weeksOn) {
       const since = weekSince.current ?? Date.now();
       weekSince.current = since;
@@ -1377,22 +1393,16 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         // judged once they reach it.
         const reached = reach < weekEnd(week);
         let kept = weekFold.current.get(week);
+        const members = plan.members.get(week) ?? [];
         if (kept === undefined && reached && (yes || whole.has(week))) {
           kept = yes;
           weekFold.current.set(week, yes);
-          if (yes) for (const id of weekDrawn.current.get(week) ?? []) weekKept.current.add(id);
-          weekDrawn.current.delete(week);
-        }
-        const members = plan.members.get(week) ?? [];
-        if (!kept) {
-          // Still open to a "yes": what is drawn now on rows of its own stays there should it come.
-          if (kept === undefined && reached) {
-            const drawn = weekDrawn.current.get(week) ?? new Set<string>();
-            for (const p of members) drawn.add(p.id);
-            weekDrawn.current.set(week, drawn);
+          if (yes) {
+            const passed = passedSessions();
+            for (const p of members) if (passed.has(p.id)) weekKept.current.add(p.id);
           }
-          continue;
         }
+        if (!kept) continue;
         fold.add(week);
         let t = weekAt.current.get(week);
         if (t === undefined) {
@@ -1612,13 +1622,14 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     weekFold.current.clear();
     weekAt.current.clear();
     weekSince.current = null;
-    weekDrawn.current.clear();
     weekKept.current = new Set();
+    rowsSeen.current = new Set();
     if (openWeeksRef.current.size) resnap.current = true;
     if (again) setStartEpoch((x) => x + 1);
   }, []);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  lastRows.current = rows;
 
   // headingTweaks 5B: the weeks' drop-downs opened, each with what it held when opened (a page landing, or a session
   // logged meanwhile, never grows one under the thumb) and whether Show all was tapped; a pull lists what each holds then.
@@ -1690,6 +1701,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, []);
   /** The keys of the gallery's rows on screen now (the follow block never counts), from the list's viewability. */
   const onScreenNow = useCallback((now: string[]) => {
+    // (5B: what the reader has had on screen keeps its row should its week fold later.)
+    for (const key of now) rowsSeen.current.add(key);
     for (const key of onScreen.current) if (!now.includes(key)) endView(key);
     onScreen.current = now;
     if (lookingRef.current) now.forEach(startView);
