@@ -12,6 +12,7 @@ import { ShadeGradient } from '@/components/ui/ShadeGradient';
 
 import { ClipVideo } from './ClipVideo';
 import { noteReelClipReady } from '@/features/feed/reelHandOver';
+import { moveInSwallowsTap } from '@/features/motion/moveIn';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
 import { cropLayer } from '@/lib/crop';
@@ -230,6 +231,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const surfaceType = Platform.OS === 'android' ? (STAGE_ON_ANDROID && discInk ? 'textureView' as const : 'surfaceView' as const) : undefined;
 
   const tap = () => {
+    // The lift of a swipe back on a page that moved in (it follows the finger), not a tap (features/motion/moveIn).
+    if (moveInSwallowsTap()) return;
     // One tap plays or pauses, two likes. The pause waits out the double-tap
     // window, or every like would also stop the video.
     const now = Date.now();

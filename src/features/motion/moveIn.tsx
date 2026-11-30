@@ -183,6 +183,18 @@ export function ZoomPress({ kind, on, href, open, alignmentRect, children }: { k
  * nothing listened to. Live glass waits for this (GlassHoldContext, components/ui/Glass): iOS glass under a scaled parent can turn
  * see-through and stay that way (Oct 17), and the zoom scales the whole page.
  */
+/*
+ * A moved-in page being shrunk or swiped back (from its closing's start until it lands, or is let go and settles back):
+ * the page follows the finger, so to the page a swipe from the edge is a finger that never moved, and its lift a tap on
+ * whatever lay under it (the reel's clip paused itself after a swipe let go part way: simulator proof, Nov 30). Taps that
+ * play or pause ask moveInSwallowsTap() first.
+ */
+let closing = 0;
+let closingUntil = 0;
+/** Whether a tap now is really the end of a moved-in page's swipe back (or comes a moment after one was let go). */
+export const moveInSwallowsTap = (): boolean => closing > 0 || Date.now() < closingUntil;
+const TAP_AFTER_CANCEL_MS = 400;
+
 export function useMoveInSteady(on: boolean): boolean {
   const navigation = useNavigation();
   const [steady, setSteady] = useState(!on);
@@ -193,14 +205,20 @@ export function useMoveInSteady(on: boolean): boolean {
     if (!listen) { setSteady(true); return undefined; }
     let fallback: ReturnType<typeof setTimeout> | null = null;
     const settle = (ms: number) => { if (fallback) clearTimeout(fallback); fallback = setTimeout(() => { fallback = null; setSteady(true); }, ms); };
+    let mine = false;
+    const closed = (after: number) => { if (mine) { mine = false; closing = Math.max(0, closing - 1); } closingUntil = Math.max(closingUntil, Date.now() + after); };
     const offs = [
-      listen.call(navigation, 'transitionStart', (e) => { setSteady(false); if (!e?.data?.closing) settle(900); }),
-      listen.call(navigation, 'transitionEnd', (e) => { if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; setSteady(true); } }),
-      listen.call(navigation, 'gestureCancel', () => setSteady(true)),
+      listen.call(navigation, 'transitionStart', (e) => {
+        setSteady(false);
+        if (!e?.data?.closing) settle(900);
+        else if (!mine) { mine = true; closing += 1; }
+      }),
+      listen.call(navigation, 'transitionEnd', (e) => { if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; setSteady(true); } else closed(0); }),
+      listen.call(navigation, 'gestureCancel', () => { setSteady(true); closed(TAP_AFTER_CANCEL_MS); }),
     ];
     // In case it never says it has landed (opened without a transition): a moment, then at rest.
     settle(900);
-    return () => { if (fallback) clearTimeout(fallback); offs.forEach((off) => off?.()); };
+    return () => { if (fallback) clearTimeout(fallback); offs.forEach((off) => off?.()); closed(0); };
   }, [on, navigation]);
   return steady;
 }

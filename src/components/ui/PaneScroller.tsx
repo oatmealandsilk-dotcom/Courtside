@@ -79,6 +79,12 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
    * gallery's "seen" rows and, on an iPhone, the clip card that plays by itself. Given or not for the list's whole life.
    */
   viewabilityPairs?: ViewabilityConfigCallbackPairs;
+  /**
+   * Told when a finger takes the list (true) and when it comes to rest (false: the finger up with no coast, or the coast
+   * over): the clip card that plays by itself starts only at rest, never mid-scroll (its player's first moments hold the
+   * phone). Given or not for the list's whole life.
+   */
+  onMoving?: (moving: boolean) => void;
 }
 
 /**
@@ -257,6 +263,11 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   // typed in (useKeyboardFollow, as Screen). Where the page is is measured; `here` only if it cannot be.
   const { reveal, contentChanged: keyboardContentChanged, letGo: keyboardLetGo } = useKeyboardFollow(scroller, () => strip + here.current);
 
+  // The list's finger and coast, for `rows.onMoving` (read through a ref: the handler is made once).
+  const movingFn = useRef(rows?.onMoving);
+  movingFn.current = rows?.onMoving;
+  const tellsMoving = !!rows?.onMoving;
+  const tellMoving = useCallback((moving: boolean) => { movingFn.current?.(moving); }, []);
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
@@ -296,6 +307,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
       if (Math.abs(dy) > 0.3 && y >= strip) barCompact.value = Math.max(0, Math.min(1, barCompact.value + dy / 150));
     },
     onBeginDrag: () => {
+      if (tellsMoving) runOnJS(tellMoving)(true);
       dragging.value = true;
       settling.value = false;
       // A finger on the page: whatever code was moving it, this is now a real scroll.
@@ -308,6 +320,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     onEndDrag: (event) => {
       dragging.value = false;
       const y = event.contentOffset.y;
+      // At rest unless it coasts on (a coast's start says moving again at once, and its end says rest).
+      if (tellsMoving) runOnJS(tellMoving)(false);
       runOnJS(remember)(y);
       if (strip <= 0) return;
       const goal = event.targetContentOffset?.y ?? y + (IOS ? event.velocity?.y ?? 0 : 0) * COAST;
@@ -322,7 +336,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         else if (goal > PULL_LAND_SLACK) settleTo(0);
       }
     },
-    onMomentumEnd: (event) => { settling.value = false; if (!gliding.value) runOnJS(remember)(event.contentOffset.y); },
+    onMomentumBegin: () => { if (tellsMoving) runOnJS(tellMoving)(true); },
+    onMomentumEnd: (event) => { settling.value = false; if (tellsMoving) runOnJS(tellMoving)(false); if (!gliding.value) runOnJS(remember)(event.contentOffset.y); },
   });
 
   const refreshNow = useCallback(async () => {

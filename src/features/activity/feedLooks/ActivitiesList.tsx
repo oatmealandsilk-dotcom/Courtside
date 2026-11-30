@@ -455,6 +455,8 @@ const OWN_NOTE = 'Not in friends’ feeds';
  */
 export const PLAY_SHOWN = 70;
 export const PLAY_SETTLE_MS = 200;
+/** ...and the list at rest this long (the finger up, no coast) before a new one starts. */
+const PLAY_REST_SETTLE_MS = 120;
 const PLAY_REST_MS = 2000;
 /** The card's own cover leaving once its clip's first frame is in (the reel's poster's fade). */
 const CARD_COVER_OUT = FadeOut.duration(160);
@@ -1179,6 +1181,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const cardPlay = useMemo(createCardPlay, []);
   const candidate = useRef<string | null>(null);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A finger on the list, or the list coasting (PaneScroller's onMoving): a new card never starts then, only once it is at
+  // rest (PLAY_REST_SETTLE_MS later): a player's first moments hold the phone, and the scroll under the finger stuttered
+  // (simulator proof, Nov 30: a fifth of a second as a card started mid-drag). Stopping one never waits.
+  const moving = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settlePlay = useCallback(() => {
     const was = cardPlay.get();
     const stopRest = () => { if (restTimer.current) { clearTimeout(restTimer.current); restTimer.current = null; } };
@@ -1187,7 +1194,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
     const underReel = reelCovers(was.id);
     if (!autoplayRef.current) { stopRest(); next = { id: null, live: false }; }
-    else if (lookingRef.current && !underReel) { stopRest(); next = { id: candidate.current, live: !!candidate.current }; }
+    else if (lookingRef.current && !underReel) {
+      stopRest();
+      // Moving: the card playing goes on (or stops, no longer the main one); a new one waits for rest.
+      const id = moving.current && candidate.current !== was.id ? null : candidate.current;
+      next = { id, live: !!id };
+    }
     else if (lookingRef.current) { stopRest(); next = { id: was.id, live: false }; }
     else {
       next = { id: was.id, live: false };
@@ -1219,6 +1231,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [settlePlay]);
   useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
   useEffect(() => onReelOpenChange(settlePlay), [settlePlay]);
+  const onMoving = useCallback((now: boolean) => {
+    if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; }
+    if (now) { moving.current = true; return; }
+    settleTimer.current = setTimeout(() => { settleTimer.current = null; moving.current = false; settlePlay(); }, PLAY_REST_SETTLE_MS);
+  }, [settlePlay]);
+  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
 
   const renderRow = useCallback((r: Row) => {
@@ -1280,7 +1298,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers]);
-  return { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, viewerNode, onEnd, reopen, onScreenNow, onPlayable, quiet, end, cardW };
+  return { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -1485,7 +1503,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -1561,7 +1579,9 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       if (clip) openClip(clip.id);
     });
   }, [paused, posts, openClip, sim]);
-  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, reopen, viewerNode };
+  // The list's finger and coast (PaneScroller's onMoving), on an iPhone: the card that plays by itself starts only at rest.
+  const onMoving = Platform.OS === 'ios' ? onMovingFeed : undefined;
+  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, onMoving, reopen, viewerNode };
 }
 
 const styleDefinitions = StyleSheet.create({

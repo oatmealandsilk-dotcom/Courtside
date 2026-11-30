@@ -221,7 +221,7 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
     if (post.groupId) { openGroupFeed(post.groupId); return; }
     if (post.authorId === currentUserId) { askActivity(); goToTab('/discuss'); }
   }, [reveal, posts, currentUserId]);
-  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs };
+  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
   const openGroups = useCallback(() => router.push('/groups'), []);
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
   // Read out as the row shows them: the first three by name, then how many more.
