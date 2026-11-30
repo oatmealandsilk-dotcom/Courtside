@@ -86,9 +86,10 @@ const CLOSE_SHOT_AFTER_MS = 120;
 const CLOSE_SHOT_OUT = FadeOut.duration(160);
 /** The map's bridge (MAP_BRIDGE): once the full map has drawn what the picture shows, the card's pins over its middle dissolve into its own this quickly. */
 const BRIDGE_BAND_OUT_MS = 180;
-/** ...its place names come in over this long, and (MAP_SETTLE) it glides in to its own view this long after, over SETTLE_MS. */
+/** ...the streets picture fades off its place names over this long, and (MAP_SETTLE) it glides in to its own view this long after, over SETTLE_MS. */
 const BRIDGE_NAMES_MS = 300;
-const SETTLE_AFTER_MS = 120;
+// (once the streets picture has faded off it: a glide under a picture still fading would show the streets twice)
+const SETTLE_AFTER_MS = BRIDGE_NAMES_MS + 20;
 const SETTLE_MS = 850;
 /** Back on a full map moved in to: back to the card's view first, if it moved (this long), then the card's look over this long, then the close. */
 const BACK_EASE_MS = 220;
@@ -802,9 +803,15 @@ export function NearbyMap(props: NearbyMapProps) {
   // in memory only) with the card's own picture over the card's place (its pins), lined up on the card where the card is, and
   // its own map starting exactly there in the card's look with the card's own pins (MapCanvas firstLook, calmStart, offsetY0).
   // Nothing waits for the page to land: the moment its map has drawn (two frames on, so it is on the screen) the streets
-  // picture goes in one frame (the same streets under it), the card's pins dissolve into its own, its place names and its
-  // other pins come in, and (MAP_SETTLE) it glides in to its own closer view. A finger on the map first: all of that at once.
+  // picture fades off it (the same streets under it, its place names already drawn there, so they are what comes in), the
+  // card's pins dissolve into its own, its other pins come in, and (MAP_SETTLE) it glides in to its own closer view. A finger
+  // on the map first: all of that at once.
+  // (The fade is the picture's, never the map's own: the map's page is held still for most of a second as its pins are made,
+  // and a fade of its names ran out unseen meanwhile, then they jumped in; simulator, Nov 30.)
   const [bridgeUp, setBridgeUp] = useState(!!bridge);
+  const [bridgePic, setBridgePic] = useState(!!bridge);
+  const bridgeShow = useSharedValue(1);
+  const bridgeFadeStyle = useAnimatedStyle(() => ({ opacity: bridgeShow.value }));
   const [cardPinsOn, setCardPinsOn] = useState(!!bridge);
   const [settling, setSettling] = useState(false);
   const camMoved = useRef(false);
@@ -816,6 +823,8 @@ export function NearbyMap(props: NearbyMapProps) {
     mapTimingMark('swap', 'open');
     if (!soft) mapTimingNote(mapStatus === 'painted' ? 'finger' : 'late');
     setBridgeUp(false);
+    if (soft && !still) bridgeShow.value = withTiming(0, { duration: BRIDGE_NAMES_MS }, (done) => { if (done) runOnJS(setBridgePic)(false); });
+    else { cancelAnimation(bridgeShow); bridgeShow.value = 0; setBridgePic(false); }
     moveCover.value = soft && !still ? withTiming(0, { duration: BRIDGE_BAND_OUT_MS }) : 0;
     const fill = () => {
       canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0);
@@ -841,6 +850,8 @@ export function NearbyMap(props: NearbyMapProps) {
   dropBridgeNow.current = dropBridge;
   const bridgeUpNow = useRef(bridgeUp);
   bridgeUpNow.current = bridgeUp;
+  const bridgePicNow = useRef(bridgePic);
+  bridgePicNow.current = bridgePic;
   // Its timing row (admins first: mapMoveInTiming), from the tap.
   useEffect(() => {
     if (!bridge || !moveIn) return undefined;
@@ -1468,7 +1479,7 @@ export function NearbyMap(props: NearbyMapProps) {
       onTallShot={bridgeCard ? onTallShot : undefined}
       onFrame={expanded ? undefined : () => frameWait.current?.()}
       // A finger on the map itself (never Back or the search over it): the bridge goes at once, a glide stops and the rest comes in.
-      onTouch={bridge ? () => { if (closingNow.current) return; if (bridgeUpNow.current) dropBridgeNow.current(false); else settleFill.current?.(); } : undefined}
+      onTouch={bridge ? () => { if (closingNow.current) return; if (bridgeUpNow.current) dropBridgeNow.current(false); else { if (bridgePicNow.current) { cancelAnimation(bridgeShow); bridgeShow.value = 0; setBridgePic(false); } settleFill.current?.(); } } : undefined}
       veil={veil}
       full={fullCard}
       // v7: the card's and the full map's pulses keep the wall clock's phase, as the zoom layer's do (MapCanvas phaseLock).
@@ -1736,11 +1747,12 @@ export function NearbyMap(props: NearbyMapProps) {
       {/* A swipe from the left edge closes it (iOS's own, the zoom's): the map never takes a finger that starts right at the edge,
           or it pans the map instead (simulator, Nov 30: an edge swipe over the map mostly moved the map, the first move in too). */}
       {bridge ? <View collapsable={false} style={styles.edgeGuard} /> : null}
-      {/* The bridge: the card's streets the screen's height, centred where the card's map is (until the map has drawn them). */}
-      {bridge && moveIn && bridgeUp ? (
-        <View pointerEvents="none" style={[styles.moveBand, { left: 0, top: bridge.top + moveIn.h / 2 - bridge.tallH / 2, width: windowW, height: bridge.tallH }]}>
+      {/* The bridge: the card's streets the screen's height, centred where the card's map is (until the map has drawn them; then
+          it fades off the same streets, their place names coming in from under it). */}
+      {bridge && moveIn && bridgePic ? (
+        <Reanimated.View pointerEvents="none" style={[styles.moveBand, { left: 0, top: bridge.top + moveIn.h / 2 - bridge.tallH / 2, width: windowW, height: bridge.tallH }, bridgeFadeStyle]}>
           <PhotoImage source={{ uri: bridge.tall }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
-        </View>
+        </Reanimated.View>
       ) : null}
       {/* Over the bridge, a point short of its foot: a capture's last row of pixels can come out dark, a line across the streets. */}
       {moveIn?.shot ? (

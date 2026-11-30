@@ -60,7 +60,7 @@ export interface MapCanvasHandle {
   v7: (js: string) => void;
   /** The map's bridge (moveIn's MAP_BRIDGE), on the card drawn tall (`tall`): asks its page for a picture of all of its streets (onTallShot). */
   tallShot: () => void;
-  /** The full map moved in to: its place names come in (or go) over `ms`, the first time from none at all (`firstLook`). */
+  /** The full map moved in to: its place names go (or come back) over `ms`, see-through only. */
   names: (on: boolean, ms: number) => void;
   /** The full map moved in to: back to the card's look over `ms` (no place names, only the card's own pins), or its own again. */
   cardLook: (on: boolean, ms: number) => void;
@@ -159,7 +159,10 @@ interface Props {
   onFrame?: () => void;
   /** The full map moved in to (firstLook): a finger has come down on the map itself (never on what lies over it). */
   onTouch?: () => void;
-  /** The full map moved in to (MAP_BRIDGE): it starts in the card's own look, with no place names (names() brings them). Read once. */
+  /**
+   * The full map moved in to (MAP_BRIDGE): it starts with the card's own pins (cardLook brings them back), its place names drawn
+   * from its first frame under the bridge's picture, which fades off them. Read once.
+   */
   firstLook?: 'card';
   /** Its first pins are simply there, with no fade in, until it has drawn (the card's own, as the card shows them). Read once. */
   calmStart?: boolean;
@@ -169,7 +172,7 @@ interface Props {
   offsetY0?: number;
 }
 
-/** Place names (the card has none): the full map moved in to brings them in once it has taken over (names). */
+/** Place names (the card has none): the full map moved in to fades them out for the card's look on the way back (names). */
 const NAME_LAYERS = ['label_city', 'label_city_capital', 'label_town', 'label_village', 'label_other'];
 /** The settle's and the way back's curve: quick to start, long and soft to land. */
 const EASE_JS = 'function(t){var x1=.3,y1=0,x2=.15,y2=1;function bx(u){var v=1-u;return 3*v*v*u*x1+3*v*u*u*x2+u*u*u}function by(u){var v=1-u;return 3*v*v*u*y1+3*v*u*u*y2+u*u*u}var lo=0,hi=1,u=t;for(var i=0;i<24;i++){u=(lo+hi)/2;if(bx(u)<t)lo=u;else hi=u}return by(u)}';
@@ -350,7 +353,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
 <style>html,body,#m{margin:0;height:100%;background:${look.background?.fill ?? '#F4EFE6'};overflow:hidden}.maplibregl-ctrl{display:none}.maplibregl-canvas{outline:none}${MAP_PIN_CSS.replace(/\n/g, '')}${GROW_CLEAR_CSS}${VEIL_CSS}${layer ? V7_CSS : ''}${tallNow.current ? `html,body{position:relative;width:100%}#m{position:absolute;left:50%;top:50%;width:${tallNow.current.W}px;height:${tallNow.current.H}px;margin:-${tallNow.current.H / 2}px 0 0 -${tallNow.current.W / 2}px}` : ''}</style></head>
 <body><div id="m"></div><script>
 var LOOK=${lookNow.current};var APPLIED=null;var INIT=${markersNow.current};var WARMED={};var SYNCED=false,SETTLING=false,MOVES=0;var SWOOPER=${interactive ? SWOOP_JS : 'null'},SWOOP=null,LOADED=false;
-var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? JSON.stringify(veilNow.current) : 'null'};var TALL=${tallNow.current ? 'true' : 'false'},NAMES=${JSON.stringify(NAME_LAYERS)},NAMESHID=${firstLook ? 'true' : 'false'},CARDSET=null,FULLSET=null,SETTLE=0,BZ=${EASE_JS};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
+var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? JSON.stringify(veilNow.current) : 'null'};var TALL=${tallNow.current ? 'true' : 'false'},NAMES=${JSON.stringify(NAME_LAYERS)},CARDSET=null,FULLSET=null,SETTLE=0,BZ=${EASE_JS};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
 if(VEIL)document.documentElement.classList.add('cs-veil','cs-hide');
 document.body.classList.toggle('cs-still',${stillNow.current ? 'true' : 'false'});
 var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))};
@@ -379,7 +382,7 @@ ${layer ? `// The zoom layer's place names: placed from zoom ${NAMES_FROM} only 
 var NAMES=${JSON.stringify(PLACE_NAMES)},RAMP=['interpolate',['linear'],['zoom'],${NAMES_FROM},0,${NAMES_IN},1];
 function namesIn(id,mn,mx){var L=map.getLayer(id);if(!L)return;var a=Math.max(${NAMES_FROM},mn);if(L.minzoom!==a||L.maxzoom!==mx)map.setLayerZoomRange(id,a,mx);if(!L.__ramp){L.__ramp=1;P(id,'text-opacity',RAMP);try{P(id,'icon-opacity',RAMP)}catch(e){}}}
 function lift(l){NAMES.forEach(function(id){var L=map.getLayer(id),r=l[id];if(!L)return;try{if(r&&r.hide){map.setLayoutProperty(id,'visibility','none');return}namesIn(id,r&&r.minZoom!=null?r.minZoom:(L.minzoom||0),r&&r.minZoom!=null?24:(L.maxzoom!=null?L.maxzoom:24))}catch(e){}})}
-` : ''}function look(l){${layer ? 'lift(l);' : ''}for(var id in l){if(!map.getLayer(id))continue;var r=l[id];${layer ? 'if(NAMES.indexOf(id)>=0&&!r.hide){r=Object.assign({},r,{minZoom:null})}' : ''}try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)P(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')P(id,'fill-outline-color',r.fill);if(r.line)P(id,'line-color',r.line);if(r.opacity!=null)P(id,'line-opacity',r.opacity);if(r.text)P(id,'text-color',r.text);if(r.halo)P(id,'text-halo-color',r.halo)}catch(e){}}if(NAMESHID)NAMES.forEach(function(id){try{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')}catch(e){}})}
+` : ''}function look(l){${layer ? 'lift(l);' : ''}for(var id in l){if(!map.getLayer(id))continue;var r=l[id];${layer ? 'if(NAMES.indexOf(id)>=0&&!r.hide){r=Object.assign({},r,{minZoom:null})}' : ''}try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)P(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')P(id,'fill-outline-color',r.fill);if(r.line)P(id,'line-color',r.line);if(r.opacity!=null)P(id,'line-opacity',r.opacity);if(r.text)P(id,'text-color',r.text);if(r.halo)P(id,'text-halo-color',r.halo)}catch(e){}}}
 map.on('style.load',function(){look(LOOK)});
 // A theme change that lands while tiles are still coming in is applied once they settle too
 // (map.loaded() is false whenever tiles are loading, which used to skip the new colours and
@@ -394,9 +397,10 @@ var engine=(${PIN_ENGINE_JS})(map,maplibregl,{tap:function(id){post({type:'tap',
 ${firstLook ? "CARDSET=INIT;box.addEventListener('touchstart',function(){if(SETTLE){SETTLE=0;try{map.stop()}catch(e){}}post({type:'touch'})},{passive:true});" : ''}
 // The part of the page that shows (the card drawn tall shows only its middle), in the canvas's own pixels.
 function band(c){var k=c.width/(box.clientWidth||1),vw=TALL?document.documentElement.clientWidth:box.clientWidth,vh=TALL?document.documentElement.clientHeight:box.clientHeight;return {x:Math.round((box.clientWidth-vw)/2*k),y:Math.round((box.clientHeight-vh)/2*k),w:Math.round(vw*k),h:Math.round(vh*k)}}
-// Place names in (the first time from none at all: they come in with the map's own fade for new words) or out, over ms.
-function names(on,ms){NAMES.forEach(function(id){if(!map.getLayer(id)||(LOOK[id]&&LOOK[id].hide))return;try{if(on&&NAMESHID){P(id,'text-opacity',1);map.setLayoutProperty(id,'visibility','visible');return}
-  map.setPaintProperty(id,'text-opacity-transition',{duration:ms||0,delay:0});map.setPaintProperty(id,'text-opacity',on?1:0)}catch(e){}});if(on)NAMESHID=false}
+// Place names (their words and dots) out or in again, over ms (the card's look on Back and a swipe): only ever see-through, never
+// hidden outright, which would make the map lay out every street tile anew.
+function names(on,ms){var t={duration:ms||0,delay:0};NAMES.forEach(function(id){if(!map.getLayer(id)||(LOOK[id]&&LOOK[id].hide))return;try{
+  map.setPaintProperty(id,'text-opacity-transition',t);map.setPaintProperty(id,'icon-opacity-transition',t);map.setPaintProperty(id,'text-opacity',on?1:0);map.setPaintProperty(id,'icon-opacity',on?1:0)}catch(e){}})}
 // The check-in zoom's push-in, on the card (v5): its pins keep their size on the screen as the page grows round them, on this page's own clock.
 function lensTick(){if(!LENS)return;var s=Math.pow(LENS.S,Math.max(0,PUSH(Date.now()-LENS.t0)));try{engine.lens(s)}catch(e){}LZ=Math.log(s)/Math.LN2;zoomClass();LENS.raf=requestAnimationFrame(lensTick)}
 // The full map a card grew into (VEIL): pins only, clipped to the card, the camera following the push-in, until unveiled.
