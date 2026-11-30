@@ -56,6 +56,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { useIsFocusedLater, useIsFocusedNow } from '@/lib/useIsFocused';
 import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, ZoomTargetBox, mapBridgeLinked, mapCloseClipOn, mapSettleOn, moveInLinked, setMoveInClosing, useMapBridge, useMapZoom } from '@/features/motion/moveIn';
 import { MAP_TALL_MARGIN, handMapMoveIn, mapMiddle } from '@/features/players/mapMoveIn';
+import { mapTimingFile, mapTimingMark, mapTimingNote, mapTimingStart } from '@/features/players/mapMoveInTiming';
 import { colors, radius, spacing } from '@/theme';
 
 const HEIGHT = CARD_HEIGHT;
@@ -812,16 +813,23 @@ export function NearbyMap(props: NearbyMapProps) {
   const dropBridge = (soft: boolean) => {
     if (!bridge || !bridgeUp) return;
     if (SIM_DRIVER) simLog(`[move-in] bridge swap ${soft ? 'painted' : 'now'}`);
+    mapTimingMark('swap', 'open');
+    if (!soft) mapTimingNote(mapStatus === 'painted' ? 'finger' : 'late');
     setBridgeUp(false);
     moveCover.value = soft && !still ? withTiming(0, { duration: BRIDGE_BAND_OUT_MS }) : 0;
-    const fill = () => { canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0); setCardPinsOn(false); };
+    const fill = () => {
+      canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0);
+      setCardPinsOn(false);
+      mapTimingMark('filled', 'open');
+      bridgeTimers.current.push(setTimeout(mapTimingFile, 300));
+    };
     if (!soft || still || !mapSettleOn()) { fill(); return; }
     // The glide first, with only the card's pins, then the place names and the rest of the pins where it lands: making every
     // court's pin while the camera moves held the map's page still for most of the glide (simulator, Nov 30), a jump.
     setSettling(true);
     camMoved.current = true;
     const to = { center: start.center, zoom: start.zoom ?? CITY_ZOOM };
-    bridgeTimers.current.push(setTimeout(() => { if (SIM_DRIVER) simLog('[move-in] settle'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
+    bridgeTimers.current.push(setTimeout(() => { if (SIM_DRIVER) simLog('[move-in] settle'); mapTimingMark('settle', 'open'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
     let filled = false;
     const fillOnce = () => { if (filled) return; filled = true; settleFill.current = null; fill(); setSettling(false); };
     settleFill.current = fillOnce;
@@ -831,6 +839,19 @@ export function NearbyMap(props: NearbyMapProps) {
   const settleFill = useRef<(() => void) | null>(null);
   const dropBridgeNow = useRef(dropBridge);
   dropBridgeNow.current = dropBridge;
+  // Its timing row (admins first: mapMoveInTiming), from the tap.
+  useEffect(() => {
+    if (!bridge || !moveIn) return undefined;
+    mapTimingStart('open', moveIn.at);
+    type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
+    const listen = (navigation as unknown as { addListener?: Listen }).addListener;
+    const offs = [
+      listen?.call(navigation, 'transitionStart', (e) => { if (!e?.data?.closing) mapTimingMark('start', 'open'); }),
+      listen?.call(navigation, 'transitionEnd', (e) => { if (!e?.data?.closing) mapTimingMark('landed', 'open'); }),
+    ];
+    return () => offs.forEach((off) => off?.());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (bridge && mapStatus === 'painted') mapTimingMark('painted', 'open'); }, [mapStatus]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!bridge || !bridgeUp) return undefined;
     const drawnNow = mapStatus === 'painted' || mapStatus === 'failed';
@@ -885,15 +906,18 @@ export function NearbyMap(props: NearbyMapProps) {
     if (!bridge || !moveIn) { onBack?.(); return; }
     if (closingNow.current) return;
     closingNow.current = true;
+    mapTimingStart('back');
+    if (camMoved.current && !still) mapTimingNote('moved');
     const go = () => {
       canvas.current?.cardLook(true, still ? 0 : BACK_LOOK_MS);
       cancelAnimation(moveCover);
       moveCover.value = still ? 1 : withTiming(1, { duration: BACK_LOOK_MS });
       const fold = mapCloseClipOn() && !!pagePic;
-      if (fold) foldT.value = still ? 1 : withTiming(1, { duration: BACK_FOLD_MS, easing: Easing.bezier(0.45, 0, 0.2, 1) });
+      if (fold) { mapTimingNote('fold'); foldT.value = still ? 1 : withTiming(1, { duration: BACK_FOLD_MS, easing: Easing.bezier(0.45, 0, 0.2, 1) }); }
       bridgeTimers.current.push(setTimeout(() => {
         if (mapCloseClipOn()) setMoveInClosing(true);
         if (SIM_DRIVER) simLog('[move-in] back go');
+        mapTimingMark('go', 'back');
         onBack?.();
         // Still here a moment later (nothing closed it): its own look again.
         bridgeTimers.current.push(setTimeout(() => { if (closingNow.current && shownNowRef.current) undoClose(); }, 500));
@@ -1410,7 +1434,12 @@ export function NearbyMap(props: NearbyMapProps) {
     if (!growsHere) return undefined;
     type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
     const parent = (navigation as unknown as { getParent?: () => { addListener?: Listen } | undefined }).getParent?.();
-    const off = parent?.addListener?.('transitionEnd', (e) => { if (!e?.data?.closing) setMoveInClosing(false); });
+    const off = parent?.addListener?.('transitionEnd', (e) => {
+      if (e?.data?.closing) return;
+      setMoveInClosing(false);
+      mapTimingMark('closed', 'back');
+      mapTimingFile();
+    });
     return () => off?.();
   }, [growsHere, navigation]);
   // Where the card was, for next time (mapModel's hint): only a centre from a real fix.
