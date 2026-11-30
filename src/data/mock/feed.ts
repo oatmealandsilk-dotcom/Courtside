@@ -4,6 +4,7 @@ import { CURRENT_USER_ID } from './users';
 import { DEMO_PARK } from './courts';
 import { PLAYED_TODAY_GLOW } from '@/features/places/playedToday';
 import { ACTIVITIES_LOOK, isGalleryLook } from '@/features/activity/feedLooks/activitiesLook';
+import { SIM_DRIVER } from '@/lib/simDriver';
 
 /** A demo park as a post's court tag. */
 const courtTag = (n: number) => { const c = DEMO_PARK(n); return { id: c.id, name: c.name ?? 'Public courts', lat: c.lat, lng: c.lng }; };
@@ -527,13 +528,27 @@ const allPosts: Post[] = [
  */
 const GALLERY_DEMO_POSTS = new Set(['p-june-photo', 'p-tomas-photo', 'p-nadia-photos', 'p-omar-photo', 'p-tomas-watch', 'p-nadia-watch']);
 const GALLERY_DEMO_COVERS = new Set(['p-sam-clip', 'p-court-1']);
-export const posts: Post[] = isGalleryLook(ACTIVITIES_LOOK) ? allPosts
+const shownPosts: Post[] = isGalleryLook(ACTIVITIES_LOOK) ? allPosts
   : allPosts.flatMap((p) => {
     if (GALLERY_DEMO_POSTS.has(p.id)) return [];
     if (!GALLERY_DEMO_COVERS.has(p.id)) return [p];
     const { thumbnailUrl: _cover, ...before } = p;
     return [before];
   });
+
+/**
+ * The simulator's pictures only (simDriver: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER=1 and
+ * EXPO_PUBLIC_SIM_PICTURES_LATER=1; nothing at all in a store build, an over-the-air update or the website): other
+ * people's sessions with a photo or clip posted 30 hours earlier, so the friends' activity opens on "who played" rows
+ * before its first picture, as the owner's own did (Nov 30, headingTweaks 4A's pictures: People you may know under the
+ * first activity with a photo). Every other build has the demo's posts exactly as above.
+ */
+const PICTURES_LATER = SIM_DRIVER && process.env.EXPO_PUBLIC_SIM_PICTURES_LATER === '1';
+const withPicture = (p: Post) => !!(p.imageUrl || p.imageUrls?.length || p.videoUrl || p.thumbnailUrl || p.mediaLabel);
+export const posts: Post[] = !PICTURES_LATER ? shownPosts
+  : shownPosts.map((p) => (p.session && p.authorId !== CURRENT_USER_ID && withPicture(p)
+    ? { ...p, createdAt: new Date(Date.parse(p.createdAt) - 30 * 3600_000).toISOString() }
+    : p));
 
 export const comments: Comment[] = [
   {

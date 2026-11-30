@@ -2,6 +2,7 @@ import type { CourtAccess } from '@/data/types';
 import { milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain, wordStartIndex } from '@/features/search/words';
+import { simMoved } from './simTown';
 
 /**
  * Demo courts: eight made-up parks around the demo player's city (Los
@@ -22,6 +23,8 @@ export interface DemoCourtRow {
 }
 
 const park = (n: number, name: string | null, lat: number, lng: number, courts: number, lit: boolean, surface: string | null, access?: { access: CourtAccess; book_url?: string }): DemoCourtRow[] => {
+  // (The simulator's pictures only, EXPO_PUBLIC_SIM_TOWN: round another city's middle, as here round Los Angeles'. simTown.)
+  ({ lat, lng } = simMoved(lat, lng));
   // A park's courts stand a few metres apart: the same ~250 m cell, so the map folds them into one pin with a count.
   const few = [[0, 0], [0.0003, 0.0002], [-0.0003, 0.0002], [0.0002, -0.0004], [-0.0002, -0.0004], [0.0004, 0.0005]];
   // A big club's rows of courts: five across, about 25 m apart, still in the one cell (the first stays on the spot).

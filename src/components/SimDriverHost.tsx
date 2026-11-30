@@ -87,6 +87,8 @@ export function SimDriverHost() {
       }),
       // Location off (Settings' "Use my location"): the Community card goes back to the profile's city.
       simAction('locoff', () => { void now.current.setLocationEnabled(false); }),
+      // Location on, as Settings' switch turns it on (the demo's account starts with it off): the card goes where you are.
+      simAction('locon', () => { void now.current.setLocationEnabled(true); }),
       // How Up to hit's check-in behaves from now on (simCheckIn): fix=ms, server=ms, shift=m, fail=1.
       simAction('checkin', (q) => {
         if (q.fix !== undefined) simCheckIn.fixMs = Number(q.fix) || 0;

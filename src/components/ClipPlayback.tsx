@@ -206,7 +206,9 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // The small copy plays as this page's own clip would: this page's sound and level, its pause, its 2×.
   useEffect(() => {
     if (!small) return;
-    try { small.audioMixingMode = 'auto'; } catch { /* an older player */ }
+    // Every clip of ours stops the person's music the same way (ClipVideo's 'doNotMix'); one that had given way to their
+    // music on its card (yieldsToMusic) plays here as this page's own clip would.
+    if (Platform.OS === 'ios') { try { small.audioMixingMode = 'doNotMix'; } catch { /* an older player */ } }
     try { small.volume = volume ?? 1; small.preservesPitch = true; small.playbackRate = rate; small.muted = soundOff; } catch { /* released */ }
     try { if (paused || !active) small.pause(); else if (AppState.currentState === 'active') small.play(); } catch { /* released */ }
   }, [small, soundOff, volume, rate, paused, active]);

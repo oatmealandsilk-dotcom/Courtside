@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { VideoPlayer } from 'expo-video';
 
 import type { MediaCrop } from '@/data/types';
@@ -157,7 +158,7 @@ export function stepUp(uri: string) {
   tellLoan();
 }
 /**
- * The small copy goes back to its card: silent again, mixing with other sound again (a card never stops music), and its
+ * The small copy goes back to its card: silent again, with every clip's sound rule again (ClipVideo's 'doNotMix'), and its
  * card's own player code in charge again (it holds it still until its card plays on). After a step-up, or when the reel
  * closes or moves on before one. A reel that closed before stepping up keeps its card off the sharp player a little
  * longer (its page's last moments still report it).
@@ -167,7 +168,7 @@ export function endLoan() {
   if (!was) return;
   loan = null;
   try { was.player.muted = true; was.player.volume = 1; } catch { /* released */ }
-  try { was.player.audioMixingMode = 'mixWithOthers'; } catch { /* an older player */ }
+  if (Platform.OS === 'ios') { try { was.player.audioMixingMode = 'doNotMix'; } catch { /* an older player */ } }
   if (beforeSharp.has(was.postId)) setTimeout(() => { if (loan?.postId !== was.postId && beforeSharp.delete(was.postId)) tellLoan(); }, LAND_MS + 600);
   tellLoan();
 }
