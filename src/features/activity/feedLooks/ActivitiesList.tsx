@@ -40,7 +40,7 @@ import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { useClipPrimer, type PrimeTarget } from '@/features/feed/preloadMore';
 import type { PrimeLimits } from '@/features/feed/clipPrimer';
 import { linkState, onLinkChange } from '@/lib/netSpeed';
-import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
+import { awaitsSharp, handReelIds, lendSmall, lentBy, onClipCovered, onClipPlaying, onLoanChange, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
@@ -532,12 +532,20 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   // lands on exactly the reel's frame: iOS takes this card's picture as the shrink starts, before any seek could show.
   // Until this card plays on again (its own player, sent to that frame as Back was pressed, plays on from it).
   const [backFrom, setBackFrom] = useState<VideoPlayer | null>(null);
+  // A reel showing this card's own small copy (reelHandOver's loan): the back view takes its sharp player ahead, while it is
+  // still and out of sight (ClipPlayback), so nothing new is attached as it steps up; the card follows the reel's moments
+  // only once it has. Closed before the step-up, the back view lets go of it again: the card shows its own small copy,
+  // the very picture the reel was showing.
+  const beforeSharp = useSyncExternalStore(onLoanChange, () => awaitsSharp(post.id), () => false);
+  const lent = useSyncExternalStore(onLoanChange, () => lentBy(post.id), () => false);
+  useEffect(() => { if (beforeSharp && !lent) setBackFrom(null); }, [beforeSharp, lent]);
   useEffect(() => onClipPlaying((uri, from) => {
     if (uri !== post.videoUrl || liveNow.current || !reelCovers(post.id) || from === own.current?.player) return;
+    if (SIM_DRIVER) simLog(`[card] back view takes the reel's player ${post.id}${awaitsSharp(post.id) ? ' (before the step-up)' : ''}`);
     setBackFrom(from);
   }), [post.id, post.videoUrl]);
   useEffect(() => onClipCovered((uri, time, from) => {
-    if (uri !== post.videoUrl || liveNow.current || !reelCovers(post.id)) return;
+    if (uri !== post.videoUrl || liveNow.current || !reelCovers(post.id) || awaitsSharp(post.id)) return;
     try {
       const p = own.current?.player;
       if (p && from !== p && Math.abs(p.currentTime - time) > 0.05) p.currentTime = time;
@@ -707,20 +715,29 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const align = useMemo(() => (clip ? reelPictureRect(screenW, screenH, aspect, landscape, post.crop) : undefined), [clip, screenW, screenH, aspect, landscape, post.crop]);
   const openClipHere = (zoomNow: boolean) => {
     // Playing here: the reel carries on from this very moment (clipResume), once its player has it.
-    const carry = (): ReelBridge | null => {
+    const carry = (moving = true): ReelBridge | null => {
       const uri = post.videoUrl;
       if (!uri) return null;
       const bridge: ReelBridge = { uri, player: null, cover: post.thumbnailUrl ?? post.imageUrl ?? null, landscape, crop: post.crop };
       if (playNow.current !== 2) return bridge;
+      const player = clipRef.current?.player ?? null;
+      // Playing the small copy and moving in: never stopped. The reel shows this very player, playing on with the reel's
+      // sound, until its own sharp player has the same moment (reelHandOver's lendSmall, ClipPlayback's step-up).
+      if (moving && post.previewUrl && player) {
+        let now: number | undefined;
+        try { now = player.currentTime; } catch { now = undefined; }
+        if (now !== undefined && now > 0) noteLeft(uri, now, CARRY_MS);
+        lendSmall(post.id, uri, player);
+        return { ...bridge, player, small: true };
+      }
       // Held on the very frame on show: the reel grows out of it (its bridge shows this player) and carries on from it.
       let at: number | undefined;
-      const player = clipRef.current?.player ?? null;
       try { player?.pause(); at = player?.currentTime; } catch { at = undefined; }
       if (at !== undefined && at > 0) noteLeft(uri, at, CARRY_MS);
-      return { ...bridge, player, small: !!post.previewUrl };
+      return { ...bridge, player };
     };
     // Not moving in for this person: the reel opens exactly as before.
-    if (!zoomNow && !zoom) { carry(); onOpenClip(post.id); return true; }
+    if (!zoomNow && !zoom) { carry(false); onOpenClip(post.id); return true; }
     const ok = onTapClip(post.id, zoomNow, zoom, carry);
     // Moving in from a card with no player of its own: it shows the reel's, for the shrink back (ReelBack).
     if (ok && zoomNow && playNow.current === 0 && Platform.OS === 'ios') setReelBack(true);

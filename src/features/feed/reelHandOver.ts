@@ -20,8 +20,8 @@ export interface ReelBridge {
   uri: string;
   player: VideoPlayer | null;
   /**
-   * The card's player played the clip's small copy (lib/previewCopy), not `uri`: the reel's own player starts its sharp
-   * file from nothing (it is not on the phone yet), so the bridge may wait longer for it (app/reel.tsx).
+   * The card's player was playing the clip's small copy (lib/previewCopy), not `uri`, and is lent to the reel still
+   * playing (lendSmall below): the reel's page shows it until its own sharp player steps up (app/reel.tsx, ClipPlayback).
    */
   small?: boolean;
   cover: string | null;
@@ -100,3 +100,80 @@ export function onClipPlaying(fn: (uri: string, from: VideoPlayer) => void): () 
 const frameListeners = new Set<(uri: string) => void>();
 export function noteClipFirstFrame(uri: string) { frameListeners.forEach((fn) => fn(uri)); }
 export function onClipFirstFrame(fn: (uri: string) => void): () => void { frameListeners.add(fn); return () => { frameListeners.delete(fn); }; }
+
+/*
+ * The small copy's step-up, Instagram's way (Nov 30, coordinator for the owner: "the picture never stops"). A card that
+ * was playing the clip's small copy (lib/previewCopy) lends that very player, still playing, to the reel it grows into:
+ * the reel shows it (ClipPlayback's small layer) with the reel's sound, while the reel's own player loads the sharp file
+ * underneath, silent, and is brought to the same moment. Once the two are within a frame of each other and the sharp
+ * one has a second in hand, the sharp one is heard and seen and the small one is let go (a short crossfade of two
+ * identical moments). On a slow link the small copy simply plays on until then. Back before that: the small copy is
+ * handed back to its card (it holds still for the shrink, as the reel's own clip does today), and the card never
+ * follows the sharp player it never showed.
+ */
+export interface SmallLoan {
+  /** The card's post, and its clip's sharp address (what the reel's own player plays). */
+  postId: string;
+  uri: string;
+  /** The card's player, playing the small copy. */
+  player: VideoPlayer;
+  /** Set once the sharp player has taken over: the small layer leaves (it is handed back a moment later). */
+  steppedUp?: boolean;
+  /** A reel page has it on show (ClipPlayback): until then, one that never opens hands it back on its own. */
+  taken?: boolean;
+}
+let loan: SmallLoan | null = null;
+/** A loan no reel page took this soon (the reel never opened) goes back to its card. */
+const UNTAKEN_MS = 3000;
+const loanListeners = new Set<() => void>();
+const tellLoan = () => loanListeners.forEach((fn) => fn());
+/** Posts whose card lent its small copy and whose reel has not stepped up yet: the card ignores the reel's sharp player. */
+const beforeSharp = new Set<string>();
+
+/** At the tap: the card's playing small copy goes to the reel (ActivitiesList's carry). */
+export function lendSmall(postId: string, uri: string, player: VideoPlayer) {
+  if (loan && loan.player !== player) endLoan();
+  const mine: SmallLoan = { postId, uri, player };
+  loan = mine;
+  beforeSharp.add(postId);
+  tellLoan();
+  setTimeout(() => { if (loan && loan.player === mine.player && !loan.taken) endLoan(); }, UNTAKEN_MS);
+}
+/** A reel page shows the lent small copy now. */
+export function takeLoan(uri: string) { if (loan && loan.uri === uri) loan.taken = true; }
+/** The loan for the reel page playing `uri` (null: none, or already stepped up and leaving). */
+export const loanFor = (uri: string): SmallLoan | null => (loan && loan.uri === uri ? loan : null);
+/** Whether post `id`'s card has its small copy lent to a reel now. */
+export const lentBy = (id: string): boolean => loan?.postId === id;
+/** Whether `player` is lent to a reel now: its card's own player code leaves it alone (ClipVideo). */
+export const reelBorrows = (player: VideoPlayer | null | undefined): boolean => !!player && loan?.player === player;
+/** Whether post `id`'s reel is still showing its card's small copy (the card does not follow the reel's sharp player). */
+export const awaitsSharp = (id: string): boolean => beforeSharp.has(id);
+/** The sharp player has taken over (ClipPlayback): the small layer leaves now; endLoan follows once it has. */
+export function stepUp(uri: string) {
+  if (!loan || loan.uri !== uri || loan.steppedUp) return;
+  loan = { ...loan, steppedUp: true };
+  beforeSharp.delete(loan.postId);
+  tellLoan();
+}
+/**
+ * The small copy goes back to its card: silent again, mixing with other sound again (a card never stops music), and its
+ * card's own player code in charge again (it holds it still until its card plays on). After a step-up, or when the reel
+ * closes or moves on before one. A reel that closed before stepping up keeps its card off the sharp player a little
+ * longer (its page's last moments still report it).
+ */
+export function endLoan() {
+  const was = loan;
+  if (!was) return;
+  loan = null;
+  try { was.player.muted = true; was.player.volume = 1; } catch { /* released */ }
+  try { was.player.audioMixingMode = 'mixWithOthers'; } catch { /* an older player */ }
+  if (beforeSharp.has(was.postId)) setTimeout(() => { if (loan?.postId !== was.postId && beforeSharp.delete(was.postId)) tellLoan(); }, LAND_MS + 600);
+  tellLoan();
+}
+export function onLoanChange(fn: () => void): () => void { loanListeners.add(fn); return () => { loanListeners.delete(fn); }; }
+
+/** The reel's small layer has its first frame on screen: the bridge over the reel can lift (app/reel.tsx). */
+const smallShownListeners = new Set<(uri: string) => void>();
+export function noteSmallShown(uri: string) { smallShownListeners.forEach((fn) => fn(uri)); }
+export function onSmallShown(fn: (uri: string) => void): () => void { smallShownListeners.add(fn); return () => { smallShownListeners.delete(fn); }; }

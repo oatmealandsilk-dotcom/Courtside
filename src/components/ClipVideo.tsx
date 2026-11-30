@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { VideoView, createVideoPlayer, type SurfaceType, type VideoPlayer } from 'expo-video';
 import { videoSource } from '@/lib/videoSource';
@@ -6,7 +6,7 @@ import { linkState, noteClipLoad } from '@/lib/netSpeed';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
 import { useWindowsHeld } from '@/features/feed/feedWindows';
 import { forgetLeft, noteLeft, peekLeft, takeLeft } from '@/features/feed/clipResume';
-import { RELEASE_LATER_MS, noteClipCovered, noteClipFirstFrame, noteClipPlaying, reelHoldsPlayers } from '@/features/feed/reelHandOver';
+import { RELEASE_LATER_MS, noteClipCovered, noteClipFirstFrame, noteClipPlaying, onLoanChange, reelBorrows, reelHoldsPlayers } from '@/features/feed/reelHandOver';
 import { usePageLeaving } from '@/features/feed/pageLeaving';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import {
@@ -122,6 +122,11 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     if (SIM_DRIVER) simLog(`[clip] player made ${uri.split('/').pop()}`);
     return p;
   }, [uri]);
+  // Lent to a reel it grew into, still playing (a feed card's small copy: features/feed/reelHandOver): the reel is in
+  // charge of it until it hands it back, so nothing here pauses, silences or restarts it meanwhile. Handed back, it is
+  // held where it stands, as a covered clip is, and plays on from there when its card does.
+  const borrowed = useSyncExternalStore(onLoanChange, () => reelBorrows(player), () => false);
+  const wasBorrowed = useRef(false);
   // Whether this clip's opening was on the phone before this player asked for it (primed ahead,
   // or fetched by an earlier page this session): read once, as the player is made, so its own
   // fetch never counts (features/feed/quickStart).
@@ -146,6 +151,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   const latestGone = useRef(onGone);
   latestGone.current = onGone;
   useEffect(() => () => {
+    const free = () => { if (SIM_DRIVER) simLog(`[clip] player freed ${uri.split('/').pop()}`); try { player.release(); } catch { /* already freed */ } };
+    // Still lent to a reel (features/feed/reelHandOver): left playing there, and let go only once it is handed back.
+    if (reelBorrows(player)) { const off = onLoanChange(() => { if (!reelBorrows(player)) { off(); try { player.pause(); } catch { /* freed */ } if (reelHoldsPlayers()) setTimeout(free, RELEASE_LATER_MS); else free(); } }); latestGone.current?.(); return; }
     // Freed while it was the clip on screen (the feed rebuilt its pages, or a
     // page above yours went away): its spot is kept, so the player built in
     // its place carries on from there rather than starting over.
@@ -153,7 +161,6 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     try { player.muted = true; player.pause(); } catch { /* already freed */ }
     // A moved-in reel shrinking back (features/feed/reelHandOver): its picture keeps this player's last frame until it has
     // landed, so the player is let go a moment later rather than leaving a blank page to shrink. Silent and still already.
-    const free = () => { if (SIM_DRIVER) simLog(`[clip] player freed ${uri.split('/').pop()}`); try { player.release(); } catch { /* already freed */ } };
     if (reelHoldsPlayers()) setTimeout(free, RELEASE_LATER_MS); else free();
     // The feed shows the page's cover again if it is rebuilt: a new player starts its fetch from nothing.
     latestGone.current?.();
@@ -279,8 +286,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   }, [player, trimStart]); // eslint-disable-line react-hooks/exhaustive-deps
   // A clip that is not the one on screen is silent, whatever it was asked for.
   useEffect(() => {
+    if (borrowed) return;
     safely(() => { player.muted = muted || !active; });
-  }, [player, muted, active]);
+  }, [player, muted, active, borrowed]);
   // Speed keeps the voice's pitch; a level under full is the author's choice, silence is `muted`.
   // On an iPhone, giving the player a speed also sets it playing (the phone's
   // player treats any speed above zero as "play"): a clip built while it was
@@ -293,7 +301,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     safely(() => {
       player.preservesPitch = true;
       const rate = speed ?? 1;
-      if (player.playbackRate === rate) return;
+      if (player.playbackRate === rate || reelBorrows(player)) return;
       player.playbackRate = rate;
       if (!wantPlay.current || !started.current || away()) player.pause();
     });
@@ -340,9 +348,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // Not while the app is out of the front: the wish is kept, and coming
     // back (below) starts it. A clip that finished loading just after you
     // left must not start playing behind the phone's home screen.
-    if (started.current || away()) return;
+    if (started.current || away() || reelBorrows(player)) return;
     started.current = true;
-    for (const other of livePlayers) if (other !== player) { try { other.pause(); } catch { /* released */ } }
+    for (const other of livePlayers) if (other !== player && !reelBorrows(other)) { try { other.pause(); } catch { /* released */ } }
     if (playFromHere.current) {
       playFromHere.current = false;
       quickFrom.current = 0;
@@ -387,6 +395,16 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     return () => { if (confirm) clearTimeout(confirm); sub.remove(); };
   }, [player]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (borrowed) { wasBorrowed.current = true; return; }
+    if (wasBorrowed.current) {
+      // Handed back by the reel: held where it stands (a covered clip), on from there when its card plays.
+      wasBorrowed.current = false;
+      if (started.current) playFromHere.current = true;
+      started.current = false;
+      wantPlay.current = false;
+      quickFrom.current = 0;
+      safely(() => player.pause());
+    }
     if (active && !paused) {
       if (!wantPlay.current) wantedAt.current = Date.now();
       wantPlay.current = true;
@@ -426,7 +444,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // never take the pause down with it, or the clip plays on after the swipe.
       safely(() => player.pause());
     }
-  }, [player, active, paused, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [player, active, paused, trimStart, onTop, leaving, borrowed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { livePlayers.add(player); return () => { livePlayers.delete(player); }; }, [player]);
   // The app leaves the front (home, lock, the app switcher, Control Centre, a
   // call): the clip stops right there, picture and sound, where it stood.
@@ -437,9 +455,10 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background' || state === 'inactive') { quickFrom.current = 0; safely(() => player.pause()); return; }
-      if (state !== 'active' || !wantPlay.current) return;
+      // Lent to a reel: the reel plays it on again (ClipPlayback).
+      if (state !== 'active' || !wantPlay.current || reelBorrows(player)) return;
       if (!started.current) { if (readyRef.current) begin.current(); else checkNow.current(); return; }
-      for (const other of livePlayers) if (other !== player) { try { other.pause(); } catch { /* released */ } }
+      for (const other of livePlayers) if (other !== player && !reelBorrows(other)) { try { other.pause(); } catch { /* released */ } }
       safely(() => player.play());
     });
     return () => sub.remove();

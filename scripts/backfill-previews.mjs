@@ -160,7 +160,8 @@ async function upload(file, path) {
     throw new Error(`upload ${res.status} ${text.slice(0, 200)}`);
   }
   try {
-    run('npx', ['supabase', 'storage', 'cp', file, `ss:///media/${path}`, '--linked', '--cache-control', `max-age=${YEAR}`, '--content-type', 'video/mp4']);
+    // `storage` is still an experimental command group in the CLI (2.117): without the flag it refuses to run.
+    run('npx', ['supabase', 'storage', 'cp', file, `ss:///media/${path}`, '--linked', '--experimental', '--cache-control', `max-age=${YEAR}`, '--content-type', 'video/mp4']);
     return 'sent';
   } catch (error) {
     if (/Duplicate|already exists|409/i.test(String(error.message))) return 'already there';

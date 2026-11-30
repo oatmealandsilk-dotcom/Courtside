@@ -1,6 +1,7 @@
-import React, { useCallback, useContext, useEffect, useRef, useState, memo } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, memo } from 'react';
 import { useSoundMuted } from '@/features/feed/sound';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { VideoView } from 'expo-video';
 import * as haptics from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -10,8 +11,10 @@ import { GlassFill, liquidGlass } from '@/components/ui/Glass';
 import { useRestKey } from '@/components/ui/restMotion';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 
-import { ClipVideo } from './ClipVideo';
-import { noteReelClipReady } from '@/features/feed/reelHandOver';
+import { ClipVideo, type ClipVideoHandle } from './ClipVideo';
+import { endLoan, loanFor, noteClipPlaying, noteReelClipReady, noteSmallShown, onLoanChange, stepUp, takeLoan } from '@/features/feed/reelHandOver';
+import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
+import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { moveInSwallowsTap } from '@/features/motion/moveIn';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
@@ -67,6 +70,19 @@ const POP_SHOWN = { opacity: 1, transform: [{ scale: 1 }] };
 const SPIN_AFTER_MS = 2200;
 /** The cover leaves as the clip's own first frame takes its place: a short fade, never a cut. */
 const POSTER_OUT = FadeOut.duration(160);
+
+/*
+ * The step-up (features/feed/reelHandOver's loan): a reel grown out of a card that was playing the clip's small copy
+ * shows that very player, playing on with this page's sound, over its own player, which loads the sharp file silently
+ * underneath. Every STEP_TICK_MS the two are compared: too far apart (STEP_SEEK_S), the sharp one jumps a little ahead
+ * and waits there for the small one; closer, its rate is eased until it is within STEP_IN_S (a frame); then, with a
+ * second in hand, it is heard and the small layer is taken off it (two identical moments), and the small copy goes back
+ * to its card. Nothing waits on it: on a slow link the small copy simply plays on.
+ */
+const STEP_TICK_MS = 33;
+const STEP_SEEK_S = 0.6;
+const STEP_IN_S = 0.03;
+const STEP_HAND_S = 1;
 
 /**
  * A clip in the feed on a phone: plays itself when it is the page on screen,
@@ -164,6 +180,148 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // Sound on, the way a feed on a phone should be; a tap on the disc mutes it.
   // Sound is one switch for every clip; a clip posted without sound stays silent regardless.
   const [muted, setMuted] = useSoundMuted();
+  // The card's small copy lent to this page (moved in out of a card that was playing it), until the sharp file steps up.
+  const loan = useSyncExternalStore(onLoanChange, () => loanFor(uri), () => null);
+  const small = loan && !loan.steppedUp ? loan.player : null;
+  const clipRef = useRef<ClipVideoHandle>(null);
+  const soundOff = muted || silent || !active;
+  const soundOffNow = useRef(soundOff);
+  soundOffNow.current = soundOff;
+  const rate = (speed ?? 1) * (fast ? 2 : 1);
+  const rateNow = useRef(rate);
+  rateNow.current = rate;
+  const activeNow = useRef(active);
+  activeNow.current = active;
+  const volumeNow = useRef(volume);
+  volumeNow.current = volume;
+  const shownLoan = useRef(false);
+  useEffect(() => {
+    if (!small) return;
+    takeLoan(uri);
+    if (active) shownLoan.current = true;
+  }, [small, uri, active]);
+  // Swiped on (or the page went) before the step-up: the small copy goes back to its card.
+  useEffect(() => { if (small && !active && shownLoan.current) endLoan(); }, [small, active]);
+  useEffect(() => () => { const l = loanFor(uri); if (l && !l.steppedUp) endLoan(); }, [uri]);
+  // The small copy plays as this page's own clip would: this page's sound and level, its pause, its 2×.
+  useEffect(() => {
+    if (!small) return;
+    try { small.audioMixingMode = 'auto'; } catch { /* an older player */ }
+    try { small.volume = volume ?? 1; small.preservesPitch = true; small.playbackRate = rate; small.muted = soundOff; } catch { /* released */ }
+    try { if (paused || !active) small.pause(); else if (AppState.currentState === 'active') small.play(); } catch { /* released */ }
+  }, [small, soundOff, volume, rate, paused, active]);
+  // Back in front after leaving the app: on again (its card's own code leaves a lent player alone).
+  useEffect(() => {
+    if (!small) return undefined;
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active' && activeNow.current && !pausedNow.current) { try { small.play(); } catch { /* released */ } } });
+    return () => sub.remove();
+  }, [small]);
+  useEffect(() => {
+    if (!small || !active) return undefined;
+    const sharpOf = () => clipRef.current?.player ?? null;
+    const startedAt = Date.now();
+    let lead = 0.35;
+    let waitUntil = 0;
+    let over = false;
+    let seeks = 0;
+    let lastNote = 0;
+    // The card's back view (for Back's shrink) takes this player once, the moment it first plays, held still meanwhile:
+    // a view taking a player while it plays stalled it for seconds in the simulator (Nov 30), as today's reel never does
+    // (its bridge holds its player still as the card takes it). Out of sight under the small copy, so nothing shows.
+    let handed = false;
+    let resume: ReturnType<typeof setTimeout> | null = null;
+    // Its rate is only ever changed when it must (each change is work for the phone's player).
+    let setRate = rateNow.current;
+    const rateTo = (sharp: NonNullable<ReturnType<typeof sharpOf>>, next: number) => {
+      const r = Math.round(next * 10) / 10;
+      if (Math.abs(r - setRate) < 0.05) return;
+      setRate = r;
+      try { sharp.playbackRate = r; } catch { /* released */ }
+    };
+    const tick = () => {
+      if (over) return;
+      let at = 0;
+      try { at = small.currentTime; } catch { return; }
+      // This page's line follows the small copy meanwhile.
+      const end0 = trimEnd ?? (() => { try { return small.duration; } catch { return 0; } })();
+      const len = Math.max(0.01, (end0 || 0) - (trimStart ?? 0));
+      if (end0) onProgress(Math.max(0, Math.min(1, (at - (trimStart ?? 0)) / len)), at - (trimStart ?? 0), len);
+      const sharp = sharpOf();
+      if (SIM_DRIVER && Date.now() - lastNote > 500) {
+        lastNote = Date.now();
+        let st = 'none';
+        try { if (sharp) st = `${sharp.status} ${sharp.playing ? 'playing' : 'still'} at ${sharp.currentTime.toFixed(2)} in hand to ${sharp.bufferedPosition.toFixed(2)} rate ${sharp.playbackRate.toFixed(2)}`; } catch { st = 'gone'; }
+        simLog(`[step-up] small ${at.toFixed(2)}${(() => { try { return small.muted || small.volume === 0 ? ' (silent)' : ' (heard)'; } catch { return ''; } })()} sharp ${st}${(() => { try { return sharp?.muted || sharp?.volume === 0 ? ' (silent)' : ' (heard)'; } catch { return ''; } })()}${pausedNow.current ? ' paused' : ''}`);
+      }
+      if (!sharp || pausedNow.current || AppState.currentState !== 'active') return;
+      let status = ''; let t = 0; let inHand = 0; let playing = false; let length = 0;
+      try { status = sharp.status; t = sharp.currentTime; inHand = sharp.bufferedPosition; playing = sharp.playing; length = sharp.duration; } catch { return; }
+      // Until it starts, it is told where the small copy is, so it loads and starts from there.
+      if (!playing) { noteLeft(uri, at + 0.3, CARRY_MS); return; }
+      if (status !== 'readyToPlay' || Date.now() < waitUntil) return;
+      if (!handed) {
+        handed = true;
+        try { sharp.pause(); } catch { /* released */ }
+        noteClipPlaying(uri, sharp);
+        resume = setTimeout(() => { resume = null; if (!over) { try { sharp.play(); } catch { /* released */ } } }, 350);
+        waitUntil = Date.now() + 450;
+        if (SIM_DRIVER) simLog('[step-up] the card takes the sharp player, held still a moment');
+        return;
+      }
+      const end = trimEnd ?? length;
+      const d = t - at;
+      if (Math.abs(d) > STEP_SEEK_S) {
+        const target = at + lead;
+        if (end && target > end - 0.6) return;
+        rateTo(sharp, rateNow.current);
+        try { sharp.currentTime = target; } catch { return; }
+        seeks += 1;
+        lead = Math.min(1.5, lead + 0.15);
+        waitUntil = Date.now() + 250;
+        if (SIM_DRIVER) simLog(`[step-up] seek ${seeks} sharp ${t.toFixed(2)} small ${at.toFixed(2)} to ${target.toFixed(2)}`);
+        return;
+      }
+      if (Math.abs(d) > STEP_IN_S) { rateTo(sharp, rateNow.current * Math.max(0.5, Math.min(1.5, 1 - d * 3))); return; }
+      rateTo(sharp, rateNow.current);
+      if (inHand - t < STEP_HAND_S && !(end && inHand >= end - 0.05)) return;
+      // Within a frame, with a second in hand: heard and seen now, in the same moment the small copy goes quiet. By level,
+      // not by muting: both already play their sound (the sharp one at level 0), so nothing in the phone's sound path
+      // has to start or stop at this moment, only the two levels swap.
+      over = true;
+      try { sharp.volume = volumeNow.current ?? 1; small.volume = 0; } catch { /* released */ }
+      if (SIM_DRIVER) simLog(`[step-up] up after ${Date.now() - startedAt} ms sharp ${t.toFixed(3)} small ${at.toFixed(3)} in hand to ${inHand.toFixed(2)} seeks ${seeks}: levels sharp ${sharp.muted ? 'muted' : sharp.volume.toFixed(2)}, small ${small.muted ? 'muted' : small.volume.toFixed(2)}`);
+      stepUp(uri);
+      setTimeout(endLoan, 200);
+      // For two seconds after it the sharp player is watched: one whose clock stands still while it should be playing
+      // (the simulator showed a few seconds of that, Nov 30) is set going again where it stands.
+      let k = 0;
+      let lastT = t;
+      let stillSince = Date.now();
+      const watch = setInterval(() => {
+        k += 1;
+        try {
+          const now = sharp.currentTime;
+          const should = sharp.playing && activeNow.current && !pausedNow.current && AppState.currentState === 'active';
+          if (Math.abs(now - lastT) > 0.02 || !should) { lastT = now; stillSince = Date.now(); }
+          else if (Date.now() - stillSince > 300) {
+            stillSince = Date.now();
+            sharp.currentTime = now;
+            sharp.play();
+            if (SIM_DRIVER) simLog(`[step-up] the sharp player stood still at ${now.toFixed(2)}: set going again`);
+          }
+          if (SIM_DRIVER && k % 5 === 0) simLog(`[step-up] after +${k * 100} ms sharp ${sharp.status} ${sharp.playing ? 'playing' : 'still'} at ${now.toFixed(2)} in hand to ${sharp.bufferedPosition.toFixed(2)}`);
+        } catch { clearInterval(watch); }
+        if (k >= 20) clearInterval(watch);
+      }, 100);
+    };
+    const timer = setInterval(tick, STEP_TICK_MS);
+    return () => {
+      clearInterval(timer);
+      if (resume) clearTimeout(resume);
+      const sharp = sharpOf();
+      try { if (sharp) sharp.playbackRate = rateNow.current; } catch { /* released */ }
+    };
+  }, [small, active, uri, trimStart, trimEnd]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastTap = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Swiped away or covered, a pause is forgotten; held still under a page
@@ -253,7 +411,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // disc), from the moment the page is built until the clip can play: a page whose clip is still
   // fetching looks whole, never blank. The Feed fetches covers ten pages ahead (postersAhead), so
   // it is already on the phone. Inside the crop, so it sits exactly where the picture will.
-  const posterLayer = !ready && poster ? (
+  // The card's small copy, playing, over this page's own player until the step-up: then simply taken away, the sharp one
+  // under it at the same moment (no fade: a fading layer could outstay the small copy's playing and show it still).
+  const smallLayer = small ? (
+    <VideoView key="small" player={small} style={StyleSheet.absoluteFill} pointerEvents="none" contentFit={letterbox ? 'contain' : fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={() => noteSmallShown(uri)} />
+  ) : null;
+  const posterLayer = !ready && poster && !small ? (
     <Animated.View key="poster" exiting={POSTER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
       <ExpoImage accessibilityIgnoresInvertColors source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit={letterbox ? 'contain' : fit} cachePolicy="memory-disk" />
     </Animated.View>
@@ -262,18 +425,20 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
     <View style={StyleSheet.absoluteFill}>
       {letterbox ? (
         <View style={styles.wideFrame}><View style={cropLayer(crop)}>
-          <ClipVideo uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit="contain" trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          <ClipVideo ref={clipRef} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit="contain" trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={small ? 0 : volume} onProgress={small ? undefined : onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          {smallLayer}
           {posterLayer}
         </View></View>
       ) : (
         <View style={cropLayer(crop)}>
-          <ClipVideo uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          <ClipVideo ref={clipRef} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={small ? 0 : volume} onProgress={small ? undefined : onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          {smallLayer}
           {posterLayer}
         </View>
       )}
       {/* Over the picture, under the disc: the top shade darkens the video, never the disc. */}
       {discInk && !bare ? <ShadeGradient pointerEvents="none" colors={TOP_SHADE.colors} locations={TOP_SHADE.locations} style={[styles.topShade, { height: insets.top + TOP_SHADE.below }]} /> : null}
-      {spin && !ready && active ? <View pointerEvents="none" style={styles.centre}><CourtSpinner ink={discInk ?? 'white'} /></View> : null}
+      {spin && !ready && active && !small ? <View pointerEvents="none" style={styles.centre}><CourtSpinner ink={discInk ?? 'white'} /></View> : null}
       <View pointerEvents="none" style={[styles.fastWrap, { top: insets.top + drop + 24 }]}>
         <Pop on={fast}>
           <View style={styles.fastPill}><Ionicons name="play-forward" size={13} color="white" /><Text style={styles.fastText}>2×</Text></View>
