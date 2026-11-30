@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -18,7 +18,7 @@ import { BAR_RECEDE } from '@/features/compose/createMenu';
 import { LENS_TABS } from '@/features/navigation/barLens';
 import { useFeedOnPicture, useRowOnFeed } from '@/features/navigation/barOverMedia';
 import { barCompact } from '@/features/navigation/barShrink';
-import { NATIVE_BAR, NEW_BAR, nativeBarRoom, nativeBarSetup } from '@/features/navigation/tabBarLook';
+import { NATIVE_BAR, NEW_BAR, nativeBarRoom, nativeBarSetup, nativeBarWord } from '@/features/navigation/tabBarLook';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { brandShadow } from '@/theme/fillMode';
 import { darkColors, themes, useTheme } from '@/theme/ThemeProvider';
@@ -31,7 +31,8 @@ import { DISCOVER } from '@/features/community/communityMapLook';
  * The animation especially"; Nov 28, his pick: "Apples own bottom bar"; barLens's useBarApple, admins first, iPhones with
  * Liquid Glass only). The bar itself is the phone's: its Liquid Glass, the lens that lifts, slides and settles on a tab
  * switch, the press and slide along it, all drawn by iOS (react-native-screens' Tabs, a UITabBarController; already in
- * the app's native build). Its words at 9 points (tabBarLook's NATIVE_BUBBLE 'small', his Nov 4 "smaller words").
+ * the app's native build). Its words at 9 points (tabBarLook's NATIVE_BUBBLE 'small', his Nov 4 "smaller words"; on iOS
+ * 26 a little smaller, just enough to stay whole there: nativeBarWord).
  *
  * Only the bar: the four tabs' pages stay where they are (TabsPager, the sideways swipe between them, the pages
  * opened over them), and the phone's tab controller holds four empty, see-through pages of its own in a box
@@ -65,6 +66,8 @@ const SYMBOLS: Record<string, [string, string]> = {
 /** The middle place, under our round +: a tab that is never opened (preventNativeSelection). */
 const CREATE_KEY = 'create';
 const PX = PixelRatio.get();
+/** The iPhone's iOS version's first number (26 on iOS 26.6.1): iOS 26 needs smaller words to keep them whole (tabBarLook's nativeBarWord). */
+const IOS_MAJOR = Platform.OS === 'ios' ? parseInt(String(Platform.Version), 10) || 0 : 0;
 
 /** Each tab's icon for Apple's bar, as it rests and as it is lit. */
 export type NativeIcons = Readonly<Record<string, { icon: PlatformIconIOS; selected: PlatformIconIOS }>>;
@@ -247,8 +250,9 @@ export const NativeBar = React.memo(function NativeBar({
   const idle = media ? withAlpha(c.onMedia, 0.92) : c.text;
   const ground = media ? (darkPage ? c.bg : darkColors.bg) : c.bg;
   // One look for every place (a tab item's look is the whole bar's while that tab is lit), made again only when its colours change.
-  // A set word size keeps Apple's own weights: medium at rest, semibold lit.
-  const word = setup.word;
+  // A set word size keeps Apple's own weights: medium at rest, semibold lit. On iOS 26 a little smaller, just enough for
+  // its bar to keep every word whole (Nov 30, owner's iPhone: "Com…", "Disc…", "Coa…"); iOS 27 and later unchanged.
+  const word = nativeBarWord(width, IOS_MAJOR, DISCOVER, setup.word);
   const appearance = useMemo<TabsScreenAppearanceIOS>(() => ({
     stacked: {
       normal: {

@@ -33,6 +33,7 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion';
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
+import { openPost } from '@/features/navigation/openPost';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { handReelIds } from '@/features/feed/reelHandOver';
@@ -427,7 +428,7 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
   );
   return (
     <View testID="acts-own" style={[styles.oRow, joined ? styles.oJoined : styles.oBand]}>
-      <Pressable onPress={stats ?? (() => router.push(`/post/${post.id}`))} accessibilityRole="button" accessibilityLabel={`Your ${title}, ${agoInWords(post.createdAt)}. ${line}${note ? `. ${OWN_NOTE}` : ''}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={[styles.oPress, face && styles.oPressFace]}>
+      <Pressable onPress={stats ?? (() => openPost(post))} accessibilityRole="button" accessibilityLabel={`Your ${title}, ${agoInWords(post.createdAt)}. ${line}${note ? `. ${OWN_NOTE}` : ''}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={[styles.oPress, face && styles.oPressFace]}>
         {face ? <Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /> : null}
         {face ? <View style={styles.oWords}>{words}</View> : words}
       </Pressable>
@@ -791,7 +792,7 @@ const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, open, onTog
     const line = inlineWords(p.session);
     const stats = openStats(p);
     return (
-      <Pressable key={p.id} testID="who-item" onPress={stats ?? (() => router.push(`/post/${p.id}`))} accessibilityRole="button" accessibilityLabel={`${u.name}, ${title}. ${line}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.wItem}>
+      <Pressable key={p.id} testID="who-item" onPress={stats ?? (() => openPost(p))} accessibilityRole="button" accessibilityLabel={`${u.name}, ${title}. ${line}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.wItem}>
         <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
         <View style={styles.wItemWords}>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemTitle}><Text style={styles.wWho}>{firstName(u)}</Text> · {title}</Text>

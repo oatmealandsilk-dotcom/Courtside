@@ -95,7 +95,7 @@ export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment;
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
             </Pressable>
           </GestureHandlerRootView>

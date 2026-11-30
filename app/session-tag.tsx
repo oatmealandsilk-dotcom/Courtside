@@ -21,6 +21,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { corner } from '@/theme/look';
+import { openPost } from '@/features/navigation/openPost';
 
 /** How long an alert opened on a slow connection waits for your tags before saying they couldn't be loaded. */
 const GIVE_UP_MS = 10_000;
@@ -185,7 +186,7 @@ export default function SessionTagSheet() {
           <SessionStrip session={{ focus: what, minutes: tag.minutes, drills: [], kind: tag.kind, won: tag.won, day: tag.day }} title={what} sub={shortDay(tag.day)} />
 
           {post ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`See ${first}’s post`} hitSlop={6} onPress={() => router.push(`/post/${post.id}`)} style={({ pressed }) => [styles.seePost, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="link" accessibilityLabel={`See ${first}’s post`} hitSlop={6} onPress={() => openPost(post)} style={({ pressed }) => [styles.seePost, pressed && styles.pressed]}>
               <Ionicons name="images-outline" size={15} color={colors.brand} />
               <Text style={styles.seePostText}>See post</Text>
             </Pressable>

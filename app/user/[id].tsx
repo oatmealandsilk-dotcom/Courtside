@@ -353,7 +353,7 @@ function UserProfile() {
           )}
           {/* Posts, Clips, Activity and Tagged side by side: a swipe slides between them,
               the way your own profile does, instead of landing on a tile as a tap. */}
-          <SectionPager index={TABS.indexOf(tab)} panes={panes} progress={underline.progress} depth={1} delegateRight bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
+          <SectionPager index={TABS.indexOf(tab)} panes={panes} progress={underline.progress} depth={1} delegateRight edgeBack bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
         </>
       )}
 
