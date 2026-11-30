@@ -31,7 +31,10 @@ export function onCard(center: LatLng, spot: LatLng, width: number, height = CAR
   return dx <= width / 2 - EDGE && dy <= height / 2 - EDGE;
 }
 
-/** Where a spot sits on the still card, in points from the card's middle (x right, y down), at CARD_ZOOM. */
+/**
+ * Where a spot sits on the still card, in points from the card's middle (x right, y down), at CARD_ZOOM: where the card
+ * alive (headingTweaks MAP_ALIVE, mapAlive) places its courts, flags and friends round the town's name in the middle.
+ */
 export function cardOffset(center: LatLng, spot: LatLng): { x: number; y: number } {
   const c = project(center);
   const p = project(spot);

@@ -50,6 +50,15 @@ export const simCheckIn = {
  * demo as it always was). Nothing at all outside the harness.
  */
 export const simThreadFetch = { ms: SIM_DRIVER ? Number(process.env.EXPO_PUBLIC_SIM_THREAD_MS ?? '') || 0 : 0, wait: waitMs };
+/**
+ * The demo's posts a page at a time, as the store's are (headingTweaks 5B's proof: a week coming in over several pages):
+ * bundled with EXPO_PUBLIC_SIM_PAGE=8, the demo opens with its 8 newest posts and each "older posts" ask brings the next
+ * 8 after EXPO_PUBLIC_SIM_PAGE_MS (default 500). Off (0) everywhere else: the demo has every post at once.
+ */
+export const simFeedPage = {
+  size: SIM_DRIVER ? Number(process.env.EXPO_PUBLIC_SIM_PAGE ?? '') || 0 : 0,
+  ms: Number(process.env.EXPO_PUBLIC_SIM_PAGE_MS ?? '') || 500,
+};
 
 const actions = new Map<string, (args: Record<string, string>) => void>();
 /** What a command does (`name`), while whoever registered it is up; the returned function unregisters it. */

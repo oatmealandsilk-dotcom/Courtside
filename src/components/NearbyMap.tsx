@@ -16,7 +16,7 @@ import { MapCanvas, type CanvasMarker, type MapCanvasHandle, type MapLoadStatus,
 import { MAP_LOADING, softShotAllowed, MAP_REVEAL_MS, MapCardFailed, MapCardLoading, MapLoadPill } from '@/components/map/MapLoadState';
 import { MIN_SHOT_BYTES, cardCaptureBroken, cardHint, hasCardShot, hashText, loadCardShots, peekCardShot, peekPlaceShot, saveCardShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
-import { CARD_HEIGHT, CARD_ZOOM, cardOffset, liftedCenter, onCard } from '@/components/map/cardFit';
+import { CARD_HEIGHT, CARD_ZOOM, liftedCenter, onCard } from '@/components/map/cardFit';
 import { STYLE, cardLook, lookFor } from '@/components/map/look';
 import { MAP_PIN_CSS, clusterTemplates, courtLift, youLift } from '@/components/map/markers';
 import { mapMarkers, onTheCard } from '@/components/map/pinList';
@@ -612,7 +612,8 @@ export function NearbyMap(props: NearbyMapProps) {
   if (!expanded && !cardUp && !photoIn) hint.current = cardHint(me.id);
   // headingTweaks 1B: the Community card (edge) centred on the town its label names, not near you; 1C: the town you are
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
-  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On });
+  // (The same `seen` as the held fix's: a town's late answer, its name or its middle, waits while the card is seen too.)
+  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On, seen: () => frozen.current || ((cardUp || photoIn) && inViewNow()) });
   // The full map's side of the check-in zoom: your pin waits, and lands as the camera settles on you.
   const swoop = useMapSwoop(expanded && zoomOn, !!model.mePos);
   // A fix held back while the card is seen (cardHold): what the card says comes from the place it shows, not the new fix,
@@ -920,9 +921,10 @@ export function NearbyMap(props: NearbyMapProps) {
   const alive = useCardAlive(model, cardPlayers, { on: !!aliveLook, today: aliveLook === 'C', seen: () => inViewNow() });
   const aliveW = cardW || Math.round(windowW - 2 * spacing.lg);
   const aliveMiddle = cardCity ?? model.city ?? start.center;
-  // The town's name block as the card measured it (PreviewOverlay), so what is placed clears the real one.
-  const [nameRoom, setNameRoom] = useState<{ w: number; h: number; areaH: number } | null>(null);
-  const takeNameRoom = useCallback((r: { w: number; h: number; areaH: number }) => setNameRoom((was) => (was && was.w === r.w && was.h === r.h && was.areaH === r.areaH ? was : r)), []);
+  // The town's name block as the card measured it (PreviewOverlay; it sits exactly in the card's middle, never moved), so
+  // the courts with an open hit, flags and quiet courts placed round it keep clear of the real one.
+  const [nameRoom, setNameRoom] = useState<{ w: number; h: number } | null>(null);
+  const takeNameRoom = useCallback((r: { w: number; h: number }) => setNameRoom((was) => (was && was.w === r.w && was.h === r.h ? was : r)), []);
   const aliveRaw = useMemo(
     () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }), theme } : null),
     [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, nameRoom], // eslint-disable-line react-hooks/exhaustive-deps
@@ -1146,8 +1148,8 @@ export function NearbyMap(props: NearbyMapProps) {
     const from = Date.now();
     aliveWait.current = { go: () => { if (SIM_DRIVER) simLog(`[alive] shown ${Date.now() - from} ms after drawn, ${aliveSettled.current ? 'answered' : 'not answered'}`); showCardRef.current(); }, t: setTimeout(aliveGo, ALIVE_WAIT_MS) };
   };
-  // The start page's curtain lifting onto the card's picture: the same wait, under the curtain, so the town's name is placed
-  // from the answered list and nothing on the picture moves once the curtain is off (only while that picture is still in).
+  // The start page's curtain lifting onto the card's picture: the same wait, under the curtain, so the card's courts are
+  // drawn from the answered list and nothing on the picture moves once the curtain is off (only while that picture is still in).
   const photoInNow = useRef(photoIn);
   photoInNow.current = photoIn;
   const aliveLift = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1311,14 +1313,8 @@ export function NearbyMap(props: NearbyMapProps) {
     return false;
   }, expanded);
 
-  // headingTweaks 1C: where the card's pins sit, from its middle, so the town's name block there moves clear of them.
-  const pinsFrom = cardCity ?? model.city;
-  const pinsAt = useMemo(
-    () => (edge && MAP_OLD_MIDDLE && !expanded && !fullCard && pinsFrom ? aliveHeld ? aliveHeld.avoid : cardPlayers.map((p) => cardOffset(pinsFrom, p.at)) : undefined),
-    [edge, expanded, fullCard, cardPlayers, pinsFrom?.lat, pinsFrom?.lng, aliveHeld], // eslint-disable-line react-hooks/exhaustive-deps
-  );
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
-  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, avoid: pinsAt, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
+  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
   useEffect(() => { if (v7Warm) v7SetOverlay({ ...overlayProps, uthTip: false, reask: false }); });
   // v8: the full map's buttons as they will be when it opens, for the copies over the layer (and the full map itself until it
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.

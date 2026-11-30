@@ -7,7 +7,19 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  * Community "C · Heading" tweaks (Nov 30, owner, of the live page on his own iPhone, Raleigh: "First up Raleigh should
  * be in the middle on the map. The bottom is too many circle looking shits the bar is fine, too much gap before the
  * photos activity start showing, also, ppl u may know should be shown at least under the first activity with photo").
- * Pictures first: each ask has its own switch, all 'today' here, so this commit changes nothing anyone sees.
+ * Each ask has its own switch, shown to him as pictures first (~/Desktop/CourtSide-Heading-Tweaks-2).
+ *
+ * LIVE (Nov 30, the owner's pick, iPhone Community only): MAP 'C', FACES 'D', GAP 'C', PYMK 'B', the bottom row of
+ * all-new.png and the third phone ("New, picture first") of 2-first-screen.png. Why, in his words that morning:
+ *   1C  "it should've looked like how the old map looked with a display of a city on the middle if you're in Carrie,
+ *       it's Carrie if you're in Raleigh Raleigh": the town you're in, its name big in the middle like the old map.
+ *   2D  "I didn't like how it had the bar and then immediately like the who played today thing right under it, which
+ *       makes it seem like there's just a bunch of stuff going on", then on board 2: "New picture first": no "Friends'
+ *       activity" row, and the first activity laid out picture first.
+ *   3C  "You should really remove before the activity starts to push the activity with the pictures up first": no empty
+ *       band, the newest activity with a picture first.
+ *   4B  "do whatever Instagram kind would do": People you may know once, where Instagram puts it.
+ * Going back is setting a line to 'today' (or another letter) and shipping an over-the-air update.
  *
  *   1  "Raleigh should be in the middle on the map", two readings:
  *        'A'   the town label ("Raleigh", "Los Angeles · 7 open hits") sits in the top MIDDLE of the map, not top left;
@@ -29,8 +41,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              that town's middle, but never more than CARD_REACH_MILES from you, so you are always on the map
  *              (north Raleigh, 10 miles out: the map sits 3 miles north of downtown, downtown just under the word).
  *              Open to hit's line under the map names that same town, so the screen never names two: players who all
- *              chose Raleigh, under a map that says Cary, are "5 players free near Cary". A friends' pin under the name
- *              block moves the block up or down just clear of it (as little as it takes, never over Up to hit).
+ *              chose Raleigh, under a map that says Cary, are "5 players free near Cary". The name block sits exactly
+ *              in the middle, as on the old map: it is the top layer, so friends' pins sit under the words (Nov 30,
+ *              owner: "The map city needs to centered its too low right now").
  *   2  "too many circle looking" above the bar (the bar itself unchanged):
  *        'A'   the "Friends' activity" row without its three faces: the words, the newest line, the chevron.
  *        'B'   A, and Open to hit (still under the map) shows your own face and at most FEWER_FACES more, then a
@@ -54,7 +67,10 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              first") A, and the activity with a picture first: the newest session with a photo or clip moves up above
  *              the "who played" rows ("Trishiv played yesterday", "Griffin and Trishiv played on Wednesday") and your own
  *              sessions without one, which follow it in their usual order. Nothing else moves; which session leads is
- *              kept once the posts are in (a later page never moves anything under your thumb), and found again on a pull.
+ *              kept from the first time it shows (the phone's copy from last time too: a newer picture landing a moment
+ *              later goes under it, as Instagram holds new posts), so a later page never moves anything under your thumb,
+ *              and found again on a pull, or when it goes (muted, deleted, pushed down). Your own session posted since
+ *              stays above it, so after posting you land on yours.
  *   4  "ppl u may know should be shown at least under the first activity with photo":
  *        'A'   People you may know comes after the first activity with a photo or clip (never above every picture):
  *              after the 2nd item as today, or under the first picture when that comes later. With no picture in the
@@ -76,10 +92,11 @@ export type TwoWay = 'today' | 'A' | 'B';
 export type ThreeWay = 'today' | 'A' | 'B' | 'C';
 export type FourWay = 'today' | 'A' | 'B' | 'C' | 'D';
 
-export const HEADING_TWEAK_MAP = 'today' as MapTweak;
-export const HEADING_TWEAK_FACES = 'today' as FourWay;
-export const HEADING_TWEAK_GAP = 'today' as ThreeWay;
-export const HEADING_TWEAK_PYMK = 'today' as TwoWay;
+// Live since Nov 30 (the owner's pick, see above). 'today' on any line puts that part back as it was.
+export const HEADING_TWEAK_MAP = 'C' as MapTweak;
+export const HEADING_TWEAK_FACES = 'D' as FourWay;
+export const HEADING_TWEAK_GAP = 'C' as ThreeWay;
+export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
 
 /** 2B: Open to hit's faces after your own before its "+N more". */
 export const FEWER_FACES = 3;
@@ -91,8 +108,48 @@ export const CARD_REACH_MILES = 7;
 export const FEW_FOLLOWS = 3;
 
 /**
+ * 5  The week's activities without a picture as one drop-down (Nov 30, owner, of Community's activity on his iPhone: "And
+ *    if there are significantly more activities without pictures in there are with pictures. Maybe we can even bundle up
+ *    in two weeks like Robert and Griffin logged 20 activities this week and I'll be dropped off menu instead of each day.
+ *    That way people can see more pictures of you wanted to look more like Strava and Hevy were when you look down and
+ *    scroll. It's a bunch of pictures."; then, of A "always by week" and B "only weeks where the ones without a picture
+ *    clearly outnumber those with": "Do b and then ship"):
+ *      'B'   in a week (Monday to Sunday, the app's own weeks, by the day it was logged on this phone's clock) where the
+ *            activities with no photo or clip (friends' and your own) clearly outnumber those with one, at least
+ *            WEEK_MORE_TIMES as many and at least WEEK_LEAST of them, every one of that week's activities without a picture
+ *            folds into ONE drop-down row: the first faces, "You, Griffin and 3 others", under it "logged 20 activities this
+ *            week" (then "last week", then "Nov 9 – 15"), and a chevron. It sits where that week's first such row was; the
+ *            week's pictures stay one by one in their order. A tap opens that week's sessions in place, the rows the day rows
+ *            open today (a face, "Griffin · Evening practice", "Sat · 48m on court · 126 bpm"; a tap opens the stats), five,
+ *            then "Show all 20". Every other week is exactly as today ("Tomás and Nadia played today", your own rows).
+ *            Which weeks fold, and where each drop-down sits, is decided when the page first shows and kept until a pull,
+ *            so a later page only adds to a drop-down (its count changes in place, its height never) and never moves
+ *            anything under your thumb; an open one holds its list until it is closed or the page pulled. Your own
+ *            session logged since the page opened stays on its own row on top until a pull, as with 3C. Only people you
+ *            follow and you are ever named (the people the "who played" rows name today).
+ *      'today' the day rows as before.
+ * The iPhone's Community only (DISCOVER): the Feed tab, Discover and the website keep their day rows whatever this says.
+ */
+export type WeekBundle = 'today' | 'B';
+export const WEEK_BUNDLE_LOOK = 'B' as WeekBundle;
+/** 5B: "clearly outnumber" ("significantly more"): at least this many times as many without a picture as with one… */
+export const WEEK_MORE_TIMES = 2;
+/** …and at least this many of them (three quiet rows are not worth hiding). */
+export const WEEK_LEAST = 4;
+
+/**
+ * 6  Near you on Community (Nov 30, owner: "You can also remove near me for players on the community tab"): the "Near you"
+ *    players (friends up to hit within 30 miles, then players in your town) among the iPhone Community's activity.
+ *      'off'   not shown there; Open hits, the courts, the city board and New on CourtSide keep their places. The full
+ *              map's Near me chip and the website are exactly as they are.
+ *      'today' shown after the 17th item, as before.
+ */
+export type NearYouSection = 'today' | 'off';
+export const NEAR_YOU_SECTION = 'off' as NearYouSection;
+
+/**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B" or "today" (every switch 'today'); a switch it does not name keeps its line
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY" or "today" (every switch 'today'); a switch it does not name keeps its line
  * above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
@@ -101,9 +158,9 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|C|D|TODAY)$/);
-    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2]);
-    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4']) out.set(k, 'today');
+    const m = part.trim().toUpperCase().match(/^([1-6])(AB|A|B|C|D|OFF|TODAY)$/);
+    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2]);
+    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6']) out.set(k, 'today');
   }
   return out;
 }
@@ -146,15 +203,23 @@ const PYMK = DISCOVER ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B'
 export const PYMK_AFTER_PICTURE = PYMK === 'A' || PYMK === 'B';
 /** 4B: Instagram's place: as 4A, and right under the first item for someone following fewer than FEW_FOLLOWS. */
 export const PYMK_INSTAGRAM = PYMK === 'B';
+const WEEK = DISCOVER ? pick<WeekBundle>('5', WEEK_BUNDLE_LOOK, ['today', 'B']) : 'today';
+/** 5B: a week whose activities without a picture clearly outnumber those with one folds them into one drop-down. */
+export const WEEK_BUNDLE = WEEK === 'B';
+const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
+/** 6 'off': no Near you players among the iPhone Community's activity. */
+export const NEAR_YOU_OFF = NEAR === 'off';
 
 /*
  * The Community map card alive (Nov 30, owner, of the iPhone's Community card: "The preview of the map on the community
  * page should also show stuff and make it seem active like the courts. Maybe you know, icons of your friends or like the
  * lit of courts basically like how it was before except now it's just like a bigger screen to the edge"). "How it was
  * before": Oct 28's card (v5), which drew the full map's own pins (lit courts with friends' faces on their corner, "4 here",
- * friends up to hit) until it was taken off because the town's name had left the middle. Here the town's name stays where
- * 1C puts it (it moves just clear of what is on the map) and the card draws, at its own zoom and size, the same kinds of
- * things that make the full map feel alive. Pictures first: one switch, 'today' here, so this commit changes nothing anyone sees.
+ * friends up to hit) until it was taken off because the town's name had left the middle. Here the town's name stays
+ * exactly in the middle of the map, as 1C puts it (it never steps up or down for pins or courts): it is the top layer with
+ * its halo, so a lit court or a friend may sit under its words, while courts with an open hit, flags and quiet courts are
+ * never placed under it (mapAlive NAME_ROOM). The card draws, at its own zoom and size, the same kinds of things that make
+ * the full map feel alive.
  *
  *   'today'  the card as it is: friends who tapped Up to hit only, as plain faces gathered into "+N".
  *   'A'      like the full map at the card's zoom: lit courts as the full map draws them zoomed out (the tile, its light,
@@ -175,7 +240,9 @@ export const PYMK_INSTAGRAM = PYMK === 'B';
  * are drawn with it. The iPhone's Community card only: the website and Android exactly as they are.
  */
 export type AliveLook = 'today' | 'A' | 'B' | 'C';
-export const MAP_ALIVE_LOOK = 'today' as AliveLook;
+// Nov 30 ~7pm, owner, of the boards (busy town, quiet town): "A+ quiet courts but on all the pictures u sent they are
+// all not centered, the Raleigh on the scren": C (A and the quiet courts), the town's name exactly in the middle.
+export const MAP_ALIVE_LOOK = 'C' as AliveLook;
 /** 'B': at most this many lit courts on the card (Oct 27's light-up had four on the card). */
 export const CALM_LIT = 4;
 /** At most this many lit courts move on the card (the liveliest); the rest wear the same light, still. The full map: six. */

@@ -67,7 +67,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
 }
 
 /** A choice as words: no box, no fill. `muted` for the quiet one ("Not now"), `brand` for a small green accent. */
-export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = false, accessibilityLabel, style, nativeRef, disabled = false, loading = false }: {
+export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = false, accessibilityLabel, style, nativeRef, disabled = false, loading = false, hitSlop = 8 }: {
   label: string;
   onPress: () => void;
   onPressIn?: () => void;
@@ -79,6 +79,8 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
   disabled?: boolean;
   /** While it works: a small wheel before the same words (as today's button keeps its label and turns a wheel). */
   loading?: boolean;
+  /** The finger's extra reach past its edges. 0 where answers are stacked edge to edge (each would reach into the next). */
+  hitSlop?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const side = React.useContext(ActionsSide);
@@ -92,7 +94,7 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
       disabled={disabled || loading}
       onPress={onPress}
       onPressIn={onPressIn}
-      hitSlop={8}
+      hitSlop={hitSlop}
       style={({ pressed }) => [styles.link, small ? styles.linkSmall : styles.linkFull, side === 'start' && styles.linkFlush, disabled && styles.off, pressed && styles.pressed, style]}
     >
       {loading ? (

@@ -5,6 +5,7 @@ import { demotedPosts } from '@/features/feed/demoted';
 import { DEMO_PARK } from './courts';
 import { CURRENT_USER_ID } from './users';
 import { SIM_LIFE } from './simTown';
+import { SIM_DRIVER } from '@/lib/simDriver';
 
 /*
  * The demo's stand-ins for migration 60, so every court feature shows in
@@ -26,7 +27,17 @@ const park = (n: number): TaggedCourt => { const c = DEMO_PARK(n); return { id: 
  * who are on streaks, so the weekly recap's "Friends on a streak" has a
  * board (none of the three shares a spot on the map).
  */
-export const DEMO_FOLLOWING: ID[] = ['u-sam', 'u-marcus', 'u-omar', 'u-tomas', 'u-nadia', 'u-june'];
+export const DEMO_FOLLOWING: ID[] = ['u-sam', 'u-marcus', 'u-omar', 'u-tomas', 'u-nadia', 'u-june', ...simFollows()];
+
+/**
+ * The simulator's pictures only (simDriver, bundled with EXPO_PUBLIC_SIM_FOLLOWS=11, say): the demo player follows that
+ * many people, as an established player does (People you may know's Not now with no "Follow more players" after it).
+ * Nothing at all in a store build, an update or the website.
+ */
+function simFollows(): ID[] {
+  const n = SIM_DRIVER ? Number(process.env.EXPO_PUBLIC_SIM_FOLLOWS ?? '') || 0 : 0;
+  return ['u-mira', 'u-dev', 'u-leo', 'u-priya', 'u-rosa', 'u-kai', 'u-ella', 'u-noor', 'u-theo'].slice(0, Math.max(0, n - 6));
+}
 
 /**
  * Some of the people who follow the demo player, so Followers has someone in

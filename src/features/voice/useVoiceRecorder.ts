@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { micInUse } from '@/lib/stopMusicOnOpen';
 
 /** Longest voice note: two minutes, then it stops by itself. */
 export const VOICE_LIMIT_MS = 120_000;
@@ -40,8 +41,23 @@ export function useVoiceRecorder() {
   // of or thrown away meanwhile, and records nothing.
   const gen = useRef(0);
   const lastStart = useRef(0);
+  // The phone's sound is still set up for the microphone by a start here. Left that way it mixes with other apps' sound,
+  // and no clip of ours could stop the person's music (ClipVideo) until the next voice note was sent or binned.
+  const micMode = useRef(false);
+  /** Back to playing through the speaker, not the earpiece. */
+  const toSpeaker = () => {
+    micMode.current = false;
+    micInUse(micMode, false);
+    return setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+  };
 
-  useEffect(() => () => { if (tick.current) clearInterval(tick.current); }, []);
+  // The box going away mid-recording, or while a start is still getting ready (the chat left without Send or the bin):
+  // a start still waiting records nothing, and the phone's sound is set back for playing.
+  useEffect(() => () => {
+    if (tick.current) clearInterval(tick.current);
+    gen.current += 1;
+    if (micMode.current) void toSpeaker();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async (): Promise<'ok' | 'denied' | 'failed' | 'cancelled'> => {
     const mine = ++gen.current;
@@ -53,11 +69,14 @@ export function useVoiceRecorder() {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) return 'denied';
       if (stale()) return 'cancelled';
+      micMode.current = true;
+      // The app coming back to the front meanwhile leaves the microphone's setting alone (it would stop the recording).
+      micInUse(micMode, true);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!stale()) await recorder.prepareToRecordAsync();
       if (stale()) {
         // Back to playing through the speaker, unless a newer start has the microphone now.
-        if (lastStart.current === mine) await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        if (lastStart.current === mine) await toSpeaker();
         return 'cancelled';
       }
       recorder.record();
@@ -68,6 +87,9 @@ export function useVoiceRecorder() {
       tick.current = setInterval(() => setElapsed(Date.now() - startedAt.current), 200);
       return 'ok';
     } catch {
+      // It could not start once the phone was set up for the microphone (busy with a call, say): set back for playing,
+      // unless a newer start has the microphone now.
+      if (micMode.current && lastStart.current === mine) await toSpeaker();
       return stale() ? 'cancelled' : 'failed';
     }
   };
@@ -82,8 +104,7 @@ export function useVoiceRecorder() {
     try { await recorder.stop(); } catch { /* already stopped */ }
     setRecording(false);
     setElapsed(0);
-    // Back to playing through the speaker, not the earpiece.
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    await toSpeaker();
     const uri = recorder.uri;
     return uri && ms >= 500 ? { uri, ms } : null;
   };

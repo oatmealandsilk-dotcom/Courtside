@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
@@ -90,9 +90,90 @@ export function liveCentre(fix: LatLng): LatLng {
  */
 export function withinReach(you: LatLng, middle: LatLng, reach: number): LatLng {
   const d = milesBetween(you, middle);
-  if (d <= reach) return middle;
+  // (A hair over: a centre worked out this way last time, and kept, counts as within.)
+  if (d <= reach + 1e-6) return middle;
   const k = reach / d;
   return { lat: you.lat + (middle.lat - you.lat) * k, lng: you.lng + (middle.lng - you.lng) * k };
+}
+
+/**
+ * headingTweaks 1C (review, Nov 30): the card's centre is worked out from the square you are in (REACH_GRID, about 1.4 by
+ * 1.1 miles), never from your exact spot: the centre is kept on this phone (the card's hint, its picture's name) and its
+ * box asks the server for court rings, so it must not give your spot away (from a town's public middle and a centre
+ * exactly CARD_REACH_MILES from you, your spot could be worked back); and it stays the same from one opening to the next
+ * (a fix wanders 10 to 50 m), so the card's picture from last time still fits.
+ */
+const REACH_GRID = 0.02;
+/** The furthest your spot is from its square's middle (half the square's diagonal, a little over), in miles. */
+const REACH_GRID_MILES = 1;
+/**
+ * The latitude CARD_REACH_MILES is said at (Raleigh's). Further north a mile is more of the card (the map's own
+ * projection: at Seattle's 47.6°N, 7 miles is 177pt, past the least card's edge), so the reach there is shorter, the
+ * same points on the card; never longer than CARD_REACH_MILES further south.
+ */
+const REACH_LAT = 36;
+const RAD = Math.PI / 180;
+
+/**
+ * headingTweaks 1C: the card's centre for a town's middle, within reach of you (withinReach), from your square: the
+ * town's middle when that is within reach, else the spot on the way to it, at most CARD_REACH_MILES (at Raleigh's
+ * latitude, the same points further north) from anywhere in your square.
+ */
+export function cardReach(you: LatLng, middle: LatLng): LatLng {
+  const square = { lat: Math.round(you.lat / REACH_GRID) * REACH_GRID, lng: Math.round(you.lng / REACH_GRID) * REACH_GRID };
+  const reach = CARD_REACH_MILES * Math.min(1, Math.cos(square.lat * RAD) / Math.cos(REACH_LAT * RAD)) - REACH_GRID_MILES;
+  const at = withinReach(square, middle, Math.max(0, reach));
+  return at === middle ? middle : { lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 };
+}
+
+/** headingTweaks 1C: after a fix you asked for lands on the card you see, its town's answers follow it at once for this long. */
+const ASKED_MS = 15_000;
+
+type LivePlace = { at: LatLng; name: string; exact?: boolean } | null;
+const placeSig = (v: LivePlace) => (v ? `${v.at.lat},${v.at.lng}|${v.name}|${v.exact ? 1 : 0}` : '');
+
+/**
+ * headingTweaks 1C (review, Nov 30): the Community card's town and centre held still while the card is seen, as cardHold
+ * holds a new fix (Oct 22, owner: "The map blips in"). The town's name (the map search) and, for a town the app does not
+ * know, its middle (looked up by name) answer a second or two after the fix, often once the card is on screen: East
+ * Cary, last time's card "Raleigh", would jump 8 miles to Cary as you watched, its name, its line under it and its name
+ * block changing too. Now such a late answer reaches the card only while nobody can see it (before it has drawn,
+ * under the opening curtain, scrolled or slid away, the app in the background), where NearbyMap's cover-and-jump moves
+ * it unseen; seen, it waits, checked a few times a second. A new fix (which cardHold only lets through when the card
+ * may move) comes with its own at once, and so do its answers for a while after one you asked for (Location switched on,
+ * or asked for from the card) landed in view: that move is yours to see. `seen` unset: nothing held (every other card).
+ */
+function useHeldLive(next: LivePlace, fix: string, seen: (() => boolean) | undefined): LivePlace {
+  const kept = useRef(next);
+  const keptFix = useRef(fix);
+  const askedUntil = useRef(0);
+  const nextNow = useRef(next);
+  nextNow.current = next;
+  const seenNow = useRef(seen);
+  seenNow.current = seen;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  if (!seen) {
+    kept.current = next;
+    keptFix.current = fix;
+  } else if (keptFix.current !== fix) {
+    if (seen()) askedUntil.current = Date.now() + ASKED_MS;
+    keptFix.current = fix;
+    kept.current = next;
+  } else if (placeSig(kept.current) !== placeSig(next) && (Date.now() < askedUntil.current || !seen())) {
+    kept.current = next;
+  }
+  const waiting = !!seen && placeSig(kept.current) !== placeSig(next);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = setInterval(() => {
+      const s = seenNow.current;
+      if (s && s()) return;
+      kept.current = nextNow.current;
+      redraw();
+    }, 400);
+    return () => clearInterval(t);
+  }, [waiting]);
+  return kept.current;
 }
 
 /**
@@ -148,7 +229,7 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * map asks for as it opens, so it makes no call the full map would not. `opts.seed` (the full map a card grew into): the
  * courts that card was drawing, kept alongside whatever loads after, so its pins at the hand-over are the card's.
  */
-export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; savedFirst?: boolean; townOnly?: boolean }) {
+export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean; savedFirst?: boolean; townOnly?: boolean }) {
   const full = card && !!opts?.full;
   // headingTweaks MAP_ALIVE: the card's full courts from the ones kept on this phone (courts.ts) until the fresh answer comes,
   // as its count of places does, so its lit courts can be asked for (and drawn with the card) sooner on a cold start.
@@ -199,7 +280,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   // In a big city the app knows, the card is that city, centred on its middle
   // (Oct 3, owner's call). Outside one (CARD_CITY_MILES, Oct 30: it was 30 miles,
   // so Durham read "Raleigh"), it is the town you are in, centred on you.
-  const live = useMemo<{ at: LatLng; name: string; exact?: boolean } | null>(() => {
+  const liveNext = useMemo<LivePlace>(() => {
     if (fixLat === undefined || fixLng === undefined) return null;
     const at = { lat: fixLat, lng: fixLng };
     // headingTweaks 1B/1C: the middle of a named town (a big city the app knows, else the one looked up near you, else
@@ -217,11 +298,12 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     // street address is in (the map search's answer; until it comes, last time's town while you are close to it), before
     // the big-city rule below, so East Cary is Cary and Glendale is Glendale, not the big city next door. Centred on the
     // town's middle, pulled toward you when that is further than CARD_REACH_MILES, so you are always on the map (north
-    // Raleigh, 10 miles out: 7 miles from you toward downtown). No name yet (the very first open) or no middle found: as today.
+    // Raleigh, 10 miles out: 7 miles from you toward downtown), worked out from your square, never your spot (cardReach).
+    // No name yet (the very first open) or no middle found: as today.
     if (ownTown) {
       const named = looked ?? near?.name ?? null;
       const mid = named && named !== 'you' ? middleOf(named) : null;
-      if (named && mid) return { at: withinReach(at, mid, CARD_REACH_MILES), name: named };
+      if (named && mid) return { at: cardReach(at, mid), name: named };
     }
     const centre = liveCentre(at);
     if (centre !== at) return { at: centre, name: nearestPlace(fixLat, fixLng).name.split(',')[0] };
@@ -243,6 +325,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     }
     return name ? { at: town, name } : { at: town, name: 'you', exact: true };
   }, [fixLat, fixLng, looked, cardHint?.lat, cardHint?.lng, cardHint?.name, onTown, ownTown, townMid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // headingTweaks 1C (`opts.seen`, the iPhone's Community card): a town's late answer waits while the card is seen (useHeldLive).
+  const live = useHeldLive(liveNext, `${fixLat},${fixLng}`, onTown ? opts?.seen : undefined);
   // The still card only: with Location on and no fix yet this time, the town it showed last time
   // (cardShot's hint, kept on this phone), so it opens where it will most likely stay instead of on
   // your profile's city and then moving. Only the card's centre and name: never your pin or your spot.
