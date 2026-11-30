@@ -1,6 +1,6 @@
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActionSheetIOS, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -16,9 +16,20 @@ import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/co
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { choiceSheet } from '@/features/noBoxes/choiceSheet';
 
 /** No boxes (features/noBoxes): a sheet from the foot on a phone, a plain letter on a computer. */
 const PLAIN = noBoxes(2);
+/** How a pop-up with more than one answer is drawn (features/noBoxes/choiceSheet: today, A stacked, B card, C Apple's). */
+const CHOICES = choiceSheet();
+/** More than one answer: the action and at least one `also`. The session flows' own questions (look 'today') never change. */
+const many = (q: ConfirmOptions) => q.look !== 'today' && alsoChoices(q).length > 0;
+/** C: on an iPhone, Apple's own choice sheet instead of anything drawn here. */
+const appleSheet = (q: ConfirmOptions) => CHOICES === 'C' && Platform.OS === 'ios' && many(q);
+/** A (and C where Apple's sheet is not used: the website, Android): the answers stacked full width. */
+const stacked = (q: ConfirmOptions) => (CHOICES === 'A' || CHOICES === 'C') && many(q);
+/** B: the centred card from before the no-boxes look. */
+const carded = (q: ConfirmOptions) => CHOICES === 'B' && many(q);
 /** How far the sheet travels as it rises (its own height is unknown before it draws; this is past any question's). */
 const RISE_FROM = 360;
 
@@ -70,6 +81,10 @@ type Answer = 'cancel' | 'yes' | number;
  */
 export function ConfirmHost() {
   const styles = useThemedStyles(styleDefinitions);
+  // Apple's sheet (C) follows the app's own light or dark, not the phone's.
+  const { dark } = useTheme();
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
   const reduce = useReducedMotion();
   const reduceRef = useRef(reduce);
   reduceRef.current = reduce;
@@ -111,7 +126,9 @@ export function ConfirmHost() {
       // The screen that asked has gone: its question leaves unanswered, as Cancel would leave it.
       withdraw: (request) => {
         line.current = line.current.filter((q) => q !== request);
-        if (live.current === request) answer('cancel');
+        if (live.current !== request) return;
+        if (appleSheet(request)) ActionSheetIOS.dismissActionSheet();
+        answer('cancel');
       },
     });
     return () => setConfirmHost(null);
@@ -168,12 +185,38 @@ export function ConfirmHost() {
     };
   }, [request]);
 
+  /**
+   * C: Apple's own choice sheet (iPhone). The words as the title and the line under it, then the action, each other
+   * answer in order (red where it deletes) and Cancel apart at the foot. The answer runs once the sheet has gone, as
+   * on the card. A tap above the sheet is Cancel. The app is iPhone-only (supportsTablet false): an iPad runs it in
+   * the phone's mode, where the sheet is the phone's and needs no anchor (React Native would centre it, arrowless).
+   */
+  const askApple = (q: ConfirmOptions) => {
+    const choices = alsoChoices(q);
+    const cancelAt = choices.length + 1;
+    const red = [q.destructive, ...choices.map((c) => c.destructive)].flatMap((d, at) => (d ? [at] : []));
+    ActionSheetIOS.showActionSheetWithOptions({
+      title: q.title,
+      message: q.message,
+      options: [q.confirmLabel, ...choices.map((c) => c.label), q.cancelLabel ?? 'Cancel'],
+      cancelButtonIndex: cancelAt,
+      destructiveButtonIndex: red,
+      userInterfaceStyle: darkRef.current ? 'dark' : 'light',
+    }, (at) => {
+      if (live.current !== q) return; // taken back meanwhile (withdraw)
+      if (at === 0) answer('yes');
+      else if (at === cancelAt) answer('cancel', true);
+      else answer(at - 1);
+    });
+  };
+
   // Each new question: in it comes, felt as well as seen, with the focus put where it belongs.
   useEffect(() => {
     if (!request) return undefined;
     // The phone's keyboard sits above the app and would cover the card's buttons.
     if (Platform.OS !== 'web') Keyboard.dismiss();
     haptics.asking(!!request.destructive);
+    if (appleSheet(request)) { askApple(request); return undefined; }
     // Straight from nothing it grows in; a question that follows one still fading picks up where that one is.
     if (shown.value < 0.05) scale.value = reduceRef.current ? 1 : FROM_SCALE;
     shown.value = withTiming(1, IN);
@@ -209,6 +252,8 @@ export function ConfirmHost() {
   const insets = useSafeAreaInsets();
 
   if (!request) return null;
+  // Apple's sheet (C) is the phone's own: nothing is drawn here meanwhile.
+  if (appleSheet(request)) return null;
 
   const web = Platform.OS === 'web';
   // In a browser it is announced as an alert dialog: the question, then the line under it.
@@ -224,7 +269,8 @@ export function ConfirmHost() {
     },
   } : {};
   // The session flows' own questions keep today's card (ConfirmOptions.look).
-  const plainLayer = PLAIN && request.look !== 'today' ? (
+  // B: a pop-up with more than one answer keeps that card too.
+  const plainLayer = PLAIN && request.look !== 'today' && !carded(request) ? (
     <View style={[styles.layer, styles.plainLayer, desktop && styles.plainLayerDesk]}>
       <View
         style={[styles.box, styles.plainBox, desktop && styles.plainBoxDesk]}
@@ -237,7 +283,18 @@ export function ConfirmHost() {
             <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" style={styles.plainTitle}>{request.title}</Text>
             {request.message ? <Text nativeID={MESSAGE_ID} style={styles.plainMessage}>{request.message}</Text> : null}
           </ScrollView>
-          {/* Cancel first (the keyboard starts on it, so a stray Enter never deletes anything), then any other answer, the action last at the right. */}
+          {stacked(request) ? (
+            // A: one answer per row, full width: the action in ink on top, the others in order under it, Cancel last.
+            // Cancel still comes first for the keyboard and the browser's focus; the column is turned over so it is drawn last.
+            <View style={styles.stack}>
+              <TextAction nativeRef={cancelRef} label={request.cancelLabel ?? 'Cancel'} tone="muted" hitSlop={0} onPressIn={touchBegan} onPress={() => tapped('cancel', true)} />
+              {alsoChoices(request).map((choice, at) => (
+                <TextAction key={`${at}-${choice.label}`} label={choice.label} tone={choice.destructive ? 'danger' : 'ink'} hitSlop={0} onPressIn={touchBegan} onPress={() => tapped(at)} />
+              )).reverse()}
+              <InkButton label={request.confirmLabel} tone={request.destructive ? 'danger' : 'ink'} onPressIn={touchBegan} onPress={() => tapped('yes')} style={styles.stackInk} />
+            </View>
+          ) : (
+          /* Cancel first (the keyboard starts on it, so a stray Enter never deletes anything), then any other answer, the action last at the right. */
           <PlainActions style={styles.plainActions}>
             <TextAction nativeRef={cancelRef} label={request.cancelLabel ?? 'Cancel'} tone="muted" onPressIn={touchBegan} onPress={() => tapped('cancel', true)} />
             {alsoChoices(request).map((choice, at) => (
@@ -245,6 +302,7 @@ export function ConfirmHost() {
             ))}
             <InkButton label={request.confirmLabel} tone={request.destructive ? 'danger' : 'ink'} onPressIn={touchBegan} onPress={() => tapped('yes')} />
           </PlainActions>
+          )}
         </Animated.View>
       </View>
       <Animated.View
@@ -376,4 +434,7 @@ const styleDefinitions = StyleSheet.create({
   plainTitle: { ...plainText.titleLg, paddingRight: spacing.lg },
   plainMessage: { ...plainText.bodyLg },
   plainActions: { marginTop: spacing.xl },
+  // A: the answers one under the other, each the sheet's full width (turned over: Cancel is first in reading order).
+  stack: { flexDirection: 'column-reverse', alignItems: 'stretch', marginTop: spacing.xl },
+  stackInk: { marginBottom: spacing.xs },
 });
