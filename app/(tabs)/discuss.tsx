@@ -115,10 +115,10 @@ const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as 
 const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
 /**
  * headingTweaks OPEN_TO_HIT_POLISH (with no "Friends' activity" row, HEADING_NONE, and nothing else under Open to hit):
- * Open to hit's room under the map, 12 above its title (its letters 16 under the map's edge) and 16 under its faces (their
- * names about 16 over the first photo, which comes right under it with no band: useGalleryInPage's leadFlush). Today's
- * 2 under the faces, the column's 12 under them and the band's 6 are all in here now, so the map and the first photo by
- * the bar stay exactly where they were.
+ * Open to hit's room under the map, 12 above its title (its letters 16 under the map's edge) and 12 under its faces (their
+ * names' letters 16 over the first photo, which comes right under it with no band: useGalleryInPage's leadFlush): even
+ * to the eye. Today's 2 under the faces, the column's 12 under them and the band's 6 made 20; 12 of it is here, the
+ * other 4 the map's (4pt taller), and the first photo by the bar stays exactly where it was.
  */
 const CALM_STRIP_PAD = { top: spacing.md, bottom: spacing.md } as const;
 /**
@@ -699,8 +699,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
   // one there, all of it exactly as before): its own even room (CALM_STRIP_PAD), no column gap under it, and the first row
-  // flush under it, its band out of sight (leadFlush). The map's height and the first photo's place by the bar are
-  // today's to the point: the heading's room gives back the band Open to hit's padding took in. (Not changed by a
+  // flush under it, its band out of sight (leadFlush). The first photo's place by the bar is today's to the point (the
+  // heading's room gives back the band, which the strip's room and the map share: CALM_STRIP_PAD). (Not changed by a
   // search: the map keeps its size under it.)
   const calmFoot = OPEN_TO_HIT_CALM && HEADING_NONE && stripOn && !homeUnderWanted;
   const footGap = calmFoot ? 0 : HEAD_GAP;

@@ -103,9 +103,10 @@ export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
  *    above its title, about 16 under its names before that gap); and the empty line ("No one's open near you yet") set
  *    nearly as strong as "I'm free" beside it.
  *      'on'    one ground from the map's edge straight into the first photo: 12 above the title (16 to its letters), the
- *              faces 4 under it as before, 16 under them, then the first activity flush, with no grey band above it (the
- *              band, the gap and today's 2 are Open to hit's own room now, so the map and the first photo by the bar stay
- *              exactly where they were); the empty line at regular weight ("I'm free" the one strong word), the hint under
+ *              faces 4 under it as before, 12 under them (16 to the photo from their names' letters), then the first
+ *              activity flush, with no grey band above it (the band, the gap and today's 2 made 20: 12 of it is Open to
+ *              hit's own room, the other 4 the map's, and the first photo by the bar stays exactly where it was); the
+ *              empty line at regular weight ("I'm free" the one strong word), the hint under
  *              it muted as before, both on the face's middle, its room growing with larger text. While "You're early" or
  *              "Bring your friends" sits under Open to hit, that part of the page is exactly as today.
  *      'today' as it was.

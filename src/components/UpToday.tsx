@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
@@ -166,7 +166,8 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   /**
    * With `belowMap` (headingTweaks OPEN_TO_HIT_POLISH, Nov 30, owner: "This part looks a little bit rough"): nobody up, the
    * line beside your face at regular weight (it was nearly as strong as "I'm free", the one thing to tap; "Turn
-   * on Location" keeps its strong green), and its room grows with larger text rather than spilling over the title above.
+   * on Location" keeps its strong green), and its room grows with larger text rather than spilling over the title above;
+   * once you're on, "Free today" under your ring is whole (the small row's slot cut it to "Free t…").
    */ calm?: boolean;
   /** City boards (migration 196; round 3 of the approved design): your home city's regulars after the ringed faces, so the row never looks empty. Empty while city boards are off for you. */ fill?: FillFace[];
   /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
@@ -181,6 +182,9 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   const face = compact ? (belowMap ? B_FACE : C_FACE) : FACE;
   const item = compact ? (belowMap ? B_ITEM : C_ITEM) : ITEM;
   const itemW = compact ? { width: item } : null;
+  // (calm) The empty line's room: out to the page's right margin, so larger text wraps less (never under today's 210).
+  const { width: winW } = useWindowDimensions();
+  const calmWidth = Math.max(210, winW - spacing.lg - ROW_PAD - item - 2);
   // Your own held at a player's height: a ring and a name in the small row.
   const mineH = compact ? { minHeight: 2 + face + 13 + 3 + NAME_LINE + 2 } : null;
   // Under the map (belowMap): the line beside the title (upFreeLine); with no town of yours, "near you".
@@ -265,7 +269,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
               44pt to tap, all of it below the switch, so a near miss never turns your ring off. */}
           {up ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Free today${till ? `, ${till}` : ''}. Change your time and distance`} hitSlop={{ left: 8, right: 8 }} onPress={edit} style={({ pressed }) => [styles.freeLink, pressed && styles.pressed]}>
-              <View style={styles.freeLine}>
+              <View style={[styles.freeLine, calm && compact && styles.freeLineCalm]}>
                 <Animated.View entering={FadeIn.duration(160)} style={styles.dot} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.nameIn]} numberOfLines={1}>Free today</Text>
               </View>
@@ -300,7 +304,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
           </View>
         ) : null}
         {!people.length && !fill.length ? (
-          <View style={[styles.empty, compact && (calm ? { height: 'auto', minHeight: face + 18 } : { height: face + 18 })]}>
+          <View style={[styles.empty, compact && (calm ? { height: 'auto', minHeight: face + 18, maxWidth: calmWidth } : { height: face + 18 })]}>
             {onLocation ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`${teen ? 'See which friends are up' : 'See who’s up near you'}. ${appleNext ? 'Continue' : 'Turn on Location'}`} onPress={askLocation} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'See which friends are up.' : 'See who’s up near you.'}</Text>
@@ -354,6 +358,9 @@ const styleDefinitions = StyleSheet.create({
   // "Free today": one centred line where a player's name sits; its 44pt runs on down inside your item.
   freeLink: { marginTop: 5, height: 44, marginBottom: NAME_LINE - 44, alignItems: 'center' },
   freeLine: { flexDirection: 'row', alignItems: 'center', gap: 4, height: NAME_LINE, maxWidth: ITEM },
+  // OPEN_TO_HIT_POLISH (calm), the small row: "Free today" whole, centred under your ring and running a little past your
+  // narrow slot on each side (into the room round the names beside it), never cut to "Free t…".
+  freeLineCalm: { width: ITEM, justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.open },
   name: { ...typography.smallStrong, color: colors.text, marginTop: 2, flexShrink: 1 },
   nameIn: { marginTop: 0 },
