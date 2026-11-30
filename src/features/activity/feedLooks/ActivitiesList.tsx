@@ -2032,7 +2032,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, sim = 'homeclip' }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, sim = 'homeclip', leadFlush = false }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -2065,6 +2065,12 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   startCame?: { fresh: boolean };
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
+  /**
+   * The first row sits right under the page's own head with nothing between (the iPhone's Community, headingTweaks
+   * OPEN_TO_HIT_POLISH: under Open to hit): no band above it, the head's own room standing for it, so the head's ground runs
+   * straight into the first photo. Whatever that row is, its band (GALLERY.band, at its top) is left out of sight.
+   */
+  leadFlush?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { rows, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame });
@@ -2110,13 +2116,16 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A pull: the run of quiet pages starts over, and the page's rows go back to their usual places (the reader is at the top). */
   const reopen = useCallback(() => { placed.current.clear(); setPlacing((x) => x + 1); reopenFeed(); }, [reopenFeed]);
-  const renderItem = useCallback(({ item }: { item: InPageRow }) => {
-    if (item.kind === 'feed') return renderRow(item.row);
+  const renderItem = useCallback(({ item, index }: { item: InPageRow; index: number }) => {
+    if (item.kind === 'end') return end;
     // In the gallery's column, as its cards are (on a wide screen, a phone's width).
-    if (item.kind === 'slot') return <View style={[styles.column, { maxWidth: cardW }, styles.slot]}>{item.node}</View>;
-    if (item.kind === 'quiet') return quiet;
-    return end;
-  }, [renderRow, styles, quiet, end, cardW]);
+    const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: cardW }, styles.slot]}>{item.node}</View> : quiet;
+    // (leadFlush) The first row lifted by its band, which is clipped away: the head's ground runs straight into it. Every
+    // row is held the same way (plain holders, flattened away), so a row becoming or ceasing to be the first is only
+    // restyled, never built again.
+    const lead = leadFlush && index === 0;
+    return <View style={lead ? styles.leadClip : null}><View style={lead ? styles.leadLift : null}>{row}</View></View>;
+  }, [renderRow, styles, quiet, end, cardW, leadFlush]);
   const keyExtractor = useCallback((item: InPageRow) => item.key, []);
   // The list's end reached while the page is not on show (Discussions in front, say) asks for nothing, but the list
   // never says it again for the same length: it is kept, and asked for as the page comes back on show.
@@ -2193,6 +2202,9 @@ const styleDefinitions = StyleSheet.create({
   older: { minHeight: 44, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   olderText: { ...font('500'), fontSize: 14, color: colors.text },
   emptyUnder: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt },
+  // useGalleryInPage's leadFlush: the first row's band lifted out of its holder's clip.
+  leadClip: { overflow: 'hidden' },
+  leadLift: { marginTop: -GALLERY.band },
   // A row of the page's own between the gallery's items (useGalleryInPage): the band above it, in the page's margins.
   slot: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, backgroundColor: colors.bg },
 

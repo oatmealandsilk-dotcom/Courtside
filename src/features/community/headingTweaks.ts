@@ -96,31 +96,36 @@ export const HEADING_TWEAK_GAP = 'C' as ThreeWay;
 export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
 
 /**
- * Open to hit's foot, made calm (Nov 30 ~5:30pm, owner, circling the map's foot and Open to hit on his iPhone in
- * Raleigh: "This part looks a little bit rough. Can you fix that?"; then "Run/impeccable through"). What read rough:
- * four grounds stacked in about 130pt (the map's grey, Open to hit's white, a 12pt white gap under it that belonged to
- * nothing, the activity's 6pt grey band, then the photo), Open to hit's room uneven (8 above its title, about 16 under
- * its faces plus that gap), and the empty line ("No one's open near you yet") set nearly as strong as "I'm free" beside it.
- *   'on'     one ground from the map's edge down to the activity's band: 12 above the title (16 to its letters), the
- *            faces 4 under it as before, 10 under them and then the band itself, right at the row's foot (the gap's room is
- *            Open to hit's own now, so the map and the first photo by the bar stay exactly where they were); the empty
- *            line at regular weight ("I'm free" the one strong word), the hint under it muted as before, both on the
- *            face's middle.
- *   'today'  as it was.
- * Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
+ * 8  Open to hit's foot, made calm (Nov 30 ~5:30pm, owner, circling the map's foot and Open to hit on his iPhone in
+ *    Raleigh: "This part looks a little bit rough. Can you fix that?"; then "Run/impeccable through"). What read rough:
+ *    four grounds stacked in about 130pt (the map's grey, Open to hit's white, a 12pt gap under it, the activity's 6pt grey
+ *    band, then a sliver of photo), so the white read as a boxed panel between two greys; Open to hit's room uneven (8
+ *    above its title, about 16 under its names before that gap); and the empty line ("No one's open near you yet") set
+ *    nearly as strong as "I'm free" beside it.
+ *      'on'    one ground from the map's edge straight into the first photo: 12 above the title (16 to its letters), the
+ *              faces 4 under it as before, 16 under them, then the first activity flush, with no grey band above it (the
+ *              band, the gap and today's 2 are Open to hit's own room now, so the map and the first photo by the bar stay
+ *              exactly where they were); the empty line at regular weight ("I'm free" the one strong word), the hint under
+ *              it muted as before, both on the face's middle, its room growing with larger text. While "You're early" or
+ *              "Bring your friends" sits under Open to hit, that part of the page is exactly as today.
+ *      'today' as it was.
+ *    Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
  */
 export const OPEN_TO_HIT_POLISH = 'on' as 'today' | 'on';
 /**
- * The top of Community cut down for the map (Nov 30 ~5:40pm, owner: "Also, we can probably cut some space on the top to
- * make them map even larger"). Two searches sat at the top: the box under the title ("Search players, courts or places",
- * which finds players, courts and places right on the page) and the magnifier beside the bell, which opened the Search
- * page (people, posts, threads and courts, but no places, so it could not stand in for the box).
- *   'on'     no box: the magnifier opens that same search in the box's place (players, courts and places, with Cancel
- *            beside it, the keyboard up, the map laid aside until Cancel, exactly as typing in the box did); and the room
- *            under the title 12, not 26. Every point saved goes to the map's height: Open to hit and the first photo by
- *            the bar stay where they were. The title itself stays at the same height as on every other tab.
- *   'today'  the box under the title and the magnifier to the Search page, as before.
- * Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
+ * 9  The top of Community cut down for the map (Nov 30 ~5:40pm, owner: "Also, we can probably cut some space on the top
+ *    to make them map even larger"). Two searches sat at the top: the box under the title ("Search players, courts or
+ *    places", which finds players, courts and places right on the page) and the magnifier beside the bell, which opened
+ *    the Search page (people, posts, threads and courts, but no places, so it could not stand in for the box).
+ *      'on'    no box: the magnifier opens that same search as a layer over the top of the page, the way an iPhone search
+ *              sits over what it searches: the box and Cancel right under the title, the keyboard up, the page still in
+ *              view under it until you type; then players, courts and places over the whole page. The page under it is
+ *              never moved or taken down, so Cancel finds the map, or the activity you had scrolled to, exactly as it was.
+ *              And the room under the title 12, not 26, all of it in the header (scrolled, the page is cut 12 under the
+ *              title). Every point saved goes to the map's height: Open to hit and the first photo by the bar stay where
+ *              they were. The title itself stays at the same height as on every other tab.
+ *      'today' the box under the title and the magnifier to the Search page, as before.
+ *    Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
  */
 export const TOP_TIGHT = 'on' as 'today' | 'on';
 
@@ -236,7 +241,7 @@ export const WEEK_BUNDLE = WEEK === 'B';
 const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
 /** 6 'off': no Near you players among the iPhone Community's activity. */
 export const NEAR_YOU_OFF = NEAR === 'off';
-/** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge down to the first photo. */
+/** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge straight into the first photo. */
 export const OPEN_TO_HIT_CALM = DISCOVER && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
-/** 9 (TOP_TIGHT) 'on': no search box under the title (the magnifier opens it in place), the title's room under it tightened. */
+/** 9 (TOP_TIGHT) 'on': no search box under the title (the magnifier opens it over the page), the title's room under it tightened. */
 export const TOP_TIGHT_ON = DISCOVER && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';

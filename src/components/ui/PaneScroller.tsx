@@ -61,6 +61,12 @@ export interface PaneScrollerProps {
    * whole life: switching between the two forms would build the content again.
    */
   list?: PaneList;
+  /**
+   * The room above the section's first part (it scrolls away with the content), when a page asks for other than
+   * PANE_TOP (the iPhone's Community with its search in the magnifier, headingTweaks TOP_TIGHT: 0, its room all under
+   * the title instead, so scrolled content is cut that far under the title as on every other page).
+   */
+  top?: number;
   children: ReactNode;
 }
 
@@ -106,7 +112,7 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
  *  - a section not on show only obeys a jump to its top (the tab being left,
  *    or the bar bringing you to the map), never a glide meant for the other.
  */
-export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY, inStrip, column, onViewHeight, list: rows, children }: PaneScrollerProps) {
+export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY, inStrip, column, onViewHeight, list: rows, top, children }: PaneScrollerProps) {
   const styles = useThemedStyles(styleDefinitions);
   const barInset = useBarInset();
   const insets = useSafeAreaInsets();
@@ -448,7 +454,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               ListHeaderComponent={
                 <>
                   {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-                  <View style={[styles.body, bodyColumn]}>{children}</View>
+                  <View style={[styles.body, bodyColumn, top !== undefined ? { paddingTop: top } : null]}>{children}</View>
                 </>
               }
               ListFooterComponent={
@@ -473,7 +479,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           {...scrollProps}
         >
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-          <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }]}>
+          <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }, top !== undefined ? { paddingTop: top } : null]}>
             {/* Whether this section is the one on show, for looping animations to rest out of sight (loopShown). */}
             <PaneShownContext.Provider value={active}>{children}</PaneShownContext.Provider>
           </View>

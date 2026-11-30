@@ -66,10 +66,11 @@ export const HEADING_MAP_MIN = 360;
  * map's own size: `onSlotLayout` on the view that holds the map and Open to hit (a direct child of the section's first
  * column), `onPaneHeight` on the section's PaneScroller; every height it is given is measured on its own. `still` (a
  * search under way, the map laid aside) keeps where the map starts as it was. `atTop` (headingTweaks TOP_TIGHT: no
- * search box above it) says the map is the column's first part, so its place there is 0, not "laid aside". Undefined
+ * search box above it) says the map is the column's first part, so its place there is 0, not "laid aside"; `paneTop` is
+ * the room the section's scroller leaves above its first part (PaneScroller `top`, PANE_TOP unless the page says). Undefined
  * until all of it is known (the card's usual height meanwhile).
  */
-export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, atTop = false }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; atTop?: boolean }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, atTop = false, paneTop = PANE_TOP }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; atTop?: boolean; paneTop?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
   // -1 until the map's place is first known.
   const [slotY, setSlotY] = useState(-1);
@@ -86,7 +87,7 @@ export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short,
   }, []);
   const ready = on && paneH > 0 && slotY >= 0 && stripKnown;
   // From where the map starts down to just above the bar.
-  const room = paneH - PANE_TOP - slotY - barTop - barGap;
+  const room = paneH - paneTop - slotY - barTop - barGap;
   const height = !ready ? undefined
     : short ? Math.max(HOME_MAP_MIN, CARD_HEIGHT - strip, room - strip - under - heading)
       : Math.max(least, room - rows - under - heading);
