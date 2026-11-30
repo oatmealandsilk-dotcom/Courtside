@@ -545,10 +545,64 @@ const shownPosts: Post[] = isGalleryLook(ACTIVITIES_LOOK) ? allPosts
  */
 const PICTURES_LATER = SIM_DRIVER && process.env.EXPO_PUBLIC_SIM_PICTURES_LATER === '1';
 const withPicture = (p: Post) => !!(p.imageUrl || p.imageUrls?.length || p.videoUrl || p.thumbnailUrl || p.mediaLabel);
-export const posts: Post[] = !PICTURES_LATER ? shownPosts
+const laterPosts: Post[] = !PICTURES_LATER ? shownPosts
   : shownPosts.map((p) => (p.session && p.authorId !== CURRENT_USER_ID && withPicture(p)
     ? { ...p, createdAt: new Date(Date.parse(p.createdAt) - 30 * 3600_000).toISOString() }
     : p));
+
+/**
+ * The simulator's pictures only (simDriver: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER=1 and EXPO_PUBLIC_SIM_WEEKS=1;
+ * nothing at all in a store build, an over-the-air update or the website): a month of sessions in the mix his own
+ * Community has (Nov 30, headingTweaks 5B: "significantly more activities without pictures"), so the weeks' drop-downs can
+ * be photographed: this week and last week with many sessions without a picture (Apple Watch and WHOOP auto-logs, the
+ * people the demo player follows and the player), two weeks ago more pictures than not (it stays as today), three weeks
+ * ago mostly without again. Times count back from this week's Monday on the phone's clock; this week's from now.
+ */
+const SIM_WEEKS = SIM_DRIVER && process.env.EXPO_PUBLIC_SIM_WEEKS === '1';
+function simWeekPosts(): Post[] {
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const pictures = [MORNING_COURT, DUSK_COURT, COURT_FROM_ABOVE, BALLS_BY_THE_NET];
+  // [weeks ago (0: hours ago instead), day of the week (0 Monday) or hours ago, hour, who, match?, minutes, avg bpm, picture?]
+  const seeds: [number, number, number, string, boolean, number, number, boolean][] = [
+    [0, 1, 0, 'u-tomas', false, 52, 127, false], [0, 2, 0, CURRENT_USER_ID, false, 61, 131, false], [0, 2.5, 0, 'u-sam', true, 84, 142, false],
+    [0, 3, 0, 'u-nadia', false, 45, 124, false], [0, 5, 0, 'u-june', false, 58, 129, false],
+    [1, 6, 18, 'u-sam', false, 47, 122, false], [1, 6, 10, CURRENT_USER_ID, true, 92, 140, false], [1, 5, 17, 'u-marcus', false, 63, 130, false],
+    [1, 5, 9, 'u-omar', false, 55, 126, false], [1, 4, 19, 'u-june', true, 81, 143, false], [1, 3, 18, CURRENT_USER_ID, false, 50, 128, false],
+    [1, 2, 7, 'u-marcus', false, 66, 133, false], [1, 1, 18, 'u-tomas', false, 44, 121, false], [1, 0, 19, 'u-nadia', true, 77, 139, false],
+    [1, 0, 8, 'u-sam', false, 59, 127, false],
+    [2, 6, 17, 'u-june', false, 64, 130, true], [2, 5, 11, 'u-omar', true, 88, 145, true], [2, 4, 18, 'u-marcus', false, 52, 126, false],
+    [2, 3, 9, 'u-nadia', false, 70, 132, true], [2, 1, 19, 'u-tomas', true, 95, 141, true], [2, 0, 18, CURRENT_USER_ID, false, 48, 125, false],
+    [3, 6, 16, 'u-sam', false, 55, 128, false], [3, 5, 10, 'u-marcus', true, 83, 140, false], [3, 4, 18, CURRENT_USER_ID, false, 60, 130, false],
+    [3, 3, 8, 'u-omar', false, 49, 124, false], [3, 2, 19, 'u-june', false, 66, 133, true], [3, 1, 17, 'u-nadia', false, 57, 129, false],
+    [3, 0, 18, 'u-tomas', false, 62, 131, false],
+  ];
+  return seeds.flatMap(([weeks, day, hour, who, match, minutes, bpm, picture], i) => {
+    const at = weeks === 0 ? new Date(now.getTime() - day * 3600_000) : new Date(monday);
+    if (weeks > 0) { at.setDate(at.getDate() - 7 * weeks + day); at.setHours(hour, 0, 0, 0); }
+    if (at.getTime() > now.getTime()) return [];
+    const played = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+    const won = i % 3 !== 0;
+    const post: Post = {
+      id: `p-sim-week-${i}`,
+      authorId: who,
+      kind: 'note',
+      createdAt: at.toISOString(),
+      body: picture ? 'Good hit today.' : '',
+      ...(picture ? { imageUrl: pictures[i % pictures.length], mediaLabel: 'On court' } : null),
+      session: match
+        ? { focus: won ? 'Match · Won' : 'Match · Lost', minutes, drills: [], activityId: `act-sim-week-${i}`, source: i % 2 ? 'whoop' : 'apple-watch', kind: 'match', won, day: played, sets: won ? [[6, 4], [6, 3]] : [[4, 6], [5, 7]], maxHr: bpm + 25, avgHr: bpm }
+        : { focus: 'Practice', minutes, drills: [], activityId: `act-sim-week-${i}`, source: i % 2 ? 'whoop' : 'apple-watch', kind: 'practice', day: played, maxHr: bpm + 22, avgHr: bpm },
+      likedBy: [],
+      commentIds: [],
+      tags: [],
+    };
+    return [post];
+  });
+}
+export const posts: Post[] = SIM_WEEKS ? [...laterPosts, ...simWeekPosts()] : laterPosts;
 
 export const comments: Comment[] = [
   {
