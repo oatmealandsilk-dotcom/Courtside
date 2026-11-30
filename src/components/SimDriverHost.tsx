@@ -72,7 +72,7 @@ export function SimDriverHost() {
       simAction('back', () => { if (router.canGoBack()) router.back(); }),
       // A tip put away, as its Got it does (key=activities), so a picture shows the page under it.
       simAction('tipdone', (q) => { if (q.key) learned(q.key as Parameters<typeof learned>[0]); }),
-      simAction('mapvis', () => { void now.current.setMapVisibility('mutuals'); }),
+      simAction('mapvis', (q) => { void now.current.setMapVisibility(q.v === 'none' ? 'none' : 'mutuals'); }),
       // Taps answering sooner (pressV2's TAP_FAST) off or on for this build, whoever is signed in, so the tap timing
       // (tapTiming) can time the same build both ways: on=0, on=1, or on=switch (back to the switch and the admin flag).
       simAction('tapfast', (q) => {

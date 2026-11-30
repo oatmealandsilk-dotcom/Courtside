@@ -11,6 +11,8 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 
 import { ClipVideo } from './ClipVideo';
+import { noteReelClipReady } from '@/features/feed/reelHandOver';
+import { moveInSwallowsTap } from '@/features/motion/moveIn';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
 import { cropLayer } from '@/lib/crop';
@@ -148,7 +150,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const pressAt = useRef({ x: 0, y: 0 });
   const [ready, setReadyState] = useState(false);
   // Once a clip has been ready it counts as ready: a moment of re-buffering mid-play is not a loading disc.
-  const setReady = (ok: boolean) => { setReadyState((was) => was || ok); if (ok) onReady?.(true); };
+  // (`noteReelClipReady`: a reel moved in out of a card lifts the card's picture off it now: features/feed/reelHandOver.)
+  const setReady = (ok: boolean) => { setReadyState((was) => was || ok); if (ok) { onReady?.(true); noteReelClipReady(uri); } };
   // Its player was freed: a new one starts its fetch from nothing.
   const gone = () => { setReadyState(false); onReady?.(false); };
   // The loading disc only for a wait you would notice: a clip with a cover shows that until then.
@@ -228,6 +231,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const surfaceType = Platform.OS === 'android' ? (STAGE_ON_ANDROID && discInk ? 'textureView' as const : 'surfaceView' as const) : undefined;
 
   const tap = () => {
+    // The lift of a swipe back on a page that moved in (it follows the finger), not a tap (features/motion/moveIn).
+    if (moveInSwallowsTap()) return;
     // One tap plays or pauses, two likes. The pause waits out the double-tap
     // window, or every like would also stop the video.
     const now = Date.now();

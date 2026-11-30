@@ -8,6 +8,7 @@ import '@/lib/textScale';
 import '@/lib/launchSplash';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
+import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';
 import { usePauseWhenHidden } from '@/features/feed/pauseWhenHidden';
 import { Pressable, Text, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
@@ -163,8 +164,14 @@ function RootStack() {
       <Stack.Screen name="index" options={{ animation: 'fade' }} />
       <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
       <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
-      {/* The full map: slides in as any page, except when the Community card grows into it (the check-in zoom, mapGrow). */}
-      <Stack.Screen name="map" options={({ route }) => mapScreenOptions(route.params)} />
+      {/* The full map: slides in as any page, except when the Community card grows into it (the check-in zoom, mapGrow),
+          or moves in from it (Apple's zoom, features/motion/moveIn: the stack's own push, which the zoom takes over; a
+          quick fade on an iPhone without it; a tab tapped from it: gone at once, as every page). */}
+      <Stack.Screen name="map" options={({ route }) => (movedIn(route.params) ? { animation: moveInAnimation(instantExit, mapZoomOn()) } : mapScreenOptions(route.params))} />
+      {/* A clip card's full-screen reel: moves in from the card (Apple's zoom, moveIn) when its switch is on; as any page
+          otherwise. A tab tapped from it after it moved in: iOS still runs its own close for a page opened with the zoom,
+          whatever the stack's animation says (app/reel.tsx). */}
+      <Stack.Screen name="reel" options={({ route }) => ({ animation: moveInAnimation(instantExit, movedIn(route.params) && clipZoomOn()) })} />
       {/* Edit Profile always slides away to the right, however you leave it (Oct 5, owner: it sometimes just vanished
           when a tab was tapped, and slid when Back or Save was used). */}
       <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />

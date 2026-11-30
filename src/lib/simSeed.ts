@@ -1,4 +1,4 @@
-import type { Answer, Question } from '@/data/types';
+import type { Answer, Post, Question } from '@/data/types';
 import { SIM_DRIVER } from '@/lib/simDriver';
 
 /*
@@ -51,4 +51,39 @@ export function simLongThread(): { questions: Question[]; answers: Answer[] } {
     answerIds: answers.map((a) => a.id),
   };
   return { questions: [question], answers };
+}
+
+/*
+ * The simulator's proof of clips moving in and playing by themselves (features/motion/moveIn; a demo build bundled with
+ * EXPO_PUBLIC_SIM_DRIVER=1 and EXPO_PUBLIC_SIM_CLIPS=<a server on the Mac>, nothing anywhere else): the demo has no real
+ * videos, so a few clip posts whose video and cover are files that server hands out (sim-clip-N.mp4, sim-clip-N.jpg),
+ * the same every time. People the demo's player follows, so they show in Community's friends' activity as well as in
+ * Discover's Posts; two of them are sessions (with a watch's numbers), one is a landscape clip.
+ */
+const CLIP_AUTHORS = ['u-sam', 'u-june', 'u-tomas', 'u-nadia', 'u-marcus', 'u-omar'];
+export function simClips(): Post[] {
+  const base = (process.env.EXPO_PUBLIC_SIM_CLIPS ?? '').replace(/\/$/, '');
+  if (!SIM_DRIVER || !/^https?:\/\//.test(base)) return [];
+  const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = (h: number) => { const d = new Date(Date.now() - h * 3600_000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  return Array.from({ length: 6 }, (_, i): Post => {
+    const n = i + 1;
+    const session = i < 2;
+    return {
+      id: `p-sim-clip-${n}`,
+      authorId: CLIP_AUTHORS[i % CLIP_AUTHORS.length],
+      kind: 'clip',
+      createdAt: at(0.5 + i * 0.7),
+      body: session ? 'Rally drill, first set of the morning.' : `Clip ${n}: a few points from today.`,
+      videoUrl: `${base}/sim-clip-${n}.mp4`,
+      thumbnailUrl: `${base}/sim-clip-${n}.jpg`,
+      orientation: n === 4 ? 'landscape' : 'portrait',
+      // With a watch's numbers, as a real session clip, so its clip handle (the stats pill) and the stats pop-up show.
+      ...(session ? { session: { focus: 'Practice', minutes: 45 + i * 10, drills: [], kind: 'practice' as const, day: day(0.5 + i * 0.7), activityId: `act-sim-clip-${n}`, source: 'apple-watch' as const, maxHr: 158, avgHr: 132 } } : null),
+      likedBy: [],
+      commentIds: [],
+      tags: [],
+    };
+  });
 }

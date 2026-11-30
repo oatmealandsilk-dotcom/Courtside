@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
@@ -23,6 +23,8 @@ import { requestScrollToTop, subscribeReveal } from '@/features/navigation/scrol
 import { goToTab } from '@/features/navigation/startTab';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { reelOpenNow } from '@/features/feed/reelHandOver';
+import { clipZoomOn } from '@/features/motion/moveIn';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { corner as lookCorner } from '@/theme/look';
@@ -42,8 +44,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * a photo to like it; like, comments, save and •••), then a session's numbers and the caption; a text post as its words.
  * A clip opens the full-screen reel (For you's weighted swipe, clips only) on that clip, and back lands on the same
  * spot; a photo opens full screen (the gallery's viewer). Older posts come as the end nears, with the gallery's guard
- * against a run of pages that bring nothing. Clips show their cover; they do not play in the list (the gallery has no
- * player of its own there: a muted inline player is left for later).
+ * against a run of pages that bring nothing. Clips show their cover; on an iPhone, with features/motion/moveIn's
+ * switches on (admins first), the main clip on screen plays by itself, muted (the gallery's CardClip), and a tap grows
+ * it into the reel rather than sliding the reel in (Apple's zoom), Back shrinking it into its card again.
  */
 
 const NO_SLOTS: FeedSlot[] = [];
@@ -54,6 +57,8 @@ const GROUP_TILE = 28;
 const SEEN_WAIT_MS = 1500;
 /** Posts comes back dealt afresh, from the top, after the app has been away this long (For you's AWAY_REDEAL_MS). */
 const AWAY_REDEAL_MS = 10 * 60_000;
+/** A deal held while a reel moved in from Posts covered it waits this long after Posts is back, so the shrink back into its card has landed. */
+const HELD_DEAL_MS = 600;
 /** Where For you put its tip page and its weekly challenge page: after this many posts (the Feed's `feed`: 3, and 7 pages counting the tip). */
 const TIP_AFTER = 3;
 const CHALLENGE_AFTER = 6;
@@ -142,13 +147,29 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   // yesterday's. Unless the reader is already down the list: then what is new waits at its end until the next pull, so
   // nothing above the thumb moves. (Usually long before anyone looks: the app opens on Community.)
   const { offsetY, scrollRef } = pane;
+  // A reel moved in from one of Posts' cards (features/motion/moveIn) shrinks back into that very card: a deal while it
+  // covers Posts would take the card away under it. So, with moving in on, a deal that comes then waits until Posts is
+  // back and the shrink has landed (HELD_DEAL_MS). Only while a moved-in reel is up: under any other page (or a sheet),
+  // or on another tab, it deals as before, unseen, never a reshuffle a moment after you come back.
+  const heldDeal = useRef<(() => void) | null>(null);
+  const whenShown = useCallback((work: () => void) => {
+    if (clipZoomOn() && reelOpenNow()) { heldDeal.current = work; return; }
+    work();
+  }, []);
+  useFocusEffect(useCallback(() => {
+    if (!heldDeal.current) return undefined;
+    const t = setTimeout(() => { const work = heldDeal.current; heldDeal.current = null; work?.(); }, HELD_DEAL_MS);
+    return () => clearTimeout(t);
+  }, []));
   const dealtFromCopy = useRef(false);
   useEffect(() => { if (!preview && snapshotShown && !remoteLoaded && ready) dealtFromCopy.current = true; }, [preview, snapshotShown, remoteLoaded, ready]);
   useEffect(() => {
     if (!remoteLoaded || !dealtFromCopy.current) return;
     dealtFromCopy.current = false;
-    if ((offsetY?.value ?? 0) > 4) return;
-    setDeal((n) => n + 1);
+    whenShown(() => {
+      if ((offsetY?.value ?? 0) > 4) return;
+      setDeal((n) => n + 1);
+    });
   }, [remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming back to the app after a while (AWAY_REDEAL_MS) is a new visit, as For you's is: the posts fetched again, the
   // server asked afresh what you have seen (on any phone), and Posts dealt again from its top. A shorter trip away
@@ -172,14 +193,17 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
           loadFeedScores({ force: true, userId: me }),
         ]);
         if (latest.current.currentUserId !== me) return;
-        setLifted([]);
-        setDeal((n) => n + 1);
-        reopen();
-        scrollRef?.current?.scrollTo({ y: 0, animated: false });
+        whenShown(() => {
+          if (latest.current.currentUserId !== me) return;
+          setLifted([]);
+          setDeal((n) => n + 1);
+          reopen();
+          scrollRef?.current?.scrollTo({ y: 0, animated: false });
+        });
       })();
     });
     return () => sub.remove();
-  }, [preview, reopen, scrollRef]);
+  }, [preview, reopen, scrollRef, whenShown]);
   // "Posted — tap to see it" (the posting strip, which has already brought Discover up): your post at the very top and
   // Posts taken there. Kept until the post is on this phone; one that Posts never shows goes where it does show: a
   // group's to that group's feed, a session without a photo to Community's activity (the page scrolled to it).
@@ -198,7 +222,7 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
     if (post.groupId) { openGroupFeed(post.groupId); return; }
     if (post.authorId === currentUserId) { askActivity(); goToTab('/discuss'); }
   }, [reveal, posts, currentUserId]);
-  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
+  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
   const openGroups = useCallback(() => router.push('/groups'), []);
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
   // Read out as the row shows them: the first three by name, then how many more.
