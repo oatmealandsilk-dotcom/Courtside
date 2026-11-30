@@ -58,7 +58,7 @@ export function simLongThread(): { questions: Question[]; answers: Answer[] } {
  * EXPO_PUBLIC_SIM_DRIVER=1 and EXPO_PUBLIC_SIM_CLIPS=<a server on the Mac>, nothing anywhere else): the demo has no real
  * videos, so a few clip posts whose video and cover are files that server hands out (sim-clip-N.mp4, sim-clip-N.jpg),
  * the same every time. People the demo's player follows, so they show in Community's friends' activity as well as in
- * Discover's Posts; two of them are sessions, one is a landscape clip.
+ * Discover's Posts; two of them are sessions (with a watch's numbers), one is a landscape clip.
  */
 const CLIP_AUTHORS = ['u-sam', 'u-june', 'u-tomas', 'u-nadia', 'u-marcus', 'u-omar'];
 export function simClips(): Post[] {
@@ -79,7 +79,8 @@ export function simClips(): Post[] {
       videoUrl: `${base}/sim-clip-${n}.mp4`,
       thumbnailUrl: `${base}/sim-clip-${n}.jpg`,
       orientation: n === 4 ? 'landscape' : 'portrait',
-      ...(session ? { session: { focus: 'Practice', minutes: 45 + i * 10, drills: [], kind: 'practice' as const, day: day(0.5 + i * 0.7) } } : null),
+      // With a watch's numbers, as a real session clip, so its clip handle (the stats pill) and the stats pop-up show.
+      ...(session ? { session: { focus: 'Practice', minutes: 45 + i * 10, drills: [], kind: 'practice' as const, day: day(0.5 + i * 0.7), activityId: `act-sim-clip-${n}`, source: 'apple-watch' as const, maxHr: 158, avgHr: 132 } } : null),
       likedBy: [],
       commentIds: [],
       tags: [],
