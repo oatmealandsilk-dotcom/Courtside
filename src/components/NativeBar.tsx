@@ -56,8 +56,9 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 /** The bar's five places, Apple's symbols for each tab should our icon pictures not come in time. */
 const SYMBOLS: Record<string, [string, string]> = {
   discuss: ['person.2', 'person.2.fill'],
-  // Discover's compass (communityMapLook's DISCOVER), or the Feed's play mark.
-  index: DISCOVER ? ['safari', 'safari.fill'] : ['play.circle', 'play.circle.fill'],
+  // Discover's compass needle (communityMapLook's DISCOVER; never 'safari', a symbol Apple keeps for its own browser),
+  // or the Feed's play mark.
+  index: DISCOVER ? ['location.north.circle', 'location.north.circle.fill'] : ['play.circle', 'play.circle.fill'],
   coaches: ['list.clipboard', 'list.clipboard.fill'],
   profile: ['person', 'person.fill'],
 };

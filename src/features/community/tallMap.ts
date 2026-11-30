@@ -53,10 +53,12 @@ export const HEADING_MAP_MIN = 360;
  * that and Open to hit goes on under it.
  * `rows` is Open to hit's own rows with the strip's padding, never "You're at <court>? Light it up" over them: that
  * comes and goes as the phone finds you at a court, and the map never changes height for it (it shows on the first
- * screen right under the map, pushing Open to hit down). `under` is whatever else sits under them in the page's head
+ * screen right under the map, pushing Open to hit down). On Community as one page the caller gives the whole strip
+ * instead, the prompt with it, so the heading under it never goes behind the bar. `under` is whatever else sits under them in the page's head
  * ("You're at <court>?" when Open to hit is not there to carry it, with its gap), kept above the bar too. `heading`
  * (Community as one page, DISCOVER: Nov 29, owner, "heading is best, ship heading") is the "Friends' activity" heading's
- * room with its gap, the last thing above the bar; 0 without it.
+ * room with its gap, the last thing above the bar; 0 without it. `barGap` is how far above the bar's top the last of it
+ * stops (HOME_BAR_GAP; 0 under the heading, whose own padding is its gap, as in his C picture, design/home-discover).
  * With `short` ("You're early" / "Bring your friends" under them, whose button must show on the first screen, the map 2
  * review's fix) the map and the whole strip (`strip`, the prompt with it) take the card's height together, as the map
  * with Open to hit over its foot did, so that card sits where it did; taller only where that card (and the heading) too
@@ -66,7 +68,7 @@ export const HEADING_MAP_MIN = 360;
  * search under way, the map laid aside) keeps where the map starts as it was. Undefined until all of it is known (the
  * card's usual height meanwhile).
  */
-export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
   const [slotY, setSlotY] = useState(0);
   const [paneH, setPaneH] = useState(0);
@@ -79,7 +81,7 @@ export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short,
   }, []);
   const ready = on && paneH > 0 && slotY > 0 && stripKnown;
   // From where the map starts down to just above the bar.
-  const room = paneH - PANE_TOP - slotY - barTop - HOME_BAR_GAP;
+  const room = paneH - PANE_TOP - slotY - barTop - barGap;
   const height = !ready ? undefined
     : short ? Math.max(HOME_MAP_MIN, CARD_HEIGHT - strip, room - strip - under - heading)
       : Math.max(least, room - rows - under - heading);

@@ -39,7 +39,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { HEADING_MAP_MIN, HOME_BAR_GAP, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
+import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
@@ -620,25 +620,29 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // missed). The page scrolls as any page does (no sheet), and the activity comes up under the heading; a tap on the
   // heading brings it up too (openActivity). The heading's room with its gap above it, measured: the map leaves it room
   // above the bar. (Kept as it was while a search lays the heading aside, so the map never changes height for that.)
+  // Here the map makes room for the whole strip, "You're at <court>? Light it up" with it (as his C picture's code did,
+  // design/home-discover): the heading is the last thing above the bar, so the prompt coming up must never push it behind
+  // the glass; the map gives up the prompt's room instead (the page below it stays where it was). And no gap above the
+  // bar: the heading's own padding is its gap, as in the picture.
   const headingWanted = DISCOVER && !!currentUser && !isGuest;
   const [headingRoom, setHeadingRoom] = useState(0);
   const homeMap = useHomeMap(HOME_FEED && !!currentUser, {
-    rows: stripOn ? homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom : 0,
+    rows: !stripOn ? 0 : DISCOVER ? homeStripH : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
     strip: stripOn ? homeStripH : 0,
     stripKnown: (!stripOn || (homeStripH > 0 && homeRowsH > 0)) && (!headingWanted || headingRoom > 0),
     under: homeUnder,
     short: mapShort,
     still: !!search,
-    ...(DISCOVER ? { heading: headingRoom, least: HEADING_MAP_MIN } : null),
+    ...(DISCOVER ? { heading: headingRoom, least: HEADING_MAP_MIN, barGap: 0 } : null),
   });
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
   const homeUnderOn = HOME_FEED && !search && ((!!currentUser && !stripOn) || early || friendsEarly);
   useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
-  // Under the heading, down to the screen's foot (the bar's room and the gap above it, less the column's own gap): the
-  // page's own ground, so the activity starts at the screen's foot and its first card's words are never cut by the glass
-  // bar. Where it ends is where the activity starts in the page (`feedTop`, from the column's top).
-  const headingFoot = Math.max(0, barTop + HOME_BAR_GAP - HEAD_GAP);
+  // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
+  // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
+  // where the activity starts in the page (`feedTop`, from the column's top).
+  const headingFoot = Math.max(0, barTop - HEAD_GAP);
   const [feedTop, setFeedTop] = useState(0);
   const feedTopRef = useRef(0);
   feedTopRef.current = feedTop;
@@ -648,10 +652,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const at = feedTopRef.current;
     if (at > 0) playersRef.current?.scrollTo({ y: pageTop + PANE_TOP + at, animated });
   }, [pageTop]);
+  // Never mid-search (the heading and the activity are laid aside, and the results would only scroll): the ask waits until
+  // the search is done and the heading is back.
   useEffect(() => {
-    if (!headingWanted || previewSection || feedTop <= 0) return undefined;
+    if (!headingWanted || previewSection || search || feedTop <= 0) return undefined;
     return subscribeActivityAsk(() => { takeActivityAsk(); openActivity(false); });
-  }, [headingWanted, previewSection, feedTop, openActivity]);
+  }, [headingWanted, previewSection, search, feedTop, openActivity]);
   // A drag that starts on the map never opens the full map, only a tap does (Nov 28's simulator fix, kept): what the
   // finger did on the map, for its card's tap to ask (NearbyMap `tapOk`): when it landed and lifted, and whether it moved
   // past the touch slop or something else took it (the page's scroll, a tab swipe). Read from the touches only, never
