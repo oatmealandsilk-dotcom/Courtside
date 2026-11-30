@@ -1527,7 +1527,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const drawn = lastRows.current;
       let upTo = -1;
       drawn.forEach((r, i) => { if (rowsSeen.current.has(r.key)) upTo = i; });
-      for (const r of drawn.slice(0, upTo + 2)) if (r.kind === 'rollup' || r.kind === 'own' || r.kind === 'week') alone.current.add(r.key);
+      // (Nothing seen yet, as right after a pull: nothing kept.)
+      if (upTo >= 0) for (const r of drawn.slice(0, upTo + 2)) if (r.kind === 'rollup' || r.kind === 'own' || r.kind === 'week') alone.current.add(r.key);
       const runs = runsOf(base.map((r) => ({ key: r.key, photo: r.kind === 'post' })), top, alone.current);
       const out: Row[] = base.slice(0, top);
       let next = top;
