@@ -13,6 +13,7 @@ import type { Removed } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
 import { asKind, removedLine, thingWord } from '@/features/moderation/reasons';
 import { openRules, useReviewOf } from '@/features/moderation/RemovedNote';
+import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -41,6 +42,8 @@ export default function ReviewRequestSheet() {
   const [error, setError] = useState('');
   // The sheet opens only as tall as what it holds.
   const [contentH, setContentH] = useState(0);
+  // A box tapped low in the form is scrolled clear of the keyboard (and kept clear as it grows), as on a Screen.
+  const keyboard = useFormKeyboard();
 
   // What it is, as this phone holds it: whose, why it came down, a few words and a picture.
   const item = useMemo((): { authorId?: string; removed?: Removed; words?: string; picture?: string; photos?: string[]; clip?: boolean } => {
@@ -85,7 +88,8 @@ export default function ReviewRequestSheet() {
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9} contentHeight={contentH || undefined}
       beforeClose={() => !sending}
       header={<SheetTitle title="Ask for a review" line={removed ? removedLine(removed) : undefined} onClose={close} />}>
-      <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+      <KeyboardScrollContext.Provider value={keyboard.reveal}>
+      <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {blocked ? (
           <View style={styles.empty}>
             <Ionicons name="eye-outline" size={22} color={colors.textMuted} />
@@ -137,6 +141,7 @@ export default function ReviewRequestSheet() {
           </>
         )}
       </ScrollView>
+      </KeyboardScrollContext.Provider>
     </DragSheet>
   );
 }

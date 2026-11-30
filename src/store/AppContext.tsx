@@ -3657,7 +3657,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // sign-in (sign-up's birthday, say) must see the account that now exists.
   const requireUser = useCallback((): ID => {
     const me = stateRef.current.currentUserId;
-    if (!me) throw new Error('Not signed in');
+    if (!me) throw new Error('Not logged in');
     return me;
   }, []);
 
@@ -4355,7 +4355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /* Check in / Check out (migration 189): the only way your spot ever reaches the server. */
   const checkInOnMap = useCallback(async (onFix?: (at: { lat: number; lng: number }) => void, onAllowed?: () => void, instant = false, seen?: { early?: (at: { lat: number; lng: number }) => void; read?: (at: { lat: number; lng: number }) => void }): Promise<string | null> => {
     const me = stateRef.current.currentUserId;
-    if (!me) return 'Sign in first.';
+    if (!me) return 'Log in first.';
     const ends = checkInEnds().toISOString();
     const placeMine = (at: { lat: number; lng: number }, until: string) => setState((prev) => (prev.currentUserId !== me ? prev : {
       ...prev,
@@ -9612,7 +9612,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (result.type !== 'success') throw new Error(`${label} was not connected.`);
     const n = /[?&]n=([0-9a-f-]{36})/i.exec(result.url)?.[1];
     // Fitbit signs in with Google since Oct 10: a Google account with no Google Health profile yet is told what to do (Google's own advice).
-    if (!n) throw new Error(/tracker=expired/.test(result.url) ? 'That sign-in took too long. Try again.'
+    if (!n) throw new Error(/tracker=expired/.test(result.url) ? 'That login took too long. Try again.'
       : /tracker=notlinked/.test(result.url) ? 'That Google account isn’t linked to Google Health yet. Open the Google Health app, sign in with Google (or move your Fitbit account to Google there), then connect again.'
       // Google has not let CourtSide's project in yet (its private preview).
       : /tracker=unavailable/.test(result.url) ? `${label} isn’t available in CourtSide yet. Try again later.`

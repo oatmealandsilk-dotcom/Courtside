@@ -198,7 +198,7 @@ export default function Index() {
           <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
           <PlainNote size="xl" title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
             action={{ label: retrying ? 'Trying…' : 'Try again', loading: retrying, onPress: async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } } }}
-            secondary={{ label: 'Sign out', onPress: () => leaveGently(() => actions.signOut()) }} />
+            secondary={{ label: 'Log out', onPress: () => leaveGently(() => actions.signOut()) }} />
           </PlainPage>
         </View>
       );
@@ -209,7 +209,7 @@ export default function Index() {
         <Text style={styles.failTitle}>Could not load your account</Text>
         <Text style={styles.failBody}>Check your connection and try again. Nothing you have saved is lost.</Text>
         <Button label={retrying ? 'Trying…' : 'Try again'} loading={retrying} onPress={async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } }} />
-        <Button label="Sign out" variant="ghost" onPress={() => leaveGently(() => actions.signOut())} />
+        <Button label="Log out" variant="ghost" onPress={() => leaveGently(() => actions.signOut())} />
       </View>
     );
   }

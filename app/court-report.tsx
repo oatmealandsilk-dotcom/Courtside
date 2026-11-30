@@ -13,6 +13,7 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { COURT_REPORT_V2 } from '@/features/places/courtReportV2';
 import { notKnownAdult } from '@/features/players/age';
 import { ACCESS_CHOICE } from '@/features/players/courtSummary';
+import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
@@ -40,6 +41,8 @@ const PARTS: { key: 'morning' | 'afternoon' | 'evening'; label: string }[] = [{ 
 export default function CourtReport() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ id?: string; name?: string; hit?: string }>();
+  // A box tapped low in the form is scrolled clear of the keyboard (and kept clear as it grows), as on a Screen.
+  const keyboard = useFormKeyboard();
   const { actions, myCourtReviews, hitRequests, currentUser } = useApp();
   const courtId = isMapCourtId(params.id) ? params.id : null;
   // The court's name: the one it was opened with, else the hit's place.
@@ -107,7 +110,8 @@ export default function CourtReport() {
     return (
       <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9}
         header={<SheetTitle title="Tell players about this court" titleSize={21} line={name} onClose={() => setCloseSignal((n) => n + 1)} />}>
-        <ScrollView contentContainerStyle={[formBody, styles.v2Body]} keyboardShouldPersistTaps="handled">
+        <KeyboardScrollContext.Provider value={keyboard.reveal}>
+        <ScrollView ref={keyboard.scroller} contentContainerStyle={[formBody, styles.v2Body]} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
           {/* The court itself: three label-left rows, each a small switch. Tap the chosen side again to take it back. */}
           <View style={styles.inset}>
             <View style={styles.row}>
@@ -187,6 +191,7 @@ export default function CourtReport() {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.privacy}>{adult ? 'Your name never shows. Notes appear as written.' : 'Your name never shows. Only adults’ notes appear.'}</Text>
           </View>
         </ScrollView>
+        </KeyboardScrollContext.Provider>
       </DragSheet>
     );
   }
@@ -194,7 +199,8 @@ export default function CourtReport() {
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9}
       header={<SheetTitle title={mine ? 'Update what you know' : 'What do you know?'} line={name} onClose={() => setCloseSignal((n) => n + 1)} />}>
-      <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollContext.Provider value={keyboard.reveal}>
+      <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
         {/* Lights and nets, side by side: two small things, one line. */}
         <View style={styles.pair}>
           <View style={styles.half}>
@@ -247,6 +253,7 @@ export default function CourtReport() {
           ? 'Your taps are added up with other players’. Your note may show as you wrote it. Your name never shows.'
           : 'Your taps are added up with other players’. Notes show only from adults. Your name never shows.'}</Fine>
       </ScrollView>
+      </KeyboardScrollContext.Provider>
     </DragSheet>
   );
 }

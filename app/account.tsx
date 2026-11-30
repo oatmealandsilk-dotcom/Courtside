@@ -171,7 +171,7 @@ export default function AccountCentre() {
         </View>
       ) : null}
 
-      {!isSupabaseConfigured ? <Text style={styles.demo}>This is the demo build. There is no real account behind this screen, so the sign-in and password options do nothing.</Text> : null}
+      {!isSupabaseConfigured ? <Text style={styles.demo}>This is the demo build. There is no real account behind this screen, so the login and password options do nothing.</Text> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
@@ -184,14 +184,14 @@ export default function AccountCentre() {
         {row('gift-outline', 'Birthday', currentUser?.ageGroup ? 'Added, private' : 'Optional · Add', !currentUser?.ageGroup ? () => router.push('/birthday?from=settings') : undefined, false, 3)}
       </View>
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Sign-in</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
       <View style={styles.card}>
         {row('key-outline', hasEmail ? 'Change password' : 'Set a password', undefined, isSupabaseConfigured ? () => { setPassword(''); setPassword2(''); setSheet('password'); } : undefined, false, 0)}
         {/* Android (Oct 5): linking Google there would bring the login back in an address any
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
         {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', hasGoogle ? 'Connected' : 'Link', !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
-        {row('time-outline', 'Last sign-in', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
-        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You'll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Signed out everywhere.') }), false, 3)}
+        {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
+        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You'll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Logged out everywhere.') }), false, 3)}
       </View>
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
@@ -244,7 +244,7 @@ export default function AccountCentre() {
               <>
                 <SheetTitle title="Delete your account?" line="This can't be undone." onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to sign in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => run(async () => { await actions.deleteAccount(); router.replace('/'); }, 'Account deleted.')} full />
@@ -337,7 +337,7 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
               {PLAIN ? null : <View style={styles.doneIcon}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
               <View style={PLAIN ? null : { gap: 6 }}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.pageTitle, PLAIN && styles.plainTitle]}>Password updated</Text>
-                <Text style={[styles.pageLine, PLAIN && styles.plainLine]}>You’re all set. Use your new password the next time you sign in{email ? ` with ${email}` : ''}.</Text>
+                <Text style={[styles.pageLine, PLAIN && styles.plainLine]}>You’re all set. Use your new password the next time you log in{email ? ` with ${email}` : ''}.</Text>
               </View>
               {/* No boxes: a page, so its one way on sits at the left under the words. */}
               {PLAIN ? <View style={styles.plainActions}><InkButton label="Continue to CourtSide" onPress={() => router.replace('/')} /></View> : <Submit label="Continue to CourtSide" onPress={() => router.replace('/')} />}

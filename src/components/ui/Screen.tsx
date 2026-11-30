@@ -10,7 +10,7 @@ import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
 import { isPageDragging, subscribePageDragging } from '@/features/navigation/swipeLock';
-import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
+import { KeyboardScrollContext, useKeyboardFollow } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { TAB_FOR_KEY, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
 import { barCompact } from '@/features/navigation/barShrink';
@@ -145,6 +145,11 @@ interface Props {
    * placed by PlainPage). It still scrolls when its words outgrow the screen.
    */
   fill?: boolean;
+  /**
+   * A hairline under the header once the page has scrolled under it, the way iOS's own navigation bar shows its
+   * edge (the profile polish, Nov 29: profilePolish). Left out, the header and the page meet as always.
+   */
+  scrollEdge?: boolean;
 }
 
 /**
@@ -188,6 +193,7 @@ const ScreenBody = React.memo(function ScreenBody({
   unconstrained = false,
   fill = false,
   themeFade,
+  scrollEdge = false,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -426,6 +432,11 @@ const ScreenBody = React.memo(function ScreenBody({
   // refresh while one runs, and its strip goes with it.
   const finishRef = useRef(finish);
   finishRef.current = finish;
+  // A text box asks for this when it gains focus: once the keyboard is up,
+  // the box is measured and the page scrolled just enough to clear the
+  // keyboard, and kept clear while it is typed in (useKeyboardFollow). Where
+  // the page is is measured too; `here` (strip left out) only if it cannot be.
+  const { reveal, contentChanged: keyboardContentChanged, letGo: keyboardLetGo } = useKeyboardFollow(scroller, () => strip + here.current);
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
@@ -460,6 +471,8 @@ const ScreenBody = React.memo(function ScreenBody({
       dragging.value = true;
       pageScrollHeld.value = true;
       settling.value = false;
+      // The page taken by the finger: a box being typed in is no longer kept clear of the keys.
+      runOnJS(keyboardLetGo)();
       // A finger on the page while it springs back catches it where it is.
       if (gliding.value) { cancelAnimation(glide); gliding.value = false; }
       if (!holding.value) { armed.value = false; disc.rest(); }
@@ -530,20 +543,6 @@ const ScreenBody = React.memo(function ScreenBody({
     ]).start();
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
-
-  // A text box asks for this when it gains focus: once the keyboard is up,
-  // measure where the box sits and scroll just enough to clear the keyboard.
-  const reveal = useCallback((node: Measurable | null) => {
-    if (!node?.measureInWindow || !scroller.current) return;
-    afterKeyboard(() => {
-      node.measureInWindow?.((_x, y, _w, h) => {
-        const visibleBottom = visibleAboveKeyboard() - 24;
-        const overflow = y + h - visibleBottom;
-        if (overflow <= 0) return;
-        scroller.current?.scrollTo({ y: here.current + overflow, animated: true });
-      });
-    });
-  }, []);
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
   // tap rather than a pull would show the spinner with nothing to dismiss it.
@@ -716,6 +715,8 @@ const ScreenBody = React.memo(function ScreenBody({
           contentOffset={{ x: 0, y: strip + initial.current }}
           onScroll={onScrollAnimated}
           onContentSizeChange={(_width, height) => {
+            // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
+            keyboardContentChanged();
             // A page that was too short to rest below the pull strip (so the
             // strip and its disc showed) settles below it once it is tall enough.
             // Never under a finger or while the gap is held.
@@ -744,6 +745,7 @@ const ScreenBody = React.memo(function ScreenBody({
           </Reanimated.View>
         ) : null}
         {updatedNote}
+        {scrollEdge ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
       ) : (
         <View style={styles.flex}>
@@ -792,11 +794,21 @@ const ChevronCopy = React.memo(function ChevronCopy({ op, color }: { op: SharedV
   );
 });
 
+/**
+ * The header's edge (scrollEdge): none at the page's top, in full once the page has moved 8 points under it. A lone
+ * hairline, nothing drawn over or under it; only a page that asks for it pays for following the scroll.
+ */
+function ScrollEdge({ y, top, style }: { y: SharedValue<number>; top: number; style: ViewStyle }) {
+  const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (y.value - top) / 8)) }));
+  return <Reanimated.View pointerEvents="none" style={[style, shown]} />;
+}
+
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   pullRow: { position: 'absolute', top: 0, left: 0, right: 0, height: PULL_DISC, alignItems: 'center', justifyContent: 'center' },
+  edge: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   webRefresh: { position: 'absolute', alignSelf: 'center', top: 10, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   updated: { position: 'absolute', alignSelf: 'center', top: 8, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   updatedText: { ...typography.smallStrong, color: colors.text },

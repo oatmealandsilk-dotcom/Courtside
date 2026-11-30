@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { foldOpened } from '@/lib/keyboardScroll';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 
 /** The app's ease-out for things settling into place (the same curve as Collapse). */
@@ -89,7 +90,9 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
     setBusy(false);
     // Open: its contents go back into the flow (the box keeps their height until they are: see `lift`).
     setLifted(false);
-    if (!opened) { setMounted(false); closedRef.current?.(); }
+    if (!opened) { setMounted(false); closedRef.current?.(); return; }
+    // Now at its full height in the page: a box being typed in, in it or under it, is kept clear of the keyboard.
+    if (Platform.OS !== 'web') foldOpened();
   }, []);
   const run = useCallback((to: 0 | 1) => {
     setBusy(true);

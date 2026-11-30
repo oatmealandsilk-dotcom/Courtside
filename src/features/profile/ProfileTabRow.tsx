@@ -6,6 +6,7 @@ import { colors, font, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { compactNumber } from '@/lib/format';
 import type { useTabUnderline } from '@/features/navigation/useTabUnderline';
+import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 
 /**
  * Which look the row of sections on a profile wears (All · Activity · Clips · Tagged, above the grid).
@@ -76,7 +77,8 @@ export function ProfileTabRow({ look, tabs, selected, onPress, tabWidth, onTabWi
     </View>;
   }
 
-  return <View style={styles.row} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
+  // Polished (profilePolish): VoiceOver hears the four as one set of tabs ("tab, 1 of 4").
+  return <View accessibilityRole={PROFILE_POLISH ? 'tablist' : undefined} style={styles.row} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
     {buttons}
     {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.lineBox, ...place]}>
       <View style={look === 'A' ? styles.lineShort : styles.lineFull} />

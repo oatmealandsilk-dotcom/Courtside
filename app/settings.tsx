@@ -163,7 +163,7 @@ export default function Settings() {
     {
       title: 'Account',
       rows: [
-        { icon: 'person-circle-outline', label: 'Account center', detail: LESS_AI ? undefined : 'Password and sign-in', onPress: () => router.push('/account') },
+        { icon: 'person-circle-outline', label: 'Account center', detail: LESS_AI ? undefined : 'Password and login', onPress: () => router.push('/account') },
         { icon: 'shield-checkmark-outline', label: 'Privacy center', onPress: () => router.push('/privacy') },
         // Oct 5 (owner: "Do word feature like how Instagram does"): Instagram's Hidden words (migration 117).
         { icon: 'eye-off-outline', label: 'Hidden words', detail: LESS_AI ? undefined : 'Offensive comments and messages', onPress: () => router.push('/hidden-words') },

@@ -9,7 +9,7 @@ import * as haptics from '@/lib/haptics';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
 import { isPageDragging, sectionPan, subscribePageDragging } from '@/features/navigation/swipeLock';
-import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
+import { KeyboardScrollContext, useKeyboardFollow } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { TAB_FOR_KEY, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
 import { barCompact, glideBar } from '@/features/navigation/barShrink';
@@ -248,6 +248,10 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const finishRef = useRef(finish);
   finishRef.current = finish;
 
+  // A text box asks for this when it gains focus: just enough scroll to clear the keyboard, kept while it is
+  // typed in (useKeyboardFollow, as Screen). Where the page is is measured; `here` only if it cannot be.
+  const { reveal, contentChanged: keyboardContentChanged, letGo: keyboardLetGo } = useKeyboardFollow(scroller, () => strip + here.current);
+
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
@@ -291,6 +295,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
       settling.value = false;
       // A finger on the page: whatever code was moving it, this is now a real scroll.
       quietTo.value = -1;
+      // Nor is a box being typed in kept clear of the keys any more.
+      runOnJS(keyboardLetGo)();
       if (gliding.value) { cancelAnimation(glide); gliding.value = false; }
       if (!holding.value) { armed.value = false; disc.rest(); }
     },
@@ -342,18 +348,6 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
 
-  // A text box asks for this when it gains focus: just enough scroll to clear the keyboard.
-  const reveal = useCallback((node: Measurable | null) => {
-    if (!node?.measureInWindow || !scroller.current) return;
-    afterKeyboard(() => {
-      node.measureInWindow?.((_x, y, _w, h) => {
-        const overflow = y + h - (visibleAboveKeyboard() - 24);
-        if (overflow <= 0) return;
-        scroller.current?.scrollTo({ y: strip + here.current + overflow, animated: true });
-      });
-    });
-  }, [strip]);
-
   // "Top" is just under the strip. The section on show does as Screen does; the other only jumps,
   // and only when asked to jump (its tab being left, the bar bringing you to the map), so a glide
   // meant for the section on show never loses the other one its place.
@@ -391,6 +385,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     contentOffset: { x: 0, y: strip + initial.current },
     onScroll: onScrollAnimated,
     onContentSizeChange: (_width: number, height: number) => {
+      // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
+      keyboardContentChanged();
       // Too short to rest below the strip until now: settles below it, quietly.
       if (strip > 0 && !busy.current && !holding.value && !dragging.value && !gliding.value && scrollY.value < strip - 1 && viewH > 0 && height >= viewH + strip - 1) {
         hush(strip);

@@ -22,6 +22,7 @@ import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
+import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
@@ -250,13 +251,17 @@ export default function NewHit() {
   // The small menu the "Who sees it" row opens.
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = () => { Keyboard.dismiss(); setMenuOpen(true); };
+  // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
+  const keyboard = useFormKeyboard();
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
       header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Looking for a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <View style={styles.body}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
-          onScroll={(e) => { const s = e.nativeEvent.contentOffset.y > 2; if (s !== scrolled) setScrolled(s); }}>
+        <KeyboardScrollContext.Provider value={keyboard.reveal}>
+        <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+          onScroll={(e) => { const s = e.nativeEvent.contentOffset.y > 2; if (s !== scrolled) setScrolled(s); }}
+          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
           <Section strong title="When">
             <Tiles soft scroll value={day} onChange={pickDay} options={days.flatMap((d, i) => (i === 0 && !todayOpen ? [] : [{ value: i, top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }), main: String(d.getDate()), label: d.toDateString() }]))} />
           </Section>
@@ -312,6 +317,7 @@ export default function NewHit() {
 
           <Field soft value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Anything else? (optional)" multiline minHeight={56} />
         </ScrollView>
+        </KeyboardScrollContext.Provider>
         <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
 
         {/* Post stays in reach at the foot of the sheet, with what it will do said under it. */}

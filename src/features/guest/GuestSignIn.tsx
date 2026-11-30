@@ -13,8 +13,8 @@ import { buttonShape, colors, radius, typography } from '@/theme';
 export function GuestSignIn({ onMedia = false }: { onMedia?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Sign in" hitSlop={8} onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } })} style={({ pressed }) => [styles.pill, onMedia && styles.onMedia, pressed && styles.pressed]}>
-      <Text style={[styles.text, onMedia && styles.onMediaText]}>Sign in</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Log in" hitSlop={8} onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } })} style={({ pressed }) => [styles.pill, onMedia && styles.onMedia, pressed && styles.pressed]}>
+      <Text style={[styles.text, onMedia && styles.onMediaText]}>Log in</Text>
     </Pressable>
   );
 }
