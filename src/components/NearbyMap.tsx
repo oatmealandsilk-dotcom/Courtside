@@ -732,12 +732,16 @@ export function NearbyMap(props: NearbyMapProps) {
   // Moved in from the Community card (Apple's zoom): until the page has landed and its streets have drawn, the card's own
   // picture over its middle (where the card lines up) on the map's paper, so the move starts on exactly the card and nothing
   // pops in under it; then that picture dissolves (a leaf layer: never a parent of the buttons) and the buttons slide in.
-  // Shrinking away (Back, or a swipe from the edge), the picture comes back first, so it lands in the card as the card.
+  // Shrinking away (Back, or a swipe from the edge), the card's picture comes back over the middle first, so it lands in
+  // the card as the card; the paper round it never does (the map stays on show round it: a swipe from the edge let go part
+  // way must not have blanked the map meanwhile, simulator proof, Nov 30).
   const moveSteady = props.moveSteady !== false;
   const [moveLanded, setMoveLanded] = useState(false);
   const [moveLate, setMoveLate] = useState(false);
   const moveCover = useSharedValue(moveIn ? 1 : 0);
+  const movePaper = useSharedValue(moveIn ? 1 : 0);
   const moveCoverStyle = useAnimatedStyle(() => ({ opacity: moveCover.value }));
+  const movePaperStyle = useAnimatedStyle(() => ({ opacity: movePaper.value }));
   useEffect(() => {
     if (!moveIn || !moveSteady || moveLanded) return;
     setMoveLanded(true);
@@ -751,8 +755,10 @@ export function NearbyMap(props: NearbyMapProps) {
   const moveDrawn = mapStatus === 'painted' || mapStatus === 'failed' || moveLate;
   useEffect(() => {
     if (!moveIn) return;
-    if (moveSteady && moveLanded && moveDrawn) moveCover.value = withTiming(0, { duration: MOVE_COVER_OUT_MS });
-    else if (!moveSteady && moveLanded) moveCover.value = withTiming(1, { duration: MOVE_COVER_IN_MS });
+    if (moveSteady && moveLanded && moveDrawn) {
+      moveCover.value = withTiming(0, { duration: MOVE_COVER_OUT_MS });
+      movePaper.value = withTiming(0, { duration: MOVE_COVER_OUT_MS });
+    } else if (!moveSteady && moveLanded) moveCover.value = withTiming(1, { duration: MOVE_COVER_IN_MS });
   }, [moveIn, moveSteady, moveLanded, moveDrawn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Timed from the moment the push-in started (the moment you were found), not from this page opening.
   useEffect(() => {
@@ -1361,13 +1367,10 @@ export function NearbyMap(props: NearbyMapProps) {
         </Reanimated.View>
       ) : null}
       {mapView}
-      {moveIn ? (
-        <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.background?.fill ?? colors.bgElevated }, moveCoverStyle]}>
-          {moveIn.shot ? (
-            <View style={[styles.moveBand, bandAt(mapMiddle(windowW, windowH, moveIn.w, moveIn.h))]}>
-              <PhotoImage source={{ uri: moveIn.shot }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
-            </View>
-          ) : null}
+      {moveIn ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.background?.fill ?? colors.bgElevated }, movePaperStyle]} /> : null}
+      {moveIn?.shot ? (
+        <Reanimated.View pointerEvents="none" style={[styles.moveBand, bandAt(mapMiddle(windowW, windowH, moveIn.w, moveIn.h)), moveCoverStyle]}>
+          <PhotoImage source={{ uri: moveIn.shot }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
         </Reanimated.View>
       ) : null}
       <Reanimated.View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + spacing.sm }, growFrom || moveIn ? topSlide : null]}>
