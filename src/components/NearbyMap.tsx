@@ -75,8 +75,12 @@ const MOVE_COVER_OUT_MS = 220;
 const MOVE_COVER_IN_MS = 140;
 /** ...and goes anyway this long after landing, drawn or not (the map's own loading look then shows). */
 const MOVE_COVER_MAX_MS = 2500;
-/** Moving in, back on show: the card's picture stays over its map this long (the shrink back into it lands in about 0.3 s)... */
-const CLOSE_SHOT_MS = 550;
+/**
+ * Back on show (from the full map, or any page opened over Community): the card's picture stays over its map until its own
+ * page has drawn again (it says so: MapCanvas ping) and CLOSE_SHOT_AFTER_MS more, or CLOSE_SHOT_MS at most...
+ */
+const CLOSE_SHOT_MS = 900;
+const CLOSE_SHOT_AFTER_MS = 120;
 /** ...then dissolves into the live map under it this quickly. */
 const CLOSE_SHOT_OUT = FadeOut.duration(160);
 /** The map's bridge (MAP_BRIDGE): once the full map has drawn what the picture shows, the card's pins over its middle dissolve into its own this quickly. */
@@ -88,6 +92,8 @@ const SETTLE_MS = 850;
 /** Back on a full map moved in to: back to the card's view first, if it moved (this long), then the card's look over this long, then the close. */
 const BACK_EASE_MS = 220;
 const BACK_LOOK_MS = 90;
+/** ...and (MAP_CLOSE_CLIP) the map folds down to the card's strip over a picture of Community this quickly, before Apple's close takes it. */
+const BACK_FOLD_MS = 130;
 /** The full map, moved in to (the card's Link: the same object always). */
 const MOVE_IN_HREF = { pathname: '/map' as const, params: { [MOVE_IN_PARAM]: '1' } };
 
@@ -808,15 +814,21 @@ export function NearbyMap(props: NearbyMapProps) {
     if (SIM_DRIVER) simLog(`[move-in] bridge swap ${soft ? 'painted' : 'now'}`);
     setBridgeUp(false);
     moveCover.value = soft && !still ? withTiming(0, { duration: BRIDGE_BAND_OUT_MS }) : 0;
-    canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0);
-    setCardPinsOn(false);
-    if (!soft || still || !mapSettleOn()) return;
+    const fill = () => { canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0); setCardPinsOn(false); };
+    if (!soft || still || !mapSettleOn()) { fill(); return; }
+    // The glide first, with only the card's pins, then the place names and the rest of the pins where it lands: making every
+    // court's pin while the camera moves held the map's page still for most of the glide (simulator, Nov 30), a jump.
     setSettling(true);
     camMoved.current = true;
     const to = { center: start.center, zoom: start.zoom ?? CITY_ZOOM };
     bridgeTimers.current.push(setTimeout(() => { if (SIM_DRIVER) simLog('[move-in] settle'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
-    bridgeTimers.current.push(setTimeout(() => setSettling(false), SETTLE_AFTER_MS + SETTLE_MS + 60));
+    let filled = false;
+    const fillOnce = () => { if (filled) return; filled = true; settleFill.current = null; fill(); setSettling(false); };
+    settleFill.current = fillOnce;
+    bridgeTimers.current.push(setTimeout(fillOnce, SETTLE_AFTER_MS + SETTLE_MS + 40));
   };
+  // A finger on the map during the glide: it stops there (the page stops it), and the rest comes in at once.
+  const settleFill = useRef<(() => void) | null>(null);
   const dropBridgeNow = useRef(dropBridge);
   dropBridgeNow.current = dropBridge;
   useEffect(() => {
@@ -827,6 +839,41 @@ export function NearbyMap(props: NearbyMapProps) {
     const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => dropBridgeNow.current(mapStatus === 'painted')); });
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, [bridge, bridgeUp, mapStatus, moveLate]);
+
+  // MAP_CLOSE_CLIP: a picture of Community as it is under the full map (taken as the zoom starts, while it is still on the screen
+  // and nothing on it moves; memory only, gone with this page), for Back to fold the map down onto: the map closes down to the
+  // card's strip over it, so what iOS then shrinks back into the card is Community and the card's own strip, which is what is
+  // under it: nothing shows through anything, nothing dissolves afterwards. No picture (or Community moved under it): Apple's own.
+  const [pagePic, setPagePic] = useState<{ uri: string; x: number; y: number; w: number; h: number } | null>(null);
+  const foldT = useSharedValue(0);
+  useEffect(() => {
+    if (!bridge || !mapCloseClipOn()) return undefined;
+    type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
+    const listen = (navigation as unknown as { addListener?: Listen }).addListener;
+    let taken = false;
+    const off = listen?.call(navigation, 'transitionStart', (e) => {
+      if (taken || e?.data?.closing) return;
+      taken = true;
+      const host = growHost();
+      if (!host) return;
+      const t0 = Date.now();
+      void Promise.all([rectOf(host), captureRef(host, { format: 'jpg', quality: 0.9, result: 'data-uri' })])
+        .then(([r, uri]) => {
+          if (SIM_DRIVER) simLog(`[move-in] community picture ${Date.now() - t0}ms ${Math.round(uri.length * 0.75 / 1024)} KB at ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.w)}x${Math.round(r.h)}`);
+          if (!fits(r) || (uri.length - uri.indexOf(',') - 1) * 0.75 < MIN_SHOT_BYTES) return;
+          void PhotoImage.prefetch(uri, 'memory').catch(() => false);
+          setPagePic({ uri, x: r.x, y: r.y, w: r.w, h: r.h });
+        })
+        .catch(() => undefined);
+    });
+    return () => off?.();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const foldTop = bridge?.top ?? 0;
+  const foldBottom = bridge ? bridge.top + bridge.seen : windowH;
+  const curtainTop = useAnimatedStyle(() => ({ transform: [{ translateY: foldT.value * foldTop - windowH }] }));
+  const curtainTopIn = useAnimatedStyle(() => ({ transform: [{ translateY: windowH - foldT.value * foldTop }] }));
+  const curtainBottom = useAnimatedStyle(() => ({ transform: [{ translateY: windowH - foldT.value * (windowH - foldBottom) }] }));
+  const curtainBottomIn = useAnimatedStyle(() => ({ transform: [{ translateY: -(windowH - foldT.value * (windowH - foldBottom)) }] }));
 
   // Back on a full map moved in over the bridge: the page is let go by the app the moment it is closed (iOS then shrinks a
   // still picture of it), so what it should look like as it shrinks back into the card is done first: back on the card's view
@@ -842,13 +889,15 @@ export function NearbyMap(props: NearbyMapProps) {
       canvas.current?.cardLook(true, still ? 0 : BACK_LOOK_MS);
       cancelAnimation(moveCover);
       moveCover.value = still ? 1 : withTiming(1, { duration: BACK_LOOK_MS });
+      const fold = mapCloseClipOn() && !!pagePic;
+      if (fold) foldT.value = still ? 1 : withTiming(1, { duration: BACK_FOLD_MS, easing: Easing.bezier(0.45, 0, 0.2, 1) });
       bridgeTimers.current.push(setTimeout(() => {
         if (mapCloseClipOn()) setMoveInClosing(true);
         if (SIM_DRIVER) simLog('[move-in] back go');
         onBack?.();
         // Still here a moment later (nothing closed it): its own look again.
         bridgeTimers.current.push(setTimeout(() => { if (closingNow.current && shownNowRef.current) undoClose(); }, 500));
-      }, still ? 0 : BACK_LOOK_MS + 20));
+      }, still ? 0 : (fold ? Math.max(BACK_LOOK_MS, BACK_FOLD_MS) : BACK_LOOK_MS) + 20));
     };
     if (SIM_DRIVER) simLog(`[move-in] back moved=${camMoved.current ? 1 : 0}`);
     if (!camMoved.current || still) { go(); return; }
@@ -858,6 +907,8 @@ export function NearbyMap(props: NearbyMapProps) {
     closingNow.current = false;
     cancelAnimation(moveCover);
     moveCover.value = 0;
+    cancelAnimation(foldT);
+    foldT.value = 0;
     canvas.current?.cardLook(false, 0);
     setMoveInClosing(false);
   };
@@ -1013,21 +1064,55 @@ export function NearbyMap(props: NearbyMapProps) {
   // it is out of sight otherwise): a new list sent while the full map covered it left the card blank for up to 0.17 s as
   // Back slid the page in, while its page drew again (simulator). It gets the latest as it is on show again.
   const cardPins = useRef(markers);
-  if ((!v7On || (onScreen && !v7Flying() && !v7Held())) && !frozen.current) cardPins.current = markers;
+  // Any page over Community (the full map most of all): the card's pins wait while it is covered and a moment after it is back
+  // (FREEZE_AFTER_MS), every card, as v7's already did. A page out of sight draws nothing; one handed something new to draw
+  // just as it came back showed blank grey for up to 0.2 s as Back slid Community in, then its map popped in (admins, whose
+  // lit courts change while the full map is up: ship check, Nov 30). Only once the card has been on show and drawn.
+  const shownOnce = useRef(false);
+  const backHold = useRef(false);
+  const pinsWait = growsHere && shownOnce.current && (!onScreen || backHold.current);
+  if ((!v7On || (onScreen && !v7Flying() && !v7Held())) && !frozen.current && !pinsWait) cardPins.current = markers;
+  useEffect(() => {
+    if (!growsHere) return undefined;
+    if (!onScreen) { if (shownOnce.current) backHold.current = true; return undefined; }
+    if (cardUp) shownOnce.current = true;
+    if (!backHold.current) return undefined;
+    const t = setTimeout(() => { backHold.current = false; thaw(); }, FREEZE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [onScreen, cardUp]); // eslint-disable-line react-hooks/exhaustive-deps
   // Moving in: frozen from the tap; once the full map has covered the card and it is back on show, its latest comes in
   // after the shrink has landed (FREEZE_AFTER_MS). A push that never covered it: let go at FREEZE_UNUSED_MS (openCard).
+  // Covered (nobody sees the card), by the full map or any page: a picture of exactly what it shows goes over its map for the
+  // way back (closeShot: the one the full map moved in with, or the kept or in-memory picture of these very pins), and goes
+  // once its own page has drawn again (ping). None: as before.
+  const frameWait = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!frozen.current) return undefined;
+    if (expanded || !growsHere) return undefined;
     if (!onScreen) {
-      frozenCovered.current = true;
-      // Covered now (nobody sees the card): its picture goes over its map for the way back (closeShot).
-      if (moveShot.current) setCloseShot(moveShot.current);
+      if (frozen.current) frozenCovered.current = true;
+      const kept = key && !keepNone ? peekCardShot(key, markerHash) : null;
+      const pic = frozen.current && moveShot.current ? moveShot.current
+        : !cardUp || !drawn || !coverGone ? null
+          : kept?.kind === 'card' ? kept.uri : memShot.current?.sig === memSig ? memShot.current.uri : null;
+      if (pic) setCloseShot(pic);
       return undefined;
     }
-    if (!frozenCovered.current) return undefined;
-    const t = setTimeout(unfreeze, FREEZE_AFTER_MS);
-    const t2 = setTimeout(() => setCloseShot(null), CLOSE_SHOT_MS);
-    return () => { clearTimeout(t); clearTimeout(t2); };
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (frozen.current && frozenCovered.current) timers.push(setTimeout(unfreeze, FREEZE_AFTER_MS));
+    if (closeShotNow.current) {
+      let over = false;
+      const go = (why: string) => {
+        if (over) return;
+        over = true;
+        frameWait.current = null;
+        if (SIM_DRIVER) simLog(`[card] back on show: picture off (${why})`);
+        timers.push(setTimeout(() => setCloseShot(null), why === 'drawn' ? CLOSE_SHOT_AFTER_MS : 0));
+      };
+      frameWait.current = () => go('drawn');
+      canvas.current?.ping();
+      timers.push(setTimeout(() => go('late'), CLOSE_SHOT_MS));
+    }
+    return () => { timers.forEach(clearTimeout); frameWait.current = null; };
   }, [onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
   // One full map per tap: a quick second tap while it opens opens no second one (moving in only).
   const movedAt = useRef(0);
@@ -1037,6 +1122,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // moment after the card is back (CLOSE_SHOT_MS), then dissolves into the live map under it. None kept: as before.
   const moveShot = useRef<string | null>(null);
   const [closeShot, setCloseShot] = useState<string | null>(null);
+  const closeShotNow = useRef(closeShot);
+  closeShotNow.current = closeShot;
   // v7: the full map's own pins (its courts, lit ones too, open hits, friends up to hit; your pin waits to land), for the
   // zoom layer to switch to as the card covers the screen. The card keeps its own.
   const glowFull = useCourtGlow(model, false, v7On ? model.ranked : [], playing?.courtId, v7On ? { full: true, seen: inViewNow } : undefined);
@@ -1088,7 +1175,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const lookSig = useMemo(() => hashText(JSON.stringify(cardLook(lookFor(themes[theme]))) + STYLE + MAP_PIN_CSS), [theme]);
   // Never for a card centred on your own spot (far from any town the app knows): nothing of where you are is kept.
   const key = !expanded && model.city && !model.cityExact ? shotKey({ user: me.id, theme, look: lookSig, lat: (cardCity ?? model.city).lat, lng: (cardCity ?? model.city).lng, zoom: CARD_ZOOM, w: cardWidth, h: cardHeight ?? HEIGHT, scale, lock: lock ?? 'open', still }) : '';
-  const markerHash = useMemo(() => (expanded ? '' : hashText(JSON.stringify({ items: markers, tpl }))), [expanded, markers, tpl]);
+  // Of the pins the card draws (they may wait a moment behind the live list: cardPins).
+  const markerHash = useMemo(() => (expanded ? '' : hashText(JSON.stringify({ items: cardPins.current, tpl }))), [expanded, cardPins.current, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
   // The loading look's extras (MAP_LOADING): your face with Location on ('B'); any picture kept of this place, softened ('D').
   const loadingMe = MAP_LOADING === 'B' && !expanded && place.locationOn && model.mePos ? me : null;
   const loadingSoft = MAP_LOADING === 'D' && softShotAllowed(me) && !expanded && model.city && !model.cityExact ? peekPlaceShot(me.id, model.city.lat, model.city.lng, theme) : null;
@@ -1351,6 +1439,7 @@ export function NearbyMap(props: NearbyMapProps) {
       offsetY0={bridge?.offsetY ?? 0}
       tall={cardTall}
       onTallShot={bridgeCard ? onTallShot : undefined}
+      onFrame={expanded ? undefined : () => frameWait.current?.()}
       veil={veil}
       full={fullCard}
       // v7: the card's and the full map's pulses keep the wall clock's phase, as the zoom layer's do (MapCanvas phaseLock).
@@ -1590,7 +1679,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // Not while the bridge is up or the map is about to glide in (MAP_SETTLE): the map is coming closer, the courts with it.
   const zoomNote = model.courtsOn && far && !model.selectedCourt && !model.query.trim() && !bridgeUp && !settling;
   return (
-    <View style={styles.fill} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height))} onTouchStart={bridgeUp ? () => dropBridge(false) : undefined}>
+    <View style={styles.fill} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height))} onTouchStart={bridgeUp ? () => dropBridge(false) : settling ? () => settleFill.current?.() : undefined}>
       {/* Opened by the card growing into it: the picture of the Community page, carrying on the push-in under the map's */}
       {/* page (see-through, its pins showing on the card's spots: MapCanvas veil) until its streets have come in over it; */}
       {/* over the card in it, the card's map alone (its words, buttons and your pin gone by then: mapGrow). */}
@@ -1615,9 +1704,10 @@ export function NearbyMap(props: NearbyMapProps) {
           <PhotoImage source={{ uri: bridge.tall }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
         </View>
       ) : null}
+      {/* Over the bridge, a point short of its foot: a capture's last row of pixels can come out dark, a line across the streets. */}
       {moveIn?.shot ? (
-        <Reanimated.View pointerEvents="none" style={[styles.moveBand, bridge ? { left: 0, top: bridge.top, width: moveIn.w, height: moveIn.h } : bandAt(mapMiddle(windowW, windowH, moveIn.w, moveIn.h)), moveCoverStyle]}>
-          <PhotoImage source={{ uri: moveIn.shot }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
+        <Reanimated.View pointerEvents="none" style={[styles.moveBand, bridge ? { left: 0, top: bridge.top, width: moveIn.w, height: moveIn.h - 1 } : bandAt(mapMiddle(windowW, windowH, moveIn.w, moveIn.h)), moveCoverStyle]}>
+          <PhotoImage source={{ uri: moveIn.shot }} contentFit="fill" transition={0} cachePolicy="memory" style={bridge ? { position: 'absolute', left: 0, top: 0, width: moveIn.w, height: moveIn.h } : StyleSheet.absoluteFill} />
         </Reanimated.View>
       ) : null}
       {/* Where the card is, for Apple's zoom to line the page up on (no scaling: the page grows round the card from its own size). */}
@@ -1665,6 +1755,22 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : null)}
         </CardStage>
       </Reanimated.View>
+      {/* MAP_CLOSE_CLIP: Community's picture, folding in from the top and the bottom down to the card's strip as Back closes the
+          map (off the screen until then: a transform only, at rest away). */}
+      {bridge && pagePic ? (
+        <>
+          <Reanimated.View pointerEvents="none" style={[styles.curtain, { height: windowH }, curtainTop]}>
+            <Reanimated.View style={[StyleSheet.absoluteFill, curtainTopIn]}>
+              <PhotoImage source={{ uri: pagePic.uri }} contentFit="fill" transition={0} cachePolicy="memory" style={{ position: 'absolute', left: pagePic.x, top: pagePic.y, width: pagePic.w, height: pagePic.h }} />
+            </Reanimated.View>
+          </Reanimated.View>
+          <Reanimated.View pointerEvents="none" style={[styles.curtain, { height: windowH }, curtainBottom]}>
+            <Reanimated.View style={[StyleSheet.absoluteFill, curtainBottomIn]}>
+              <PhotoImage source={{ uri: pagePic.uri }} contentFit="fill" transition={0} cachePolicy="memory" style={{ position: 'absolute', left: pagePic.x, top: pagePic.y, width: pagePic.w, height: pagePic.h }} />
+            </Reanimated.View>
+          </Reanimated.View>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -1791,6 +1897,8 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bgElevated, overflow: 'hidden' },
   // Moved in: where the card's picture sits over the full map's middle (mapMoveIn's mapMiddle).
   moveBand: { position: 'absolute', overflow: 'hidden' },
+  // Back's fold (MAP_CLOSE_CLIP): Community's picture, clipped to the part above (or below) the card's strip.
+  curtain: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, gap: 2 },
   checkInBar: { marginHorizontal: spacing.md, marginTop: spacing.sm },
   // The map's buttons, riding on whatever is up along the bottom.
