@@ -18,6 +18,7 @@ import { TagPlayers } from '@/components/TagPlayers';
 import { Button, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
+import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
@@ -82,6 +83,8 @@ export default function EditPost() {
   }, [ready, here, looked, id, isQuestion, actions]);
   // The sheet opens only as tall as what is in it.
   const [contentH, setContentH] = useState(0);
+  // A box tapped low in the form is scrolled clear of the keyboard (and kept clear as it grows), as on a Screen.
+  const keyboard = useFormKeyboard();
 
   // Opened from "Add the court" in the post's menu: straight to the place picker
   // once the post is here, a beat after the sheet is up.
@@ -167,7 +170,8 @@ export default function EditPost() {
         </View>
       }
     >
-      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+      <KeyboardScrollContext.Provider value={keyboard.reveal}>
+      <ScrollView ref={keyboard.scroller} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {!filled ? (
           looked
             ? <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
@@ -206,6 +210,7 @@ export default function EditPost() {
           </>
         ) : null}
       </ScrollView>
+      </KeyboardScrollContext.Provider>
     </DragSheet>
   );
 }

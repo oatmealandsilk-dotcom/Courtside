@@ -167,6 +167,8 @@ function QuestionDetail() {
   const [media, setMedia] = useState<ReplyAttachment | null>(null);
   const [replying, setReplying] = useState(false);
   const replyInput = useRef<TextInput>(null);
+  // The whole reply box (its words, attachment and Cancel / Send), which is what is brought above the keyboard.
+  const replyBox = useRef<View>(null);
   const reveal = useRevealOnFocus();
   const tag = useMentionDraft(draft, setDraft, replyInput);
   // What is in the reply box now, for words sent and then refused (see submit).
@@ -351,8 +353,8 @@ function QuestionDetail() {
         <Fold open={replying && !removed} gap={spacing.md}>
           <View style={{ gap: 8 }}>
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
-          <View style={styles.composer}>
-            <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={replyInput} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(replyInput.current)} accessibilityLabel="Reply to this thread" placeholder="Add your reply… (@ to tag)" placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
+          <View ref={replyBox} collapsable={false} style={styles.composer}>
+            <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={replyInput} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(replyBox.current ?? replyInput.current)} accessibilityLabel="Reply to this thread" placeholder="Add your reply… (@ to tag)" placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
               blurOnSubmit={Platform.OS === 'web' ? true : undefined}
               onSubmitEditing={Platform.OS === 'web' ? submit : undefined} />
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}

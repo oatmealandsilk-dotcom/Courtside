@@ -10,7 +10,7 @@ import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
 import { isPageDragging, subscribePageDragging } from '@/features/navigation/swipeLock';
-import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
+import { KeyboardScrollContext, useKeyboardFollow } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { TAB_FOR_KEY, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
 import { barCompact } from '@/features/navigation/barShrink';
@@ -426,6 +426,11 @@ const ScreenBody = React.memo(function ScreenBody({
   // refresh while one runs, and its strip goes with it.
   const finishRef = useRef(finish);
   finishRef.current = finish;
+  // A text box asks for this when it gains focus: once the keyboard is up,
+  // the box is measured and the page scrolled just enough to clear the
+  // keyboard, and kept clear while it is typed in (useKeyboardFollow). Where
+  // the page is is measured too; `here` (strip left out) only if it cannot be.
+  const { reveal, contentChanged: keyboardContentChanged, letGo: keyboardLetGo } = useKeyboardFollow(scroller, () => strip + here.current);
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
@@ -460,6 +465,8 @@ const ScreenBody = React.memo(function ScreenBody({
       dragging.value = true;
       pageScrollHeld.value = true;
       settling.value = false;
+      // The page taken by the finger: a box being typed in is no longer kept clear of the keys.
+      runOnJS(keyboardLetGo)();
       // A finger on the page while it springs back catches it where it is.
       if (gliding.value) { cancelAnimation(glide); gliding.value = false; }
       if (!holding.value) { armed.value = false; disc.rest(); }
@@ -530,20 +537,6 @@ const ScreenBody = React.memo(function ScreenBody({
     ]).start();
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
-
-  // A text box asks for this when it gains focus: once the keyboard is up,
-  // measure where the box sits and scroll just enough to clear the keyboard.
-  const reveal = useCallback((node: Measurable | null) => {
-    if (!node?.measureInWindow || !scroller.current) return;
-    afterKeyboard(() => {
-      node.measureInWindow?.((_x, y, _w, h) => {
-        const visibleBottom = visibleAboveKeyboard() - 24;
-        const overflow = y + h - visibleBottom;
-        if (overflow <= 0) return;
-        scroller.current?.scrollTo({ y: here.current + overflow, animated: true });
-      });
-    });
-  }, []);
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
   // tap rather than a pull would show the spinner with nothing to dismiss it.
@@ -716,6 +709,8 @@ const ScreenBody = React.memo(function ScreenBody({
           contentOffset={{ x: 0, y: strip + initial.current }}
           onScroll={onScrollAnimated}
           onContentSizeChange={(_width, height) => {
+            // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
+            keyboardContentChanged();
             // A page that was too short to rest below the pull strip (so the
             // strip and its disc showed) settles below it once it is tall enough.
             // Never under a finger or while the gap is held.
