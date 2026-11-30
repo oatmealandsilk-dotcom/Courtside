@@ -55,7 +55,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useIsFocusedLater, useIsFocusedNow } from '@/lib/useIsFocused';
 import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, ZoomTargetBox, mapBridgeLinked, mapCloseClipOn, mapSettleOn, moveInLinked, setMoveInClosing, useMapBridge, useMapZoom } from '@/features/motion/moveIn';
-import { MAP_TALL_MARGIN, handMapMoveIn, mapMiddle } from '@/features/players/mapMoveIn';
+import { MAP_TALL_MARGIN, handMapMoveIn, mapMiddle, type PagePicture } from '@/features/players/mapMoveIn';
 import { mapTimingFile, mapTimingMark, mapTimingNote, mapTimingStart } from '@/features/players/mapMoveInTiming';
 import { colors, radius, spacing } from '@/theme';
 
@@ -863,33 +863,17 @@ export function NearbyMap(props: NearbyMapProps) {
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, [bridge, bridgeUp, mapStatus, moveLate]);
 
-  // MAP_CLOSE_CLIP: a picture of Community as it is under the full map (taken as the zoom starts, while it is still on the screen
-  // and nothing on it moves; memory only, gone with this page), for Back to fold the map down onto: the map closes down to the
-  // card's strip over it, so what iOS then shrinks back into the card is Community and the card's own strip, which is what is
-  // under it: nothing shows through anything, nothing dissolves afterwards. No picture (or Community moved under it): Apple's own.
-  const [pagePic, setPagePic] = useState<{ uri: string; x: number; y: number; w: number; h: number } | null>(null);
+  // MAP_CLOSE_CLIP: a picture of Community as it is under the full map (taken in the card's tap, before Apple's zoom starts:
+  // shootPage; memory only, gone with this page), for Back to fold the map down onto: the map closes down to the card's strip
+  // over it, so what iOS then shrinks back into the card is Community and the card's own strip, which is what is under it:
+  // nothing shows through anything, nothing dissolves afterwards. No picture (or Community moved under it): Apple's own.
+  const [pagePic, setPagePic] = useState<PagePicture | null>(null);
   const foldT = useSharedValue(0);
   useEffect(() => {
-    if (!bridge || !mapCloseClipOn()) return undefined;
-    type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
-    const listen = (navigation as unknown as { addListener?: Listen }).addListener;
-    let taken = false;
-    const off = listen?.call(navigation, 'transitionStart', (e) => {
-      if (taken || e?.data?.closing) return;
-      taken = true;
-      const host = growHost();
-      if (!host) return;
-      const t0 = Date.now();
-      void Promise.all([rectOf(host), captureRef(host, { format: 'jpg', quality: 0.9, result: 'data-uri' })])
-        .then(([r, uri]) => {
-          if (SIM_DRIVER) simLog(`[move-in] community picture ${Date.now() - t0}ms ${Math.round(uri.length * 0.75 / 1024)} KB at ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.w)}x${Math.round(r.h)}`);
-          if (!fits(r) || (uri.length - uri.indexOf(',') - 1) * 0.75 < MIN_SHOT_BYTES) return;
-          void PhotoImage.prefetch(uri, 'memory').catch(() => false);
-          setPagePic({ uri, x: r.x, y: r.y, w: r.w, h: r.h });
-        })
-        .catch(() => undefined);
-    });
-    return () => off?.();
+    if (!bridge?.page || !mapCloseClipOn()) return undefined;
+    let alive = true;
+    void bridge.page.then((pic) => { if (alive && pic) setPagePic(pic); });
+    return () => { alive = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const foldTop = bridge?.top ?? 0;
   const foldBottom = bridge ? bridge.top + bridge.seen : windowH;
@@ -1594,6 +1578,9 @@ export function NearbyMap(props: NearbyMapProps) {
           return false;
         }
         bridgeHand = { top: at.y, seen: Math.max(0, at.h - cardCover), offsetY, tall, tallH, markers: cardPins.current };
+        // Back's fold (MAP_CLOSE_CLIP): Community as it is now, while nothing on it moves yet.
+        const host = mapCloseClipOn() ? growHost() : null;
+        if (host) bridgeHand.page = shootPage(host);
       }
       movedAt.current = Date.now();
       // The full map opens on exactly what the card shows, its picture over the middle until its own streets have drawn.
@@ -1923,7 +1910,24 @@ const rectOf = (v: View) => Promise.race([
   wait(500).then((): Rect => { throw new Error('not measured'); }),
 ]);
 const fits = (r: Rect) => r.w > 0 && r.h > 0;
-const same = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
+/**
+ * The map's close (moveIn's MAP_CLOSE_CLIP): the Community page as it is now, with where it lies on the screen, as a JPEG data
+ * URI held in memory only (never written anywhere); none if it cannot be had. Taken in the card's tap, before Apple's zoom
+ * starts: a picture taken while the zoom ran made the screen draw Community at rest for two frames in the middle of the
+ * move (simulator, Nov 30: the zoom began, Community snapped back, then the zoom again).
+ */
+function shootPage(host: View): Promise<PagePicture | null> {
+  const t0 = Date.now();
+  return Promise.all([rectOf(host), captureRef(host, { format: 'jpg', quality: 0.9, result: 'data-uri' })])
+    .then(([r, uri]): PagePicture | null => {
+      if (SIM_DRIVER) simLog(`[move-in] community picture ${Date.now() - t0}ms ${Math.round(uri.length * 0.75 / 1024)} KB at ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.w)}x${Math.round(r.h)}`);
+      if (!fits(r) || (uri.length - uri.indexOf(',') - 1) * 0.75 < MIN_SHOT_BYTES) return null;
+      void PhotoImage.prefetch(uri, 'memory').catch(() => false);
+      return { uri, x: r.x, y: r.y, w: r.w, h: r.h };
+    })
+    .catch(() => null);
+}
+const same =(a: Rect, b: Rect) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
 const asFile = (raw: string) => (raw.startsWith('file:') ? raw : `file://${raw}`);
 /** The card's map alone, as its page drew it (a JPEG data URL), written to a temporary file the full map can show at once. */
 function tempPicture(dataUrl: string): string | null {

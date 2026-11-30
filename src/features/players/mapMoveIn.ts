@@ -38,7 +38,15 @@ export interface MapBridge {
   tallH: number;
   /** The card's pins as it drew them at the tap. */
   markers: CanvasMarker[];
+  /**
+   * Back's fold (moveIn's MAP_CLOSE_CLIP): a picture of the Community page as it was at the tap, taken before Apple's zoom
+   * starts (memory only), and where it lies on the screen; none when it could not be had (then Back is Apple's own close).
+   */
+  page?: Promise<PagePicture | null>;
 }
+
+/** A picture of a whole page (a JPEG data URI, held in memory only) and where it lies on the screen, in points. */
+export interface PagePicture { uri: string; x: number; y: number; w: number; h: number }
 
 /** How far past the screen's top and bottom the card's map is drawn for the bridge (points): a card further than this from the screen's middle opens as before. */
 export const MAP_TALL_MARGIN = 120;
