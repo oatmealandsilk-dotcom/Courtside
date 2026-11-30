@@ -27,6 +27,11 @@ function nameWidths(first: string, { ago, open, court }: { ago?: string; open?: 
   return { fw: Math.min(130, Math.round(base + (ago ? (3 + ago.length) * CHAR : 0))), fws: Math.min(130, Math.round(base)) };
 }
 
+/** A player's pin as the full map draws it (headingTweaks MAP_ALIVE: the card keeps room for it before placing courts): its face's size and its name's widths. */
+export function playerPinReach(p: Placed): { ds: number; fw: number; fws: number } {
+  return { ds: discSize(34), ...nameWidths(p.user.name.split(' ')[0], { ago: agoShort(p.seenAt), open: isOpenToHit(p.user), court: !!p.court }) };
+}
+
 /**
  * Who leads a crowd of players gathered into "+N": someone up for a hit
  * first (their green ring then rings the gathered pin), then a friend who

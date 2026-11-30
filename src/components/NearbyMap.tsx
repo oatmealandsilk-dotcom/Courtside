@@ -1,6 +1,6 @@
 import * as haptics from '@/lib/haptics';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image as PhotoImage } from 'expo-image';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
@@ -29,7 +29,7 @@ import { placeZoom } from '@/features/places/geocode';
 import { milesBetween } from '@/features/players/geo';
 import { COURTS_MIN_ZOOM, useMapModel, type Listed, type MapFilter } from '@/features/players/mapModel';
 import { ALIVE_WAIT_MS, MAP_ALIVE, MAP_OLD_MIDDLE, MAP_ON_TOWN } from '@/features/community/headingTweaks';
-import { NAME_ROOM, aliveCardList, useCardAlive, useHeldWhileSeen } from '@/features/community/mapAlive';
+import { NAME_ROOM, aliveCardList, aliveLost, useCardAlive, useHeldCardList } from '@/features/community/mapAlive';
 import { askWhoSeesYou, canChooseVisibility, nearbyLock, onTeenMap, type NearbyLock } from '@/features/players/mapPrivacy';
 import type { CourtRow } from '@/features/players/courts';
 import type { Weather } from '@/lib/weather';
@@ -920,14 +920,20 @@ export function NearbyMap(props: NearbyMapProps) {
   const alive = useCardAlive(model, cardPlayers, { on: !!aliveLook, today: aliveLook === 'C', seen: () => inViewNow() });
   const aliveW = cardW || Math.round(windowW - 2 * spacing.lg);
   const aliveMiddle = cardCity ?? model.city ?? start.center;
+  // The town's name block as the card measured it (PreviewOverlay), so what is placed clears the real one.
+  const [nameRoom, setNameRoom] = useState<{ w: number; h: number; areaH: number } | null>(null);
+  const takeNameRoom = useCallback((r: { w: number; h: number; areaH: number }) => setNameRoom((was) => (was && was.w === r.w && was.h === r.h && was.areaH === r.areaH ? was : r)), []);
   const aliveRaw = useMemo(
-    () => (aliveLook ? aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }) : null),
-    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }), theme } : null),
+    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, nameRoom], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const aliveSig = useMemo(() => (aliveRaw ? hashText(JSON.stringify(aliveRaw)) : ''), [aliveRaw]);
-  const aliveSeen = useRef<() => boolean>(() => false);
-  aliveSeen.current = () => cardUp && coverGone && inViewNow();
-  const aliveHeld = useHeldWhileSeen(aliveRaw, aliveSig, () => aliveSeen.current());
+  // New things wait while any of the card is on show (its map or its picture) and in view; they are taken while it is
+  // not on show yet (the sketch over it), or while its page is drawing out of view (scrolled away, under the curtain, the
+  // Discover side), never while its tab is away or the app is in the background (its page then draws them on the way back).
+  const aliveHold = useRef<() => boolean>(() => false);
+  aliveHold.current = () => (cardUp || photoIn) && !(onScreen && props.visible !== false && AppState.currentState === 'active' && !inViewNow());
+  const aliveHeld = useHeldCardList(aliveRaw, aliveSig, () => aliveHold.current(), (a, b) => !!a && !!b && (a.theme !== b.theme || aliveLost(a.facts, b.facts)));
   // Everything drawn on the map, the same list the browser's map draws (pinList).
   const markers = useMemo<CanvasMarker[]>(
     () => {
@@ -1031,6 +1037,9 @@ export function NearbyMap(props: NearbyMapProps) {
   keyNow.current = key;
   const hashNow = useRef(markerHash);
   hashNow.current = markerHash;
+  // headingTweaks MAP_ALIVE: the card shows light that moves (a lit court's run, the played-today glow).
+  const movingNow = useRef(false);
+  movingNow.current = !!aliveLook && markers.some((m) => m.html.includes('cs-lit-run') || m.html.includes('cs-today-glow'));
   const pickCover = (): Cover => {
     const shot = expanded ? null : peekCardShot(key, markerHash);
     return shot ? { uri: shot.uri, kind: shot.kind, hash: markerHash } : { uri: null, kind: 'sketch', hash: markerHash };
@@ -1106,8 +1115,9 @@ export function NearbyMap(props: NearbyMapProps) {
     setCardUp(true);
     stopWait.current();
     const curtain = curtainState();
-    // A picture of exactly this card: the map under it is the same, so it just goes.
-    const same = cover.kind === 'card' && photoIn && cover.hash === hashNow.current;
+    // A picture of exactly this card: the map under it is the same, so it just goes. Unless its light moves (the card
+    // alive's lit courts, a court's glow played today): the picture caught it at another moment, so it goes softly.
+    const same = cover.kind === 'card' && photoIn && cover.hash === hashNow.current && !movingNow.current;
     // Nobody looking (the curtain still over it, the section or tab off to the side, the app away): no fade to catch, it is just there.
     if (same || curtain === 'up' || !onScreen || props.visible === false || props.inView?.() === false || AppState.currentState !== 'active') {
       coverIn.value = 0;
@@ -1130,16 +1140,32 @@ export function NearbyMap(props: NearbyMapProps) {
   const aliveWait = useRef<{ go: () => void; t: ReturnType<typeof setTimeout> } | null>(null);
   const aliveGo = () => { const w = aliveWait.current; if (!w) return; aliveWait.current = null; clearTimeout(w.t); w.go(); };
   const aliveShow = () => {
-    if (cardUp || aliveSettled.current) { showCardRef.current(); return; }
+    // Already up, answered, or showing its picture in view (its list is held then: nothing would come by waiting).
+    if (cardUp || aliveSettled.current || aliveHold.current()) { showCardRef.current(); return; }
     if (aliveWait.current) return;
-    aliveWait.current = { go: () => showCardRef.current(), t: setTimeout(aliveGo, ALIVE_WAIT_MS) };
+    const from = Date.now();
+    aliveWait.current = { go: () => { if (SIM_DRIVER) simLog(`[alive] shown ${Date.now() - from} ms after drawn, ${aliveSettled.current ? 'answered' : 'not answered'}`); showCardRef.current(); }, t: setTimeout(aliveGo, ALIVE_WAIT_MS) };
+  };
+  // The start page's curtain lifting onto the card's picture: the same wait, under the curtain, so the town's name is placed
+  // from the answered list and nothing on the picture moves once the curtain is off (only while that picture is still in).
+  const photoInNow = useRef(photoIn);
+  photoInNow.current = photoIn;
+  const aliveLift = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aliveLiftGo = useRef<(() => void) | null>(null);
+  const liftOnPhoto = () => {
+    if (!aliveLook || aliveSettled.current || curtainState() !== 'up') { painted?.(); return; }
+    if (aliveLift.current) return;
+    const from = Date.now();
+    const go = () => { if (aliveLift.current) clearTimeout(aliveLift.current); aliveLift.current = null; if (SIM_DRIVER) simLog(`[alive] curtain ${Date.now() - from} ms after the picture`); if (photoInNow.current) painted?.(); };
+    aliveLift.current = setTimeout(go, ALIVE_WAIT_MS);
+    aliveLiftGo.current = go;
   };
   useEffect(() => {
-    if (!alive.settled || !aliveWait.current) return undefined;
-    const t = setTimeout(aliveGo, ALIVE_DRAW_MS);
+    if (!alive.settled || (!aliveWait.current && !aliveLift.current)) return undefined;
+    const t = setTimeout(() => { aliveGo(); if (aliveLift.current) aliveLiftGo.current?.(); }, ALIVE_DRAW_MS);
     return () => clearTimeout(t);
   }, [alive.settled]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (aliveWait.current) clearTimeout(aliveWait.current.t); }, []);
+  useEffect(() => () => { if (aliveWait.current) clearTimeout(aliveWait.current.t); if (aliveLift.current) clearTimeout(aliveLift.current); }, []);
   // Given up on: "Map didn't load" fades in over the cover (and back off for a retry), at once out of sight.
   const failed = !expanded && (mapStatus === 'failed' || lostFailed) && (!cardUp || !drawn);
   const failIn = useSharedValue(0);
@@ -1168,8 +1194,8 @@ export function NearbyMap(props: NearbyMapProps) {
       if (!hasCardShot(key, 'streets')) { shotFor.current = key; canvas.current?.shoot(); return; }
       clearInterval(t);
       // Never a picture with your own pin in it (the card drawing the full map's pins shows where you are): its streets only.
-      // Nor with a lit court moving on it (the card alive): its light would be caught mid-way and jump as the picture handed over.
-      if (cardCaptureBroken() || hasCardShot(key, 'card', markerHash) || !mapBox.current || markers.some((m) => m.id === 'me' || (!!aliveLook && m.html.includes('cs-lit-run')))) return;
+      // (A lit court's light moving on the card alive is caught mid-way: that picture goes with a soft fade, never a cut: showCard.)
+      if (cardCaptureBroken() || hasCardShot(key, 'card', markerHash) || !mapBox.current || markers.some((m) => m.id === 'me')) return;
       const k = key, h = markerHash;
       captureRef(mapBox.current, { format: 'jpg', quality: 0.92, result: 'base64' })
         .then((b64) => { if (k === keyNow.current && h === hashNow.current && !keepNoneNow.current) saveCardShot(k, h, b64); })
@@ -1292,7 +1318,7 @@ export function NearbyMap(props: NearbyMapProps) {
     [edge, expanded, fullCard, cardPlayers, pinsFrom?.lat, pinsFrom?.lng, aliveHeld], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
-  const overlayProps = { avoid: pinsAt, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
+  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, avoid: pinsAt, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
   useEffect(() => { if (v7Warm) v7SetOverlay({ ...overlayProps, uthTip: false, reask: false }); });
   // v8: the full map's buttons as they will be when it opens, for the copies over the layer (and the full map itself until it
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.
@@ -1387,7 +1413,7 @@ export function NearbyMap(props: NearbyMapProps) {
                   // Back over a blank surface (the page was lost), it is taken in view too: blank to picture, not map to sketch.
                   if (curtainState() !== 'up' && inViewNow() && !lostNow.current) { setCover({ uri: null, kind: 'sketch', hash: markerHash }); return; }
                   setPhotoIn(true);
-                  painted?.();
+                  liftOnPhoto();
                 }}
                 onError={() => setCover({ uri: null, kind: 'sketch', hash: markerHash })}
               />
