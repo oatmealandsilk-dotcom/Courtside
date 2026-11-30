@@ -6,7 +6,7 @@ import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { useGrowAway, useGrowLabels } from '@/features/players/mapGrow';
-import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, type SharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, type SharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -68,7 +68,7 @@ import { mix } from '@/components/map/look';
 import { notKnownAdult } from '@/features/players/age';
 import { askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
 import type { CheckInControl } from '@/features/players/useLocationToggle';
-import { UpToHitPill, UpToHitRound } from '@/components/map/UpToHit';
+import { NARROW_MS as PILL_NARROW_MS, UpToHitPill, UpToHitRound, WIDEN as PILL_WIDEN } from '@/components/map/UpToHit';
 import { LABEL_MIDDLE } from '@/features/community/headingTweaks';
 import { formatSpotMiles } from '@/features/players/geo';
 import type { MapVisibility } from '@/data/types';
@@ -1783,6 +1783,13 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
 const LABEL_EDGE = 12;
 /** headingTweaks 1A: the least gap between the label in the middle and Up to hit. */
 const LABEL_CLEAR = 8;
+/**
+ * headingTweaks 1A: the label's slide as Up to hit widens (to the middle of the room left of the green) and narrows (back
+ * to the card's middle), with the pill's own spring and ease, so the pill reads as moving it aside. A move only (its
+ * place and size), never its see-through fill's strength; Reduce Motion: in place at once (the system's setting).
+ */
+const LABEL_SLIDE_WIDEN = LinearTransition.springify().damping(PILL_WIDEN.damping).stiffness(PILL_WIDEN.stiffness).mass(PILL_WIDEN.mass);
+const LABEL_SLIDE_NARROW = LinearTransition.duration(PILL_NARROW_MS).easing(Easing.bezier(0.3, 0, 0.2, 1));
 
 /**
  * The thin edge in the map's ground colour on the card's city words. A
@@ -1835,26 +1842,35 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
   const labelAway = useGrowAway('top');
   const labelPlace = cityName === 'you' ? 'Near you' : cityName;
   const pillWide = !!checkIn?.on;
-  const labelWords = pillWide ? '' : hitCount ? `${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}`
+  const countWords = hitCount ? `${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}`
     : count ? `${count} ${count === 1 ? 'friend' : 'friends'} around`
       : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play` : '';
+  const labelWords = pillWide ? '' : countWords;
   const small = label && !chip;
   // headingTweaks 1A (Nov 30, owner: "Raleigh should be in the middle on the map"): the label in the top MIDDLE, Up to
   // hit's width (and a gap) kept clear on BOTH sides so it stays centred and never meets the pill. The town with its
-  // words when that fits there, the town alone when only that does; when even the town alone would not (a long name,
-  // larger text, or while you're up: "Up to hit · till 10pm" reaches past the middle on every iPhone), today's place,
-  // top left. Drawn once all of it is measured (the card, the pill, both wordings), so it never shows in one place first.
+  // words when that fits there, the town alone when only that does. While you're up, "Up to hit · till 10pm" reaches
+  // past the middle on every iPhone: the town alone (as today) slides left with the pill as it widens, to the middle of
+  // the room left of the green, and back as it narrows (never a jump to the far left). Today's place, top left, only when
+  // even the town alone fits neither (a long name, larger text). Drawn once all of it is measured (the card, the pill's
+  // two widths, both wordings), so it never shows in one place first.
   const middleAsked = small && LABEL_MIDDLE;
   const [cardW, setCardW] = useState(0);
-  const [pillW, setPillW] = useState(0);
+  const [pillWs, setPillWs] = useState<{ off: number; on: number } | null>(null);
   const [fullW, setFullW] = useState(0);
   const [placeW, setPlaceW] = useState(0);
-  const fullWords = labelWords ? `${labelPlace} · ${labelWords}` : labelPlace;
-  const side = LABEL_EDGE + (checkIn ? pillW + LABEL_CLEAR : 0);
+  // (Measured with its words whether or not you're up, so turning Up to hit off never shows them from a stale width.)
+  const fullWords = countWords ? `${labelPlace} · ${countWords}` : labelPlace;
+  const side = LABEL_EDGE + (checkIn && pillWs ? pillWs.off + LABEL_CLEAR : 0);
   const room = cardW - 2 * side;
-  const measured = cardW > 0 && fullW > 0 && placeW > 0 && (!checkIn || pillW > 0);
+  const measured = cardW > 0 && fullW > 0 && placeW > 0 && (!checkIn || !!pillWs);
   const fitsFull = fullW <= room;
-  const middle = middleAsked && measured && !pillWide && (fitsFull || placeW <= room);
+  // While you're up: the room left of the green pill, and the town's place in its middle.
+  const freeRoom = cardW - 2 * LABEL_EDGE - (checkIn && pillWs ? pillWs.on + LABEL_CLEAR : 0);
+  const labelAt = !middleAsked || !measured ? null
+    : !pillWide && (fitsFull || placeW <= room) ? { x: Math.round((cardW - (fitsFull ? fullW : placeW)) / 2), words: fitsFull ? fullWords : labelPlace }
+      : pillWide && placeW <= freeRoom ? { x: Math.round(LABEL_EDGE + (freeRoom - placeW) / 2), words: labelPlace }
+        : null;
   const weatherChip = weather ? (
     <View style={styles.previewChip}>
       <Ionicons name={weather.icon as keyof typeof Ionicons.glyphMap} size={13} color={colors.text} />
@@ -1877,11 +1893,13 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           </View>
         </>
       ) : null}
-      {small && middle ? (
-        <Animated.View pointerEvents="none" style={[styles.labelSpotMiddle, { left: side, right: side }, labelAway]}>
-          <MapGlass radius={radius.pill} dense style={styles.label}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{fitsFull ? fullWords : labelPlace}</Text>
-          </MapGlass>
+      {small && labelAt ? (
+        <Animated.View pointerEvents="none" layout={pillWide ? LABEL_SLIDE_WIDEN : LABEL_SLIDE_NARROW} style={[styles.labelSpotAt, { left: labelAt.x }]}>
+          <Animated.View style={labelAway}>
+            <MapGlass radius={radius.pill} dense style={styles.label}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelAt.words}</Text>
+            </MapGlass>
+          </Animated.View>
         </Animated.View>
       ) : small && (!middleAsked || measured) ? (
         <Animated.View pointerEvents="none" style={[styles.labelSpot, pillWide && styles.labelSpotNarrow, labelAway]}>
@@ -1925,7 +1943,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           {copy ? null : <View pointerEvents="none" style={styles.previewPulse}><TipPulse where="card" size={32} /></View>}
           {/* The Up to hit pill (Oct 27, the owner's pick: "Up to hit"; migration 189): "Up to hit", or while it is on,
               "Up to hit · till 10pm" on green (a tap turns it off). UpToHit: it springs to its words as the green sweeps in. */}
-          <UpToHitPill control={checkIn} onWidth={middleAsked ? setPillW : undefined} />
+          <UpToHitPill control={checkIn} onWidths={middleAsked ? setPillWs : undefined} />
           {copy ? null : <>
             <HideTip where="card" style={{ top: 52, right: 8 }} />
             <UpToHitTip ready={uthTip && !checkIn.on && !checkIn.busy} span={checkIn.span} />
@@ -2380,8 +2398,8 @@ const styleDefinitions = StyleSheet.create({
   // The iPhone's Community map: its one small label, top left (Up to hit is top right), as tall as the pill beside it.
   labelSpot: { position: 'absolute', left: LABEL_EDGE, top: 12, maxWidth: '62%', zIndex: 10 },
   labelSpotNarrow: { maxWidth: '40%' },
-  // headingTweaks 1A: the label in the top middle, between Up to hit's room on either side (left and right set inline).
-  labelSpotMiddle: { position: 'absolute', top: 12, alignItems: 'center', zIndex: 10 },
+  // headingTweaks 1A: the label in the top middle (or, while you're up, the middle of the room left of the pill): its left set inline.
+  labelSpotAt: { position: 'absolute', top: 12, zIndex: 10 },
   labelMeasure: { position: 'absolute', left: 0, top: 0, width: 2000, alignItems: 'flex-start', opacity: 0 },
   label: { height: 32, justifyContent: 'center', paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   labelText: { ...typography.smallStrong, color: colors.text },
