@@ -10,6 +10,7 @@ import { GlassHoldContext } from '@/components/ui/Glass';
 import { markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, useMoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { cropLayer } from '@/lib/crop';
+import { useInstantExit } from '@/features/navigation/instantExit';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors } from '@/theme';
@@ -93,9 +94,13 @@ export default function ClipReel() {
     if (SIM_DRIVER) simLog(`[move-in] bridge on ${b.player ? 'player' : 'cover'}`);
     return () => { done = true; offPlaying(); offStopped(); offReady(); offFrame(); clearTimeout(cap); if (t) clearTimeout(t); };
   }, []);
+  // A tab tapped from it (instantExit): iOS slides a page that moved in away whatever the stack says, so it goes see-through
+  // at once (its screen too: app/_layout.tsx) and the tab under it is all that shows, as with every page.
+  const instantExit = useInstantExit();
+  const vanish = moved && Platform.OS === 'ios' && instantExit;
   return (
     // Moved in: a dark ground (a clip's), so nothing light ever shows round the picture as it grows or shrinks.
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: moved && Platform.OS === 'ios' ? '#000' : colors.bg }]}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: moved && Platform.OS === 'ios' ? '#000' : colors.bg }, vanish && styles.vanish]}>
       <GlassHoldContext.Provider value={moved && !steady}>
         <Home scope={{ ids: ids.current, start: params.start, reel: true }} />
       </GlassHoldContext.Provider>
@@ -121,4 +126,5 @@ function Bridge({ bridge }: { bridge: ReelBridge }) {
 
 const styles = StyleSheet.create({
   ground: { backgroundColor: '#000' },
+  vanish: { opacity: 0 },
 });
