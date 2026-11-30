@@ -202,7 +202,7 @@ export default function AutoLog() {
           )}
         </Animated.View>
 
-        <Animated.Text entering={enter(2)} style={styles.foot}>{DISCOVER ? 'You can connect later from Profile or Settings.' : 'You can connect later from Activities or Settings.'}</Animated.Text>
+        <Animated.Text entering={enter(2)} style={styles.foot}>{DISCOVER ? 'You can connect later in Settings.' : 'You can connect later from Activities or Settings.'}</Animated.Text>
       </ScrollView>
       {/* Setup's bottom, the same on every setup page (Oct 20 sweep): the connect button full width, Not now as a word under it. */}
       <Animated.View entering={enter(3)}>
