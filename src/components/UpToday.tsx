@@ -147,7 +147,7 @@ export function upFreeLine(people: Up[], town: string | undefined, saysPlayers =
   return '';
 }
 
-export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap }: { me: User; people: Up[];
+export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false }: { me: User; people: Up[];
   /**
    * At most this many faces after your own (players first, then the regulars), then a "+N more" pill that opens the whole
    * row in place (headingTweaks 2B, Nov 30, owner: "The bottom is too many circle looking"). Unset: everyone, as always.
@@ -163,6 +163,11 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   /** With `belowMap`: your town (board city or profile), for that line when only friends are in it, or "free near" it when strangers chose different towns. */ town?: string;
   /** With `belowMap` (Community as one page, DISCOVER): that line names what it counts ("5 players free in Los Angeles"): upFreeLine. */ saysPlayers?: boolean;
   /** `town` is the town the map above names (headingTweaks 1C): the line never names another one (upFreeLine). */ townIsMap?: boolean;
+  /**
+   * With `belowMap` (headingTweaks OPEN_TO_HIT_POLISH, Nov 30, owner: "This part looks a little bit rough"): nobody up, the
+   * line beside your face at regular weight (it was nearly as strong as "I'm free", the one thing to tap; "Turn
+   * on Location" keeps its strong green), and its room grows with larger text rather than spilling over the title above.
+   */ calm?: boolean;
   /** City boards (migration 196; round 3 of the approved design): your home city's regulars after the ringed faces, so the row never looks empty. Empty while city boards are off for you. */ fill?: FillFace[];
   /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -295,17 +300,17 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
           </View>
         ) : null}
         {!people.length && !fill.length ? (
-          <View style={[styles.empty, compact && { height: face + 18 }]}>
+          <View style={[styles.empty, compact && (calm ? { height: 'auto', minHeight: face + 18 } : { height: face + 18 })]}>
             {onLocation ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`${teen ? 'See which friends are up' : 'See who’s up near you'}. ${appleNext ? 'Continue' : 'Turn on Location'}`} onPress={askLocation} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyText}>{teen ? 'See which friends are up.' : 'See who’s up near you.'}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'See which friends are up.' : 'See who’s up near you.'}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyLink}>{appleNext ? 'Continue' : 'Turn on Location'}</Text>
               </Pressable>
-            ) : finding ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyText}>Finding you…</Text>
+            ) : finding ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>Finding you…</Text>
               // Who is missing, in the section's own words, then (your ring off) what the "+" on your face is for.
               : (
                 <>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyText}>{teen ? 'No friends open near you yet' : 'No one’s open near you yet'}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends open near you yet' : 'No one’s open near you yet'}</Text>
                   {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyHint}>Tap I’m free when you want a hit</Text>}
                 </>
               )}
@@ -355,6 +360,8 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.caption, letterSpacing: 0, color: colors.textMuted, ...font('500') },
   empty: { justifyContent: 'center', height: FACE + 18, paddingLeft: spacing.sm, maxWidth: 210 },
   emptyText: { ...typography.small, ...font('500'), color: colors.text },
+  // OPEN_TO_HIT_POLISH (calm): regular weight, so "I'm free" under your face is the one strong word in the row.
+  emptyTextCalm: { ...font('400') },
   emptyHint: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   emptyLink: { ...typography.smallStrong, color: colors.brand, marginTop: 2 },
   tip: { bottom: '100%', left: 0, right: 0, alignItems: 'flex-start' },

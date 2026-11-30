@@ -150,6 +150,11 @@ interface Props {
    * edge (the profile polish, Nov 29: profilePolish). Left out, the header and the page meet as always.
    */
   scrollEdge?: boolean;
+  /**
+   * The room under the title, when a page asks for less than the usual (Community with its search in the magnifier,
+   * headingTweaks TOP_TIGHT: its map close under the title). The title itself stays where it is on every page.
+   */
+  headerBelow?: number;
 }
 
 /**
@@ -194,6 +199,7 @@ const ScreenBody = React.memo(function ScreenBody({
   fill = false,
   themeFade,
   scrollEdge = false,
+  headerBelow,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -604,7 +610,7 @@ const ScreenBody = React.memo(function ScreenBody({
   const header =
     title || onBack ? (
       constrain(
-        <View style={[styles.header, !isPhone && styles.headerWide]}>
+        <View style={[styles.header, !isPhone && styles.headerWide, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
           {onBack ? (
             <Pressable
               onPress={onBack}

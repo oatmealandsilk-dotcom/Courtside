@@ -65,21 +65,26 @@ export const HEADING_MAP_MIN = 360;
  * fits whole above the bar. From the page's own layout only, never from where the page is scrolled and never off the
  * map's own size: `onSlotLayout` on the view that holds the map and Open to hit (a direct child of the section's first
  * column), `onPaneHeight` on the section's PaneScroller; every height it is given is measured on its own. `still` (a
- * search under way, the map laid aside) keeps where the map starts as it was. Undefined until all of it is known (the
- * card's usual height meanwhile).
+ * search under way, the map laid aside) keeps where the map starts as it was. `atTop` (headingTweaks TOP_TIGHT: no
+ * search box above it) says the map is the column's first part, so its place there is 0, not "laid aside". Undefined
+ * until all of it is known (the card's usual height meanwhile).
  */
-export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, atTop = false }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; atTop?: boolean }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
-  const [slotY, setSlotY] = useState(0);
+  // -1 until the map's place is first known.
+  const [slotY, setSlotY] = useState(-1);
   const [paneH, setPaneH] = useState(0);
   const stillRef = useRef(still);
   stillRef.current = still;
+  const atTopRef = useRef(atTop);
+  atTopRef.current = atTop;
   const onSlotLayout = useCallback((e: LayoutChangeEvent) => {
     const y = Math.round(e.nativeEvent.layout.y);
-    // 0 only while it is laid aside (a search under way hides it, out of the page's flow): kept as it was.
-    if (y > 0 && !stillRef.current) setSlotY(y);
+    // 0 only while it is laid aside (a search under way hides it, out of the page's flow): kept as it was. With nothing
+    // above it (atTop) 0 is its place, and a search under way still keeps the last one (still).
+    if ((y > 0 || (atTopRef.current && y === 0)) && !stillRef.current) setSlotY(y);
   }, []);
-  const ready = on && paneH > 0 && slotY > 0 && stripKnown;
+  const ready = on && paneH > 0 && slotY >= 0 && stripKnown;
   // From where the map starts down to just above the bar.
   const room = paneH - PANE_TOP - slotY - barTop - barGap;
   const height = !ready ? undefined
