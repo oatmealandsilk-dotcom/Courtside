@@ -84,12 +84,14 @@ const CLOSE_SHOT_MS = 900;
 const CLOSE_SHOT_AFTER_MS = 120;
 /** ...then dissolves into the live map under it this quickly. */
 const CLOSE_SHOT_OUT = FadeOut.duration(160);
-/** The map's bridge (MAP_BRIDGE): once the full map has drawn what the picture shows, the card's pins over its middle dissolve into its own this quickly. */
+/** The map's bridge (MAP_BRIDGE): once the full map has drawn its own pins under the picture, the card's pins over its middle dissolve into them this quickly. */
 const BRIDGE_BAND_OUT_MS = 180;
-/** ...the streets picture fades off its place names over this long, and (MAP_SETTLE) it glides in to its own view this long after, over SETTLE_MS. */
+/** ...the streets picture fades off its place names and pins over this long, and (MAP_SETTLE) it glides in to its own view this long after, over SETTLE_MS. */
 const BRIDGE_NAMES_MS = 300;
 // (once the streets picture has faded off it: a glide under a picture still fading would show the streets twice)
 const SETTLE_AFTER_MS = BRIDGE_NAMES_MS + 20;
+/** The longest the picture waits for the full map's page to say it has drawn its own pins (it answers in about 0.2 s). */
+const BRIDGE_PINS_MAX_MS = 900;
 const SETTLE_MS = 850;
 /** Back on a full map moved in to: back to the card's view first, if it moved (this long), then the card's look over this long, then the close. */
 const BACK_EASE_MS = 220;
@@ -802,12 +804,12 @@ export function NearbyMap(props: NearbyMapProps) {
   // The bridge (MAP_BRIDGE). The full map opens under the card's streets the screen's height (a picture, the card's own map's,
   // in memory only) with the card's own picture over the card's place (its pins), lined up on the card where the card is, and
   // its own map starting exactly there in the card's look with the card's own pins (MapCanvas firstLook, calmStart, offsetY0).
-  // Nothing waits for the page to land: the moment its map has drawn (two frames on, so it is on the screen) the streets
-  // picture fades off it (the same streets under it, its place names already drawn there, so they are what comes in), the
-  // card's pins dissolve into its own, its other pins come in, and (MAP_SETTLE) it glides in to its own closer view. A finger
-  // on the map first: all of that at once.
-  // (The fade is the picture's, never the map's own: the map's page is held still for most of a second as its pins are made,
-  // and a fade of its names ran out unseen meanwhile, then they jumped in; simulator, Nov 30.)
+  // Nothing waits for the page to land: the moment its map has drawn (two frames on, so it is on the screen) it makes all of
+  // its own pins under the streets picture (its place names are drawn there already), and once its page has drawn them the
+  // picture fades off the same streets, so its names and pins are what comes in, the card's pins dissolve into its own, and
+  // (MAP_SETTLE) it glides in to its own closer view. A finger on the map first: all of that at once.
+  // (The fade is the picture's, never the map's own: the map's page is held still for a moment as its pins are made, and a
+  // fade of its own ran out unseen meanwhile, then names and pins jumped in; simulator, Nov 30.)
   const [bridgeUp, setBridgeUp] = useState(!!bridge);
   const [bridgePic, setBridgePic] = useState(!!bridge);
   const bridgeShow = useSharedValue(1);
@@ -818,34 +820,77 @@ export function NearbyMap(props: NearbyMapProps) {
   const bridgeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { bridgeTimers.current.forEach(clearTimeout); }, []);
   const dropBridge = (soft: boolean) => {
-    if (!bridge || !bridgeUp) return;
+    if (!bridge || !bridgeUp || closingNow.current) return;
     if (SIM_DRIVER) simLog(`[move-in] bridge swap ${soft ? 'painted' : 'now'}`);
     mapTimingMark('swap', 'open');
-    if (!soft) mapTimingNote(mapStatus === 'painted' ? 'finger' : 'late');
+    if (!soft) mapTimingNote(mapStatus === 'failed' ? 'failed' : 'finger');
     setBridgeUp(false);
-    if (soft && !still) bridgeShow.value = withTiming(0, { duration: BRIDGE_NAMES_MS }, (done) => { if (done) runOnJS(setBridgePic)(false); });
-    else { cancelAnimation(bridgeShow); bridgeShow.value = 0; setBridgePic(false); }
-    moveCover.value = soft && !still ? withTiming(0, { duration: BRIDGE_BAND_OUT_MS }) : 0;
-    const fill = () => {
-      canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0);
-      setCardPinsOn(false);
-      mapTimingMark('filled', 'open');
-      bridgeTimers.current.push(setTimeout(() => mapTimingFile('open'), 300));
+    glideOff.current = false;
+    if (!soft || still) { bridgeOff(); return; }
+    const reveal = () => {
+      bridgeShow.value = withTiming(0, { duration: BRIDGE_NAMES_MS }, (done) => { if (done) runOnJS(setBridgePic)(false); });
+      moveCover.value = withTiming(0, { duration: BRIDGE_BAND_OUT_MS });
     };
-    if (!soft || still || !mapSettleOn()) { fill(); return; }
-    // The glide first, with only the card's pins, then the place names and the rest of the pins where it lands: making every
-    // court's pin while the camera moves held the map's page still for most of the glide (simulator, Nov 30), a jump.
+    if (!mapSettleOn()) {
+      // Its own pins (every court and player) made under the streets picture while nothing of them shows; once its page has
+      // drawn them (ping: it is held still while it makes them, so a fade of its own ran out unseen and they jumped in;
+      // simulator, Nov 30), the picture fades off its place names and pins together and the card's pins dissolve into its own.
+      showPins();
+      pinsDrawn.current = () => {
+        pinsDrawn.current = null;
+        if (closingNow.current) return;
+        if (SIM_DRIVER) simLog('[move-in] bridge pins drawn');
+        reveal();
+      };
+      return;
+    }
+    // MAP_SETTLE: the picture fades off its place names, then the glide with only the card's pins, then the rest of its pins
+    // where it lands: making them before or during the glide held the page still for 0.3 s in the middle of it (simulator,
+    // Nov 30), a jump.
+    reveal();
     setSettling(true);
     camMoved.current = true;
     const to = { center: start.center, zoom: start.zoom ?? CITY_ZOOM };
-    bridgeTimers.current.push(setTimeout(() => { if (SIM_DRIVER) simLog('[move-in] settle'); mapTimingMark('settle', 'open'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
-    let filled = false;
-    const fillOnce = () => { if (filled) return; filled = true; settleFill.current = null; fill(); setSettling(false); };
-    settleFill.current = fillOnce;
-    bridgeTimers.current.push(setTimeout(fillOnce, SETTLE_AFTER_MS + SETTLE_MS + 40));
+    bridgeTimers.current.push(setTimeout(() => { if (glideOff.current) return; if (SIM_DRIVER) simLog('[move-in] settle'); mapTimingMark('settle', 'open'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
+    bridgeTimers.current.push(setTimeout(() => { if (glideOff.current) return; showPins(); setSettling(false); }, SETTLE_AFTER_MS + SETTLE_MS + 40));
   };
-  // A finger on the map during the glide: it stops there (the page stops it), and the rest comes in at once.
-  const settleFill = useRef<(() => void) | null>(null);
+  // Its own pins (every court and player) and its place names, in place of the card's.
+  const pinsShown = useRef(false);
+  const showPins = () => {
+    if (pinsShown.current) return;
+    pinsShown.current = true;
+    canvas.current?.names(true, 0);
+    setCardPinsOn(false);
+    mapTimingMark('filled', 'open');
+    bridgeTimers.current.push(setTimeout(() => mapTimingFile('open'), 300));
+  };
+  // The bridge gone at once (a finger on the map, a map late to draw, Reduce Motion): the picture, the card's pins over its
+  // place and any glide still to come; its own pins at once.
+  const glideOff = useRef(false);
+  const bridgeOff = () => {
+    pinsDrawn.current = null;
+    glideOff.current = true;
+    cancelAnimation(bridgeShow);
+    bridgeShow.value = 0;
+    setBridgePic(false);
+    cancelAnimation(moveCover);
+    moveCover.value = 0;
+    setSettling(false);
+    showPins();
+  };
+  // The full map's own pins sent to its page (cardPinsOn off): asked for a frame after them, its answer is the page having drawn them.
+  const pinsDrawn = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (cardPinsOn || !pinsDrawn.current) return undefined;
+    const go = () => { frameWait.current = null; pinsDrawn.current?.(); };
+    frameWait.current = go;
+    canvas.current?.ping();
+    const late = setTimeout(go, BRIDGE_PINS_MAX_MS);
+    return () => clearTimeout(late);
+  }, [cardPinsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A finger on the map: the bridge goes at once, and a glide stops there (the page stops it; one still to start never starts).
+  const settlingNow = useRef(settling);
+  settlingNow.current = settling;
   const dropBridgeNow = useRef(dropBridge);
   dropBridgeNow.current = dropBridge;
   const bridgeUpNow = useRef(bridgeUp);
@@ -865,14 +910,16 @@ export function NearbyMap(props: NearbyMapProps) {
     return () => offs.forEach((off) => off?.());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (bridge && mapStatus === 'painted') mapTimingMark('painted', 'open'); }, [mapStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Slow to draw (a slow network): the picture stays, "Loading map…" over it (MOVE_COVER_MAX_MS on), until the map has drawn,
+  // could not, or a finger comes down on it: going early left a blank page until the streets came (simulator, Nov 30).
   useEffect(() => {
     if (!bridge || !bridgeUp) return undefined;
     const drawnNow = mapStatus === 'painted' || mapStatus === 'failed';
-    if (!drawnNow && !moveLate) return undefined;
+    if (!drawnNow) return undefined;
     let r2 = 0;
     const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => dropBridgeNow.current(mapStatus === 'painted')); });
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
-  }, [bridge, bridgeUp, mapStatus, moveLate]);
+  }, [bridge, bridgeUp, mapStatus]);
 
   // MAP_CLOSE_CLIP: a picture of Community as it is under the full map (taken in the card's tap, before Apple's zoom starts:
   // shootPage; memory only, gone with this page), for Back to fold the map down onto: the map closes down to the card's strip
@@ -926,6 +973,8 @@ export function NearbyMap(props: NearbyMapProps) {
   };
   const undoClose = () => {
     closingNow.current = false;
+    if (bridgeUpNow.current) dropBridgeNow.current(false);
+    else if (bridgePicNow.current || !pinsShown.current) bridgeOff();
     cancelAnimation(moveCover);
     moveCover.value = 0;
     cancelAnimation(foldT);
@@ -1477,9 +1526,9 @@ export function NearbyMap(props: NearbyMapProps) {
       offsetY0={bridge?.offsetY ?? 0}
       tall={cardTall}
       onTallShot={bridgeCard ? onTallShot : undefined}
-      onFrame={expanded ? undefined : () => frameWait.current?.()}
+      onFrame={() => frameWait.current?.()}
       // A finger on the map itself (never Back or the search over it): the bridge goes at once, a glide stops and the rest comes in.
-      onTouch={bridge ? () => { if (closingNow.current) return; if (bridgeUpNow.current) dropBridgeNow.current(false); else { if (bridgePicNow.current) { cancelAnimation(bridgeShow); bridgeShow.value = 0; setBridgePic(false); } settleFill.current?.(); } } : undefined}
+      onTouch={bridge ? () => { if (closingNow.current) return; if (bridgeUpNow.current) dropBridgeNow.current(false); else if (bridgePicNow.current || settlingNow.current || pinsDrawn.current) bridgeOff(); } : undefined}
       veil={veil}
       full={fullCard}
       // v7: the card's and the full map's pulses keep the wall clock's phase, as the zoom layer's do (MapCanvas phaseLock).
@@ -1772,7 +1821,7 @@ export function NearbyMap(props: NearbyMapProps) {
         </ChipsNoteLine>
         {/* Slow to come, or didn't: a small pill under the chips, clear of the pins around you. */}
         {/* The check-in zoom on its way down: the map is up, its streets come as it lands, so no "Loading map…" meanwhile. */}
-        <MapLoadPill status={fz || bridgeUp || (swoop.busy && mapStatus === 'loading') ? 'painted' : mapStatus} onRetry={() => canvas.current?.retry()} />
+        <MapLoadPill status={fz || (bridgeUp && !moveLate) || (swoop.busy && mapStatus === 'loading') ? 'painted' : mapStatus} onRetry={() => canvas.current?.retry()} />
         {/* Not checked in: one quiet ask, each time the map opens (Not now: gone for today). */}
         {/* The one-tap Check in bar over the map is gone (Oct 27, owner: "I don't like how there's two check in things take out the one on bottom of map"): the Check in button is the one way in. */}
       </Reanimated.View>
@@ -1939,7 +1988,7 @@ function shootPage(host: View): Promise<PagePicture | null> {
     })
     .catch(() => null);
 }
-const same =(a: Rect, b: Rect) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
+const same = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
 const asFile = (raw: string) => (raw.startsWith('file:') ? raw : `file://${raw}`);
 /** The card's map alone, as its page drew it (a JPEG data URL), written to a temporary file the full map can show at once. */
 function tempPicture(dataUrl: string): string | null {
