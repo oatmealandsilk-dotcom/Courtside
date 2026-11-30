@@ -39,8 +39,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              that town's middle, but never more than CARD_REACH_MILES from you, so you are always on the map
  *              (north Raleigh, 10 miles out: the map sits 3 miles north of downtown, downtown just under the word).
  *              Open to hit's line under the map names that same town, so the screen never names two: players who all
- *              chose Raleigh, under a map that says Cary, are "5 players free near Cary". A friends' pin under the name
- *              block moves the block up or down just clear of it (as little as it takes, never over Up to hit).
+ *              chose Raleigh, under a map that says Cary, are "5 players free near Cary". The name block sits exactly
+ *              in the middle, as on the old map: it is the top layer, so friends' pins sit under the words (Nov 30,
+ *              owner: "The map city needs to centered its too low right now").
  *   2  "too many circle looking" above the bar (the bar itself unchanged):
  *        'A'   the "Friends' activity" row without its three faces: the words, the newest line, the chevron.
  *        'B'   A, and Open to hit (still under the map) shows your own face and at most FEWER_FACES more, then a

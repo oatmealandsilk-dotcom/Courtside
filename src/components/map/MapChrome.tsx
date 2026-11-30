@@ -1779,32 +1779,6 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
   );
 }
 
-/** headingTweaks 1C: a card pin's reach round its spot (its 34pt face and ring, a "+N" on its top right). */
-const PIN_REACH = { left: 22, right: 32, up: 32, down: 22 };
-/** headingTweaks 1C: the name block stays under Up to hit (12 from the top, 32 tall, and a gap) and above the map's credit. */
-const MARK_TOP = 52;
-const MARK_FOOT = 24;
-const MARK_STEP = 4;
-
-/**
- * headingTweaks 1C: how far (points, up negative) the town's name block in the card's middle moves so no pin lies under
- * its words: the least move that clears every pin, up before down at the same distance, within the card; 0 when none
- * is in the way (or none clears).
- */
-export function clearOfPins(pins: readonly { x: number; y: number }[] | undefined, areaH: number, block: { w: number; h: number } | null): number {
-  if (!pins?.length || !block || areaH <= 0) return 0;
-  const hw = block.w / 2;
-  const hh = block.h / 2;
-  const covers = (dy: number) => pins.some((p) => p.x + PIN_REACH.right > -hw && p.x - PIN_REACH.left < hw && p.y + PIN_REACH.down > dy - hh && p.y - PIN_REACH.up < dy + hh);
-  const up = areaH / 2 - MARK_TOP - hh;
-  const down = areaH / 2 - MARK_FOOT - hh;
-  for (let d = 0; d <= Math.max(up, down); d += MARK_STEP) {
-    if (d <= up && !covers(-d)) return -d;
-    if (d <= down && !covers(d)) return d;
-  }
-  return 0;
-}
-
 /** The card's label (PreviewOverlay's `label`): how far in from the card's edge it sits, as Up to hit does. */
 const LABEL_EDGE = 12;
 /** headingTweaks 1A: the least gap between the label in the middle and Up to hit. */
@@ -1834,22 +1808,8 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks 1C: the card's pins, in points from its middle: the town's name block moves up or down just clear of them. */ avoid?: readonly { x: number; y: number }[]; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
-  // headingTweaks 1C (`avoid`): the name block's room (the card's height) and its own size, and how far it moves (up
-  // or down, as little as clears every pin); the first place at once, a later one (pins coming in) eased there.
-  const [markH, setMarkH] = useState(0);
-  const [glowBox, setGlowBox] = useState<{ w: number; h: number } | null>(null);
-  const markShift = useMemo(() => clearOfPins(avoid, markH, glowBox), [avoid, markH, glowBox]);
-  const reduceShift = useReducedMotion();
-  const shiftY = useSharedValue(0);
-  const shiftPlaced = useRef(false);
-  useEffect(() => {
-    if (!avoid || !glowBox || markH <= 0) return;
-    shiftY.value = shiftPlaced.current && !reduceShift ? withTiming(markShift, { duration: 260, easing: Easing.bezier(0.3, 0, 0.2, 1) }) : markShift;
-    shiftPlaced.current = true;
-  }, [markShift, !!avoid, !!glowBox, markH > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shiftY.value }] }));
   // The check-in zoom's grow (mapGrow): the weather slips down out of the card at its own size as the page pushes in.
   const weatherAway = useGrowAway('bottom');
   const styles = useThemedStyles(styleDefinitions);
@@ -1969,8 +1929,8 @@ export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCoun
           labels do, so it reads over roads and pins with nothing behind it
           (Oct 25, owner: "I don't like this big glare here", of the haze that was). */}
       {/* The check-in zoom's grow (mapGrow): the words step out of the way as the card grows into the full map (words only, no glass). */}
-      <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]} onLayout={avoid ? (e) => setMarkH(Math.round(e.nativeEvent.layout.height)) : undefined}>
-        <Animated.View style={[styles.cityGlow, avoid ? shiftStyle : null]} onLayout={avoid ? (e) => { const { width: w, height: h } = e.nativeEvent.layout; setGlowBox((was) => (was && Math.round(was.w) === Math.round(w) && Math.round(was.h) === Math.round(h) ? was : { w, h })); } : undefined}>
+      <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]}>
+        <View style={styles.cityGlow}>
           {/* (headingTweaks 1C, the iPhone's Community card: a long town's name at a large Text Size, "Rancho Palos Verdes",
               shrinks a little to fit rather than ending in "…".) */}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
@@ -1980,7 +1940,7 @@ export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCoun
             : !count && placeCount && hint ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hint}</Text>
               // Not with the "You're early" card under the map: that card is the one ask for this moment.
               : !count && placeCount && adult && !inviting ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>Tap Up to hit so friends see you</Text> : null}
-        </Animated.View>
+        </View>
       </Animated.View>
       </>}
       {checkIn ? (
