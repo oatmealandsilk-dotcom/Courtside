@@ -65,7 +65,7 @@ export function PlainThumb({ look, thumb }: { look: PlainLook; thumb: Thumb }) {
     <View style={[styles.thumb, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {/* Simply there: no fade in (transition 0), no stand-in tile before it. */}
       {thumb.uri ? <TileCover uri={thumb.uri} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} /> : null}
-      {thumb.uri && thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
+      {thumb.uri && thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color={colors.onMedia} /></View> : null}
     </View>
   );
 }
@@ -337,7 +337,7 @@ const styleDefinitions = StyleSheet.create({
   pairBack: { position: 'absolute', right: 0, top: 0 },
   pairFront: { position: 'absolute', left: 0, bottom: 0, borderWidth: 2, borderColor: colors.bg },
   thumb: { borderRadius: 6, ...buttonShape.curve, overflow: 'hidden' },
-  thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   buttonA: { minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
   buttonB: { minHeight: 30, borderRadius: 15 },
