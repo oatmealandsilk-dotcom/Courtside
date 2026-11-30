@@ -57,12 +57,23 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
 
 /** The messages tip's pointer from the right edge of the page's content (the header's own right edge): the menu button (38), the gap (14), then half the paper plane (35), less half the pointer (12). */
 const INBOX_POINTER = 38 + 14 + 17 - 6;
+
+/**
+ * A row of the Coach studio / Saved list. Today: the icon and the rest side by side, the row's own top hairline. Polished
+ * (profilePolish), Settings' grouped row: the icon in its own column and the hairline only over the words, so it starts
+ * past the icons as the phone's own lists do.
+ */
+function linkParts(styles: { linkLead: ViewStyle; linkBody: ViewStyle; linkLine: ViewStyle }, line: boolean, icon: React.ReactNode, rest: React.ReactNode) {
+  if (!PROFILE_POLISH) return <>{icon}{rest}</>;
+  return <><View style={styles.linkLead}>{icon}</View><View style={[styles.linkBody, line && styles.linkLine]}>{rest}</View></>;
+}
 
 /** Whether a post of yours belongs in a section of the grid: Posts has every one but a session with no photo or clip (sessionOnly: those are Activity's alone), Clips the clips, Activity those carrying a hit's or a match's numbers. */
 function inSection(p: Post, section: string): boolean {
@@ -85,7 +96,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Your own posts, however far back they go: the grid and the counts are
  // yours entirely, not just whichever of them the feed happens to hold.
  useEffect(() => { if (user?.id) void actions.loadPostsOf(user.id); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
- const { width: windowWidth } = useWindowDimensions();
+ const { width: windowWidth, scale: pixelScale } = useWindowDimensions();
  // The first time a new player opens Profile on a phone, a tip at the paper plane (Oct 5: it was
  // the tutorial's last tip). Only on this tab, never a picture of it sliding in, never under the tutorial.
  // Whether this tab is on show is asked by the tip itself (InboxTip), not here (see useShownAt).
@@ -157,22 +168,23 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // The grid's own width, once measured: on a computer the profile sits in a
  // column narrower than the window, and tiles must be a third of that.
  const [gridW, setGridW] = useState(0);
- const tileW = Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
+ // Polished (profilePolish): flush with the page's edges and an even gap between, in whole pixels.
+ const tileW = PROFILE_POLISH ? gridTile(gridW || windowWidth - spacing.lg * 2, pixelScale) : Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
  const tileH = Math.round((tileW * 4) / 3);
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
    const items = (selected === 'Tagged' ? posts.filter(p => isTaggedIn(p, user.id) && !p.archived && !p.groupId) : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: 320, backgroundColor: colors.bg }}>
-     <View style={styles.grid} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map(p => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => router.push({ pathname: '/posts/[userId]', params: { userId: user.id, post: p.id, set: selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own' } })} style={[styles.tile, { width: tileW, height: tileH }]}>
+     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => router.push({ pathname: '/posts/[userId]', params: { userId: user.id, post: p.id, set: selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own' } })} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
        {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
-       <CarouselMark post={p}/>
+       <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined}/>
        {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-       {p.kind==='clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat]}/>; })()}
+       {p.kind==='clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]}/>; })()}
        {/* Views, bottom left, the way Reels and TikTok grids show them. */}
-       {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} /> : null}
+       {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
        {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}
        {p.pinned && selected !== 'Tagged' ? <TilePin /> : null}
        {/* Taken down by an admin (migration 108): still yours to see, dimmed and marked; nobody else sees it. */}
@@ -243,7 +255,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      <View style={styles.followRow}>
        {([['followers', user.followers, 'followers'], ['following', user.following, 'following']] as const).map(([tab, n, label], i) => <React.Fragment key={tab}>
          {i > 0 && <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followDot}>·</Text>}
-         <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab } })} style={styles.follow}>
+         <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab } })} style={styles.follow}>
            <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followCount}>{compactNumber(Number(n))}</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}> {label}</Text>
          </Pressable>
        </React.Fragment>)}
@@ -254,9 +266,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
    <PlayerCard user={user} variant="banner" onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
-   <View style={styles.links}>
-     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, pressed && styles.linkPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.brand}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
-     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, studio && styles.linkLine, pressed && styles.linkPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
+   <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
+     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={PROFILE_POLISH ? colors.text : colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
    </View>
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
@@ -276,7 +288,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
   // the tab row's (Profile to Coaching). Only the grid below the line changes.
   return body;
  };
- return <Screen memoryKey="profile" title="Profile" wash subtitle={`@${user.handle}`} onRefresh={previewSection === undefined && !isDesktopBrowser() ? actions.refresh : undefined} right={<View style={styles.headerActions}>
+ return <Screen memoryKey="profile" title="Profile" wash subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? actions.refresh : undefined} right={<View style={styles.headerActions}>
    <View style={styles.headerActions}>
      <Tappable accessibilityRole="link" accessibilityLabel={unseen ? `Notifications, ${unseen} new` : 'Notifications'} onPress={() => router.push('/notifications')} hitSlop={10} dim style={styles.headerButton}>
        <Ionicons name={unseen ? 'notifications' : 'notifications-outline'} size={27} color={colors.text}/>
@@ -483,10 +495,10 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
      <Blank w={140} h={14} on={ink} />
      <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} on={ink} /></View>)}</View>
    </View>
-   <View style={styles.links}>
-     <View style={styles.linkRow}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text></View>
+   <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
+     <View style={[styles.linkRow, PROFILE_POLISH && styles.linkRowPolished]}>{linkParts(styles, false, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>)}</View>
    </View>
-   <View style={styles.tabs}>{['All', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
+   <View style={styles.tabs}>{['All', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={[styles.tab, PROFILE_POLISH && styles.tabSkeleton]}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
    <View style={styles.grid}>{[0, 1, 2].map((i) => <Reanimated.View key={i} style={[styles.tile, pulse]} />)}</View>
   </>;
 }
@@ -515,6 +527,19 @@ const styleDefinitions = StyleSheet.create({
  tileText:{fontSize:11,lineHeight:15,color:colors.textMuted},
  tilePlay:{position:'absolute',top:6,right:6,textShadowColor:'rgba(0,0,0,0.6)',textShadowRadius:3},
  tilePlayFlat:{textShadowColor:'transparent',textShadowRadius:0},
+ // Polished (profilePolish): the play mark's middle on the pin's, both 6 in from their corners' edges.
+ tilePlayCentred:{top:TILE_MARK_CENTRED,right:TILE_MARK_CENTRED},
+ // Polished grid: no edge on each tile, an even gap between them (the page's own colour shows through), and the same gap
+ // under the section row, so the 3pt line there never sits on a picture.
+ gridPolished:{columnGap:GRID_GAP,rowGap:GRID_GAP,paddingTop:GRID_GAP},
+ tilePolished:{borderWidth:0},
+ // Polished: the loading page's section row as tall as the real one (ProfileTabRow's A), so nothing below jumps as it fills.
+ tabSkeleton:{paddingVertical:0,paddingTop:13,paddingBottom:14},
+ // Polished Coach studio / Saved: Settings' grouped list (app/settings.tsx), its hairline edge and its flatter shadow.
+ linksPolished:{borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border,boxShadow:'0px 1px 3px rgba(42, 36, 24, 0.05)'},
+ linkRowPolished:{alignItems:'stretch',gap:12,paddingVertical:0,paddingRight:0},
+ linkLead:{justifyContent:'center'},
+ linkBody:{flex:1,flexDirection:'row',alignItems:'center',gap:12,minHeight:52,paddingVertical:11,paddingRight:16},
  tileViews:{position:'absolute',left:6,bottom:5,flexDirection:'row',alignItems:'center',gap:3},
  tileViewsText:{fontSize:12,...font('600'),color:'#FFFFFF',textShadowColor:'rgba(0,0,0,0.6)',textShadowRadius:3},
 });

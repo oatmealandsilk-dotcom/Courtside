@@ -26,6 +26,7 @@ import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { initials } from '@/lib/format';
+import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 import { EaseSwatch, GlideText, RollRating, SoftSwap, SoftText } from './SetupMotion';
 
 
@@ -121,14 +122,14 @@ function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | '
         </View>
         {official ? null : <View style={[styles.heroRow, styles.bannerHero]}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, { color: systemInk }]}>{system}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}</Text>
         </View>}
         <View style={styles.inline}>
           <Text style={[styles.small, { color: look.muted }]}>{playStyleLabel[p.playStyle]} · </Text>
           <Swatch surface={p.preferredSurface} look={look} />
           <Text numberOfLines={1} style={[styles.small, styles.shrink, { color: look.muted }]}>{surfaceWord[p.preferredSurface]}</Text>
         </View>
-        {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} /> : null}
+        {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
       </SwipePressable>
     );
   }
@@ -320,15 +321,17 @@ export function Swatch({ surface, look, size = 9 }: { surface: SurfacePreference
  * them. With text set very large (past 1.3×) four no longer fit across, so
  * they sit two by two.
  */
-function Strip({ items, look, size, filled, caps = false }: { items: StripItem[]; look: CardLook; size: number; filled: boolean; /** The labels in small grey capitals, as on the stats sheet (Clean's banner). */ caps?: boolean }) {
+function Strip({ items, look, size, filled, caps = false, even = false }: { items: StripItem[]; look: CardLook; size: number; filled: boolean; /** The labels in small grey capitals, as on the stats sheet (Clean's banner). */ caps?: boolean; /** The profile polish: numbers in equal columns, so the hairlines between them sit at even thirds (a tournament's name, which can run long, keeps the shared widths). */ even?: boolean }) {
   const { fontScale } = useWindowDimensions();
   const grid = items.length >= 4 && fontScale > 1.3;
+  // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds.
+  const equal = even && !grid && !items.some((i) => i.key === 'next');
   return (
     <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }]}>
       {items.map((item, i) => {
         const divided = grid ? i % 2 === 1 : i > 0;
         return (
-          <View key={item.key} style={[styles.cell, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
+          <View key={item.key} style={[styles.cell, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[item.word ? { ...font('600'), fontSize: size - 4, lineHeight: Math.round(size * 1.15), letterSpacing: -0.2 } : { ...font('600'), fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -0.055 * size }, styles.tabular, { color: look.figure }]}>
               {item.figure}
               {item.unit ? <Text style={[styles.unit, { fontSize: Math.round(size * 0.62) }]}>{` ${item.unit}`}</Text> : null}
@@ -378,6 +381,8 @@ const styles = StyleSheet.create({
   system: { ...font('600'), letterSpacing: 1.2 },
   heroSystem: { fontSize: 13, lineHeight: 16, marginTop: 1 },
   bannerSystem: { fontSize: 11, lineHeight: 14, letterSpacing: 1, marginTop: 5 },
+  // The profile polish: measured on the phone, the system's capitals stood 3pt below the rating's top; 2 puts the tops level.
+  bannerSystemPolished: { marginTop: 2 },
   play: { marginTop: 14, gap: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap' },
   inline: { flexDirection: 'row', alignItems: 'center', marginTop: 4, minWidth: 0 },

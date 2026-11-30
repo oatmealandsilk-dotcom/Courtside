@@ -145,6 +145,11 @@ interface Props {
    * placed by PlainPage). It still scrolls when its words outgrow the screen.
    */
   fill?: boolean;
+  /**
+   * A hairline under the header once the page has scrolled under it, the way iOS's own navigation bar shows its
+   * edge (the profile polish, Nov 29: profilePolish). Left out, the header and the page meet as always.
+   */
+  scrollEdge?: boolean;
 }
 
 /**
@@ -188,6 +193,7 @@ const ScreenBody = React.memo(function ScreenBody({
   unconstrained = false,
   fill = false,
   themeFade,
+  scrollEdge = false,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -744,6 +750,7 @@ const ScreenBody = React.memo(function ScreenBody({
           </Reanimated.View>
         ) : null}
         {updatedNote}
+        {scrollEdge ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
       ) : (
         <View style={styles.flex}>
@@ -792,11 +799,21 @@ const ChevronCopy = React.memo(function ChevronCopy({ op, color }: { op: SharedV
   );
 });
 
+/**
+ * The header's edge (scrollEdge): none at the page's top, in full once the page has moved 8 points under it. A lone
+ * hairline, nothing drawn over or under it; only a page that asks for it pays for following the scroll.
+ */
+function ScrollEdge({ y, top, style }: { y: SharedValue<number>; top: number; style: ViewStyle }) {
+  const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (y.value - top) / 8)) }));
+  return <Reanimated.View pointerEvents="none" style={[style, shown]} />;
+}
+
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   pullRow: { position: 'absolute', top: 0, left: 0, right: 0, height: PULL_DISC, alignItems: 'center', justifyContent: 'center' },
+  edge: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   webRefresh: { position: 'absolute', alignSelf: 'center', top: 10, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   updated: { position: 'absolute', alignSelf: 'center', top: 8, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   updatedText: { ...typography.smallStrong, color: colors.text },
