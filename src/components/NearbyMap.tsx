@@ -745,7 +745,8 @@ export function NearbyMap(props: NearbyMapProps) {
   useEffect(() => {
     if (!moveIn || !moveSteady || moveLanded) return;
     setMoveLanded(true);
-    chromeIn.value = withTiming(1, { duration: CHROME_MS, easing: Easing.out(Easing.cubic) });
+    // Reduce Motion (iOS cross-fades the page in then): the buttons are simply there, never sliding in.
+    chromeIn.value = still ? 1 : withTiming(1, { duration: CHROME_MS, easing: Easing.out(Easing.cubic) });
   }, [moveIn, moveSteady, moveLanded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!moveLanded) return undefined;
