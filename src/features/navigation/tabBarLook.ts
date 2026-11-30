@@ -219,6 +219,34 @@ export function nativeBarSetup(width: number, bubble: NativeBubble = NATIVE_BUBB
 }
 
 /**
+ * iOS 26 lays Apple's bar out its own way (Nov 30, the owner's iPhone, on iOS 26, 402 points wide: "Com…", "Disc…",
+ * "Coa…", Profile whole, the cut words sitting lower). Every Simulator here runs iOS 27, which never cuts a word (it
+ * stretches the places and lets them overlap, as above: Discover whole at 9 points and still at 14), so this is read
+ * from his own screenshots. iOS 26 gives each of the five places its word plus about 41 points, side by side inside the
+ * glass (the screen less 28 points a side). While they fit, every word is whole; once they are longer than the glass,
+ * it makes all five places the same (69 points on his phone) and cuts every word wider than about 28: what he saw.
+ *   Nov 29 (his screenshot): Community, Feed, Coaching and Profile at 9 points, 139 points of words, a point under
+ *     the 140 his phone has room for: every word whole.
+ *   Nov 30: Discover in Feed's place (communityMapLook's DISCOVER), 159 points (Community lit): every long word cut.
+ * So on iOS 26, with Discover, the words are drawn just small enough for the row to fit again: 7.8 points on his phone
+ * (about the room the words had on Nov 29), 9 from about 430 points wide (a Plus or Pro Max, where they always fit),
+ * never under 7 (on the narrowest iPhones, 375 points, even 7 may not be enough). With Feed (the Nov 29 words) and on
+ * iOS 27 and later, the words stay as they are.
+ */
+const IOS26_ROW = { side: 28, perPlace: 41.2, spare: 2, words9: 158.6, least: 7 } as const;
+
+/**
+ * The words' size on Apple's bar (null: Apple's own) for a screen `width` points wide on iOS `iosMajor` (26 for 26.6.1),
+ * `discover` when Discover is in Feed's place (communityMapLook's DISCOVER).
+ */
+export function nativeBarWord(width: number, iosMajor: number, discover: boolean, word: number | null = BUBBLES[NATIVE_BUBBLE].word): number | null {
+  if (iosMajor !== 26 || !discover) return word;
+  const room = width - 2 * IOS26_ROW.side - 5 * IOS26_ROW.perPlace - IOS26_ROW.spare;
+  const fits = Math.floor(((9 * room) / IOS26_ROW.words9) * 10) / 10;
+  return fits >= (word ?? 10) ? word : Math.max(fits, IOS26_ROW.least);
+}
+
+/**
  * The room Apple's bar takes above the screen's bottom edge, from the phone's bottom strip (`inset`, 0 with no home bar).
  * Nov 28, measured in the Simulator (iOS 27) from Apple's own tab bar: 83 points on an iPhone 17e (home bar, 34 + 49)
  * and 83 on an iPhone SE too (no home bar: the glass capsule floats 21 above the edge all the same), its capsule the
