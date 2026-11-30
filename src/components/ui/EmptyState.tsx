@@ -34,21 +34,24 @@ interface Props {
    * itself passes its own number, so it keeps or drops the new look as one.
    */
   spot?: number;
+  /** Simply there with its page, no fade in (Notifications' new looks: nothing on that page moves that you did not touch). */
+  still?: boolean;
 }
 
 /** One soft arrival for every empty card, instead of popping in from a spinner or a list. */
 const ARRIVE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 
 /** Nothing here yet: a quiet mark, a line on why, and air around it. */
-export function EmptyState({ icon, glyph, title, body, action, inset, page, flush, spot = 3 }: Props) {
+export function EmptyState({ icon, glyph, title, body, action, inset, page, flush, spot = 3, still = false }: Props) {
   const styles = useThemedStyles(styleDefinitions);
+  const arrive = still ? undefined : ARRIVE;
   // No boxes: today's centred arrangement, kept (owner, Nov 28: "keep 3 but optimize more ui"), finished
   // in the plain look: the same quiet mark, a regular-weight headline, the line under it, and the way out as the
   // ink button instead of the outlined box. One group, tight inside (mark 12, headline 4, line), the button a
   // generous step under it.
   if (noBoxes(spot)) {
     return (
-      <Reanimated.View entering={ARRIVE} style={[styles.wrap, styles.plainWrap, inset && styles.plainInset, (page || flush) && styles.plainPage]}>
+      <Reanimated.View entering={arrive} style={[styles.wrap, styles.plainWrap, inset && styles.plainInset, (page || flush) && styles.plainPage]}>
         {glyph ?? (icon ? <Ionicons name={icon} size={page ? 32 : 28} color={colors.textFaint} /> : <MarkDraw size={30} color={colors.borderStrong} play={false} />)}
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainTitle, page && styles.plainPageTitle]}>{title}</Text>
         {body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainBody, page && styles.plainPageBody]}>{body}</Text> : null}
@@ -57,7 +60,7 @@ export function EmptyState({ icon, glyph, title, body, action, inset, page, flus
     );
   }
   return (
-    <Reanimated.View entering={ARRIVE} style={styles.wrap}>
+    <Reanimated.View entering={arrive} style={styles.wrap}>
       {glyph ?? (icon ? <Ionicons name={icon} size={26} color={colors.textFaint} /> : <MarkDraw size={30} color={colors.borderStrong} play={false} />)}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
       {body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body}>{body}</Text> : null}

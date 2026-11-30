@@ -3,7 +3,7 @@ import { pageScrollHeld, pageScrolledAt } from '@/features/navigation/scrollQuie
 import { remapFor, themes, useThemedStyles } from '@/theme/ThemeProvider';
 import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/theme/ThemeFade';
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as haptics from '@/lib/haptics';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
@@ -104,6 +104,13 @@ interface Props {
    * Giving back `false` means it did not work, and then there is no note.
    */
   onRefresh?: () => Promise<boolean | void> | boolean | void;
+  /**
+   * The pull to refresh is the phone's own (its grey spinner, as every iPhone list has it) in place of the drawn
+   * ring: no held strip above the page (it bounces at its top like any list), no least time spinning and no
+   * "Updated" note, the page's new rows being the answer. A browser gets no pull at all: a reload refreshes there.
+   * Only a page that asks for it (Notifications' new looks, features/notifications/look); every other page is as it was.
+   */
+  systemRefresh?: boolean;
   /** The colour wash behind the top of the page. Every page carries it; pass false to go without. */
   wash?: boolean;
   /**
@@ -185,6 +192,7 @@ const ScreenBody = React.memo(function ScreenBody({
   listRef,
   quietScroll,
   onRefresh,
+  systemRefresh = false,
   wash = true,
   bar = true,
   scrollsInside = false,
@@ -214,7 +222,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // text box working out how far to scroll (reveal, below).
   const here = useRef(initial.current);
   // The strip only exists on the phone, and only on pages that can refresh.
-  const strip = Platform.OS !== 'web' && onRefresh ? PULL_GAP : 0;
+  const strip = Platform.OS !== 'web' && onRefresh && !systemRefresh ? PULL_GAP : 0;
   const restored = useRef(initial.current === 0);
   const { isPhone, isDesktop, width: windowWidth } = useResponsive();
   // Running up under the status bar (bleedTop): the pull's disc and its note keep below it.
@@ -318,7 +326,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // Whether this page can refresh right now: asked at the moment of each
   // pull, since a page can gain or lose it after the listeners are on.
   const canRefresh = useRef(false);
-  canRefresh.current = Boolean(onRefresh);
+  canRefresh.current = Boolean(onRefresh) && !systemRefresh;
   const webPull = useCallback((node: ScrollView | null) => {
     if (Platform.OS !== 'web' || !node) return;
     const el = ((node as unknown as { getScrollableNode?: () => unknown }).getScrollableNode?.() ?? node) as unknown as HTMLElement;
@@ -367,7 +375,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // scroller's own ref: that is handed over only once, when the page first
   // appears, and a page that could not refresh yet (Profile, for one) never
   // got them at all.
-  const hasRefresh = Boolean(onRefresh);
+  const hasRefresh = Boolean(onRefresh) && !systemRefresh;
   useEffect(() => { if (hasRefresh) webPull(scroller.current); }, [hasRefresh, webPull]);
 
   // The bottom bar ducks as this page scrolls — worked out here on the
@@ -544,6 +552,22 @@ const ScreenBody = React.memo(function ScreenBody({
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
 
+  // The phone's own pull (systemRefresh): its spinner turns for exactly as long as the fetch, and a fetch that hangs
+  // past a few seconds lets it go (pullFetch). One at a time.
+  const [systemSpinning, setSystemSpinning] = useState(false);
+  const refreshWork = useRef(onRefresh);
+  refreshWork.current = onRefresh;
+  const systemPull = useCallback(async () => {
+    const work = refreshWork.current;
+    if (!work || busy.current) return;
+    busy.current = true;
+    setSystemSpinning(true);
+    try { await pullFetch(work); } finally { busy.current = false; setSystemSpinning(false); }
+  }, []);
+  const systemControl = systemRefresh && onRefresh && Platform.OS !== 'web'
+    ? <RefreshControl refreshing={systemSpinning} onRefresh={() => { void systemPull(); }} />
+    : undefined;
+
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
   // tap rather than a pull would show the spinner with nothing to dismiss it.
   useEffect(() => subscribeScrollToTop((tab, instant, below = 0) => {
@@ -555,7 +579,7 @@ const ScreenBody = React.memo(function ScreenBody({
   }), [key, strip, remembers]);
 
   // Under the header, over the top of the page: a small note once a pull has fetched.
-  const updatedNote = onRefresh ? (
+  const updatedNote = onRefresh && !systemRefresh ? (
     <Animated.View pointerEvents="none" style={[styles.updated, underBar, noteBelow ? { top: 8 + noteBelow } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
       <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>
@@ -714,6 +738,7 @@ const ScreenBody = React.memo(function ScreenBody({
           // this, which is what the fallback below is for.
           contentOffset={{ x: 0, y: strip + initial.current }}
           onScroll={onScrollAnimated}
+          refreshControl={systemControl}
           onContentSizeChange={(_width, height) => {
             // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
             keyboardContentChanged();
@@ -755,7 +780,7 @@ const ScreenBody = React.memo(function ScreenBody({
           {updatedNote}
         </View>
       )}
-      {onRefresh && Platform.OS === 'web' ? (
+      {onRefresh && !systemRefresh && Platform.OS === 'web' ? (
         <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, webDiscStyle]}>
           {discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
         </Reanimated.View>

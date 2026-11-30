@@ -20,7 +20,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime } from '@/lib/format';
+import { agoInWords, duration, relativeTime } from '@/lib/format';
 import { shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
@@ -46,8 +46,10 @@ import { reasonFromLabel } from '@/features/moderation/reasons';
 import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { useArrived } from '@/lib/useArrived';
-import { toastForJoin } from '@/features/groups/GroupInvitesSection';
+import { joinResult, toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { openPost } from '@/features/navigation/openPost';
+import { NOTIFS_LOOK, recapWords } from '@/features/notifications/look';
+import { PlainAsks, PlainButton, PlainFollow, PlainHeading, PlainNote, PlainRow, PlainThumb, type Face, type Join, type PlainLook, type Thumb } from '@/features/notifications/PlainRow';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -59,6 +61,17 @@ import { openPost } from '@/features/navigation/openPost';
  * everything read, but a row that was unread keeps its tint until you leave,
  * so you can still see what was new.
  */
+
+/**
+ * How the page is drawn (features/notifications/look): 'today', or one of the two new looks he is choosing between,
+ * 'A' (Instagram's Activity page) and 'B' (an iPhone list). What a row says and where a tap goes are the same in all three.
+ */
+const LOOK = NOTIFS_LOOK;
+const PLAIN: PlainLook | null = LOOK === 'today' ? null : LOOK;
+/** Rows whose server words are someone's own (a comment, a reply): said after a colon in the new looks. */
+const THEIR_WORDS: ReadonlySet<NotificationKind> = new Set(['comment', 'comment-reply', 'answer', 'coach-reply', 'coach-answer']);
+/** Rows from CourtSide itself: the app's one face in the new looks, never a person's. */
+const FROM_COURTSIDE: ReadonlySet<NotificationKind> = new Set(['coach-application', 'refund', 'activity', 'removed', 'review', 'review-request', 'weekly-recap']);
 
 // 'hit' is the app's own hit mark (HitGlyph), the one the map, the hit cards and Settings use.
 const ICON: Record<NotificationKind, { name: keyof typeof Ionicons.glyphMap | 'hit'; tint: keyof typeof colors }> = {
@@ -148,7 +161,8 @@ const VERB: Record<NotificationKind, string> = {
   // When and where (or when, and the room now) come from the row's preview, on the line under it.
   'hit-called-off': 'called off the hit',
   'hit-left': 'can’t make it',
-  activity: LESS_AI ? '' : 'Tap to log it.',
+  // The new looks drop it too (features/notifications/look): telling someone to tap is filler; a screen reader still hears "Log it".
+  activity: LESS_AI || PLAIN ? '' : 'Tap to log it.',
   'map-friend-hit': 'is up for a hit today',
   // The court's name comes from the row's preview; see verbFor.
   'friend-court': 'is playing at a court',
@@ -319,7 +333,7 @@ function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only
   if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add the score or post it.`, opens: true };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.', opens: true };
   // The tracker only said "Sport" (Fitbit, migration 185).
-  if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.', opens: true };
+  if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI || PLAIN ? '' : 'Tap to log it.', opens: true };
   if (a.status === 'dismissed') return { who: `${what} detected.`, verb: 'You hid it.', opens: false };
   if (a.status === 'withdrawn') return { who: `${what} detected.`, verb: 'No longer on your tracker.', opens: false };
   return undefined;
@@ -438,9 +452,13 @@ export default function Notifications() {
   const [closing, setClosing] = useState(false);
   const closingEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (closingEnd.current) clearTimeout(closingEnd.current); }, []);
-  const glide = Platform.OS === 'web' || closing;
+  // The new looks: A never glides (a row changes in place, one that goes simply goes and the rest close up at once);
+  // B only around a row you answer, the way an iPhone list deletes a row, on the website as on the phone.
+  const glide = LOOK === 'A' ? false : LOOK === 'B' ? closing : Platform.OS === 'web' || closing;
+  // Where takeAway and its two helpers below hand out no glide at all.
+  const noGlide = LOOK === 'A' || (LOOK === 'today' && Platform.OS === 'web');
   const takeAway = (go: () => void) => {
-    if (Platform.OS === 'web') { go(); return; }
+    if (noGlide) { go(); return; }
     // The rows are handed their glide with this draw; the row goes a frame later, once they have it.
     setClosing(true);
     requestAnimationFrame(go);
@@ -450,13 +468,13 @@ export default function Notifications() {
   // The same for an answer that waits on the server (a tag, a group invite): the glide is handed out a frame before
   // the answer goes, held while it is out, and ends 700 ms after it is back, so its row closes up as smoothly as today.
   const holdGlide = async () => {
-    if (Platform.OS === 'web') return;
+    if (noGlide) return;
     if (closingEnd.current) clearTimeout(closingEnd.current);
     setClosing(true);
     await new Promise<void>((done) => requestAnimationFrame(() => done()));
   };
   const releaseGlide = () => {
-    if (Platform.OS === 'web') return;
+    if (noGlide) return;
     if (closingEnd.current) clearTimeout(closingEnd.current);
     closingEnd.current = setTimeout(() => setClosing(false), 700);
   };
@@ -468,7 +486,8 @@ export default function Notifications() {
     await holdGlide();
     try {
       await actions.respondSessionTag(tagId, accept);
-      showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline' } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
+      // The new looks say it in the row itself ("Accepted · …", tagState), not in a note dropping in.
+      if (!PLAIN) showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline' } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
     }
@@ -478,6 +497,8 @@ export default function Notifications() {
   // Join / Not now on an invite to a group, while it is still open (migration 181).
   const inviteFor = (group: Group) => (group.kind === 'group-invite' ? feedGroupInvites.find((i) => i.groupId === group.targetId) : undefined);
   const [answeringInvite, setAnsweringInvite] = useState<{ id: string; accept: boolean } | null>(null);
+  // The new looks: what a Join did, said in its row ("You’re in Silver Lake sunrise. …") for as long as the page is open.
+  const [joined, setJoined] = useState<Record<string, string>>({});
   const answerInvite = async (groupId: string, name: string, accept: boolean) => {
     if (answeringInvite) return;
     setAnsweringInvite({ id: groupId, accept });
@@ -485,7 +506,10 @@ export default function Notifications() {
     const out = await actions.answerFeedGroupInvite(groupId, accept);
     setAnsweringInvite(null);
     releaseGlide();
-    if (out.ok) toastForJoin(out.outcome, name);
+    if (out.ok && PLAIN) {
+      const said = joinResult(out.outcome, name);
+      if (said) setJoined((was) => ({ ...was, [groupId]: `${said.title}. ${said.body}` }));
+    } else if (out.ok) toastForJoin(out.outcome, name);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });
   };
   // "Replied to your comment" opens the comments at that reply, its thread
@@ -524,7 +548,7 @@ export default function Notifications() {
     if (group.found) {
       const statuses = group.found.activityIds.map((id) => detectedActivities.find((a) => a.id === id)?.status);
       if (statuses.every((st) => st === 'logged')) return 'All logged.';
-      return statuses.every((st) => st === 'logged' || st === 'dismissed') ? 'Nothing left to log.' : 'Tap to log.';
+      return statuses.every((st) => st === 'logged' || st === 'dismissed') ? 'Nothing left to log.' : PLAIN ? '' : 'Tap to log.';
     }
     if (group.kind === 'milestone') return `just passed ${group.preview ?? 'a milestone'}`;
     // From CourtSide: "removed your clip for breaking its rules"; the reason goes on the line under it.
@@ -546,7 +570,8 @@ export default function Notifications() {
       if (now) return now.verb;
     }
     // "Your week on court 6h 15m, 4 sessions — up 2h. Best streak yet.": the server's line, as the phone alert said it.
-    if (group.kind === 'weekly-recap') return (LESS_AI && group.preview ? group.preview.replace(/\.\s.*$/, '.') : group.preview) ?? 'is ready';
+    // The new looks: "9h 38m, 8 sessions. Up 6h 38m." (no dash, no cheer; recapWords).
+    if (group.kind === 'weekly-recap') return (PLAIN && group.preview ? recapWords(group.preview) : LESS_AI && group.preview ? group.preview.replace(/\.\s.*$/, '.') : group.preview) ?? 'is ready';
     // Someone who joined through a link you shared (migration 68).
     if (group.kind === 'follow' && group.preview === INVITE_LINE) return 'joined CourtSide from your link';
     if (group.kind === 'follow-request' && group.preview === INVITE_LINE) return 'joined CourtSide from your link and asked to follow you';
@@ -599,7 +624,8 @@ export default function Notifications() {
           const unread = burst.unread || burst.rowIds.some((id) => newWhileOpen.current.has(id));
           byTarget.set(burst.key, {
             key: burst.key,
-            section: sectionFor(unread, burst.createdAt),
+            // The iPhone list (B) has no New: rows sit by time, an unread one keeps Mail's dot instead.
+            section: sectionFor(LOOK !== 'B' && unread, burst.createdAt),
             kind: 'activity',
             targetId: burst.activityIds[0],
             targetKind: 'activity',
@@ -634,7 +660,7 @@ export default function Notifications() {
       }
       byTarget.set(key, {
         key,
-        section: sectionFor(fresh(n), n.createdAt),
+        section: sectionFor(LOOK !== 'B' && fresh(n), n.createdAt),
         kind: n.kind,
         targetId: n.targetId,
         targetKind: n.targetKind,
@@ -707,10 +733,106 @@ export default function Notifications() {
     const handle = reviewAsk(group.preview).who.replace(/^@/, '').toLowerCase();
     return users.find((u) => u.handle.toLowerCase() === handle);
   };
+  // Where a row's tap goes (every look).
+  const openRow = (group: Group) => {
+    const reply = replyAt(group);
+    if (reply) { router.push({ pathname: '/comments', params: reply }); return; }
+    if (group.kind === 'court-activity') { openFollowedCourt(group.targetId); return; }
+    if (group.kind === 'friend-court') { void openFriendCourt(group); return; }
+    const calledOff = calledOffChatFor(group);
+    if (calledOff) { router.push(`/messages/${calledOff}`); return; }
+    const to = routeFor(group, hitRequests);
+    // "Clip posted" and the like open Home: goHome closes this page down to the
+    // tabs. Never '/', the splash screen's address too, which opened a second app on top.
+    // (Discover in the Feed's place, DISCOVER: your post brought to the top of Posts, or where it does show: revealPost.)
+    if (to === '/' && DISCOVER && group.kind === 'posted') { goHome(); revealPost(group.targetId); }
+    else if (to === '/') { goHome(); requestScrollToTop('/'); }
+    // A post: straight to its author's feed when it is here (openPost), so no empty page slides in first.
+    else if (group.targetKind === 'post' && to === `/post/${group.targetId}`) openPost(posts.find((p) => p.id === group.targetId), group.targetId);
+    else router.push(to);
+  };
+  // Message, on someone after the same game (hit-match), every look.
+  const messageFrom = async (who: string) => {
+    // Locked (checked with the server first), it says why in a note that stays to be read.
+    if (openingChat.current) return;
+    openingChat.current = true;
+    try {
+      const lock = await actions.messageLock(who);
+      if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
+      router.push(`/messages/${actions.openConversationWith(who)}`);
+    } finally { openingChat.current = false; }
+  };
+  // The new looks (PLAIN): a person's face, by id.
+  const personOf = (id: string) => ({ name: nameOf(id), seed: seedOf(id), uri: photoOf(id) });
+  // The new looks: the post's picture, with no stand-in tile (no court glyph, no speech mark) and no fade. A post this
+  // phone has not loaded keeps its room, empty, from the first frame, and keeps it once asked (picture or not), so the
+  // row's words never re-wrap when the answer lands. A post known to have no picture has none.
+  const plainThumbFor = (group: Group): Thumb | null => {
+    if (group.targetKind === 'post') {
+      const p = postsById.get(group.targetId);
+      if (p) { const uri = p.thumbnailUrl ?? p.imageUrl; return uri ? { uri, clip: p.kind === 'clip' } : null; }
+      if (isSupabaseConfigured && !(group.targetId in thumbs)) return { clip: false };
+      const t = thumbs[group.targetId];
+      if (t === undefined) return null;
+      return t?.thumb ? { uri: t.thumb, clip: t.kind === 'clip' } : { clip: false };
+    }
+    if (group.targetKind === 'hit') {
+      const st = stories.find((x) => x.id === group.targetId);
+      const uri = st?.thumbnailUrl ?? st?.imageUrl;
+      return st && uri ? { uri, clip: !!st.videoUrl } : null;
+    }
+    return null;
+  };
+  // The new looks: what the row is about, in the server's words, after its verb: the same words today's row has on
+  // its line under the verb (a take-down's way to the rules goes under the sentence, see below).
+  const plainDetail = (group: Group, tag: ReturnType<typeof tagFor>): string | null => {
+    if (group.kind === 'session-tag') return tag ? [tagState(tag), yourResult(tag), shortDay(tag.day), duration(tag.minutes)].filter(Boolean).join(' · ') : null;
+    if (group.found) return foundLine(group.found.activityIds, group.found.previews, detectedActivities);
+    if (group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored)) return reasonOf(group) ? `Reason: ${reasonOf(group)}` : null;
+    if (group.kind === 'review') return 'Thanks for asking. It’s back where it was.';
+    if (group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court') return null;
+    return group.preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && group.preview !== INVITE_LINE ? group.preview : null;
+  };
 
   return (
-    <Screen title="Notifications" compactTitle onBack={() => goBack()} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
-      {welcome.shown && currentUser ? (
+    // The new looks: the phone's own pull to refresh (Screen systemRefresh; none in a browser) and no colour wash behind the top.
+    <Screen title="Notifications" compactTitle onBack={() => goBack()} onRefresh={PLAIN || !isDesktopBrowser() ? actions.refresh : undefined} systemRefresh={!!PLAIN} wash={PLAIN ? false : undefined}>
+      {PLAIN && welcome.shown && currentUser ? (
+        // The welcome in the new looks: CourtSide's one face, the same words and the same one next step.
+        <View style={groups.length ? styles.welcomeGap : null}>
+          <PlainRow
+            look={PLAIN}
+            face={{ kind: 'app' }}
+            who={`Welcome, ${currentUser.name.split(' ')[0]}.`}
+            verb=""
+            detail={welcomeStep.line}
+            join=". "
+            time=""
+            unread={welcomeTint}
+            first
+            label={`Welcome, ${currentUser.name.split(' ')[0]}. ${welcomeStep.line}`}
+            trailing={<PlainButton look={PLAIN} ask={{ label: welcomeStep.label, a11y: welcomeStep.label, onPress: welcomeStep.go }} main />}
+          />
+        </View>
+      ) : null}
+      {PLAIN && unsure.length && autoLogSharing !== undefined ? (
+        <View style={styles.welcomeGap}>
+          <PlainRow
+            look={PLAIN}
+            face={{ kind: 'app' }}
+            who="Was this tennis?"
+            verb=""
+            detail={`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}
+            join=". "
+            time=""
+            unread
+            first
+            label={`Was this tennis? ${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} filed as Sport.`}
+            trailing={<PlainButton look={PLAIN} ask={{ label: unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`, a11y: unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`, busy: unsureBusy, disabled: unsureBusy, onPress: () => { void yesAll(); } }} main />}
+          />
+        </View>
+      ) : null}
+      {!PLAIN && welcome.shown && currentUser ? (
         // From CourtSide itself: who it is to, and one next step, the same one
         // the map leads with. A teen's friends (on Find Players, where their
         // friends card is; never the invite sheet's poster), the invite sheet
@@ -727,7 +849,7 @@ export default function Notifications() {
           </Pressable>
         </View>
       ) : null}
-      {unsure.length && autoLogSharing !== undefined ? (
+      {!PLAIN && unsure.length && autoLogSharing !== undefined ? (
         // Fitbit files tennis as "Sport" (migration 185); a yes logs every one waiting, and after two yeses
         // its Sport sessions log themselves as tennis (migration 193; owner, Oct 27: "mutuals default auto log fitbit.").
         // Only once the database has 193 (its settings row says so), so the button never says "Couldn't".
@@ -742,7 +864,16 @@ export default function Notifications() {
           </Pressable>
         </View>
       ) : null}
-      {groups.length === 0 ? (
+      {groups.length === 0 && PLAIN ? (
+        // The new looks: simply there, no fade in; one sentence, the way on kept.
+        <EmptyState
+          still
+          icon="notifications-outline"
+          title={welcome.shown ? 'Nothing else yet' : 'Nothing yet'}
+          body="Likes, comments and follows show up here."
+          action={welcome.shown ? undefined : { label: 'Find players', onPress: findPlayers }}
+        />
+      ) : groups.length === 0 ? (
         <EmptyState
           icon="notifications-outline"
           title={welcome.shown ? 'Nothing else yet' : 'Nothing yet'}
@@ -784,6 +915,96 @@ export default function Notifications() {
             const groupInvite = inviteFor(group);
             const verb = verbFor(group);
 
+            if (PLAIN) {
+              // The new looks (features/notifications/PlainRow): the same row, said and drawn plainly.
+              const detail = plainDetail(group, tag);
+              const join: Join = THEIR_WORDS.has(group.kind) ? ': ' : '. ';
+              const asker = group.kind === 'review-request' ? askerOf(group) : undefined;
+              const face: Face = asker ? { kind: 'person', who: { name: asker.name, seed: asker.avatarSeed, uri: asker.avatarUrl } }
+                : FROM_COURTSIDE.has(group.kind) ? { kind: 'app' }
+                : rest.length ? { kind: 'pair', front: personOf(first), back: personOf(rest[0]) }
+                : { kind: 'person', who: personOf(first) };
+              const plainThumb = plainThumbFor(group);
+              const trailing = group.kind === 'hit-match' && first && first !== currentUserId
+                ? <PlainButton look={PLAIN} main={PLAIN === 'B'} ask={{ label: 'Message', a11y: `Message ${nameOf(first)}`, onPress: () => { void messageFrom(first); } }} />
+                : hitChat
+                  ? <PlainButton look={PLAIN} main={PLAIN === 'B'} ask={{ label: 'Chat', a11y: 'Open the hit\'s chat', onPress: () => router.push(`/messages/${hitChat}`) }} />
+                  : (group.kind === 'follow' || group.kind === 'joined' || group.kind === 'map-new-player') && first && first !== currentUserId
+                    ? <PlainFollow look={PLAIN} following={followingIds.includes(first)} userId={first} name={nameOf(first).split(' ')[0]} onPress={() => { const u = users.find((x) => x.id === first); if (u && followingIds.includes(first)) confirmUnfollow(u, () => actions.toggleFollow(first)); else actions.toggleFollow(first); }} />
+                    : plainThumb ? <PlainThumb look={PLAIN} thumb={plainThumb} /> : null;
+              const ruled = group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored);
+              // What a screen reader hears: the sentence, then how long ago ("Tennis detected. 1h 24m · from your WHOOP. 1 hour ago").
+              const head = [who, verb].filter(Boolean).join(' ');
+              const said = (detail ? `${head}${/[.?!:…]$/.test(head) ? '' : join === ': ' ? ':' : '.'} ${detail}` : head).replace(/[.\s]+$/, '');
+              const below = (
+                <>
+                  {ruled ? (
+                    <View style={styles.whyRow}>
+                      <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.plainWhy}>Why? </Text>
+                      <Pressable accessibilityRole="link" accessibilityLabel="Why? See the rules" hitSlop={{ top: 12, bottom: 12, left: 4, right: 8 }} onPress={() => openRules(reasonFromLabel(reasonOf(group)), thingOf(group))} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+                        <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.plainWhyLink}>See the rules</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {group.kind === 'group-invite' && joined[group.targetId] ? <PlainNote words={joined[group.targetId]} /> : null}
+                  {tag?.status === 'pending' && !tag.dropped ? (
+                    <Animated.View exiting={glide ? ROW_OUT : undefined}>
+                      <PlainAsks
+                        look={PLAIN}
+                        yes={{ label: 'Accept', a11y: `Accept ${nameOf(first)}’s tag`, busy: answering?.id === tag.id && answering.accept, disabled: !!answering, onPress: () => { void answerTag(tag.id, true); } }}
+                        no={{ label: 'Decline', a11y: `Decline ${nameOf(first)}’s tag`, busy: answering?.id === tag.id && !answering.accept, disabled: !!answering, onPress: () => { void answerTag(tag.id, false); } }}
+                      />
+                    </Animated.View>
+                  ) : null}
+                  {groupInvite ? (
+                    <Animated.View exiting={glide ? ROW_OUT : undefined}>
+                      <PlainAsks
+                        look={PLAIN}
+                        yes={{ label: 'Join', a11y: `Join ${groupInvite.name}`, busy: answeringInvite?.id === groupInvite.groupId && answeringInvite.accept, disabled: !!answeringInvite, onPress: () => { void answerInvite(groupInvite.groupId, groupInvite.name, true); } }}
+                        no={{ label: 'Not now', a11y: `Not now, ${groupInvite.name}`, busy: answeringInvite?.id === groupInvite.groupId && !answeringInvite.accept, disabled: !!answeringInvite, onPress: () => { void answerInvite(groupInvite.groupId, groupInvite.name, false); } }}
+                      />
+                    </Animated.View>
+                  ) : null}
+                  {group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId) ? (
+                    <Animated.View exiting={glide ? ROW_OUT : undefined}>
+                      <PlainAsks
+                        look={PLAIN}
+                        yes={{ label: 'Accept', a11y: `Accept ${nameOf(first)}`, onPress: () => takeAway(() => actions.acceptFollowRequest(first)) }}
+                        no={{ label: 'Decline', a11y: `Decline ${nameOf(first)}`, onPress: () => takeAway(() => actions.declineFollowRequest(first)) }}
+                      />
+                    </Animated.View>
+                  ) : null}
+                </>
+              );
+              return [
+                heading ? (
+                  <Animated.View key={`heading:${heading}`} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+                    <PlainHeading look={PLAIN} words={heading} first={index === 0} />
+                  </Animated.View>
+                ) : null,
+                <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+                  <PlainRow
+                    look={PLAIN}
+                    face={face}
+                    who={who}
+                    verb={verb}
+                    detail={detail}
+                    join={join}
+                    time={relativeTime(group.createdAt)}
+                    unread={group.unread}
+                    first={!!heading}
+                    dead={dead}
+                    onPress={() => openRow(group)}
+                    label={`${group.unread ? 'New. ' : ''}${said}. ${agoInWords(group.createdAt)}`}
+                    // With no "Tap to log it.", a screen reader still hears what the tap does.
+                    hint={group.kind === 'activity' && !dead && !verb ? (group.found ? 'Log them' : 'Log it') : undefined}
+                    trailing={trailing}
+                    below={below}
+                  />
+                </Animated.View>,
+              ];
+            }
+
             // The heading is its own piece, keyed by its words: when the row under it goes, the next row
             // takes it over without it fading out and jumping back in.
             return [
@@ -799,23 +1020,7 @@ export default function Notifications() {
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
                 accessibilityHint={LESS_AI && group.kind === 'activity' && !dead && !verb ? 'Log it' : undefined}
                 disabled={dead}
-                onPress={() => {
-                  const reply = replyAt(group);
-                  if (reply) { router.push({ pathname: '/comments', params: reply }); return; }
-                  if (group.kind === 'court-activity') { openFollowedCourt(group.targetId); return; }
-                  if (group.kind === 'friend-court') { void openFriendCourt(group); return; }
-                  const calledOff = calledOffChatFor(group);
-                  if (calledOff) { router.push(`/messages/${calledOff}`); return; }
-                  const to = routeFor(group, hitRequests);
-                  // "Clip posted" and the like open Home: goHome closes this page down to the
-                  // tabs. Never '/', the splash screen's address too, which opened a second app on top.
-                  // (Discover in the Feed's place, DISCOVER: your post brought to the top of Posts, or where it does show: revealPost.)
-                  if (to === '/' && DISCOVER && group.kind === 'posted') { goHome(); revealPost(group.targetId); }
-                  else if (to === '/') { goHome(); requestScrollToTop('/'); }
-                  // A post: straight to its author's feed when it is here (openPost), so no empty page slides in first.
-                  else if (group.targetKind === 'post' && to === `/post/${group.targetId}`) openPost(posts.find((p) => p.id === group.targetId), group.targetId);
-                  else router.push(to);
-                }}
+                onPress={() => openRow(group)}
                 style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && !dead && styles.rowPressed]}
               >
                 <View>
@@ -942,16 +1147,7 @@ export default function Notifications() {
                 {/* Follow back, right from the row, the way Instagram's inbox does it. */}
                 {group.kind === 'hit-match' && first && first !== currentUserId ? (
                   // Someone after the same game: the message is one tap away.
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Message ${nameOf(first)}`} onPress={async () => {
-                    // Locked (checked with the server first), it says why in a note that stays to be read.
-                    if (openingChat.current) return;
-                    openingChat.current = true;
-                    try {
-                      const lock = await actions.messageLock(first);
-                      if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
-                      router.push(`/messages/${actions.openConversationWith(first)}`);
-                    } finally { openingChat.current = false; }
-                  }} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Message</Text></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Message ${nameOf(first)}`} onPress={() => { void messageFrom(first); }} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Message</Text></Pressable>
                 ) : hitChat ? (
                   // In for your hit: straight to the hit's group chat, where the details get sorted.
                   <Pressable accessibilityRole="button" accessibilityLabel="Open the hit's chat" onPress={() => router.push(`/messages/${hitChat}`)} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Chat</Text></Pressable>
@@ -1030,6 +1226,9 @@ const styleDefinitions = StyleSheet.create({
   preview: { ...typography.small, color: colors.textMuted },
   whyRow: { flexDirection: 'row', alignItems: 'center' },
   whyLink: { ...typography.smallStrong, color: colors.text },
+  // The new looks' way to the rules, at their 15pt.
+  plainWhy: { ...typography.body, color: colors.textMuted },
+  plainWhyLink: { ...typography.bodyStrong, color: colors.text },
   time: { ...typography.caption, color: colors.textFaint },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
   // Square like Instagram's, rounded like everything else here.

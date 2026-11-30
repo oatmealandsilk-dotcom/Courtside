@@ -1,5 +1,8 @@
-import type { Answer, Post, Question } from '@/data/types';
+import type { Answer, Notification, Post, Question } from '@/data/types';
 import { SIM_DRIVER } from '@/lib/simDriver';
+import { CURRENT_USER_ID } from '@/data/mock/users';
+import { demoHits } from '@/data/mock/hits';
+import { DEMO_PARK } from '@/data/mock/courts';
 
 /*
  * The simulator's proof only (simDriver: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER=1; nothing at all in a store
@@ -86,4 +89,61 @@ export function simClips(): Post[] {
       tags: [],
     };
   });
+}
+
+/*
+ * The simulator's pictures of Notifications (features/notifications/look; a demo build bundled with
+ * EXPO_PUBLIC_SIM_DRIVER=1, nothing anywhere else): the demo's own rows are all new, all from today and have no likes,
+ * follows or comments, so a realistic spread is added under them, already seen: likes folding into one row, comments,
+ * follows (one you follow back, some you don't), an open hit near you and two friends at a court, across Today, This
+ * week, This month and Earlier.
+ */
+export function simNotifications(): Notification[] {
+  if (!SIM_DRIVER) return [];
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  const day = 24 * 60;
+  const note = (id: string, actorId: string, kind: Notification['kind'], targetId: string, targetKind: Notification['targetKind'], minutes: number, preview?: string): Notification => (
+    { id: `n-sim-${id}`, userId: CURRENT_USER_ID, actorId, kind, targetId, targetKind, createdAt: ago(minutes), read: true, ...(preview ? { preview } : {}) }
+  );
+  const hit = demoHits.find((h) => h.id === 'hit-demo-10');
+  const when = hit ? new Date(hit.startsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '6:00 PM';
+  const court = DEMO_PARK(2);
+  return [
+    // Today: four likes on your photo (one row), a comment on it, a follow and an open hit near you.
+    note('like-1', 'u-june', 'like', 'p-demo-carousel', 'post', 38),
+    note('like-2', 'u-tomas', 'like', 'p-demo-carousel', 'post', 52),
+    note('like-3', 'u-nadia', 'like', 'p-demo-carousel', 'post', 66),
+    note('like-4', 'u-kai', 'like', 'p-demo-carousel', 'post', 84),
+    note('comment-1', 'u-mira', 'comment', 'p-demo-carousel', 'post', 61, 'That light on court 4 is unreal. Same time Saturday?'),
+    note('follow-1', 'u-ella', 'follow', 'u-ella', 'profile', 95),
+    ...(hit ? [note('open-hit', hit.authorId, 'map-new-hit', hit.id, 'hit-request', 74, `Tomorrow at ${when} · ${hit.place.name}`)] : []),
+    // This week: two friends at one court, a reply, a follow, likes on a post with no picture, someone you follow back.
+    note('court-1', 'u-nadia', 'friend-court', court.id, 'court', 2 * day + 40, court.name ?? 'Public courts'),
+    note('court-2', 'u-tomas', 'friend-court', court.id, 'court', 2 * day + 55, court.name ?? 'Public courts'),
+    note('reply-1', 'u-dev', 'comment-reply', 'p-demo-carousel', 'post', 3 * day, 'Same here, moving the toss in front was the whole fix for me.'),
+    note('follow-2', 'u-rosa', 'follow', 'u-rosa', 'profile', 3 * day + 120),
+    note('like-5', 'u-omar', 'like', 'p-demo-whoop', 'post', 4 * day),
+    note('like-6', 'u-sam', 'like', 'p-demo-whoop', 'post', 4 * day + 30),
+    note('follow-3', 'u-omar', 'follow', 'u-omar', 'profile', 5 * day),
+    // This month: a milestone liked by several and asked about, someone new in town.
+    ...['u-june', 'u-leo', 'u-priya', 'u-marcus', 'u-ella', 'u-kai', 'u-noor'].map((who, i) => note(`like-m-${i}`, who, 'like', 'p6', 'post', 12 * day + i * 45)),
+    note('comment-2', 'u-leo', 'comment', 'p6', 'post', 12 * day + 20, '100 hours is serious. What changed the most?'),
+    note('joined-1', 'u-bea', 'joined', 'u-bea', 'profile', 18 * day, 'Los Angeles, CA'),
+    // Earlier.
+    note('follow-4', 'u-jonah', 'follow', 'u-jonah', 'profile', 40 * day),
+    note('accepted-1', 'u-ivy', 'follow-accepted', 'u-ivy', 'profile', 52 * day),
+  ];
+}
+
+/**
+ * Real faces for the same pictures: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER=1 and EXPO_PUBLIC_SIM_FACES=<a
+ * server on the Mac> gives six of the demo's people a photo from it (sim-face-1.jpg ... sim-face-6.jpg), so the page is
+ * seen with photos as well as initials. Nothing anywhere else.
+ */
+const FACE_PEOPLE = ['u-mira', 'u-june', 'u-tomas', 'u-ella', 'u-sam', 'u-priya'];
+export function simFaceFor(id: string): string | undefined {
+  const base = (process.env.EXPO_PUBLIC_SIM_FACES ?? '').replace(/\/$/, '');
+  if (!SIM_DRIVER || !/^https?:\/\//.test(base)) return undefined;
+  const n = FACE_PEOPLE.indexOf(id);
+  return n < 0 ? undefined : `${base}/sim-face-${n + 1}.jpg`;
 }

@@ -44,10 +44,17 @@ export function inviterName(inv: FeedGroupInvite, users: { id: ID; name: string 
 /** Under an invite when you're already in the most groups anyone can be in. */
 export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone can be in. Leave one to join another.`;
 
+/** What a finished Join says (nothing for Not now): as a toast here, or in the row itself on Notifications' new looks. */
+export function joinResult(outcome: string, name: string): { title: string; body: string; icon: 'hourglass-outline' | 'checkmark-circle-outline' } | null {
+  if (outcome === 'requested') return { title: 'Sent to the admins', body: `You were taken out of ${name}, so an admin lets you back in.`, icon: 'hourglass-outline' };
+  if (outcome === 'joined' || outcome === 'already') return { title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline' };
+  return null;
+}
+
 /** What a finished Join says, as a toast. */
 export function toastForJoin(outcome: string, name: string) {
-  if (outcome === 'requested') showToast({ title: 'Sent to the admins', body: `You were taken out of ${name}, so an admin lets you back in.`, icon: 'hourglass-outline' });
-  else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline' });
+  const said = joinResult(outcome, name);
+  if (said) showToast(said);
 }
 
 export function GroupInvitesSection({ onOpen }: {
