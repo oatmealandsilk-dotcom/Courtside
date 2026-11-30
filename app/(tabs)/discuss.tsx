@@ -39,7 +39,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM } from '@/features/community/headingTweaks';
+import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -113,6 +113,10 @@ const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as 
 const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
+/** People you may know folding shut on Not now (Fold shuts 50ms quicker than this: 250, Instagram's pace). */
+const PYMK_FOLD_MS = 300;
+/** Not now: by this long after, People you may know has gone whatever its fold said (its row dropped off screen meanwhile). */
+const FOLLOW_GONE_BY_MS = 900;
 /** A finger on the map down this long (or moved: mapTouch) is a hold, never a tap: the full map does not open (iOS's own long press). */
 const MAP_TAP_MS = 500;
 const NO_SLOTS: FeedSlot[] = [];
@@ -510,6 +514,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const homeFollow = useMemo(() => (HOME_FEED && pymkCards && pymkFollow && pymkHide && pymkClose
     ? <View style={styles.homeFollow}><PeopleYouMayKnow model={{ cards: pymkCards, follow: pymkFollow, hide: pymkHide, close: pymkClose }} inFeed /></View>
     : null), [pymkCards, pymkFollow, pymkHide, pymkClose, styles]);
+  // Not now (or the x on its last person): the follow block folds shut in the activity, then goes (PeopleYouMayKnow).
+  const homeFollowLeaving = !!pymk?.leaving;
+  const homeFollowGone = pymk?.gone;
   // With every board city listed (the ones not ranked at 0), there is always a list; with your town it leads it,
   // even in a month with none ranked yet. With no town and none ranked, only an A to Z of zeros: "You're early" keeps its place.
   const boardShown = cityBoard.status === 'loading' || (cityBoard.status === 'ready' && (cityBoard.cities.length > 0 || !!cityBoard.board?.me.cityId));
@@ -912,7 +919,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, node: homeHitsRow() }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
-    ...(nearPlayers.length || townNear.length ? [{ key: 'near', after: HOME_SLOT_AFTER.near, node: nearSection() }] : []),
+    // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)
+    ...(!NEAR_YOU_OFF && (nearPlayers.length || townNear.length) ? [{ key: 'near', after: HOME_SLOT_AFTER.near, node: nearSection() }] : []),
     ...(newPlayers.length ? [{ key: 'new', after: HOME_SLOT_AFTER.new, node: <View>{newSection()}</View> }] : []),
   ] : NO_SLOTS;
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
@@ -1002,7 +1010,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {/* People you may know (admins first, Oct 28): people who follow you to follow back, then people you may know.
             People first: under Up to hit / "Most active in <city>", above the city board. */}
         {/* (On the iPhone's first page, HOME_FEED, it is the activity's follow block instead: HomePane.) */}
-        {!search && pymk && !HOME_FEED ? <FirstReveal order={0}><PeopleYouMayKnow model={pymk} /></FirstReveal> : null}
+        {/* Not now (or the x on its last person) folds it shut in place, the parts under it gliding up; it goes once shut. */}
+        {!search && pymk && !HOME_FEED ? <Fold open={!pymk.leaving} gap={HEAD_GAP} duration={PYMK_FOLD_MS} onClosed={pymk.gone}><FirstReveal order={0}><PeopleYouMayKnow model={pymk} /></FirstReveal></Fold> : null}
         {/* City boards (admins first): the month's board, in the invite card's place for a quiet area.
             People first (Oct 28, owner): it sits under Up to hit / "Most active in <city>", not above it. */}
         {!search && boardShown && !HOME_FEED ? <FirstReveal order={0}><CityBoardPreview /></FirstReveal> : null}
@@ -1089,6 +1098,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
       feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
       follow={homeFollow}
+      followLeaving={homeFollowLeaving}
+      onFollowGone={homeFollowGone}
       slots={homeSlots}
     >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
   ) : null;
@@ -1215,7 +1226,9 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode; slots: FeedSlot[] }) {
+function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+  /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
+  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
   const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
@@ -1229,7 +1242,29 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   // the new player's "Follow more players", which keeps its place).
   // (headingTweaks 3C: the newest activity with a picture first; 4B: Instagram's place for it; 2D: the first card
   // picture first, right under Open to hit.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST });
+  // People you may know put away (Not now): a new player's own start that takes its place unfolds there, the first time.
+  const [followWent, setFollowWent] = useState<{ fresh: boolean } | undefined>(undefined);
+  const followGone = useCallback(() => {
+    setFollowWent({ fresh: true });
+    onFollowGone?.();
+  }, [onFollowGone]);
+  useEffect(() => {
+    if (!followWent?.fresh) return undefined;
+    const t = setTimeout(() => setFollowWent({ fresh: false }), 1000);
+    return () => clearTimeout(t);
+  }, [followWent]);
+  // Its fold is told when it has shut; should its row be off screen and dropped meanwhile (a fling right after Not now),
+  // it goes anyway a moment later.
+  const goneRef = useRef(followGone);
+  goneRef.current = followGone;
+  const leavingNow = !!follow && followLeaving;
+  useEffect(() => {
+    if (!leavingNow) return undefined;
+    const t = setTimeout(() => goneRef.current(), FOLLOW_GONE_BY_MS);
+    return () => clearTimeout(t);
+  }, [leavingNow]);
+  // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down.)
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };

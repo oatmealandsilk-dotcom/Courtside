@@ -16,3 +16,4 @@ export const simCheckIn = {
   server: async (): Promise<boolean> => true,
 };
 export const simThreadFetch = { ms: 0, wait: async (_ms: number): Promise<void> => undefined };
+export const simFeedPage = { size: 0, ms: 0 };
