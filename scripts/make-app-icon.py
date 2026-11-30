@@ -11,6 +11,10 @@
 # pixel off at 1024px), drawn as vector paths. Colours are the ones already approved:
 # deep green #236B3F on cream #F6EFE4, and for Dark the icon-a-dark.png pair (#52A66D on
 # #181E1A). In Clear and Tinted styles the mark is white, so the phone can tint it.
+# Nov 29 (owner, of Today #236B3F next to Deeper #1C5835: "make it deeper green"): the light
+# icon's green is the loading screen's deeper #1C5835 (assets/icon-a.png and the Android
+# foreground were recoloured to match). The cream and the Dark pair are unchanged. Reaches
+# phones only with the next App Store / Play build; the way back is GREEN = '#236B3F' and a run.
 #
 # Run: python3 scripts/make-app-icon.py   (no extra packages needed)
 # Check a render: "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/
@@ -21,7 +25,7 @@ import json, math, os, shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'assets', 'CourtSideIcon.icon')
 
-GREEN, CREAM = '#236B3F', '#F6EFE4'            # icon-a.png
+GREEN, CREAM = '#1C5835', '#F6EFE4'            # icon-a.png (#236B3F until Nov 29)
 DARK_GREEN, DARK_BG = '#52A66D', '#181E1A'     # icon-a-dark.png
 MONO = '#FFFFFF'                               # Clear + Tinted: the phone tints white
 

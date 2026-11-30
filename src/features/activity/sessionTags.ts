@@ -301,7 +301,7 @@ export function refusalWords(code: string, who?: Named): string {
     case 'self': return 'That’s you.';
     case 'missing': return 'That player isn’t on CourtSide any more.';
     case 'suspended': return 'Your account can’t tag players right now.';
-    case 'signed_out': case 'not signed in': return 'Sign in to tag players.';
+    case 'signed_out': case 'not signed in': return 'Log in to tag players.';
     case 'blocked': return who ? `You can’t tag ${who.first}.` : 'You can’t tag that player.';
     case 'teen_closed': return who ? `Only people ${who.label} follows can tag ${who.first}.` : 'This player can only be tagged by people they follow.';
     case 'declined': return `${first} can’t be tagged on this session.`;

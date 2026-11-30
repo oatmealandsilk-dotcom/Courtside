@@ -5672,7 +5672,7 @@ async function clearAndroidOAuth() {
 export async function finishAndroidGoogle(returnUrl: string) {
   const helper = androidOAuthClient();
   const client = need();
-  if (!helper) throw new Error('Google sign-in is not available here.');
+  if (!helper) throw new Error('Google login is not available here.');
   const back = new URL(returnUrl);
   const params = new URLSearchParams(back.hash.startsWith('#') ? back.hash.slice(1) : back.search.slice(1));
   const code = back.searchParams.get('code');
@@ -5758,7 +5758,7 @@ export const auth = {
     const { data, error } = await check.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) {
       if (error && isAuthRetryableFetchError(error)) throw new Error('Could not reach CourtSide. Check your connection and try again.');
-      throw Object.assign(new Error('That login has expired on this phone. Sign in with your email to add it again.'), { expired: true });
+      throw Object.assign(new Error('That login has expired on this phone. Log in with your email to add it again.'), { expired: true });
     }
     if (keep) await keep({ userId: data.session.user.id, email: data.session.user.email ?? undefined, refreshToken: data.session.refresh_token }).catch(() => undefined);
     const set = await client.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
@@ -5792,7 +5792,7 @@ export const auth = {
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
-      if (started.error || !started.data.url) throw new Error(started.error?.message ?? 'Google sign-in could not start.');
+      if (started.error || !started.data.url) throw new Error(started.error?.message ?? 'Google login could not start.');
       const back = await WebBrowser.openAuthSessionAsync(started.data.url, redirectTo);
       if (back.type !== 'success') { await clearAndroidOAuth(); return null; }
       return finishAndroidGoogle(back.url);
@@ -5836,7 +5836,7 @@ export const auth = {
       requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
       nonce: hashedNonce,
     });
-    if (!cred.identityToken) throw new Error('Apple did not finish signing you in.');
+    if (!cred.identityToken) throw new Error('Apple did not finish logging you in.');
     const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
     if (error) throw new Error(error.message);
     const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
@@ -5884,7 +5884,7 @@ export const auth = {
   },
   async account() {
     const { data, error } = await need().auth.getUser();
-    if (error || !data.user) throw new Error(error?.message ?? 'Not signed in');
+    if (error || !data.user) throw new Error(error?.message ?? 'Not logged in');
     const providers = (data.user.identities ?? []).map((i) => i.provider);
     return {
       email: data.user.email ?? '',

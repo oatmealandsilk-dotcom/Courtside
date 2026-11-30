@@ -106,7 +106,7 @@ export default function Agree() {
 
       {/* Setup's bottom, the same on every setup page: the main button, and the quieter way out as a word under it. */}
       <Animated.View entering={enter(4)}>
-        <SetupFooter edge={foot.under} primary={{ label: 'I agree', loading: busy, onPress: () => { void agree(); } }} link={{ label: 'Sign out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }}>
+        <SetupFooter edge={foot.under} primary={{ label: 'I agree', loading: busy, onPress: () => { void agree(); } }} link={{ label: 'Log out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
         </SetupFooter>
       </Animated.View>

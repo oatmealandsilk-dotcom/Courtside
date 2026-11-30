@@ -14,11 +14,11 @@ import { TextScale } from '@/theme/textScale';
  * (White on a dark shade is the one colour pairing that works over any photo,
  * so it does not follow the theme.)
  */
-export function TileViews({ views }: { views: number }) {
+export function TileViews({ views, inset }: { views: number; /** Where the count sits in from the corner (the profile polish); left out, today's 7 and 6. */ inset?: { left: number; bottom: number } }) {
   return (
     <View pointerEvents="none" style={styles.wrap}>
       <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.5)']} style={StyleSheet.absoluteFill} />
-      <View style={styles.row}>
+      <View style={[styles.row, inset && { paddingLeft: inset.left, paddingBottom: inset.bottom }]}>
         <Ionicons name="play" size={10} color="#FFFFFF" />
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.text}>{compactNumber(views)}</Text>
       </View>

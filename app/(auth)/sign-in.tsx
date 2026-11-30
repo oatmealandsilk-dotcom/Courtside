@@ -184,7 +184,7 @@ export default function SignIn() {
         // that has expired or was used already comes back the same way as a
         // Google sign-in that failed: each is named for what it was.
         const fromEmail = /email link|otp/i.test(said) || /otp/i.test(fromHash.get('error_code') ?? '');
-        setProviderError(fromEmail ? `That email link did not work: ${said}.` : `Google sign-in did not go through: ${said}`);
+        setProviderError(fromEmail ? `That email link did not work: ${said}.` : `Google login did not go through: ${said}`);
         // The form, which shows it, opens straight away: the first-visit
         // welcome has no room for it, and its buttons would clear it.
         setStarted(true);
@@ -290,9 +290,9 @@ export default function SignIn() {
       // Back from Google without a sign-in: say so on the phone, rather than leaving
       // the person on the form wondering whether it worked (one new player went
       // round again through "I already have an account" after this, Oct 1).
-      if (!done) { if (carried === 'carried') dropCarriedBirthDate(); setVia(null); if (Platform.OS !== 'web') setProviderError('Google didn’t finish signing you in. Tap Google again to carry on.'); }
+      if (!done) { if (carried === 'carried') dropCarriedBirthDate(); setVia(null); if (Platform.OS !== 'web') setProviderError('Google didn’t finish logging you in. Tap Google again to carry on.'); }
     } catch (err) {
-      setProviderError(err instanceof Error ? err.message : 'Could not sign in with Google.');
+      setProviderError(err instanceof Error ? err.message : 'Could not log in with Google.');
       if (carried === 'carried') dropCarriedBirthDate();
       setVia(null);
     }
@@ -340,7 +340,7 @@ export default function SignIn() {
       }
       leave(() => router.replace('/'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not sign in.');
+      setError(err instanceof Error ? err.message : 'Could not log in.');
     } finally {
       setBusy(false);
     }
@@ -358,7 +358,7 @@ export default function SignIn() {
       leave(() => router.replace('/'));
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
-      setError(/confirm/i.test(message) ? 'Not confirmed yet. Tap the link in the email first, then come back here.' : message || 'Could not sign in.');
+      setError(/confirm/i.test(message) ? 'Not confirmed yet. Tap the link in the email first, then come back here.' : message || 'Could not log in.');
     } finally { setBusy(false); }
   };
   // Its own flag, so "Resend email" and Continue never both read as busy at once.
@@ -416,7 +416,7 @@ export default function SignIn() {
     if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving(true); }
     setMode(next); setStarted(true); setError(null); setProviderError(null);
   };
-  const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Sign in';
+  const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Log in';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
   const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' ? (joining ?? 'Free, and it takes a minute.') : 'Tennis clips, people to hit with, and real coaches.';
@@ -465,7 +465,7 @@ export default function SignIn() {
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
                 We sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
                 {sent.kind === 'reset' ? 'Follow the link to create a new password. It expires in one hour.'
-                  : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then sign in here.'}
+                  : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then log in here.'}
               </Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the email.</Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -475,8 +475,8 @@ export default function SignIn() {
                   {/* A page: the way on first at the left, under the words, then Resend as words. */}
                   <PlainActions align="start" style={styles.plainActions}>
                     {canContinue
-                      ? <InkButton label={busy ? 'Signing in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
-                      : <InkButton label="Back to sign in" onPress={backToForm} />}
+                      ? <InkButton label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
+                      : <InkButton label="Back to log in" onPress={backToForm} />}
                     <TextAction label={(sent.kind === 'reset' ? busy : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? busy : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
                   </PlainActions>
                   {canContinue ? (
@@ -489,10 +489,10 @@ export default function SignIn() {
               <View style={styles.inboxActions}>
                 {canContinue ? (
                   // Confirmed in the email (on any phone or browser): straight in, with the password typed a moment ago.
-                  <Button label={busy ? 'Signing in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} full />
+                  <Button label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} full />
                 ) : (
                   <Pressable accessibilityRole="button" onPress={backToForm} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Back to sign in</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Back to log in</Text>
                   </Pressable>
                 )}
                 {sent.kind === 'reset' ? (
@@ -544,7 +544,7 @@ export default function SignIn() {
                     <Animated.View key={account.id} entering={FadeInDown.delay(80 + index * 60).duration(340)}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`Sign in as ${account.name || account.handle}`}
+                        accessibilityLabel={`Log in as ${account.name || account.handle}`}
                         onPress={() => pick(account.id)}
                         disabled={!!switching}
                         style={({ pressed }) => [styles.account, pressed && styles.pressed]}
@@ -602,7 +602,7 @@ export default function SignIn() {
                           Apple on an iPhone gets in here with the email and a password set there. */}
                       {Platform.OS === 'android' && mode === 'sign-in' ? (
                         <Animated.View entering={BOXES_IN} exiting={BOXES_OUT}>
-                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.appleNote}>Made your account with Apple on an iPhone? On the iPhone, open Settings, then Account center, then Set a password. Then sign in here with that email and password.</Text>
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.appleNote}>Made your account with Apple on an iPhone? On the iPhone, open Settings, then Account center, then Set a password. Then log in here with that email and password.</Text>
                         </Animated.View>
                       ) : null}
                     </>
@@ -612,7 +612,7 @@ export default function SignIn() {
                     <>
                       <View style={styles.divider}>
                         <View style={styles.rule} />
-                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dividerText}>or {mode === 'sign-up' ? 'sign up' : 'sign in'} with email</Text>
+                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dividerText}>or {mode === 'sign-up' ? 'sign up' : 'log in'} with email</Text>
                         <View style={styles.rule} />
                       </View>
               {mode === 'sign-up' ? (
@@ -673,7 +673,7 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Sign in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Signing in…'} onPress={() => { void submit(); }} disabled={!ready} busy={busy} />
+                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} busy={busy} />
                   {isSupabaseConfigured ? (
                     <>
                       <Pressable
@@ -683,7 +683,7 @@ export default function SignIn() {
                       >
                         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchText}>
                           {mode === 'sign-in' ? 'New here? ' : 'Already have an account? '}
-                          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchLink}>{mode === 'sign-in' ? 'Create an account' : 'Sign in'}</Text>
+                          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchLink}>{mode === 'sign-in' ? 'Create an account' : 'Log in'}</Text>
                         </Text>
                       </Pressable>
                     </>

@@ -50,6 +50,7 @@ import { isTaggedIn } from '@/features/activity/sessionTags';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 
 // Activity (Oct 24, owner): their posts that carry a hit's or a match's numbers, as on your own profile.
 const TABS = ['Posts', 'Activity', 'Clips', 'Tagged'] as const; // Activity second (Oct 25, owner: yes to All · Activity · Clips · Tagged).
@@ -90,7 +91,7 @@ function UserProfile() {
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState<typeof TABS[number]>('Posts');
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, scale: pixelScale } = useWindowDimensions();
   // On a phone the page's column is the window less its two side margins, known before anything is
   // laid out: the tab row and the grid start at that width, so measuring them on arriving changes
   // nothing and the page is not drawn a second time as it slides in (Oct 25, owner: "The response
@@ -100,7 +101,8 @@ function UserProfile() {
   const [tabWidth, setTabWidth] = useState(column / TABS.length);
   const underline = useTabUnderline(TABS.indexOf(tab), TABS.length, tabWidth);
   const [gridW, setGridW] = useState(column);
-  const tileW = Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
+  // Polished (profilePolish): flush with the page's edges and an even gap between, in whole pixels, as on your own.
+  const tileW = PROFILE_POLISH ? gridTile(gridW || windowWidth - spacing.lg * 2, pixelScale) : Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
   const tileH = Math.round((tileW * 4) / 3);
 
   const user = users.find((u) => u.id === id);
@@ -144,16 +146,16 @@ function UserProfile() {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
         <View style={{ minHeight: 320 }}>
-            <View style={styles.grid} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
-              {items.map((p) => (
-                <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => router.push({ pathname: '/posts/[userId]', params: { userId: userId ?? '', post: p.id, set: section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own' } })} style={[styles.tile, { width: tileW, height: tileH }]}>
+            <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
+              {items.map((p, i) => (
+                <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => router.push({ pathname: '/posts/[userId]', params: { userId: userId ?? '', post: p.id, set: section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own' } })} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
                   {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
-                  <CarouselMark post={p} />
+                  <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined} />
                   {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-                  {p.kind === 'clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat]} />; })()}
-                  {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} /> : null}
+                  {p.kind === 'clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]} />; })()}
+                  {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
                   {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}
                   {p.pinned && section !== 'Tagged' ? <TilePin /> : null}
                   {/* Taken down (migration 108): only admins ever see someone else's, dimmed and marked. */}
@@ -227,6 +229,7 @@ function UserProfile() {
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
       title={`@${user.handle}`}
       compactTitle
+      scrollEdge={PROFILE_POLISH}
       onBack={() => goBack()}
       right={
         isMe ? undefined : (
@@ -244,7 +247,7 @@ function UserProfile() {
             <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} style={{ backgroundColor: isMe ? selfTint(user.avatarSeed) : colors.brand }} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>
-                <PlayerName userId={user.id} style={[styles.name, styles.nameLeft]}>{user.name}</PlayerName>
+                <PlayerName userId={user.id} style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</PlayerName>
                 <OfficialCheck userId={user.id} size={18} />
                 <StreakFlame days={shownStreak(user, currentUserId)} size="large" />
               </View>
@@ -275,8 +278,8 @@ function UserProfile() {
           {([['followers', user.followers + quick.delta, 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
             <React.Fragment key={which}>
               {i > 0 && <Text style={styles.followDot}>·</Text>}
-              <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={styles.follow}>
-                <Text style={styles.followCount}>{compactNumber(Number(n))}</Text><Text style={styles.meta}> {label}</Text>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={styles.follow}>
+                <Text style={[styles.followCount, PROFILE_POLISH && styles.followCountPolished]}>{compactNumber(Number(n))}</Text><Text style={styles.meta}> {label}</Text>
               </Pressable>
             </React.Fragment>
           ))}
@@ -426,6 +429,14 @@ const styleDefinitions = StyleSheet.create({
   tileText: { fontSize: 11, lineHeight: 15, color: colors.textMuted },
   tilePlay: { position: 'absolute', top: 6, right: 6, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
   tilePlayFlat: { textShadowColor: 'transparent', textShadowRadius: 0 },
+  // Polished (profilePolish), as on your own profile: the play mark's middle on the pin's, an even gap between tiles
+  // and none at the page's edges, the same gap under the section row.
+  tilePlayCentred: { top: TILE_MARK_CENTRED, right: TILE_MARK_CENTRED },
+  gridPolished: { columnGap: GRID_GAP, rowGap: GRID_GAP, paddingTop: GRID_GAP },
+  tilePolished: { borderWidth: 0 },
+  // Polished: the name and the counts at your own profile's weights (title 500 and body-strong 600; they were 700).
+  namePolished: { ...typography.title },
+  followCountPolished: { ...typography.bodyStrong },
   tileViews: { position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 },
   tileViewsText: { fontSize: 12, ...font('600'), color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
   sheet: {

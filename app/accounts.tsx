@@ -49,7 +49,7 @@ export default function Accounts() {
             <View key={account.id} style={[styles.row, index > 0 && styles.rowBorder]}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={current ? `${account.name}, signed in` : `Switch to ${account.name}`}
+                accessibilityLabel={current ? `${account.name}, logged in` : `Switch to ${account.name}`}
                 onPress={() => pick(account.id)}
                 disabled={current || !!busy}
                 style={styles.who}
@@ -57,12 +57,12 @@ export default function Accounts() {
                 <Avatar name={account.name || account.handle || '?'} seed={account.id} uri={account.avatarUrl} size={40} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>{account.name || account.handle || account.email || 'Account'}</Text>
-                  <Text style={styles.meta}>{account.handle ? `@${account.handle}` : account.email ?? ''}{current ? ' · signed in' : ''}</Text>
+                  <Text style={styles.meta}>{account.handle ? `@${account.handle}` : account.email ?? ''}{current ? ' · logged in' : ''}</Text>
                 </View>
                 {busy === account.id ? <Text style={styles.meta}>Switching…</Text> : current ? <Ionicons name="checkmark-circle" size={22} color={colors.brand} /> : null}
               </Pressable>
               {!current ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${account.name} from this device`} onPress={() => confirm({ title: 'Remove this login?', message: `${account.handle ? `@${account.handle}` : 'It'} comes off this device until you sign in again.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.forgetSavedAccount(account.id) })} hitSlop={8} style={styles.remove}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${account.name} from this device`} onPress={() => confirm({ title: 'Remove this login?', message: `${account.handle ? `@${account.handle}` : 'It'} comes off this device until you log in again.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.forgetSavedAccount(account.id) })} hitSlop={8} style={styles.remove}>
                   <Ionicons name="close" size={18} color={colors.textFaint} />
                 </Pressable>
               ) : null}
