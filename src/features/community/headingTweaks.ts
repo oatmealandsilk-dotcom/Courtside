@@ -106,8 +106,48 @@ export const CARD_REACH_MILES = 7;
 export const FEW_FOLLOWS = 3;
 
 /**
+ * 5  The week's activities without a picture as one drop-down (Nov 30, owner, of Community's activity on his iPhone: "And
+ *    if there are significantly more activities without pictures in there are with pictures. Maybe we can even bundle up
+ *    in two weeks like Robert and Griffin logged 20 activities this week and I'll be dropped off menu instead of each day.
+ *    That way people can see more pictures of you wanted to look more like Strava and Hevy were when you look down and
+ *    scroll. It's a bunch of pictures."; then, of A "always by week" and B "only weeks where the ones without a picture
+ *    clearly outnumber those with": "Do b and then ship"):
+ *      'B'   in a week (Monday to Sunday, the app's own weeks, by the day it was logged on this phone's clock) where the
+ *            activities with no photo or clip (friends' and your own) clearly outnumber those with one, at least
+ *            WEEK_MORE_TIMES as many and at least WEEK_LEAST of them, every one of that week's activities without a picture
+ *            folds into ONE drop-down row: the first faces, "You, Griffin and 3 others", under it "logged 20 activities this
+ *            week" (then "last week", then "Nov 9 – 15"), and a chevron. It sits where that week's first such row was; the
+ *            week's pictures stay one by one in their order. A tap opens that week's sessions in place, the rows the day rows
+ *            open today (a face, "Griffin · Evening practice", "Sat · 48m on court · 126 bpm"; a tap opens the stats), five,
+ *            then "Show all 20". Every other week is exactly as today ("Tomás and Nadia played today", your own rows).
+ *            Which weeks fold, and where each drop-down sits, is decided when the page first shows and kept until a pull,
+ *            so a later page only adds to a drop-down (its count changes in place, its height never) and never moves
+ *            anything under your thumb; an open one holds its list until it is closed or the page pulled. Your own
+ *            session logged since the page opened stays on its own row on top until a pull, as with 3C. Only people you
+ *            follow and you are ever named (the people the "who played" rows name today).
+ *      'today' the day rows as before.
+ * The iPhone's Community only (DISCOVER): the Feed tab, Discover and the website keep their day rows whatever this says.
+ */
+export type WeekBundle = 'today' | 'B';
+export const WEEK_BUNDLE_LOOK = 'B' as WeekBundle;
+/** 5B: "clearly outnumber" ("significantly more"): at least this many times as many without a picture as with one… */
+export const WEEK_MORE_TIMES = 2;
+/** …and at least this many of them (three quiet rows are not worth hiding). */
+export const WEEK_LEAST = 4;
+
+/**
+ * 6  Near you on Community (Nov 30, owner: "You can also remove near me for players on the community tab"): the "Near you"
+ *    players (friends up to hit within 30 miles, then players in your town) among the iPhone Community's activity.
+ *      'off'   not shown there; Open hits, the courts, the city board and New on CourtSide keep their places. The full
+ *              map's Near me chip and the website are exactly as they are.
+ *      'today' shown after the 17th item, as before.
+ */
+export type NearYouSection = 'today' | 'off';
+export const NEAR_YOU_SECTION = 'off' as NearYouSection;
+
+/**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B" or "today" (every switch 'today'); a switch it does not name keeps its line
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY" or "today" (every switch 'today'); a switch it does not name keeps its line
  * above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
@@ -116,9 +156,9 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|C|D|TODAY)$/);
-    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2]);
-    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4']) out.set(k, 'today');
+    const m = part.trim().toUpperCase().match(/^([1-6])(AB|A|B|C|D|OFF|TODAY)$/);
+    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2]);
+    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6']) out.set(k, 'today');
   }
   return out;
 }
@@ -161,3 +201,9 @@ const PYMK = DISCOVER ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B'
 export const PYMK_AFTER_PICTURE = PYMK === 'A' || PYMK === 'B';
 /** 4B: Instagram's place: as 4A, and right under the first item for someone following fewer than FEW_FOLLOWS. */
 export const PYMK_INSTAGRAM = PYMK === 'B';
+const WEEK = DISCOVER ? pick<WeekBundle>('5', WEEK_BUNDLE_LOOK, ['today', 'B']) : 'today';
+/** 5B: a week whose activities without a picture clearly outnumber those with one folds them into one drop-down. */
+export const WEEK_BUNDLE = WEEK === 'B';
+const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
+/** 6 'off': no Near you players among the iPhone Community's activity. */
+export const NEAR_YOU_OFF = NEAR === 'off';

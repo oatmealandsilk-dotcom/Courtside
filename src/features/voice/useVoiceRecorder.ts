@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { micInUse } from '@/lib/stopMusicOnOpen';
 
 /** Longest voice note: two minutes, then it stops by itself. */
 export const VOICE_LIMIT_MS = 120_000;
@@ -46,6 +47,7 @@ export function useVoiceRecorder() {
   /** Back to playing through the speaker, not the earpiece. */
   const toSpeaker = () => {
     micMode.current = false;
+    micInUse(micMode, false);
     return setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
   };
 
@@ -68,6 +70,8 @@ export function useVoiceRecorder() {
       if (!permission.granted) return 'denied';
       if (stale()) return 'cancelled';
       micMode.current = true;
+      // The app coming back to the front meanwhile leaves the microphone's setting alone (it would stop the recording).
+      micInUse(micMode, true);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!stale()) await recorder.prepareToRecordAsync();
       if (stale()) {
