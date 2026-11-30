@@ -57,6 +57,7 @@ import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTimi
 import { useCreateMenuState } from '@/features/compose/createMenu';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useGrowUnderWay } from '@/features/players/mapGrow';
+import { useMoveInClosing } from '@/features/motion/moveIn';
 import { ZoomLayer } from '@/components/map/ZoomLayer';
 import { v7Bar } from '@/features/players/zoomV7';
 import { SimDriverHost } from '@/components/SimDriverHost';
@@ -374,7 +375,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The check-in zoom's grow (mapGrow): the Community page pushes in toward the full map from the frame you are found, a
   // moment before the full map is the page (on the phone it opens over the push-in part way): the bar goes as it starts.
   const growing = useGrowUnderWay();
-  const showNav = barWanted && (!(isPhone && (phoneOnlyHide || growing)) || barOnStage || createBoxUp);
+  // The full map closing back into Community's card (moveIn's MAP_CLOSE_CLIP): the bar comes once it has, never over it as it shrinks.
+  const moveClosing = useMoveInClosing();
+  const showNav = barWanted && (!(isPhone && (phoneOnlyHide || growing || moveClosing)) || barOnStage || createBoxUp);
   useEffect(() => { if (Platform.OS === 'web' && navLayer.current) navLayer.current.inert = barOnStage || !showNav; }, [barOnStage, showNav]);
   // And when a page does take the phone's bar away, it no longer pops: it
   // slips down a little and fades (about a fifth of a second), and comes back

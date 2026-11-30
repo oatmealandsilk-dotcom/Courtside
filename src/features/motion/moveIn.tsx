@@ -44,8 +44,24 @@ export const MAP_ZOOM: Reach = 'off';
 export const CLIP_ZOOM: Reach = 'admins';
 /** The main clip card on screen plays by itself (Discover's Posts, Community's activity), muted, looping. */
 export const FEED_AUTOPLAY: Reach = 'admins';
+/*
+ * The map's move in, made whole (Nov 30, owner, of the first one: "Move in is good auto play is good but move in on map
+ * could be better"). Each acts only where MAP_ZOOM already reaches, and the two after it only with MAP_BRIDGE too:
+ *  - MAP_BRIDGE: the card keeps a picture of its streets the height of the screen (its map drawn taller than it shows, in
+ *    its own page), and the full map grows as that picture edge to edge with the card's own pins, lined up on the card
+ *    exactly (no scaling, nothing moves under the eye), its buttons on it from the first frame, its own map taking over
+ *    the moment it has drawn the same thing; then its place names and other pins come in softly. Off: the first move in.
+ *  - MAP_CLOSE_CLIP: Back closes the full map down to the card's strip quickly before Apple's own fade can show the
+ *    Community page through it, and the tab bar waits until it has gone. Off: Back is Apple's fade over the card's look.
+ *  - MAP_SETTLE: once it has taken over, the map glides in from the card's view to the full map's own (closer, courts
+ *    showing), Apple Maps' way. Off: it stays at the card's view.
+ */
+export const MAP_BRIDGE: Reach = 'off';
+export const MAP_CLOSE_CLIP: Reach = 'off';
+export const MAP_SETTLE: Reach = 'off';
 
-type Key = 'map' | 'clip' | 'autoplay';
+type Key = 'map' | 'clip' | 'autoplay' | 'bridge' | 'close' | 'settle';
+const KEYS: readonly Key[] = ['map', 'clip', 'autoplay', 'bridge', 'close', 'settle'];
 const asReach = (v: string | undefined): Reach | undefined => (v === 'off' || v === 'admins' || v === 'everyone' ? v : undefined);
 
 /** The proof bundles' preview (a demo build only: with Supabase set up, as every store build and update is, it is never read). */
@@ -57,12 +73,15 @@ function readPreview(raw: string | undefined): Partial<Record<Key, Reach>> {
   for (const part of raw.split(',')) {
     const [k, v] = part.split('=').map((s) => s.trim());
     const r = asReach(v);
-    if (r && (k === 'map' || k === 'clip' || k === 'autoplay')) out[k] = r;
+    if (r && (KEYS as readonly string[]).includes(k)) out[k as Key] = r;
   }
   return out;
 }
 const PREVIEW = readPreview(process.env.EXPO_PUBLIC_MOVE_IN_PREVIEW);
-const REACH: Record<Key, Reach> = { map: PREVIEW.map ?? MAP_ZOOM, clip: PREVIEW.clip ?? CLIP_ZOOM, autoplay: PREVIEW.autoplay ?? FEED_AUTOPLAY };
+const REACH: Record<Key, Reach> = {
+  map: PREVIEW.map ?? MAP_ZOOM, clip: PREVIEW.clip ?? CLIP_ZOOM, autoplay: PREVIEW.autoplay ?? FEED_AUTOPLAY,
+  bridge: PREVIEW.bridge ?? MAP_BRIDGE, close: PREVIEW.close ?? MAP_CLOSE_CLIP, settle: PREVIEW.settle ?? MAP_SETTLE,
+};
 
 const IOS = Platform.OS === 'ios';
 /** Apple's zoom transition is on this phone (iOS 18 and later). */
@@ -89,10 +108,15 @@ const reaches = (key: Key, isAdmin: boolean) => IOS && (REACH[key] === 'everyone
 export const mapZoomOn = () => reaches('map', admin);
 export const clipZoomOn = () => reaches('clip', admin);
 export const feedAutoplayOn = () => reaches('autoplay', admin);
+/** The map's move in made whole (MAP_BRIDGE), Back's close (MAP_CLOSE_CLIP), the glide after landing (MAP_SETTLE): on for this person now. */
+export const mapBridgeOn = () => reaches('map', admin) && reaches('bridge', admin);
+export const mapCloseClipOn = () => mapBridgeOn() && reaches('close', admin);
+export const mapSettleOn = () => mapBridgeOn() && reaches('settle', admin);
 /** The same, re-rendering when the admin flag arrives or changes. */
 export function useMapZoom(): boolean { return reaches('map', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
 export function useClipZoom(): boolean { return reaches('clip', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
 export function useFeedAutoplay(): boolean { return reaches('autoplay', useSyncExternalStore(subscribe, readAdmin, readAdmin)); }
+export function useMapBridge(): boolean { const a = useSyncExternalStore(subscribe, readAdmin, readAdmin); return reaches('map', a) && reaches('bridge', a); }
 
 /**
  * The stack animation of a page that moves in (app/_layout.tsx): the stack's own push, which Apple's zoom takes over
@@ -121,6 +145,8 @@ type Align = { x: number; y: number; width: number; height: number };
 const linked = (kind: 'map' | 'clip') => ZOOM_CAPABLE && REACH[kind] !== 'off';
 /** Whether taps of this kind can move in on this phone at all (the Link is drawn): what is got ready for a move goes by this. */
 export const moveInLinked = linked;
+/** Whether the map's bridge can be on for anyone on this phone (MAP_BRIDGE not 'off'): what the card's page is built with goes by this. */
+export const mapBridgeLinked = () => linked('map') && REACH.bridge !== 'off';
 
 /**
  * The pressable as a Link hands it its props (Slot): a flat style (Slot cannot merge a list of styles), its own role, so
@@ -167,6 +193,22 @@ export function ZoomSourceBox({ kind, alignmentRect }: { kind: 'map' | 'clip'; a
     <Link.AppleZoom alignmentRect={alignmentRect}>
       <View pointerEvents="none" collapsable={false} style={StyleSheet.absoluteFill} />
     </Link.AppleZoom>
+  );
+}
+
+/**
+ * On the page that moved in: the part of it that lines up with the ZoomSourceBox it grew from (Apple's zoom target),
+ * a see-through place at `rect` (the page's own points). Measured by iOS itself as the move starts and as the close
+ * ends, so a page drawn to match its source exactly where the source is grows with no scaling and no drift at all
+ * (the map's bridge: the full map lined up on the card where the card is). Nothing with the switch off, nor on a
+ * page that was not moved in to (then it is only a view).
+ */
+export function ZoomTargetBox({ kind, rect }: { kind: 'map' | 'clip'; rect: { left: number; top: number; width: number; height: number } }) {
+  if (!linked(kind)) return null;
+  return (
+    <Link.AppleZoomTarget>
+      <View pointerEvents="none" collapsable={false} style={[styles.target, rect]} />
+    </Link.AppleZoomTarget>
   );
 }
 
@@ -242,8 +284,10 @@ export function useMoveInPhase(on: boolean): MovePhase {
     };
     let mine = false;
     const closed = (after: number) => { if (mine) { mine = false; closing = Math.max(0, closing - 1); } closingUntil = Math.max(closingUntil, Date.now() + after); };
+    const log = (what: string) => { if (SIM_DRIVER) simLog(`[move-in] page ${what}`); };
     const offs = [
       listen.call(navigation, 'transitionStart', (e) => {
+        log(`transitionStart closing=${e?.data?.closing ? 1 : 0} ${where()}`);
         if (e?.data?.closing) {
           const at = where();
           if (at === 'covered') return;
@@ -252,10 +296,11 @@ export function useMoveInPhase(on: boolean): MovePhase {
         } else if (!landed) { setSteady(false); settle(900); }
       }),
       listen.call(navigation, 'transitionEnd', (e) => {
+        log(`transitionEnd closing=${e?.data?.closing ? 1 : 0}`);
         if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; land(); }
         else if (mine) closed(0);
       }),
-      listen.call(navigation, 'gestureCancel', () => { setSteady(true); closed(TAP_AFTER_CANCEL_MS); }),
+      listen.call(navigation, 'gestureCancel', () => { log('gestureCancel'); setSteady(true); closed(TAP_AFTER_CANCEL_MS); }),
     ];
     // In case it never says it has landed (opened without a transition): a moment, then at rest.
     settle(900);
@@ -280,3 +325,32 @@ function EdgeOnly() {
   useEffect(() => { if (SIM_DRIVER) simLog(`[move-in] edge only (maxX ${EDGE})`); }, []);
   return null;
 }
+
+/*
+ * The full map closing back into Community's card with Back (MAP_CLOSE_CLIP): from Back until Community is at rest again
+ * (the map's page has gone), or MOVE_IN_CLOSING_MS at most, so nothing is ever left waiting on it. The phone's tab bar
+ * waits meanwhile (AppShell), rather than coming up over the map as it shrinks back into the card.
+ */
+const MOVE_IN_CLOSING_MS = 600;
+let mapClosing = false;
+let mapClosingTimer: ReturnType<typeof setTimeout> | null = null;
+const closingListeners = new Set<() => void>();
+const subscribeClosing = (fn: () => void) => { closingListeners.add(fn); return () => { closingListeners.delete(fn); }; };
+const readClosing = () => mapClosing;
+export function setMoveInClosing(on: boolean) {
+  if (mapClosingTimer) { clearTimeout(mapClosingTimer); mapClosingTimer = null; }
+  if (on) mapClosingTimer = setTimeout(() => { mapClosingTimer = null; setMoveInClosing(false); }, MOVE_IN_CLOSING_MS);
+  if (mapClosing === on) return;
+  mapClosing = on;
+  if (SIM_DRIVER) simLog(`[move-in] closing ${on ? 1 : 0}`);
+  closingListeners.forEach((fn) => fn());
+}
+/** Whether the full map is closing back into the card now (the tab bar waits). */
+export function useMoveInClosing(): boolean {
+  return useSyncExternalStore(subscribeClosing, readClosing, readClosing);
+}
+export const moveInClosingNow = readClosing;
+
+const styles = StyleSheet.create({
+  target: { position: 'absolute' },
+});

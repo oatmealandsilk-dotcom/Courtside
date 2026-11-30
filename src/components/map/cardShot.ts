@@ -226,11 +226,23 @@ export function saveCardShot(key: string, hash: string, base64: string) {
   keep(key, 'card', base64, hash);
 }
 
+/*
+ * The map's bridge (moveIn's MAP_BRIDGE): the card's streets drawn the height of the screen, centred on the card (no pins:
+ * they are not part of the map's drawing). Held in memory only, never written anywhere, one at a time (the newest look),
+ * and let go with the card's other pictures: on sign-out, whenever who may be seen changes, and Location off.
+ */
+let tall: { sig: string; uri: string } | null = null;
+export function keepTallShot(sig: string, uri: string) { tall = { sig, uri }; }
+export function peekTallShot(sig: string): string | null { return tall && tall.sig === sig ? tall.uri : null; }
+export function hasTallShot(sig: string): boolean { return !!tall && tall.sig === sig; }
+const dropTall = () => { tall = null; };
+
 /** Whether photographing the card has come out blank on this phone before (then only the streets are kept). */
 export const cardCaptureBroken = () => !!index.broken;
 
 /** Every picture with people on it, gone (who may be seen has changed). The streets alone stay. */
 export function dropPeopleShots() {
+  dropTall();
   if (!loaded && dropBeforeLoad !== 'all') dropBeforeLoad = 'people';
   const people = index.entries.filter((e) => e.kind === 'card');
   if (!people.length) return;
@@ -242,6 +254,7 @@ export function dropPeopleShots() {
 
 /** Signing out: every picture and every remembered centre, gone (the whole folder, files the index never knew of too). */
 export function clearCardShots() {
+  dropTall();
   if (!loaded) dropBeforeLoad = 'all';
   index.entries.forEach((e) => remove(e.name));
   try { const dir = new Directory(Paths.cache, FOLDER); if (dir.exists) dir.delete(); } catch { /* already gone */ }
@@ -255,6 +268,7 @@ export function clearCardShots() {
  * picture of their card, gone from this phone at once.
  */
 export function forgetPlaces(user: string) {
+  dropTall();
   if (!loaded) forgetBeforeLoad.add(user);
   const mine = index.entries.filter((e) => e.key.startsWith(`${user}|`));
   if (!mine.length && !index.hints[user]) return;

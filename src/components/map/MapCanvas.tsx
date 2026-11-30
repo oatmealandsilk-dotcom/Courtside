@@ -58,6 +58,19 @@ export interface MapCanvasHandle {
   unveil: () => void;
   /** The check-in zoom's layer (v7, zoomV7: `layer`): a call to its page's v7 functions (v7go, v7prep, v7full, v7stop). */
   v7: (js: string) => void;
+  /** The map's bridge (moveIn's MAP_BRIDGE), on the card drawn tall (`tall`): asks its page for a picture of all of its streets (onTallShot). */
+  tallShot: () => void;
+  /** The full map moved in to: its place names come in (or go) over `ms`, the first time from none at all (`firstLook`). */
+  names: (on: boolean, ms: number) => void;
+  /** The full map moved in to: back to the card's look over `ms` (no place names, only the card's own pins), or its own again. */
+  cardLook: (on: boolean, ms: number) => void;
+  /** A glide to a view (cubic-bezier(.3,0,.15,1)), `offsetY` as flyTo's; a finger on the map stops it. */
+  ease: (to: LatLng, zoom: number, ms: number, offsetY?: number) => void;
+  /**
+   * The full map moved in to, as Back is pressed: unless it is still exactly on the card's view (within 0.05 of its zoom and
+   * 4 points of its place, not moving), it glides back there over `ms`; `done` is told once it is there (or at most `ms` + 80 ms on).
+   */
+  back: (to: LatLng, zoom: number, offsetY: number, ms: number, done: (moved: boolean) => void) => void;
 }
 
 /**
@@ -131,7 +144,29 @@ interface Props {
   phaseLock?: boolean;
   /** The layer's page about its move (v7: 'v7landed' with its frames' numbers, 'v7err'). */
   onV7?: (msg: V7PageMsg) => void;
+  /**
+   * The map's bridge (moveIn's MAP_BRIDGE), the Community card only: its map drawn `H` points tall and `W` wide inside its
+   * own page, centred on the card (the page and the card stay the card's size: only the middle shows), so a picture of
+   * the screen's height of its streets can be had (tallShot) with nothing about the card's own frame changing. Its pins,
+   * its picture (shoot) and everything else go by the part that shows. Read once, when the page is made.
+   */
+  tall?: { W: number; H: number } | null;
+  /** The card's streets picture asked for with tallShot (a JPEG data URL); never told for a blank one. */
+  onTallShot?: (dataUrl: string) => void;
+  /** The full map moved in to (MAP_BRIDGE): it starts in the card's own look, with no place names (names() brings them). Read once. */
+  firstLook?: 'card';
+  /** Its first pins are simply there, with no fade in, until it has drawn (the card's own, as the card shows them). Read once. */
+  calmStart?: boolean;
+  /** Its first drawing is reported once the faces on its pins are in or 250 ms on, not 800. Read once. */
+  fastPaint?: boolean;
+  /** Its first camera puts `center` this many points below the middle (above, negative), as flyTo's offsetY. Read once. */
+  offsetY0?: number;
 }
+
+/** Place names (the card has none): the full map moved in to brings them in once it has taken over (names). */
+const NAME_LAYERS = ['label_city', 'label_city_capital', 'label_town', 'label_village', 'label_other'];
+/** The settle's and the way back's curve: quick to start, long and soft to land. */
+const EASE_JS = 'function(t){var x1=.3,y1=0,x2=.15,y2=1;function bx(u){var v=1-u;return 3*v*v*u*x1+3*v*u*u*x2+u*u*u}function by(u){var v=1-u;return 3*v*v*u*y1+3*v*u*u*y2+u*u*u}var lo=0,hi=1,u=t;for(var i=0;i<24;i++){u=(lo+hi)/2;if(bx(u)<t)lo=u;else hi=u}return by(u)}';
 
 /**
  * The full map a card grew into (MapVeil), while veiled: the page, its body and the map's own box see-through, its streets
@@ -172,7 +207,7 @@ const NAMES_IN = 15;
  * Tap to try again (retry). If iOS or Android stops the web view to free
  * memory, it is started again by itself (Oct 5).
  */
-export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({ center, zoom, look, interactive, markers, tpl, popIn = false, full = false, now = false, veil = null, holdPins = false, pad, onTap, onMapTap, onMove, onPainted, onShot, onLost, onStatus, farBelow, onFar, onSwooped, style, active = true, layer = false, phaseLock = false, onV7 }, ref) {
+export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({ center, zoom, look, interactive, markers, tpl, popIn = false, full = false, now = false, veil = null, holdPins = false, pad, onTap, onMapTap, onMove, onPainted, onShot, onLost, onStatus, farBelow, onFar, onSwooped, style, active = true, layer = false, phaseLock = false, onV7, tall = null, onTallShot, firstLook, calmStart = false, fastPaint = false, offsetY0 = 0 }, ref) {
   const styles = useThemedStyles(styleDefinitions);
   const web = useRef<WebView | null>(null);
   const ready = useRef(false);
@@ -181,8 +216,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   // Getting the page going, and again if it fails (useMapLoad): each try is a new web view.
   const load = useMapLoad(interactive ? 'full map' : 'map card', active);
   useEffect(() => { ready.current = false; styled.current = false; }, [load.attempt]);
-  const latest = useRef({ onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7 });
-  latest.current = { onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7 };
+  const latest = useRef({ onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot });
+  latest.current = { onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot };
+  // The way back's answer (back): one at a time.
+  const backDone = useRef<((moved: boolean) => void) | null>(null);
+  // The card drawn tall (the map's bridge), as the page is made.
+  const tallNow = useRef(tall);
+  tallNow.current = tall;
   // A fresh page (a retry, or one the phone stopped) starts where the map is meant to be now, not where it first was.
   const centerNow = useRef(center);
   centerNow.current = center;
@@ -224,6 +264,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
     isUp: () => ready.current,
     // Even before the page is ready (its functions are there from the start): the layer readies the full map's pins once drawn.
     v7: (js) => web.current?.injectJavaScript(`window.__cs&&(function(){${js}})();true;`),
+    tallShot: () => send('window.__cs.tallShot()'),
+    names: (on, ms) => send(`window.__cs.names(${on ? 'true' : 'false'},${Math.round(ms)})`),
+    cardLook: (on, ms) => send(`window.__cs.cardLook(${on ? 'true' : 'false'},${Math.round(ms)})`),
+    ease: (to, z, ms, offsetY = 0) => send(`window.__cs.ease(${to.lat},${to.lng},${z},${Math.round(ms)},${Math.round(offsetY)})`),
+    back: (to, z, offsetY, ms, done) => {
+      // Not up yet (nothing has moved it): there already.
+      if (!ready.current) { done(false); return; }
+      const prev = backDone.current;
+      backDone.current = null;
+      prev?.(true);
+      let over = false;
+      const give = (moved: boolean) => { if (over) return; over = true; clearTimeout(t); if (backDone.current === give) backDone.current = null; done(moved); };
+      const t = setTimeout(() => give(true), ms + 160);
+      backDone.current = give;
+      send(`window.__cs.back(${to.lat},${to.lng},${z},${Math.round(offsetY)},${Math.round(ms)})`);
+    },
     quiet: () => load.quiet(),
     swoop: (ask) => {
       // The swoop is the move: one asked for before it (a fix landing) is let go.
@@ -283,22 +339,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   // says when the map is up and when it has drawn (and fetches again any streets
   // that failed on the way), so the card can show its loading look till then.
   const html = useMemo(() => { lockBuilt.current = phaseLock; return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<style>html,body,#m{margin:0;height:100%;background:${look.background?.fill ?? '#F4EFE6'};overflow:hidden}.maplibregl-ctrl{display:none}.maplibregl-canvas{outline:none}${MAP_PIN_CSS.replace(/\n/g, '')}${GROW_CLEAR_CSS}${VEIL_CSS}${layer ? V7_CSS : ''}</style></head>
+<style>html,body,#m{margin:0;height:100%;background:${look.background?.fill ?? '#F4EFE6'};overflow:hidden}.maplibregl-ctrl{display:none}.maplibregl-canvas{outline:none}${MAP_PIN_CSS.replace(/\n/g, '')}${GROW_CLEAR_CSS}${VEIL_CSS}${layer ? V7_CSS : ''}${tallNow.current ? `html,body{position:relative;width:100%}#m{position:absolute;left:50%;top:50%;width:${tallNow.current.W}px;height:${tallNow.current.H}px;margin:-${tallNow.current.H / 2}px 0 0 -${tallNow.current.W / 2}px}` : ''}${firstLook ? '#m .maplibregl-marker.cs-away{opacity:0!important;transition:opacity var(--cs-away,150ms) ease!important;pointer-events:none!important}' : ''}</style></head>
 <body><div id="m"></div><script>
 var LOOK=${lookNow.current};var APPLIED=null;var INIT=${markersNow.current};var WARMED={};var SYNCED=false,SETTLING=false,MOVES=0;var SWOOPER=${interactive ? SWOOP_JS : 'null'},SWOOP=null,LOADED=false;
-var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? JSON.stringify(veilNow.current) : 'null'};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
+var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? JSON.stringify(veilNow.current) : 'null'};var TALL=${tallNow.current ? 'true' : 'false'},NAMES=${JSON.stringify(NAME_LAYERS)},NAMESHID=${firstLook ? 'true' : 'false'},CARDIDS=null,SETTLE=0,BZ=${EASE_JS};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
 if(VEIL)document.documentElement.classList.add('cs-veil','cs-hide');
 document.body.classList.toggle('cs-still',${stillNow.current ? 'true' : 'false'});
 var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))};
 function start(){
-var map=new maplibregl.Map({container:'m',style:'${STYLE}',center:[${centerNow.current.lng},${centerNow.current.lat}],zoom:${zoomNow.current},interactive:${interactive},attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false${interactive ? '' : ',preserveDrawingBuffer:true,fadeDuration:0'}});
+${SIM_DRIVER ? 'var T0=Date.now();' : ''}var map=new maplibregl.Map({container:'m',style:'${STYLE}',center:[${centerNow.current.lng},${centerNow.current.lat}],zoom:${zoomNow.current},interactive:${interactive},attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false${interactive ? '' : ',preserveDrawingBuffer:true,fadeDuration:0'}});
+${offsetY0 ? `try{map.easeTo({center:[${centerNow.current.lng},${centerNow.current.lat}],zoom:${zoomNow.current},offset:[0,${Math.round(offsetY0)}],duration:0,animate:false})}catch(e){}` : ''}${SIM_DRIVER ? "map.once('style.load',function(){post({type:'styletime',detail:String(Date.now()-T0)})});" : ''}
 // 'painted' waits for the app's own pins, look and move (SYNCED, sent on 'ready'), then for every
 // face on the pins to have loaded (at most 0.8 s) and two frames, so what the app is told has drawn
 // is exactly what stays on screen.
 function faces(cb){var urls=[],seen={},els=[],i,bg,u;try{els=document.querySelectorAll('#m .maplibregl-marker, #m .maplibregl-marker *')}catch(e){}
 for(i=0;i<els.length;i++){bg=els[i].style&&els[i].style.backgroundImage;if(!bg||bg.indexOf('url(')<0)continue;u=bg.slice(bg.indexOf('(')+1,bg.lastIndexOf(')')).replace(/["']/g,'');if(u&&!seen[u]){seen[u]=1;urls.push(u)}}
 var left=urls.length,fin=false;function end(){if(fin)return;fin=true;requestAnimationFrame(function(){requestAnimationFrame(cb)})}
-if(!left){end();return}setTimeout(end,800);urls.forEach(function(x){var im=new Image();im.onload=im.onerror=function(){if(--left<=0)end()};im.src=x})}
+if(!left){end();return}setTimeout(end,${fastPaint ? 250 : 800});urls.forEach(function(x){var im=new Image();im.onload=im.onerror=function(){if(--left<=0)end()};im.src=x})}
 // A move while it settles (a new place) means what drew is not what stays: it settles again once the new place has drawn.
 function settle(){if(SETTLING)return;SETTLING=true;var m0=MOVES;faces(function(){SETTLING=false;if(MOVES!==m0){map.once('idle',settle);return}post({type:'painted'});try{engine.calm(false)}catch(e){}})}
 var W=(${PAINT_WATCH_JS})(map,function(what,why){if(what==='painted'){settle();return}post({type:what,why:why})},{gate:function(){return SYNCED}});
@@ -314,7 +371,7 @@ ${layer ? `// The zoom layer's place names: placed from zoom ${NAMES_FROM} only 
 var NAMES=${JSON.stringify(PLACE_NAMES)},RAMP=['interpolate',['linear'],['zoom'],${NAMES_FROM},0,${NAMES_IN},1];
 function namesIn(id,mn,mx){var L=map.getLayer(id);if(!L)return;var a=Math.max(${NAMES_FROM},mn);if(L.minzoom!==a||L.maxzoom!==mx)map.setLayerZoomRange(id,a,mx);if(!L.__ramp){L.__ramp=1;P(id,'text-opacity',RAMP);try{P(id,'icon-opacity',RAMP)}catch(e){}}}
 function lift(l){NAMES.forEach(function(id){var L=map.getLayer(id),r=l[id];if(!L)return;try{if(r&&r.hide){map.setLayoutProperty(id,'visibility','none');return}namesIn(id,r&&r.minZoom!=null?r.minZoom:(L.minzoom||0),r&&r.minZoom!=null?24:(L.maxzoom!=null?L.maxzoom:24))}catch(e){}})}
-` : ''}function look(l){${layer ? 'lift(l);' : ''}for(var id in l){if(!map.getLayer(id))continue;var r=l[id];${layer ? 'if(NAMES.indexOf(id)>=0&&!r.hide){r=Object.assign({},r,{minZoom:null})}' : ''}try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)P(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')P(id,'fill-outline-color',r.fill);if(r.line)P(id,'line-color',r.line);if(r.opacity!=null)P(id,'line-opacity',r.opacity);if(r.text)P(id,'text-color',r.text);if(r.halo)P(id,'text-halo-color',r.halo)}catch(e){}}}
+` : ''}function look(l){${layer ? 'lift(l);' : ''}for(var id in l){if(!map.getLayer(id))continue;var r=l[id];${layer ? 'if(NAMES.indexOf(id)>=0&&!r.hide){r=Object.assign({},r,{minZoom:null})}' : ''}try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)P(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')P(id,'fill-outline-color',r.fill);if(r.line)P(id,'line-color',r.line);if(r.opacity!=null)P(id,'line-opacity',r.opacity);if(r.text)P(id,'text-color',r.text);if(r.halo)P(id,'text-halo-color',r.halo)}catch(e){}}if(NAMESHID)NAMES.forEach(function(id){try{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')}catch(e){}})}
 map.on('style.load',function(){look(LOOK)});
 // A theme change that lands while tiles are still coming in is applied once they settle too
 // (map.loaded() is false whenever tiles are loading, which used to skip the new colours and
@@ -325,7 +382,13 @@ var box=document.getElementById('m');${interactive ? '' : "box.classList.add('cs
 map.on('click',function(){post({type:'maptap'})});
 map.on('moveend',function(){if(VEIL)return;var c=map.getCenter(),b=map.getBounds();post({type:'move',lat:c.lat,lng:c.lng,zoom:map.getZoom(),s:b.getSouth(),w:b.getWest(),n:b.getNorth(),e:b.getEast()})});
 // The pins: one engine with the browser's map (pinEngine), so both gather, split and cascade alike.
-var engine=(${PIN_ENGINE_JS})(map,maplibregl,{tap:function(id){post({type:'tap',id:id})},gathered:function(){post({type:'gathered'})},popIn:${popIn ? 'true' : 'false'},hold:${holdNow.current ? 'true' : 'false'},quiet:${interactive ? 'false' : 'true'},full:${full ? 'true' : 'false'},now:${now ? 'true' : 'false'},box:${JSON.stringify(interactive || full ? FULL_MAP_BOX : CARD_BOX)},pad:${JSON.stringify(pad ?? null)}});
+var engine=(${PIN_ENGINE_JS})(map,maplibregl,{tap:function(id){post({type:'tap',id:id})},gathered:function(){post({type:'gathered'})},popIn:${popIn ? 'true' : 'false'},hold:${holdNow.current ? 'true' : 'false'},quiet:${interactive ? 'false' : 'true'},full:${full ? 'true' : 'false'},now:${now ? 'true' : 'false'},calm:${calmStart ? 'true' : 'false'},box:${JSON.stringify(interactive || full ? FULL_MAP_BOX : CARD_BOX)},pad:${JSON.stringify(pad ?? null)},view:${tallNow.current ? 'function(){var vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;return {x:(box.clientWidth-vw)/2,y:(box.clientHeight-vh)/2,w:vw,h:vh}}' : 'null'}});
+${firstLook ? "CARDIDS={};((INIT&&INIT.items)||[]).forEach(function(it){CARDIDS[it.id]=1});box.addEventListener('touchstart',function(){if(SETTLE){SETTLE=0;try{map.stop()}catch(e){}}},{passive:true});" : ''}
+// The part of the page that shows (the card drawn tall shows only its middle), in the canvas's own pixels.
+function band(c){var k=c.width/(box.clientWidth||1),vw=TALL?document.documentElement.clientWidth:box.clientWidth,vh=TALL?document.documentElement.clientHeight:box.clientHeight;return {x:Math.round((box.clientWidth-vw)/2*k),y:Math.round((box.clientHeight-vh)/2*k),w:Math.round(vw*k),h:Math.round(vh*k)}}
+// Place names in (the first time from none at all: they come in with the map's own fade for new words) or out, over ms.
+function names(on,ms){NAMES.forEach(function(id){if(!map.getLayer(id)||(LOOK[id]&&LOOK[id].hide))return;try{if(on&&NAMESHID){P(id,'text-opacity',1);map.setLayoutProperty(id,'visibility','visible');return}
+  map.setPaintProperty(id,'text-opacity-transition',{duration:ms||0,delay:0});map.setPaintProperty(id,'text-opacity',on?1:0)}catch(e){}});if(on)NAMESHID=false}
 // The check-in zoom's push-in, on the card (v5): its pins keep their size on the screen as the page grows round them, on this page's own clock.
 function lensTick(){if(!LENS)return;var s=Math.pow(LENS.S,Math.max(0,PUSH(Date.now()-LENS.t0)));try{engine.lens(s)}catch(e){}LZ=Math.log(s)/Math.LN2;zoomClass();LENS.raf=requestAnimationFrame(lensTick)}
 // The full map a card grew into (VEIL): pins only, clipped to the card, the camera following the push-in, until unveiled.
@@ -343,7 +406,17 @@ window.__cs={
   rearm:function(){try{engine.calm(true)}catch(e){}map.once('idle',settle)},
   // The check-in zoom (swoop.ts): one swoop at a time; the pins come in as it lands, if they had not yet.
   swoop:function(a){MOVES++;var was=SWOOP;SWOOP=null;if(was)try{was.stop()}catch(e){}a.up=LOADED;var s=null,fin=false;s=SWOOPER(map,a,function(ok){fin=true;if(SWOOP===s)SWOOP=null;try{engine.wake()}catch(e){}post({type:'swooped',ok:ok,sw:a.id})});if(!fin)SWOOP=s},
-  shot:function(){try{var c=map.getCanvas();post({type:'shot',data:c.toDataURL('image/jpeg',0.92),blank:blank(c)})}catch(e){}},
+  shot:function(){try{var c=map.getCanvas(),out=c;if(TALL){var b=band(c);out=document.createElement('canvas');out.width=b.w;out.height=b.h;out.getContext('2d').drawImage(c,b.x,b.y,b.w,b.h,0,0,b.w,b.h)}post({type:'shot',data:out.toDataURL('image/jpeg',0.92),blank:blank(out)})}catch(e){}},
+  // The map's bridge: all of the tall card's streets (no pins: they are not part of the drawing).
+  tallShot:function(){try{var c=map.getCanvas();${SIM_DRIVER ? 'var t=Date.now();' : ''}var d=c.toDataURL('image/jpeg',0.85);post({type:'tall',data:d,blank:blank(c)${SIM_DRIVER ? ",detail:(Date.now()-t)+'ms '+Math.round(d.length*0.75/1024)+'KB '+c.width+'x'+c.height" : ''}})}catch(e){}},
+  names:function(on,ms){names(on,ms)},
+  // Back to the card's look (no place names, only the card's own pins), or the full map's own again.
+  cardLook:function(on,ms){names(!on,ms);if(!CARDIDS)return;var els=document.querySelectorAll('#m .maplibregl-marker');for(var i=0;i<els.length;i++){var el=els[i],id=el.getAttribute('data-csid')||'',lead=id.indexOf('k:')===0?id.split(':').slice(2).join(':'):id;el.style.setProperty('--cs-away',(ms||0)+'ms');el.classList.toggle('cs-away',!!on&&!CARDIDS[id]&&!CARDIDS[lead])}},
+  ease:function(lat,lng,z,ms,oy){MOVES++;SETTLE=1;try{map.easeTo({center:[lng,lat],zoom:z,duration:ms,offset:[0,oy||0],easing:BZ})}catch(e){}map.once('moveend',function(){SETTLE=0})},
+  back:function(lat,lng,z,oy,ms){var p=map.project([lng,lat]),dx=p.x-box.clientWidth/2,dy=p.y-(box.clientHeight/2+oy),dz=Math.abs(map.getZoom()-z);
+    if(!map.isMoving()&&dz<=0.05&&Math.sqrt(dx*dx+dy*dy)<=4){post({type:'back',moved:false});return}
+    SETTLE=0;try{map.stop()}catch(e){}var fin=false;function done(){if(fin)return;fin=true;post({type:'back',moved:true})}
+    map.once('moveend',done);setTimeout(done,ms+80);try{map.easeTo({center:[lng,lat],zoom:z,duration:ms,offset:[0,oy||0],easing:BZ})}catch(e){done()}},
   // Each street asked for once per page (a tap asks for where the phone was and then where you are: mostly the same streets).
   warm:function(a){try{(${WARM_JS})(map,a,WARMED)}catch(e){}},
   lens:function(t0,S){if(LENS&&LENS.raf)cancelAnimationFrame(LENS.raf);if(t0==null||!PUSH){LENS=null;LZ=0;try{engine.lens(1)}catch(e){}zoomClass();return}LENS={t0:t0,S:S};lensTick()},
@@ -400,10 +473,10 @@ ${ENGINE_JS}
         onContentProcessDidTerminate={lost}
         onRenderProcessGone={lost}
         onMessage={(e) => {
-          let msg: { type: string; ok?: boolean; sw?: number; data?: string; blank?: boolean; id?: string; lat?: number; lng?: number; zoom?: number; s?: number; w?: number; n?: number; e?: number; far?: boolean; stage?: string; detail?: string; why?: string };
+          let msg: { type: string; ok?: boolean; sw?: number; data?: string; blank?: boolean; moved?: boolean; id?: string; lat?: number; lng?: number; zoom?: number; s?: number; w?: number; n?: number; e?: number; far?: boolean; stage?: string; detail?: string; why?: string };
           try { msg = JSON.parse(e.nativeEvent.data); } catch { return; }
           // The simulator's proof only: how each map's page is getting on (its kind, what it said), into sim-log.txt.
-          if (SIM_DRIVER && msg.type !== 'move' && msg.type !== 'v7landed' && msg.type !== 'shot' && msg.type !== 'tap' && msg.type !== 'maptap') simLog(`[page ${layer ? 'layer' : interactive ? 'full' : 'card'}] ${msg.type}${msg.why ? ` ${msg.why}` : ''}${msg.stage ? ` ${msg.stage}` : ''}${msg.detail ? ` ${msg.detail}` : ''}`);
+          if (SIM_DRIVER && msg.type !== 'move' && msg.type !== 'v7landed' && msg.type !== 'shot' && msg.type !== 'tap' && msg.type !== 'maptap' && msg.type !== 'back') simLog(`[page ${layer ? 'layer' : interactive ? 'full' : 'card'}] ${msg.type}${msg.why ? ` ${msg.why}` : ''}${msg.stage ? ` ${msg.stage}` : ''}${msg.detail ? ` ${msg.detail}` : ''}`);
           // How the page is getting on (useMapLoad): a word of any kind shows it is alive.
           if (msg.type === 'fail') { load.failed([msg.stage, msg.detail ?? msg.why].filter(Boolean).join(': ') || 'failed'); return; }
           if (msg.type === 'online') { load.online(); return; }
@@ -415,6 +488,8 @@ ${ENGINE_JS}
             if (swoop) web.current?.injectJavaScript(`${swoop};true;`);
           }
           if (msg.type === 'shot') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onShot?.(msg.data); return; }
+          if (msg.type === 'tall') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onTallShot?.(msg.data); return; }
+          if (msg.type === 'back') { const give = backDone.current; backDone.current = null; give?.(!!msg.moved); return; }
           load.heard(msg.type === 'boot' || msg.type === 'progress' || msg.type === 'up' || msg.type === 'painted' ? msg.type : 'other');
           if (msg.type === 'ready') {
             ready.current = true;

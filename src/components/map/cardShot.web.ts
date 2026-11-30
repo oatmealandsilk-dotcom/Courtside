@@ -131,6 +131,11 @@ export function saveStreetsShot(key: string, dataUrl: string) {
   tell();
 }
 
+/** The map's bridge is the iPhone's alone: nothing kept in a browser. */
+export function keepTallShot(_sig: string, _uri: string) {}
+export const peekTallShot = (_sig: string): string | null => null;
+export const hasTallShot = (_sig: string) => false;
+
 /** No pictures with people in a browser. */
 export function saveCardShot(_key: string, _hash: string, _base64: string) {}
 export const cardCaptureBroken = () => true;

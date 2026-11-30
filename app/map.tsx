@@ -73,7 +73,8 @@ export default function MapScreen() {
   const sheetUp = useWhoSeesYouUp();
   const [waited, setWaited] = useState(false);
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t); }, []);
-  const holdPins = sheetUp || (mapLive === null && !waited) || !moveLanded;
+  // Moved in over the bridge (MAP_BRIDGE): nothing waits for the landing, the card's own pins are on it from its first frame.
+  const holdPins = sheetUp || (mapLive === null && !waited) || (!moveLanded && !moveIn?.bridge);
   return (
     <View style={{ flex: 1, backgroundColor: grown ? colors.bgElevated : 'transparent' }}>
       <MoveInEdge />

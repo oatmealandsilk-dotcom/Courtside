@@ -221,6 +221,13 @@ export interface PinEngineOptions {
   gathered?: () => void;
   /** The first pins have come in (so a map made again for this visit never replays it). */
   cascaded?: () => void;
+  /** Its first pins simply there, with no fade or drop in, until calm(false) (the full map moved in to: the card's own pins, as the card shows them). */
+  calm?: boolean;
+  /**
+   * The part of the map that shows, in its own pixels, when that is not all of it (the Community card drawn taller than it
+   * shows, for the map's bridge): which pins are made, and what counts as on screen, go by that part alone.
+   */
+  view?: (() => { x: number; y: number; w: number; h: number }) | null;
 }
 
 /** Makes a PinEngine: `factory(map, maplibregl, options)`. */
@@ -272,7 +279,7 @@ return function(map,ml,o){
   var wave0=0,waveDone=!o.popIn,waveMax=1;
   // The still card, until it has been shown (calm(false)): its pins are simply there, with no fade or drop in, so the
   // card under its cover (or its picture) already has every pin at full strength when it is first seen (Oct 22).
-  var calm=!!o.quiet;
+  var calm=!!o.quiet||!!o.calm;
   // Your pin's Up to hit, as last drawn (null until the first drawing), and when that first drawing was: a change in the
   // moments after it is the map catching up with you, not a tap, so your pin never drops in then.
   var meUp=null,born=0,SETTLE_MS=1200;
@@ -625,7 +632,7 @@ return function(map,ml,o){
     (k.cls||'').split(' ').forEach(function(n){if(n)k.el.classList.remove(n)});(c||'').split(' ').forEach(function(n){if(n)k.el.classList.add(n)});k.cls=c;
     if(on&&!was&&!fresh){k.el.classList.add(JUST);clearTimeout(k.pop);k.pop=setTimeout(function(){k.el.classList.remove(JUST)},POP_MS)}else if(!on)k.el.classList.remove(JUST)}
   // A new pin wears its classes before it is on the map, so a pin already open is drawn open: no ring drawing in, no pop.
-  function make(it,off){var el=document.createElement('div');el.innerHTML=it.html;var id=it.id;if(o.tag)el.classList.add(o.tag);
+  function make(it,off){var el=document.createElement('div');el.innerHTML=it.html;var id=it.id;el.setAttribute('data-csid',id);if(o.tag)el.classList.add(o.tag);
     (it.cls||'').split(' ').forEach(function(n){if(n)el.classList.add(n)});
     el.addEventListener('click',function(e){e.stopPropagation();var k=ms[id];if(!k||k.leaving)return;
       if(k.it.cl){if(o.quiet)o.tap(k.it.cl.lead||k.it.cl.m[0]);else expand(id)}else o.tap(id)});
@@ -678,9 +685,9 @@ return function(map,ml,o){
     if(tok)landTok=tok;
     meUp=upNow;
     // The view, and a margin of half of it all round: only pins in there are made.
-    var ct=map.getContainer(),W=(ct.clientWidth||400)*GS,H=(ct.clientHeight||700)*GS,mid={x:W/2,y:H/2};
-    function near(p){return p.x>-W*0.5&&p.x<W*1.5&&p.y>-H*0.5&&p.y<H*1.5}
-    function onScreen(p){return p.x>-60&&p.x<W+60&&p.y>-60&&p.y<H+60}
+    var ct=map.getContainer(),VW=o.view?o.view():null,W=((VW?VW.w:ct.clientWidth)||400)*GS,H=((VW?VW.h:ct.clientHeight)||700)*GS,X0=VW?VW.x*GS:0,Y0=VW?VW.y*GS:0,mid={x:X0+W/2,y:Y0+H/2};
+    function near(p){var x=p.x-X0,y=p.y-Y0;return x>-W*0.5&&x<W*1.5&&y>-H*0.5&&y<H*1.5}
+    function onScreen(p){var x=p.x-X0,y=p.y-Y0;return x>-60&&x<W+60&&y>-60&&y<H+60}
     // Where every pin showing now sits, before anything moves; and where a face-stack's faces peek out (a face that leaves one springs
     // out from there, and one that joins one glides into its place there).
     var peek={};for(var id in ms){if(!ms[id].leaving)spot[id]=at(ms[id]);if(ms[id].it&&ms[id].it.po)peek[id]=ms[id].it.po}
@@ -812,7 +819,7 @@ return function(map,ml,o){
       if(fan){var n=0;fan.m.forEach(function(id){if(items[id])n++});if(n<(fan.lead?1:2))fan=null}
       if(ready&&lvl<0)lvl=levelNow();render(lit?'lit':null)},
     hold:function(on){var was=held;held=!!on;if(was&&!held)render(null)},
-    calm:function(on){calm=!!on&&!!o.quiet},
+    calm:function(on){calm=!!on&&(!!o.quiet||!!o.calm)},
     wake:function(){if(!ready&&!dead)soon()},
     lens:function(s){s=s>0?s:1;if(s===GS)return;GS=s;GZ=s===1?0:Math.log(s)/Math.LN2;for(var id in ms)fit(ms[id]);
       if(!ready||dead||held)return;var L=levelNow();if(L!==lvl){lvl=L;if(fan&&L<fan.lvl)fan=null;render('level')}},
