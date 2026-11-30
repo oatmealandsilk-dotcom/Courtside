@@ -11,6 +11,7 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 
 import { ClipVideo } from './ClipVideo';
+import { noteReelClipReady } from '@/features/feed/reelHandOver';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
 import { cropLayer } from '@/lib/crop';
@@ -148,7 +149,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const pressAt = useRef({ x: 0, y: 0 });
   const [ready, setReadyState] = useState(false);
   // Once a clip has been ready it counts as ready: a moment of re-buffering mid-play is not a loading disc.
-  const setReady = (ok: boolean) => { setReadyState((was) => was || ok); if (ok) onReady?.(true); };
+  // (`noteReelClipReady`: a reel moved in out of a card lifts the card's picture off it now: features/feed/reelHandOver.)
+  const setReady = (ok: boolean) => { setReadyState((was) => was || ok); if (ok) { onReady?.(true); noteReelClipReady(uri); } };
   // Its player was freed: a new one starts its fetch from nothing.
   const gone = () => { setReadyState(false); onReady?.(false); };
   // The loading disc only for a wait you would notice: a clip with a cover shows that until then.

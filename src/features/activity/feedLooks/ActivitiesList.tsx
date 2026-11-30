@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, R
 import Reanimated, { Easing as REasing, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
+import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 
@@ -36,7 +37,7 @@ import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
-import { handReelIds } from '@/features/feed/reelHandOver';
+import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
 import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
@@ -82,7 +83,7 @@ type CardProps = {
    * when refused (a second quick tap). `zoom`: the card's Link opens the reel (Apple's zoom); otherwise this opens it
    * itself (`on`: this person moves in, on an iPhone without the zoom: a quick fade).
    */
-  onTapClip: (postId: string, zoom: boolean, on: boolean, carry: () => void) => boolean;
+  onTapClip: (postId: string, zoom: boolean, on: boolean, carry: () => ReelBridge | null) => boolean;
   /**
    * A photo tapped once: full screen, on the photo on show, growing out of where the picture sits (`home`). `turnTo`
    * turns the card's own photos to the one the viewer shows, so the one put back lands on itself.
@@ -277,7 +278,8 @@ function Media({ post, stand, onPage, turnRef, bare = false, onAspect }: { post:
   const label = post.mediaLabel ?? stand ?? 'Session';
   return (
     <View style={styles.media}>
-      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
+      {/* Moving in (onAspect): kept in memory too, so the reel's bridge (reelHandOver) draws this cover in its first frame. */}
+      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy={onAspect ? 'memory-disk' : undefined} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
         : <MediaPlaceholder fill label={label} seed={post.id} />}
       {/* A clip's small play mark and length; the demo's court card with a length in its label already carries one. */}
       {clip && (uri || !/·\s*\d+:\d+/.test(label)) ? (
@@ -493,6 +495,34 @@ function useCardPlay(postId: string): 0 | 1 | 2 {
  */
 const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(function CardClip({ post, live }, ref) {
   const [ready, setReady] = useState(false);
+  // Held under the reel it grew into (moving in): the frame that reel's clip stops on as it closes is this card's too, so
+  // the reel shrinks back into the very picture it shows, and the card plays on from there once the reel has gone.
+  const own = useRef<ClipVideoHandle | null>(null);
+  const setRef = useCallback((h: ClipVideoHandle | null) => {
+    own.current = h;
+    if (typeof ref === 'function') ref(h); else if (ref) ref.current = h;
+  }, [ref]);
+  const liveNow = useRef(live);
+  liveNow.current = live;
+  // Under its reel (and while that reel shrinks back into it): held still where it stands, never "swiped away", so it
+  // plays on from exactly the frame it shows once it is live again.
+  const underReel = useSyncExternalStore(onReelOpenChange, () => reelCovers(post.id), () => false);
+  // Under its reel, the reel's own player is shown here too, over this card's own (its back view), so the shrink back
+  // lands on exactly the reel's frame: iOS takes this card's picture as the shrink starts, before any seek could show.
+  // Until this card plays on again (its own player, sent to that frame as Back was pressed, plays on from it).
+  const [backFrom, setBackFrom] = useState<VideoPlayer | null>(null);
+  useEffect(() => onClipPlaying((uri, from) => {
+    if (uri !== post.videoUrl || liveNow.current || !reelCovers(post.id) || from === own.current?.player) return;
+    setBackFrom(from);
+  }), [post.id, post.videoUrl]);
+  useEffect(() => onClipCovered((uri, time, from) => {
+    if (uri !== post.videoUrl || liveNow.current || !reelCovers(post.id)) return;
+    try {
+      const p = own.current?.player;
+      if (p && from !== p && Math.abs(p.currentTime - time) > 0.05) p.currentTime = time;
+    } catch { /* let go */ }
+  }), [post.id, post.videoUrl]);
+  useEffect(() => { if (live) setBackFrom(null); }, [live]);
   const [framed, setFramed] = useState(false);
   // A player that never says its first frame is in: the cover goes a moment after it can play.
   const [late, setLate] = useState(false);
@@ -506,7 +536,10 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={ref} uri={post.videoUrl} active={live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} mix onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
+          player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
+      <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
       {!shown && cover ? (
         <Reanimated.View exiting={CARD_COVER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
           <ExpoImage source={{ uri: cover }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} accessible={false} />
@@ -617,12 +650,17 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const align = useMemo(() => (clip ? reelPictureRect(screenW, screenH, aspect, landscape, post.crop) : undefined), [clip, screenW, screenH, aspect, landscape, post.crop]);
   const openClipHere = (zoomNow: boolean) => {
     // Playing here: the reel carries on from this very moment (clipResume), once its player has it.
-    const carry = () => {
+    const carry = (): ReelBridge | null => {
       const uri = post.videoUrl;
-      if (!uri || playNow.current !== 2) return;
+      if (!uri) return null;
+      const bridge: ReelBridge = { uri, player: null, cover: post.thumbnailUrl ?? post.imageUrl ?? null, landscape, crop: post.crop };
+      if (playNow.current !== 2) return bridge;
+      // Held on the very frame on show: the reel grows out of it (its bridge shows this player) and carries on from it.
       let at: number | undefined;
-      try { at = clipRef.current?.player?.currentTime; } catch { at = undefined; }
+      const player = clipRef.current?.player ?? null;
+      try { player?.pause(); at = player?.currentTime; } catch { at = undefined; }
       if (at !== undefined && at > 0) noteLeft(uri, at, CARRY_MS);
+      return { ...bridge, player };
     };
     // Not moving in for this person: the reel opens exactly as before.
     if (!zoomNow && !zoom) { carry(); onOpenClip(post.id); return true; }
@@ -954,8 +992,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const openingReset = useRef<ReturnType<typeof setTimeout> | null>(null);
   // `zoom`: the card's own Link opens the reel, moving in (features/motion/moveIn): only the guard and the clips handed
   // over here. `on`: moving in for this person, on an iPhone without Apple's zoom (a quick fade, never the slide).
-  // `carry`: the moment a card playing by itself was at, noted just before the reel opens. False: refused (a second tap).
-  const tapClip = useCallback((postId: string, zoom: boolean, on: boolean, carry?: () => void) => {
+  // `carry`: the moment a card playing by itself was at, noted just before the reel opens, and what the card showed (the
+  // reel's bridge: it grows out of that, never a blank page). False: refused (a second tap).
+  const tapClip = useCallback((postId: string, zoom: boolean, on: boolean, carry?: () => ReelBridge | null) => {
     if (opening.current) return false;
     opening.current = true;
     if (openingReset.current) clearTimeout(openingReset.current);
@@ -964,9 +1003,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const at = all.findIndex((p) => p.id === postId);
     const found = (at < 0 ? [] : all.slice(at)).filter(isClip).slice(0, 30).map((p) => p.id);
     const ids = found.length ? found : [postId];
-    carry?.();
-    if (SIM_DRIVER) simLog(`[move-in] clip tap ${postId} zoom=${zoom ? 1 : 0} on=${on ? 1 : 0}`);
-    if (zoom) { handReelIds(postId, ids); return true; }
+    const bridge = carry?.() ?? null;
+    if (SIM_DRIVER) simLog(`[move-in] clip tap ${postId} zoom=${zoom ? 1 : 0} on=${on ? 1 : 0} bridge=${bridge?.player ? 'player' : bridge?.cover ? 'cover' : 'none'}`);
+    if (zoom || on) handReelIds(postId, ids, bridge);
+    if (zoom) return true;
     router.push({ pathname: '/reel', params: { ids: ids.join(','), start: postId, ...(on ? { [MOVE_IN_PARAM]: '1' } : null) } });
     return true;
   }, []);
@@ -1143,14 +1183,18 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const was = cardPlay.get();
     const stopRest = () => { if (restTimer.current) { clearTimeout(restTimer.current); restTimer.current = null; } };
     let next: CardPlayState;
+    // A reel moved in out of the card playing here is up (reelHandOver): the card is held on its frame, its player kept,
+    // until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
+    const underReel = reelCovers(was.id);
     if (!autoplayRef.current) { stopRest(); next = { id: null, live: false }; }
-    else if (lookingRef.current) { stopRest(); next = { id: candidate.current, live: !!candidate.current }; }
+    else if (lookingRef.current && !underReel) { stopRest(); next = { id: candidate.current, live: !!candidate.current }; }
+    else if (lookingRef.current) { stopRest(); next = { id: was.id, live: false }; }
     else {
       next = { id: was.id, live: false };
       if (was.id && !restTimer.current) {
         restTimer.current = setTimeout(() => {
           restTimer.current = null;
-          if (lookingRef.current) return;
+          if (lookingRef.current || reelCovers(cardPlay.get().id)) return;
           if (SIM_DRIVER && cardPlay.get().id) simLog(`[card] stop ${cardPlay.get().id} rest`);
           cardPlay.set({ id: null, live: false });
         }, PLAY_REST_MS);
@@ -1174,6 +1218,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     settlePlay();
   }, [settlePlay]);
   useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
+  useEffect(() => onReelOpenChange(settlePlay), [settlePlay]);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
 
   const renderRow = useCallback((r: Row) => {

@@ -6,6 +6,7 @@ import { linkState, noteClipLoad } from '@/lib/netSpeed';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
 import { useWindowsHeld } from '@/features/feed/feedWindows';
 import { forgetLeft, noteLeft, peekLeft, takeLeft } from '@/features/feed/clipResume';
+import { RELEASE_LATER_MS, noteClipCovered, noteClipFirstFrame, noteClipPlaying, reelHoldsPlayers } from '@/features/feed/reelHandOver';
 import { usePageLeaving } from '@/features/feed/pageLeaving';
 import {
   EARLY_STALL_MS, PRELOAD_SECONDS, STALL_CONFIRM_MS, decideStart, heavyTrack, noteEarlyStall, noteOpeningCached,
@@ -145,9 +146,12 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // Freed while it was the clip on screen (the feed rebuilt its pages, or a
     // page above yours went away): its spot is kept, so the player built in
     // its place carries on from there rather than starting over.
-    if (started.current || playFromHere.current) { try { noteLeft(uri, player.currentTime); } catch { /* already freed */ } }
+    if (started.current || playFromHere.current) { try { noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); } catch { /* already freed */ } }
     try { player.muted = true; player.pause(); } catch { /* already freed */ }
-    try { player.release(); } catch { /* already freed */ }
+    // A moved-in reel shrinking back (features/feed/reelHandOver): its picture keeps this player's last frame until it has
+    // landed, so the player is let go a moment later rather than leaving a blank page to shrink. Silent and still already.
+    const free = () => { try { player.release(); } catch { /* already freed */ } };
+    if (reelHoldsPlayers()) setTimeout(free, RELEASE_LATER_MS); else free();
     // The feed shows the page's cover again if it is rebuilt: a new player starts its fetch from nothing.
     latestGone.current?.();
   }, [player]);
@@ -341,6 +345,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       quickFrom.current = 0;
       forgetLeft(uri);
       safely(() => player.play());
+      noteClipPlaying(uri, player);
       return;
     }
     // Back within a few seconds of swiping away: on from where it was, even
@@ -353,6 +358,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // Only a real move is a seek; the first play of a clip sitting at its start is a plain play.
     safely(() => { if (Math.abs(player.currentTime - target) > 0.05) player.currentTime = target; });
     safely(() => player.play());
+    noteClipPlaying(uri, player);
   };
   // A clip that started on the quick rule and stalls in its first seconds (its player waiting for
   // more of it while it should be playing) shows this link cannot keep up with a quick start: every
@@ -391,7 +397,11 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // landed elsewhere: turned round, however slowly, it carries on from
       // here (and a pause the viewer chose stays); landed elsewhere, the
       // swipe rule below takes over from then.
-      if (started.current) playFromHere.current = true;
+      if (started.current) {
+        playFromHere.current = true;
+        // Where it stands, for a card a reel moved in out of (features/feed/reelHandOver): Back lands on this frame.
+        safely(() => { player.pause(); noteClipCovered(uri, player.currentTime, player); });
+      }
       wantPlay.current = false;
       started.current = false;
       quickFrom.current = 0;
@@ -403,7 +413,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // otherwise "resume" at zero and then jump to its trimmed start a moment
       // into the sound.
       if (started.current || playFromHere.current) {
-        safely(() => noteLeft(uri, player.currentTime));
+        safely(() => { noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); });
         playFromHere.current = false;
       }
       wantPlay.current = false;
@@ -435,7 +445,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     <View style={StyleSheet.absoluteFill}>
       {/* Android draws on a texture unless told otherwise: a "surface" is punched through the
           window, so rounded corners, a crop's zoom and fades would not apply to it (Oct 5). */}
-      <VideoView key={viewKey} player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} surfaceType={surfaceType ?? ANDROID_SURFACE} onFirstFrameRender={onFirstFrame} />
+      <VideoView key={viewKey} player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} surfaceType={surfaceType ?? ANDROID_SURFACE} onFirstFrameRender={() => { onFirstFrame?.(); noteClipFirstFrame(uri); }} />
     </View>
   );
 });
