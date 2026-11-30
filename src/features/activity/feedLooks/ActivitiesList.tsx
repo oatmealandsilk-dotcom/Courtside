@@ -95,6 +95,11 @@ type CardProps = {
   /** The list's first card right under a page's own row (Discover's Posts): no band above it. */
   flush?: boolean;
   /**
+   * The iPhone Community's first activity, right under Open to hit (headingTweaks 2D): its picture first, then the face,
+   * name, title and numbers under it, so what shows above the bar on the first screen is the picture, never cut words.
+   */
+  pictureFirst?: boolean;
+  /**
    * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the handle as
    * the reel shows it, the picture under the header, the actions right under the picture, then a session's title and
    * numbers and the caption; air between posts, never the grey band; a clip's play mark a bare glyph, never a plate.
@@ -612,7 +617,7 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -737,7 +742,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
   const frame = pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} style={[styles.photo, (!s || ig) && styles.photoUnderHead, frame, computer && styles.photoCentred]}>
+    <View ref={frameRef} collapsable={false} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, frame, computer && styles.photoCentred]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
@@ -763,6 +768,20 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   );
   // Discover (ig): Instagram's order, the picture right under the header so every picture starts at the same height,
   // the actions right under it, then a session's title and numbers beside the caption.
+  // headingTweaks 2D: the picture first (the band above it as on every card), then who, the title and numbers, the
+  // caption and the actions, in the usual order.
+  if (pictureFirst && !ig) {
+    return (
+      <View testID="acts-photo" style={[styles.card, styles.cardPictureFirst]}>
+        {picture}
+        <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} /></View>
+        {nearLine}
+        {s ? <GalleryStats post={post} inline /> : null}
+        {captionView(2)}
+        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={page} /> : null}</GalleryActions>
+      </View>
+    );
+  }
   if (ig) {
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush]}>
@@ -1023,6 +1042,8 @@ interface GalleryFeedArgs {
    * kept once the posts are in (a later page never moves anything under the thumb); a pull finds it again.
    */
   picturesFirst?: boolean;
+  /** The first card, when it is a picture's, laid out picture first (the iPhone's Community, headingTweaks 2D). */
+  leadPictureFirst?: boolean;
 }
 
 /**
@@ -1031,7 +1052,7 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadPictureFirst = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
@@ -1064,8 +1085,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (at === null) {
       const bare = galleryRows(posts, currentUserId, false, rollup, following, false, START_AFTER, lead);
       const first = bare.findIndex((r) => r.kind === 'post');
+      // (Following few, it is under the first item even before any picture is in: there is no picture to stay under.)
       const least = fewFollows ? 1 : START_AFTER;
-      at = first < 0 ? START_AFTER : Math.max(least, first + 1);
+      at = first < 0 ? least : Math.max(least, first + 1);
       if (postsIn && bare.length) startPlaced.current = at;
     }
     return galleryRows(posts, currentUserId, true, rollup, following, false, at, lead);
@@ -1360,11 +1382,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
         <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} />
+          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} />
         </CardPlayContext.Provider>
       </View>
     );
-  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything]);
+  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -1590,7 +1612,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, sim = 'homeclip' }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadPictureFirst = false, sim = 'homeclip' }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -1610,11 +1632,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   fewFollowsFirst?: boolean;
   /** The newest item with a picture first (the iPhone's Community, headingTweaks 3C). */
   picturesFirst?: boolean;
+  /** The first card, when it is a picture's, laid out picture first (the iPhone's Community, headingTweaks 2D). */
+  leadPictureFirst?: boolean;
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadPictureFirst });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -1720,6 +1744,10 @@ const styleDefinitions = StyleSheet.create({
   // A card: the column's full width, a band of the page's second ground above it, one left edge for all words.
   card: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
   cardFlush: { borderTopWidth: 0, paddingTop: GALLERY.padTop },
+  // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
+  cardPictureFirst: { paddingTop: 0 },
+  photoFirst: { marginTop: 0 },
+  pictureFirstHead: { marginTop: spacing.xs },
   // Discover (ig): air between posts instead of the band, as Instagram's feed has.
   cardIg: { borderTopWidth: 0, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   // A session's title and numbers under the actions: the stats block's own top margin is for under a header.

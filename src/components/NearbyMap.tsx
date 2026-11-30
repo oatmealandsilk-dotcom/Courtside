@@ -16,7 +16,7 @@ import { MapCanvas, type CanvasMarker, type MapCanvasHandle, type MapLoadStatus,
 import { MAP_LOADING, softShotAllowed, MAP_REVEAL_MS, MapCardFailed, MapCardLoading, MapLoadPill } from '@/components/map/MapLoadState';
 import { MIN_SHOT_BYTES, cardCaptureBroken, cardHint, hasCardShot, hashText, loadCardShots, peekCardShot, peekPlaceShot, saveCardShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
-import { CARD_HEIGHT, CARD_ZOOM, liftedCenter, onCard } from '@/components/map/cardFit';
+import { CARD_HEIGHT, CARD_ZOOM, cardOffset, liftedCenter, onCard } from '@/components/map/cardFit';
 import { STYLE, cardLook, lookFor } from '@/components/map/look';
 import { MAP_PIN_CSS, clusterTemplates, courtLift, youLift } from '@/components/map/markers';
 import { mapMarkers, onTheCard } from '@/components/map/pinList';
@@ -111,7 +111,7 @@ export function nearbyMapSettled(): Promise<void> { return Promise.resolve(); }
  * by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, tapOk, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // The still card takes the place names off: it sets your city's name in the middle itself.
@@ -658,6 +658,10 @@ export function NearbyMap(props: NearbyMapProps) {
   const cityName = model.cityName;
   // The simulator's proof (simDriver, demo builds only): the town the Community card shows, each time it changes.
   useEffect(() => { if (SIM_DRIVER && growsHere) simLog(`[card] ${cityName}`); }, [cityName, growsHere]);
+  // headingTweaks 1C: the page told the town the still card names, so Open to hit's line under it names the same one
+  // ("Near you", no town: none, and the line keeps its own).
+  const cardTownNow = !expanded && model.city && cityName !== 'you' ? cityName : null;
+  useEffect(() => { onCardTown?.(cardTownNow); }, [cardTownNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const canvas = useRef<MapCanvasHandle | null>(null);
   // A fix arriving after the map is up moves the map to it.
   const lastHome = useRef(home);
@@ -1240,8 +1244,14 @@ export function NearbyMap(props: NearbyMapProps) {
     return false;
   }, expanded);
 
+  // headingTweaks 1C: where the card's pins sit, from its middle, so the town's name block there moves clear of them.
+  const pinsFrom = cardCity ?? model.city;
+  const pinsAt = useMemo(
+    () => (edge && MAP_OLD_MIDDLE && !expanded && !fullCard && pinsFrom ? cardPlayers.map((p) => cardOffset(pinsFrom, p.at)) : undefined),
+    [edge, expanded, fullCard, cardPlayers, pinsFrom?.lat, pinsFrom?.lng], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
-  const overlayProps = { cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
+  const overlayProps = { avoid: pinsAt, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
   useEffect(() => { if (v7Warm) v7SetOverlay({ ...overlayProps, uthTip: false, reask: false }); });
   // v8: the full map's buttons as they will be when it opens, for the copies over the layer (and the full map itself until it
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.

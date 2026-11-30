@@ -26,6 +26,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              (the map search), never the big city next door (today East Cary reads "Raleigh"), the map centred on
  *              that town's middle, but never more than CARD_REACH_MILES from you, so you are always on the map
  *              (north Raleigh, 10 miles out: the map sits 3 miles north of downtown, downtown just under the word).
+ *              Open to hit's line under the map names that same town, so the screen never names two: players who all
+ *              chose Raleigh, under a map that says Cary, are "5 players free near Cary". A friends' pin under the name
+ *              block moves the block up or down just clear of it (as little as it takes, never over Up to hit).
  *   2  "too many circle looking" above the bar (the bar itself unchanged):
  *        'A'   the "Friends' activity" row without its three faces: the words, the newest line, the chevron.
  *        'B'   A, and Open to hit (still under the map) shows your own face and at most FEWER_FACES more, then a
@@ -35,6 +38,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              activity" row at all: under Open to hit the activity itself starts (the first one's face, name and
  *              numbers where the row was, its picture going on under the glass bar), with no empty band (as 3A). The
  *              map keeps exactly today's size: it still leaves the row's room (an unseen copy of it is measured).
+ *        'D'   C, and that first activity laid out picture first (only it; every other card as today): its picture
+ *              right under Open to hit, then the face, name, title and numbers under the picture, so on the first screen
+ *              what shows above the bar is the picture itself, never a face and words cut by the bar.
  *   3  "too much gap before the photos activity start showing":
  *        'A'   no empty band under the "Friends' activity" row: the activity starts right under it (at rest the first
  *              activity simply sits under the glass bar, as on any page). Today the page keeps the bar's height empty
@@ -55,9 +61,10 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *        'B'   (round 2, Nov 30, owner: "do whatever Instagram kind would do") where Instagram puts "Suggested for you":
  *              never first, one row a few posts in (A's place: after the 2nd item, never above the first picture), and
  *              right under the first item for someone who follows fewer than FEW_FOLLOWS people (Instagram leans on
- *              suggestions for a barely-following account: Meta's "Suggested accounts" page, Mar 2025). Once, not
- *              repeated: our list is one short row of people, and a second copy would show the same faces. Who is
- *              suggested (the teen rules with it) is exactly today's.
+ *              suggestions for a barely-following account: Meta's "Suggested accounts" page, Mar 2025), even before
+ *              any picture is in. Once, not repeated: Meta does not say how often Instagram's comes back, and our list
+ *              is one short row of people, so a second copy would show the same faces. Who is suggested (the teen rules
+ *              with it) is exactly today's.
  *
  * The iPhone's Community only (DISCOVER): the website and every other page are exactly as they are whatever these say.
  * Going live is setting a line here and shipping an over-the-air update (no database change, no new native code).
@@ -65,9 +72,10 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 export type MapTweak = 'today' | 'A' | 'B' | 'AB' | 'C';
 export type TwoWay = 'today' | 'A' | 'B';
 export type ThreeWay = 'today' | 'A' | 'B' | 'C';
+export type FourWay = 'today' | 'A' | 'B' | 'C' | 'D';
 
 export const HEADING_TWEAK_MAP = 'today' as MapTweak;
-export const HEADING_TWEAK_FACES = 'today' as ThreeWay;
+export const HEADING_TWEAK_FACES = 'today' as FourWay;
 export const HEADING_TWEAK_GAP = 'today' as ThreeWay;
 export const HEADING_TWEAK_PYMK = 'today' as TwoWay;
 
@@ -82,7 +90,7 @@ export const FEW_FOLLOWS = 3;
 
 /**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B" or "today" (every switch 'today'); a switch it does not name keeps its line
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B" or "today" (every switch 'today'); a switch it does not name keeps its line
  * above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
@@ -91,7 +99,7 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|C|TODAY)$/);
+    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|C|D|TODAY)$/);
     if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2]);
     else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4']) out.set(k, 'today');
   }
@@ -115,14 +123,16 @@ export const MAP_ON_TOWN = DISCOVER && (MAP === 'B' || MAP === 'AB' || MAP === '
  * Raleigh (the map centred toward that town's middle, never more than CARD_REACH_MILES from you).
  */
 export const MAP_OLD_MIDDLE = DISCOVER && MAP === 'C';
-const FACES = DISCOVER ? pick<ThreeWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C']) : 'today';
+const FACES = DISCOVER ? pick<FourWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C', 'D']) : 'today';
 const GAP = DISCOVER ? pick<ThreeWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B', 'C']) : 'today';
 /** 2A (and 2B): the "Friends' activity" row without its faces. */
 export const HEADING_NO_FACES = FACES === 'A' || FACES === 'B';
 /** 2B: Open to hit under the map with at most FEWER_FACES faces after yours, then "+N more". */
 export const HEADING_FEWER_FACES = FACES === 'B';
-/** 2C: no "Friends' activity" row: the activity starts right under Open to hit, the map its size today. */
-export const HEADING_NONE = FACES === 'C';
+/** 2C (and 2D): no "Friends' activity" row: the activity starts right under Open to hit, the map its size today. */
+export const HEADING_NONE = FACES === 'C' || FACES === 'D';
+/** 2D: that first activity laid out picture first, so its picture is what shows above the bar on the first screen. */
+export const LEAD_PICTURE_FIRST = FACES === 'D';
 /** 3A (and 3B, 3C): no empty band between the "Friends' activity" row and the first activity. */
 export const HEADING_NO_GAP = GAP === 'A' || GAP === 'B' || GAP === 'C';
 /** 3B: the map HEADING_PEEK shorter, the first activity's face and name above the bar on the first screen. */
