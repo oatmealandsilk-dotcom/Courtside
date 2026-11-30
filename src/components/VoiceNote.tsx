@@ -38,7 +38,11 @@ const LOAD_LIMIT_MS = 10_000;
 
 function Playing({ url, ms, mine, onDone }: { url: string; ms: number; mine: boolean; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const player = useAudioPlayer(url);
+  // The sound is left on when a note ends or is paused (keepAudioSessionActive). Turned off, the phone tells the
+  // music it stopped as CourtSide opened that it may play again, and Spotify or Apple Music would start up mid-chat;
+  // his music stays stopped (owner, Nov 30: "Music should stop playing whenever the app is open like Instagram";
+  // src/lib/stopMusicOnOpen.ts). iPhone only: Android and the website ignore it.
+  const player = useAudioPlayer(url, { keepAudioSessionActive: true });
   const status = useAudioPlayerStatus(player);
   const ink = mine ? colors.brandInk : colors.text;
   // A note this phone can't play (one recorded in a browser in a kind an
