@@ -267,7 +267,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    <PlayerCard user={user} variant="banner" onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
    <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
-     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={PROFILE_POLISH ? colors.text : colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
+     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
      <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
    </View>
    {PROFILE_TABS_LOOK !== 'now'
@@ -499,7 +499,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
      <View style={[styles.linkRow, PROFILE_POLISH && styles.linkRowPolished]}>{linkParts(styles, false, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>)}</View>
    </View>
    <View style={styles.tabs}>{['All', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={[styles.tab, PROFILE_POLISH && styles.tabSkeleton]}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
-   <View style={styles.grid}>{[0, 1, 2].map((i) => <Reanimated.View key={i} style={[styles.tile, pulse]} />)}</View>
+   <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]}>{[0, 1, 2].map((i) => <Reanimated.View key={i} style={[styles.tile, PROFILE_POLISH && [styles.tilePolished, styles.tileSkeleton], pulse]} />)}</View>
   </>;
 }
 
@@ -535,8 +535,10 @@ const styleDefinitions = StyleSheet.create({
  tilePolished:{borderWidth:0},
  // Polished: the loading page's section row as tall as the real one (ProfileTabRow's A), so nothing below jumps as it fills.
  tabSkeleton:{paddingVertical:0,paddingTop:13,paddingBottom:14},
- // Polished Coach studio / Saved: Settings' grouped list (app/settings.tsx), its hairline edge and its flatter shadow.
- linksPolished:{borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border,boxShadow:'0px 1px 3px rgba(42, 36, 24, 0.05)'},
+ // Polished: the loading page's first row of tiles, a third each across the 2pt gaps and as tall as the real ones (4:3).
+ tileSkeleton:{flex:1,aspectRatio:3/4},
+ // Polished Coach studio / Saved: a hairline edge, as the Tennis profile card above has, over the theme's own lift (styles.links).
+ linksPolished:{borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
  linkRowPolished:{alignItems:'stretch',gap:12,paddingVertical:0,paddingRight:0},
  linkLead:{justifyContent:'center'},
  linkBody:{flex:1,flexDirection:'row',alignItems:'center',gap:12,minHeight:52,paddingVertical:11,paddingRight:16},

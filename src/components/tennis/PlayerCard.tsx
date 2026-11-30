@@ -324,8 +324,9 @@ export function Swatch({ surface, look, size = 9 }: { surface: SurfacePreference
 function Strip({ items, look, size, filled, caps = false, even = false }: { items: StripItem[]; look: CardLook; size: number; filled: boolean; /** The labels in small grey capitals, as on the stats sheet (Clean's banner). */ caps?: boolean; /** The profile polish: numbers in equal columns, so the hairlines between them sit at even thirds (a tournament's name, which can run long, keeps the shared widths). */ even?: boolean }) {
   const { fontScale } = useWindowDimensions();
   const grid = items.length >= 4 && fontScale > 1.3;
-  // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds.
-  const equal = even && !grid && !items.some((i) => i.key === 'next');
+  // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds. Only at
+  // ordinary text sizes: larger, a long record ("112–98") needs its own width or it would be cut ("11…").
+  const equal = even && !grid && fontScale <= 1.15 && !items.some((i) => i.key === 'next');
   return (
     <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }]}>
       {items.map((item, i) => {

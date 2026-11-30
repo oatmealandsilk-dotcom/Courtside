@@ -9,12 +9,13 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *
  *  - the header's seam: a hairline under "Profile @handle" once the page has scrolled under it (iOS's own nav bar edge)
  *  - the Tennis profile card: the system (UTR, NTRP) level with the rating's top, the three numbers in equal thirds
- *  - Coach studio / Saved: Settings' grouped list (its hairline edge, flat shadow, hairlines inset past the icons,
- *    one icon colour)
+ *  - Coach studio / Saved: a hairline edge like the card above it, over the theme's own lift; hairlines inset past the
+ *    icons as Settings' list has them (the icons keep today's colours)
+ *  - a player's page: the Head to head card wears the same hairline edge
  *  - the grid: flush with the page's edges, an even 2pt gap, the pin and the play mark on one line, every mark 6 in
  *  - a player's page: the name and the follower numbers at your own profile's weights, the same grid
  *  - followers / following: a 44pt tap target (nothing moves); VoiceOver hears the section row as one set of tabs
- *  - the loading page's section row as tall as the real one
+ *  - the loading page's section row as tall as the real one, its first row of tiles drawn as the polished grid
  *
  * PROFILE_POLISH_LIVE is the ship switch: false is the app exactly as it is for everyone. Until it ships, a demo build
  * (no Supabase) shows it with EXPO_PUBLIC_PROFILE_POLISH=1, and the demo website with ?profilepolish=1.
