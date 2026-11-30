@@ -64,7 +64,10 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              first") A, and the activity with a picture first: the newest session with a photo or clip moves up above
  *              the "who played" rows ("Trishiv played yesterday", "Griffin and Trishiv played on Wednesday") and your own
  *              sessions without one, which follow it in their usual order. Nothing else moves; which session leads is
- *              kept once the posts are in (a later page never moves anything under your thumb), and found again on a pull.
+ *              kept from the first time it shows (the phone's copy from last time too: a newer picture landing a moment
+ *              later goes under it, as Instagram holds new posts), so a later page never moves anything under your thumb,
+ *              and found again on a pull, or when it goes (muted, deleted, pushed down). Your own session posted since
+ *              stays above it, so after posting you land on yours.
  *   4  "ppl u may know should be shown at least under the first activity with photo":
  *        'A'   People you may know comes after the first activity with a photo or clip (never above every picture):
  *              after the 2nd item as today, or under the first picture when that comes later. With no picture in the

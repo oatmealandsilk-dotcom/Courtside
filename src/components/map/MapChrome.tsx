@@ -1971,7 +1971,9 @@ export function PreviewOverlay({ avoid, cityName, count, placeCount = 0, hitCoun
       {/* The check-in zoom's grow (mapGrow): the words step out of the way as the card grows into the full map (words only, no glass). */}
       <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]} onLayout={avoid ? (e) => setMarkH(Math.round(e.nativeEvent.layout.height)) : undefined}>
         <Animated.View style={[styles.cityGlow, avoid ? shiftStyle : null]} onLayout={avoid ? (e) => { const { width: w, height: h } = e.nativeEvent.layout; setGlowBox((was) => (was && Math.round(was.w) === Math.round(w) && Math.round(was.h) === Math.round(h) ? was : { w, h })); } : undefined}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1}>{label ? labelPlace : cityName}</Text>
+          {/* (headingTweaks 1C, the iPhone's Community card: a long town's name at a large Text Size, "Rancho Palos Verdes",
+              shrinks a little to fit rather than ending in "…".) */}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, edge]}>{line}</Text>
           {hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.

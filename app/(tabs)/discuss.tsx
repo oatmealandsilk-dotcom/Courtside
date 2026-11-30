@@ -542,6 +542,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // that town too and the screen never names two (null: the card has none yet; then the line's town as today).
   const [cardTown, setCardTown] = useState<string | null>(null);
   const lineTown = MAP_OLD_MIDDLE && cardTown ? cardTown : homeCityName ?? myCityName ?? undefined;
+  // (And the row's title while your board city's regulars fill it, under a map naming another town: "Most active near
+  // Cary", not "in Raleigh"; the "You're early" card names the map's town too.)
+  const mapTownOther = MAP_OLD_MIDDLE && !!cardTown && !!homeCityName && cardTown.trim().toLowerCase() !== homeCityName.trim().toLowerCase();
+  const homeFillTitle = homeCityName ? (mapTownOther ? `Most active near ${cardTown}` : `Most active in ${homeCityName}`) : undefined;
   // "You're early in …" names where "early" was judged from (nearFrom): your profile's
   // city when that is where you are (or all we know), else the big city you are near,
   // the way the map card names it; far from any the app knows, just "here".
@@ -747,7 +751,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View ref={early || friendsEarly ? undefined : leadRef} collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
         {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
-        <UpToday compact belowMap saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday compact belowMap saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -951,7 +955,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
                 on their map yet, the same card as "Bring your friends". */}
             {/* Under the map (whose frame is there at once), the sections arrive in a short, quiet
                 stagger as the opening curtain lifts, the first time only (FirstReveal, Oct 21). */}
-            {!search && early ? <FirstReveal order={0}><EarlyInvite city={earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
+            {!search && early ? <FirstReveal order={0}><EarlyInvite city={MAP_OLD_MIDDLE && cardTown ? cardTown : earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
             {!search && friendsEarly ? <FirstReveal order={0}><EarlyInvite friends city={myCityName} court={null} leadRef={leadRef} /></FirstReveal> : null}
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
@@ -1214,7 +1218,7 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
 function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
-  const { list, showStart, nearCount, nearAuthors, ready } = useGalleryPosts(true);
+  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
@@ -1225,7 +1229,7 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   // the new player's "Follow more players", which keeps its place).
   // (headingTweaks 3C: the newest activity with a picture first; 4B: Instagram's place for it; 2D: the first card
   // picture first, right under Open to hit.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadPictureFirst: LEAD_PICTURE_FIRST });
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
