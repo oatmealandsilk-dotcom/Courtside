@@ -44,6 +44,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { openPost as openPostPage } from '@/features/navigation/openPost';
 
 type Tab = 'all' | 'people' | 'posts' | 'threads' | 'courts';
 /** A recent search's own key, for its row. */
@@ -334,7 +335,7 @@ export default function Search() {
     save({ kind: 'court', key: court.id, text: name, lat: court.lat, lng: court.lng });
     openCourtPage({ id: court.id, name, lat: court.lat, lng: court.lng });
   };
-  const openPost = (post: Post) => { saveTerm(term); router.push(`/post/${post.id}`); };
+  const openPost = (post: Post) => { saveTerm(term); openPostPage(post); };
   const openRecent = (r: Recent) => {
     save(r);
     // The results come up with the keyboard down, so they are not under it.

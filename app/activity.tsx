@@ -10,6 +10,7 @@ import { SectionPager } from '@/components/SectionPager';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
+import { openPost } from '@/features/navigation/openPost';
 
 type Section = 'likes' | 'upvotes' | 'saved';
 const SECTIONS: Section[] = ['likes', 'upvotes', 'saved'];
@@ -40,7 +41,7 @@ export default function Activity() {
   const postRow = (post: (typeof posts)[number], icon: keyof typeof Ionicons.glyphMap) => {
     const who = author(post.authorId);
     return (
-      <Pressable key={post.id} accessibilityRole="link" onPress={() => router.push(`/post/${post.id}`)} style={styles.row}>
+      <Pressable key={post.id} accessibilityRole="link" onPress={() => openPost(post)} style={styles.row}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{post.body}</Text>

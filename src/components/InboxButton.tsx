@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -35,9 +35,13 @@ export function UnreadBadge({ count, style }: { count: number; style?: StyleProp
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   if (count <= 0) return null;
   return (
-    <Reanimated.View pointerEvents="none" style={[styles.badge, style, pop]}>
-      <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
-    </Reanimated.View>
+    // Its own frame, wider than any count, holds the pill to the icon's corner: placed straight on a
+    // 25-point bell's small box, the pill was held to that box's width and "9+" came out cut (sweep, Nov 30).
+    <View pointerEvents="none" style={[styles.badgeFrame, style]}>
+      <Reanimated.View style={[styles.badge, pop]}>
+        <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
+      </Reanimated.View>
+    </View>
   );
 }
 
@@ -119,7 +123,8 @@ const styleDefinitions = StyleSheet.create({
   plain: { padding: 4 },
   // The Feed's tile: nearly solid page colour with a hairline, so it holds on anything.
   tile: { width: 40, height: 40, borderRadius: 12, backgroundColor: `${colors.bg}E6`, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: -1, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg },
+  badgeFrame: { position: 'absolute', top: -1, right: -2, width: 48, alignItems: 'flex-end' },
+  badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg },
   tileBadge: { top: -6, right: -6 },
   badgeText: { ...typography.caption, fontSize: 10, color: colors.brandInk },
 });

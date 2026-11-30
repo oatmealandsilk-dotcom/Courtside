@@ -18,6 +18,11 @@ export function setGuestStatus(next: boolean) {
   listeners.forEach((fn) => fn());
 }
 
+/** The same yes or no, read once at a tap (openPost), without listening for changes. */
+export function isGuestNow(): boolean {
+  return guest;
+}
+
 export function useIsGuest(): boolean {
   return useSyncExternalStore(subscribe, () => guest, () => guest);
 }

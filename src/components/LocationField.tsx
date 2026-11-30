@@ -1,12 +1,13 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Field } from '@/components/ui';
 import { PLACES, searchPlaces } from '@/data/locations';
 import { searchCitiesRemote, type CityHit } from '@/features/places/search';
 import { useApp } from '@/store/AppContext';
+import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -55,11 +56,20 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
     return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value).slice(0, 6);
   }, [value, remote]);
   const showDetected = locationEnabled && detectedLocation && detectedLocation !== value;
+  // When the places open under the box, the box and its places together are lifted above the keyboard, as
+  // Field does for its @ list: lifting only the box left the towns behind the keys (sweep, Nov 30).
+  const reveal = useRevealOnFocus();
+  const wrap = useRef<View>(null);
+  const listed = focused ? options.length : 0;
+  useEffect(() => {
+    if (!listed || Platform.OS === 'web') return;
+    reveal(wrap.current);
+  }, [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const useDetected = () => { if (!detectedLocation) return; const bank = PLACES.find((p) => p.name === detectedLocation); onChange(detectedLocation, bank ? { lat: bank.lat, lng: bank.lng } : null); setFocused(false); onSettle?.(); };
 
   if (row) {
     return (
-      <View>
+      <View ref={wrap} collapsable={false}>
         <View style={styles.rowLine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Town</Text>
           <View style={styles.rowBox}>
@@ -101,7 +111,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
   }
 
   return (
-    <View style={styles.wrap}>
+    <View ref={wrap} collapsable={false} style={styles.wrap}>
       <View style={[styles.box, focused && options.length > 0 && styles.boxOpen]}>
         <Field
           label="Location"

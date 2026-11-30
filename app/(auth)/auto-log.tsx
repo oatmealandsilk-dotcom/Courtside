@@ -23,6 +23,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+// The iPhone has no Activities page with Discover in the Feed's place: its watch card is on Profile (sweep, Nov 30).
+import { DISCOVER } from '@/features/community/communityMapLook';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(Easing.out(Easing.cubic));
 /** When the sample card's count starts, from the page's first frame: once its entry (enter(1), 160 + 420ms) has settled. */
@@ -200,7 +202,7 @@ export default function AutoLog() {
           )}
         </Animated.View>
 
-        <Animated.Text entering={enter(2)} style={styles.foot}>You can connect later from Activities or Settings.</Animated.Text>
+        <Animated.Text entering={enter(2)} style={styles.foot}>{DISCOVER ? 'You can connect later from Profile or Settings.' : 'You can connect later from Activities or Settings.'}</Animated.Text>
       </ScrollView>
       {/* Setup's bottom, the same on every setup page (Oct 20 sweep): the connect button full width, Not now as a word under it. */}
       <Animated.View entering={enter(3)}>

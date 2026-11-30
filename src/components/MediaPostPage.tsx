@@ -390,7 +390,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage accessibilityIgnoresInvertColors source={{ uri: shownPhoto }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
             </Pressable>
           </GestureHandlerRootView>
