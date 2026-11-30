@@ -5,7 +5,19 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  * Community "C · Heading" tweaks (Nov 30, owner, of the live page on his own iPhone, Raleigh: "First up Raleigh should
  * be in the middle on the map. The bottom is too many circle looking shits the bar is fine, too much gap before the
  * photos activity start showing, also, ppl u may know should be shown at least under the first activity with photo").
- * Pictures first: each ask has its own switch, all 'today' here, so this commit changes nothing anyone sees.
+ * Each ask has its own switch, shown to him as pictures first (~/Desktop/CourtSide-Heading-Tweaks-2).
+ *
+ * LIVE (Nov 30, the owner's pick, iPhone Community only): MAP 'C', FACES 'D', GAP 'C', PYMK 'B', the bottom row of
+ * all-new.png and the third phone ("New, picture first") of 2-first-screen.png. Why, in his words that morning:
+ *   1C  "it should've looked like how the old map looked with a display of a city on the middle if you're in Carrie,
+ *       it's Carrie if you're in Raleigh Raleigh": the town you're in, its name big in the middle like the old map.
+ *   2D  "I didn't like how it had the bar and then immediately like the who played today thing right under it, which
+ *       makes it seem like there's just a bunch of stuff going on", then on board 2: "New picture first": no "Friends'
+ *       activity" row, and the first activity laid out picture first.
+ *   3C  "You should really remove before the activity starts to push the activity with the pictures up first": no empty
+ *       band, the newest activity with a picture first.
+ *   4B  "do whatever Instagram kind would do": People you may know once, where Instagram puts it.
+ * Going back is setting a line to 'today' (or another letter) and shipping an over-the-air update.
  *
  *   1  "Raleigh should be in the middle on the map", two readings:
  *        'A'   the town label ("Raleigh", "Los Angeles · 7 open hits") sits in the top MIDDLE of the map, not top left;
@@ -74,10 +86,11 @@ export type TwoWay = 'today' | 'A' | 'B';
 export type ThreeWay = 'today' | 'A' | 'B' | 'C';
 export type FourWay = 'today' | 'A' | 'B' | 'C' | 'D';
 
-export const HEADING_TWEAK_MAP = 'today' as MapTweak;
-export const HEADING_TWEAK_FACES = 'today' as FourWay;
-export const HEADING_TWEAK_GAP = 'today' as ThreeWay;
-export const HEADING_TWEAK_PYMK = 'today' as TwoWay;
+// Live since Nov 30 (the owner's pick, see above). 'today' on any line puts that part back as it was.
+export const HEADING_TWEAK_MAP = 'C' as MapTweak;
+export const HEADING_TWEAK_FACES = 'D' as FourWay;
+export const HEADING_TWEAK_GAP = 'C' as ThreeWay;
+export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
 
 /** 2B: Open to hit's faces after your own before its "+N more". */
 export const FEWER_FACES = 3;
