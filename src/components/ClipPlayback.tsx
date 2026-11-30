@@ -285,6 +285,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
       }
       if (Math.abs(d) > STEP_IN_S) { rateTo(sharp, rateNow.current * Math.max(0.5, Math.min(1.5, 1 - d * 3))); return; }
       rateTo(sharp, rateNow.current);
+      // Never in the clip's last moments: both loop back to its start there, each on its own.
+      if (end && t > end - 0.8) return;
       if (inHand - t < STEP_HAND_S && !(end && inHand >= end - 0.05)) return;
       // Within a frame, with a second in hand: heard and seen now, in the same moment the small copy goes quiet. By level,
       // not by muting: both already play their sound (the sharp one at level 0), so nothing in the phone's sound path
@@ -294,8 +296,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
       if (SIM_DRIVER) simLog(`[step-up] up after ${Date.now() - startedAt} ms sharp ${t.toFixed(3)} small ${at.toFixed(3)} in hand to ${inHand.toFixed(2)} seeks ${seeks}: levels sharp ${sharp.muted ? 'muted' : sharp.volume.toFixed(2)}, small ${small.muted ? 'muted' : small.volume.toFixed(2)}`);
       stepUp(uri);
       setTimeout(endLoan, 200);
-      // For two seconds after it the sharp player is watched: one whose clock stands still while it should be playing
-      // (the simulator showed a few seconds of that, Nov 30) is set going again where it stands.
+      // For two seconds after it the sharp player is watched: one whose clock stands still, or that has stopped, while it
+      // should be playing (the simulator showed a few seconds of that, Nov 30) is set going again where it stands.
       let k = 0;
       let lastT = t;
       let stillSince = Date.now();
@@ -303,7 +305,7 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
         k += 1;
         try {
           const now = sharp.currentTime;
-          const should = sharp.playing && activeNow.current && !pausedNow.current && AppState.currentState === 'active';
+          const should = activeNow.current && !pausedNow.current && AppState.currentState === 'active';
           if (Math.abs(now - lastT) > 0.02 || !should) { lastT = now; stillSince = Date.now(); }
           else if (Date.now() - stillSince > 300) {
             stillSince = Date.now();
