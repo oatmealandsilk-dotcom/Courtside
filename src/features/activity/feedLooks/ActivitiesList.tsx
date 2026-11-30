@@ -833,6 +833,8 @@ function whoPlayedWords(names: string[], day: string): { who: string; rest: stri
 const firstName = (u: User) => u.name?.trim().split(/\s+/)[0] || `@${u.handle}`;
 /** People you may know folding shut (Not now): Instagram's "Suggested for you" pace, a quarter second or so (Fold shuts 50ms quicker than it opens: 250). */
 const START_FOLD_MS = 300;
+/** A week's drop-down's two lines shrink to fit down to this much of their size (the largest Text Size on a 375pt phone). */
+const WEEK_WORDS_LEAST = 0.7;
 /** Opened, at most this many sessions show before "Show all N". */
 const WHO_FIRST = 5;
 
@@ -1056,9 +1058,11 @@ const WeekBundle = React.memo(function WeekBundle({ week, posts, whole, users, m
             </View>
           ))}
         </View>
+        {/* One line each, so the row's height never changes with its words; at a large Text Size or on a narrow phone a
+            line shrinks to fit rather than losing its end (the week's name: "last week", "Nov 9 – 15"). */}
         <View style={styles.kWords}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.wText, styles.wWho]}>{who}</Text>
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wText}>{line}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={WEEK_WORDS_LEAST} maxFontSizeMultiplier={TextScale.CARD} style={[styles.wText, styles.wWho]}>{who}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={WEEK_WORDS_LEAST} maxFontSizeMultiplier={TextScale.CARD} style={styles.wText}>{line}</Text>
         </View>
         <TurningChevron open={!!open} />
       </Pressable>
@@ -1108,8 +1112,13 @@ export interface WeekFolds {
   at: ReadonlyMap<string, number>;
   /** Your own sessions logged after this (ms) keep their own rows until a pull (what you just logged is what you land on). */
   since: number;
-  /** The store has nothing older: every week is whole. */
-  allIn: boolean;
+  /** The weeks the feed's pages have wholly brought in (their drop-downs say "20", not "20+"). */
+  whole: ReadonlySet<string>;
+  /**
+   * Sessions of a folded week that were already drawn on rows of their own (a "who played" row, your own row) before
+   * their week was known to fold (it came in a page at a time): they stay on those rows, so nothing on screen moves.
+   */
+  kept: ReadonlySet<string>;
 }
 
 /** headingTweaks 5B: a session that goes into its week's drop-down when that week folds. */
@@ -1120,27 +1129,37 @@ const weekMember = (post: Post, me: string | null | undefined, follows: Readonly
 /**
  * headingTweaks 5B, from the posts loaded: for each week, whether it folds (its sessions without a photo or clip, the
  * people you follow's and your own, clearly outnumber those with one: at least WEEK_MORE_TIMES as many and at least
- * WEEK_LEAST of them), and the time of its newest session that would fold (where its drop-down goes).
+ * WEEK_LEAST of them), and the sessions that would fold into its drop-down (`members`, as the posts are ordered).
+ * Judged only on what is loaded: useGalleryFeed keeps a "yes" at once but a "no" only once the week is wholly in.
  */
-export function weekPlan(posts: Post[], me: string | null | undefined, follows: ReadonlySet<string>, since: number): { fold: Map<string, boolean>; at: Map<string, number> } {
+export function weekPlan(posts: Post[], me: string | null | undefined, follows: ReadonlySet<string>, since: number): { fold: Map<string, boolean>; members: Map<string, Post[]> } {
   const bare = new Map<string, number>();
   const pictures = new Map<string, number>();
-  const at = new Map<string, number>();
+  const members = new Map<string, Post[]>();
   for (const p of posts) {
     if (!p.session) continue;
     const week = loggedWeek(p);
     if (hasPicture(p)) { pictures.set(week, (pictures.get(week) ?? 0) + 1); continue; }
     if (p.authorId !== me && !(follows.has(p.authorId) && hasSessionStats(p.session))) continue;
     bare.set(week, (bare.get(week) ?? 0) + 1);
-    if (weekMember(p, me, follows, since)) at.set(week, Math.max(at.get(week) ?? -Infinity, Date.parse(p.createdAt)));
+    if (!weekMember(p, me, follows, since)) continue;
+    const of = members.get(week);
+    if (of) of.push(p); else members.set(week, [p]);
   }
   const fold = new Map<string, boolean>();
   for (const week of new Set([...bare.keys(), ...pictures.keys()])) {
     const without = bare.get(week) ?? 0;
     fold.set(week, without >= WEEK_LEAST && without >= WEEK_MORE_TIMES * (pictures.get(week) ?? 0));
   }
-  return { fold, at };
+  return { fold, members };
 }
+
+/** The next Monday (ms, this phone's midnight) after a week's Monday ('YYYY-MM-DD'). */
+const weekEnd = (week: string) => {
+  const d = new Date(`${week}T00:00:00`);
+  d.setDate(d.getDate() + 7);
+  return d.getTime();
+};
 
 /**
  * The rows: sessions only (anything else that slips in is left out); other people's as cards only with a picture,
@@ -1160,7 +1179,8 @@ export function weekPlan(posts: Post[], me: string | null | undefined, follows: 
  * `weekly` (the iPhone Community's weeks, headingTweaks 5B, with `rollup`): in each week it names, the sessions without a
  * picture (the people you follow's that a "who played" row would take, and yours logged before `since`) are ONE drop-down
  * row instead of their day rows and own rows, placed at the time it gives for that week (where its newest one was when
- * it was first placed); everything else is exactly as without it.
+ * it was first placed); those it lists as `kept` (drawn on their own rows before their week was known to fold) stay on
+ * those rows; everything else is exactly as without it.
  */
 export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false, startAt = START_AFTER, lead: { id: string; since: number } | null = null, weekly: WeekFolds | null = null): Row[] {
   const out: Row[] = [];
@@ -1174,19 +1194,15 @@ export function galleryRows(posts: Post[], me: string | null | undefined, showSt
   const today = localDay(new Date());
   // headingTweaks 5B: the folded weeks' drop-downs, gathered first so each can go in at its own time.
   const weeks = new Map<string, Extract<Row, { kind: 'week' }>>();
-  const folds = (post: Post) => !!weekly && rollup && weekMember(post, me, follows, weekly.since) && weekly.fold.has(loggedWeek(post));
+  const folds = (post: Post) => !!weekly && rollup && weekMember(post, me, follows, weekly.since) && weekly.fold.has(loggedWeek(post)) && !weekly.kept.has(post.id);
   if (weekly && rollup) {
-    let oldest = Infinity;
     for (const post of posts) {
-      oldest = Math.min(oldest, Date.parse(post.createdAt));
       if (!folds(post)) continue;
       const week = loggedWeek(post);
       let r = weeks.get(week);
-      if (!r) { r = { key: `week:${week}`, kind: 'week', week, posts: [], whole: false }; weeks.set(week, r); }
+      if (!r) { r = { key: `week:${week}`, kind: 'week', week, posts: [], whole: weekly.whole.has(week) }; weeks.set(week, r); }
       r.posts.push(post);
     }
-    // Whole once a post from before that Monday is in (pages come by time), or the store has nothing older.
-    for (const r of weeks.values()) r.whole = weekly.allIn || oldest < Date.parse(`${r.week}T00:00:00`);
   }
   const pending = [...weeks.values()]
     .map((r) => ({ r, at: weekly?.at.get(r.week) ?? Math.max(...r.posts.map((p) => Date.parse(p.createdAt))) }))
@@ -1198,13 +1214,16 @@ export function galleryRows(posts: Post[], me: string | null | undefined, showSt
   const placeWeeks = (at: number) => { while (pending.length && (tail || pending[0].at > at)) out.push(pending.shift()!.r); };
   for (const post of posts) {
     if (!post.session) continue;
+    // In its week's drop-down, never on a row of its own too (also once every drop-down is placed: the older sessions
+    // of the last one placed come after it).
+    const folded = weeks.size > 0 && folds(post);
     if (pending.length) {
       const at = Date.parse(post.createdAt);
       if (at > lastAt) tail = true;
       lastAt = at;
-      if (folds(post)) continue;
-      placeWeeks(at);
+      if (!folded) placeWeeks(at);
     }
+    if (folded) continue;
     if (hasPicture(post)) out.push({ key: post.id, kind: 'post', post });
     else if (post.authorId === me) out.push({ key: post.id, kind: 'own', post, joined: false });
     else if (rollup && follows.has(post.authorId) && hasSessionStats(post.session)) {
@@ -1322,33 +1341,67 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const leading = picturesFirst && !everything;
   // headingTweaks 4B (`fewFollowsFirst`): Instagram's suggestions come sooner for an account that follows few people.
   const fewFollows = fewFollowsFirst && following.size < FEW_FOLLOWS;
-  // headingTweaks 5B (`weekly`): which weeks fold and where each drop-down goes, kept once the posts are in (a later page
-  // only adds to a drop-down, never reshapes a week under the thumb), and when the page was first drawn (your own
-  // sessions logged since keep their rows); all found again on a pull.
+  // headingTweaks 5B (`weekly`): which weeks fold and where each drop-down goes. A week comes in a page at a time (each
+  // page the next 40 posts of the whole app), so it is judged on what is in: a "yes" is kept from the first time it is
+  // drawn (the phone's copy too, so a drop-down never comes apart into rows under the thumb), a "no" only once the
+  // feed's pages have brought that whole week in (until then a later page may still tip it). Sessions drawn on rows of
+  // their own while their week could still tip stay on those rows when it does (`weekKept`): only the ones not drawn
+  // yet go into its drop-down, under them, so nothing on screen moves. Where each drop-down goes is kept from when it
+  // is first placed, and when the page was first drawn (your own sessions logged since keep their rows). All found
+  // again on a pull.
   const weeksOn = weekly && rollup && !everything;
   const weekFold = useRef(new Map<string, boolean>());
   const weekAt = useRef(new Map<string, number>());
   const weekSince = useRef<number | null>(null);
-  const allIn = !app.feed.more;
+  const weekDrawn = useRef(new Map<string, Set<string>>());
+  const weekKept = useRef(new Set<string>());
+  const { more: feedMore, cursor: feedCursor } = app.feed;
   const rows = useMemo(() => {
     let weeks: WeekFolds | null = null;
     if (weeksOn) {
       const since = weekSince.current ?? Date.now();
       weekSince.current = since;
+      // How far back the feed's pages reach: every post logged after this is in (nothing older left: all of them).
+      const reach = !feedMore ? -Infinity : feedCursor ? Date.parse(feedCursor) : Infinity;
       const plan = weekPlan(posts, currentUserId, following, since);
       const fold = new Set<string>();
       const at = new Map<string, number>();
+      const whole = new Set<string>();
       for (const [week, yes] of plan.fold) {
-        const kept = weekFold.current.get(week);
-        if (kept === undefined && postsIn) weekFold.current.set(week, yes);
-        if (!(kept ?? yes)) continue;
+        // Whole: the store's own posts are in (not only the phone's copy) and its pages reach past that Monday.
+        if (postsIn && reach < Date.parse(`${week}T00:00:00`)) whole.add(week);
+        // A week the pages have not reached yet (only some old posts of one player's, opened on their profile, say) is
+        // judged once they reach it.
+        const reached = reach < weekEnd(week);
+        let kept = weekFold.current.get(week);
+        if (kept === undefined && reached && (yes || whole.has(week))) {
+          kept = yes;
+          weekFold.current.set(week, yes);
+          if (yes) for (const id of weekDrawn.current.get(week) ?? []) weekKept.current.add(id);
+          weekDrawn.current.delete(week);
+        }
+        const members = plan.members.get(week) ?? [];
+        if (!kept) {
+          // Still open to a "yes": what is drawn now on rows of its own stays there should it come.
+          if (kept === undefined && reached) {
+            const drawn = weekDrawn.current.get(week) ?? new Set<string>();
+            for (const p of members) drawn.add(p.id);
+            weekDrawn.current.set(week, drawn);
+          }
+          continue;
+        }
         fold.add(week);
-        const t = weekAt.current.get(week) ?? plan.at.get(week);
-        if (t === undefined) continue;
+        let t = weekAt.current.get(week);
+        if (t === undefined) {
+          let newest = -Infinity;
+          for (const p of members) if (!weekKept.current.has(p.id)) newest = Math.max(newest, Date.parse(p.createdAt));
+          if (newest === -Infinity) continue;
+          t = newest;
+          weekAt.current.set(week, t);
+        }
         at.set(week, t);
-        if (postsIn && !weekAt.current.has(week)) weekAt.current.set(week, t);
       }
-      weeks = { fold, at, since, allIn };
+      weeks = { fold, at, since, whole, kept: weekKept.current };
     }
     let lead: { id: string; since: number } | null = null;
     if (leading) {
@@ -1390,7 +1443,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       if (postsIn && bare.length) startPlaced.current = at;
     }
     return galleryRows(posts, currentUserId, true, rollup, following, false, at, lead, weeks);
-  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, leadIn, startEpoch, leading, fewFollows, weeksOn, allIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, leadIn, startEpoch, leading, fewFollows, weeksOn, feedMore, feedCursor]); // eslint-disable-line react-hooks/exhaustive-deps
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
   const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || (r.kind === 'week' && r.posts.some((p) => p.authorId !== currentUserId)) || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
@@ -1494,6 +1547,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const asking = useRef(false);
   const lenRef = useRef(rows.length);
   lenRef.current = rows.length;
+  // (5B) And the sessions the rows hold: a page whose sessions all go into a week's drop-down adds no row.
+  const sessionsIn = useMemo(() => rows.reduce((n, r) => n + (r.kind === 'start' ? 0 : r.kind === 'week' || r.kind === 'rollup' ? r.posts.length : 1), 0), [rows]);
+  const sessionsRef = useRef(sessionsIn);
+  sessionsRef.current = sessionsIn;
+  const askedSessions = useRef(0);
   const askedAt = useRef<number | null>(null);
   const tries = useRef(0);
   const [landed, setLanded] = useState(0);
@@ -1502,6 +1560,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (!moreRef.current) { setEnded(true); return; }
     asking.current = true;
     askedAt.current = lenRef.current;
+    askedSessions.current = sessionsRef.current;
     setLoading(true);
     stalledRef.current = false;
     setStalled(false);
@@ -1522,6 +1581,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     askedAt.current = null;
     if (rows.length > before) { tries.current = 0; setLoading(false); return; }
     if (!moreRef.current) { setEnded(true); setLoading(false); return; }
+    // (5B, the iPhone's Community) Sessions came, all into a drop-down (a week's, or a day's row already there): the
+    // list is no longer, so it asks on, but that was no quiet page: the run's count starts over. A week folded into one
+    // row takes in seven days of pages, and "Show older posts" must not stop it halfway.
+    if (weeksOn && sessionsIn > askedSessions.current) { tries.current = 0; loadMore(); return; }
     if (tries.current < QUIET_PAGES - 1) { tries.current += 1; loadMore(); return; }
     tries.current = 0;
     stalledRef.current = true;
@@ -1546,6 +1609,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     weekFold.current.clear();
     weekAt.current.clear();
     weekSince.current = null;
+    weekDrawn.current.clear();
+    weekKept.current = new Set();
     if (openWeeksRef.current.size) resnap.current = true;
     if (again) setStartEpoch((x) => x + 1);
   }, []);

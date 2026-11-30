@@ -79,9 +79,10 @@ export function usePeopleYouMayKnow() {
 
   const resting = !!memory && memory.restUntil > Date.now();
   const [closed, setClosed] = useState(false);
-  // Folding shut (Not now, or the x on the last person): the row stays exactly as it is while its page folds it away,
-  // and goes only once that has shut (`gone`); Not now is remembered at once. `hide`: the last person, hidden then.
-  const [closing, setClosing] = useState<{ hide: ID | null } | null>(null);
+  // Folding shut (Not now, or the x on the last person, or the last person followed): the row stays exactly as it is
+  // while its page folds it away, and goes only once that has shut (`gone`); Not now is remembered at once. `hide`: the
+  // last person, hidden then; `left`: the last person, followed, gone from the row then.
+  const [closing, setClosing] = useState<{ hide: ID | null; left?: ID } | null>(null);
   const closingRef = useRef(closing);
   closingRef.current = closing;
   const still = useReducedMotion();
@@ -105,12 +106,25 @@ export function usePeopleYouMayKnow() {
     return [...out.filter((c) => c.followsYou), ...out.filter((c) => !c.followsYou)].slice(0, MOST);
   }, [on, memory, currentUserId, followEdges, followRequests, followingIds, suggested, kept, gone]);
 
+  // The people on the row now, and those followed and still saying Following (for the timer below, which outlives a draw).
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  const lingering = useRef(new Set<ID>());
   const follow = useCallback((id: ID) => {
     if (kept.includes(id)) return;
     setKept((k) => [...k, id]);
     actions.toggleFollow(id);
-    timers.current.push(setTimeout(() => setGone((g) => [...g, id]), LINGER_MS));
-  }, [kept, actions]);
+    lingering.current.add(id);
+    timers.current.push(setTimeout(() => {
+      lingering.current.delete(id);
+      // The last one on the row (every other one gone or about to go): the whole row folds shut as Not now's does,
+      // rather than leaving the list in one frame with everything under it jumping up (Nov 30, owner: "There should
+      // not be a space under the activity thing").
+      const others = cardsRef.current.filter((c) => c.user.id !== id && !lingering.current.has(c.user.id)).length;
+      if (!others && !still && !closingRef.current) setClosing({ hide: null, left: id });
+      else setGone((g) => [...g, id]);
+    }, LINGER_MS));
+  }, [kept, actions, still]);
 
   const close = useCallback(() => {
     notNow();
@@ -126,7 +140,7 @@ export function usePeopleYouMayKnow() {
   const shut = useCallback(() => {
     const was = closingRef.current;
     if (!was) return;
-    if (was.hide) hide(was.hide); else setClosed(true);
+    if (was.left) { const left = was.left; setGone((g) => [...g, left]); } else if (was.hide) hide(was.hide); else setClosed(true);
     setClosing(null);
   }, [hide]);
 

@@ -61,7 +61,7 @@ import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appleWouldAsk, getPosition, recentPosition } from '@/lib/geo';
-import { simCheckIn, simThreadFetch } from '@/lib/simDriver';
+import { simCheckIn, simFeedPage, simLog, simThreadFetch } from '@/lib/simDriver';
 import { checkInEnds } from '@/features/players/checkIn';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
@@ -2048,6 +2048,8 @@ const OPENNESS_RETRY = 30_000;
 
 /** The moment of the oldest post in a batch: where the next page carries on from. */
 const oldestOf = (posts: Post[]) => posts.reduce<string | null>((old, p) => (!old || p.createdAt < old ? p.createdAt : old), null);
+/** The simulator proof only (simFeedPage): the demo's posts not yet paged in, newest first. Always empty elsewhere. */
+const simHeldPosts: Post[] = [];
 
 /**
  * Posts and comments that have just come down, added to the ones already
@@ -2622,6 +2624,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // A real account's saved copy or data is already up: the demo has no place under it.
           if (prev.snapshotShown || prev.remoteLoaded) return { ...prev, ready: true };
           const fixtures = { ...data, users: data.users.map(user => ({...user, readReceiptsEnabled: readReceiptPreference(user.id)})) };
+          // The simulator proof only (simFeedPage): the newest page of the demo's posts now, the rest as older pages.
+          let simFeed: AppState['feed'] | null = null;
+          if (simFeedPage.size > 0) {
+            const byTime = [...fixtures.posts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+            fixtures.posts = byTime.slice(0, simFeedPage.size);
+            simHeldPosts.splice(0, simHeldPosts.length, ...byTime.slice(simFeedPage.size));
+            simFeed = { cursor: oldestOf(fixtures.posts), more: simHeldPosts.length > 0 };
+          }
           const merge = <T extends { id: string }>(existing: T[], incoming: T[]) => {
             const seen = new Set(existing.map((item) => item.id));
             return [...existing, ...incoming.filter((item) => !seen.has(item.id))];
@@ -2635,6 +2645,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             stories: merge(prev.stories, fixtures.stories),
             questions: merge(prev.questions, fixtures.questions),
             notifications: merge(prev.notifications, fixtures.notifications),
+            ...(simFeed ? { feed: simFeed } : null),
             ready: true,
           };
         });
@@ -6948,6 +6959,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // so the page is never skipped.
     if (loadingMore.current) return loadingMore.current;
     const { currentUserId: me, feed } = stateRef.current;
+    if (simFeedPage.size > 0 && !isSupabaseConfigured) {
+      // The simulator proof only: the demo's next page of posts, as the store's would come.
+      if (!feed.more) return Promise.resolve([]);
+      const run = (async () => {
+        await new Promise((r) => setTimeout(r, simFeedPage.ms));
+        const page = simHeldPosts.splice(0, simFeedPage.size);
+        simLog(`[page] ${page.length} posts, to ${oldestOf(page) ?? '-'}, ${simHeldPosts.length} left`);
+        setState((prev) => ({ ...prev, posts: [...prev.posts, ...page], feed: { cursor: oldestOf(page) ?? prev.feed.cursor, more: simHeldPosts.length > 0 } }));
+        return page;
+      })();
+      loadingMore.current = run;
+      const done = () => { if (loadingMore.current === run) loadingMore.current = null; };
+      run.then(done, done);
+      return run;
+    }
     if (!live(me) || !feed.more || !feed.cursor) return Promise.resolve([]);
     const cursor = feed.cursor;
     const run = (async () => {
