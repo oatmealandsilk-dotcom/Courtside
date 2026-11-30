@@ -3,9 +3,10 @@ import { pageScrollHeld, pageScrolledAt } from '@/features/navigation/scrollQuie
 import { remapFor, themes, useThemedStyles } from '@/theme/ThemeProvider';
 import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/theme/ThemeFade';
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as haptics from '@/lib/haptics';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
+import { NATIVE_PULL, REFRESH_NEW } from '@/features/topAlert/topAlertLook';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
@@ -36,6 +37,8 @@ import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
 // that stretch. Let go past it and the phone's own bounce lands the page on
 // the strip's top, where it holds while the fetch runs, then springs back.
 const IOS = Platform.OS === 'ios';
+/** REFRESH_LOOK 'new' in a browser: today's pull, a plain spinner in place of the ring (see topAlertLook). */
+const WEB_PLAIN_PULL = REFRESH_NEW && Platform.OS === 'web';
 /** How long after a page is built its pull disc is (see discIn): past a page's slide in. */
 const DISC_AFTER_MS = 600;
 // Roughly how far a page coasts after letting go, per point-per-millisecond of speed, at the normal slowing.
@@ -213,8 +216,8 @@ const ScreenBody = React.memo(function ScreenBody({
   // How far down this page is now, as of the last finger lift or coast: for a
   // text box working out how far to scroll (reveal, below).
   const here = useRef(initial.current);
-  // The strip only exists on the phone, and only on pages that can refresh.
-  const strip = Platform.OS !== 'web' && onRefresh ? PULL_GAP : 0;
+  // The strip only exists on the phone, and only on pages that can refresh (and never with the phone's own pull, REFRESH_LOOK).
+  const strip = Platform.OS !== 'web' && onRefresh && !NATIVE_PULL ? PULL_GAP : 0;
   const restored = useRef(initial.current === 0);
   const { isPhone, isDesktop, width: windowWidth } = useResponsive();
   // Running up under the status bar (bleedTop): the pull's disc and its note keep below it.
@@ -410,6 +413,9 @@ const ScreenBody = React.memo(function ScreenBody({
   // In a browser the page itself does not move: the disc comes down over the
   // top of it instead, as far as the held gap, and fades in on the way.
   const webDiscStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (gap.value - 8) / 24)), transform: [{ translateY: -40 + 46 * Math.min(1, gap.value / PULL_GAP) }] }));
+  // REFRESH_LOOK 'new' in a browser: the plain spinner is there (and turning) only while the pull is open.
+  const [webPullOpen, setWebPullOpen] = useState(false);
+  useAnimatedReaction(() => WEB_PLAIN_PULL && gap.value > 0.5, (open, was) => { if (open !== was) runOnJS(setWebPullOpen)(open); }, []);
   // Back past the strip once the fetch is done — unless the page has been
   // scrolled away from it meanwhile, in which case it stays where it was put.
   const finish = useCallback(() => {
@@ -525,14 +531,16 @@ const ScreenBody = React.memo(function ScreenBody({
     // A fetch that fails, or hangs past a few seconds, gets no note.
     const ok = (await pullFetch(onRefresh)) !== false;
     // A quick fetch still shows the disc turning for a moment, so the pull reads as having done something.
-    const left = PULL_MIN_SPIN - (Date.now() - began);
+    // (Not with REFRESH_LOOK 'new': the spinner turns exactly as long as the fetch, as the phone's own does.)
+    const left = REFRESH_NEW ? 0 : PULL_MIN_SPIN - (Date.now() - began);
     if (left > 0) await new Promise<void>((resolve) => setTimeout(resolve, left));
     busy.current = false;
     if (Platform.OS !== 'web') runOnUI(finishRef.current)();
     else gap.value = withSpring(0, PULL_RETURN, (done) => { if (done) disc.rest(); });
     // The note says it worked, so it only shows when it did. It comes in once
     // the page is most of the way back and the disc has gone, not on top of it.
-    if (!ok) return;
+    // REFRESH_LOOK 'new' has none: the page's new rows are the answer.
+    if (!ok || REFRESH_NEW) return;
     updated.setValue(0);
     Animated.sequence([
       Animated.delay(180),
@@ -543,6 +551,22 @@ const ScreenBody = React.memo(function ScreenBody({
     ]).start();
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
+
+  // The phone's own pull (REFRESH_LOOK 'new'): its spinner turns for exactly as long as the fetch, and a fetch that
+  // hangs past a few seconds lets it go (pullFetch). One at a time. A bled page (bleedTop) keeps it below the clock.
+  const [nativeSpinning, setNativeSpinning] = useState(false);
+  const refreshWork = useRef(onRefresh);
+  refreshWork.current = onRefresh;
+  const nativeRefresh = useCallback(async () => {
+    const work = refreshWork.current;
+    if (!work || busy.current) return;
+    busy.current = true;
+    setNativeSpinning(true);
+    try { await pullFetch(work); } finally { busy.current = false; setNativeSpinning(false); }
+  }, []);
+  const nativeControl = NATIVE_PULL && onRefresh
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : undefined} />
+    : undefined;
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
   // tap rather than a pull would show the spinner with nothing to dismiss it.
@@ -555,7 +579,7 @@ const ScreenBody = React.memo(function ScreenBody({
   }), [key, strip, remembers]);
 
   // Under the header, over the top of the page: a small note once a pull has fetched.
-  const updatedNote = onRefresh ? (
+  const updatedNote = onRefresh && !REFRESH_NEW ? (
     <Animated.View pointerEvents="none" style={[styles.updated, underBar, noteBelow ? { top: 8 + noteBelow } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
       <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>
@@ -714,6 +738,7 @@ const ScreenBody = React.memo(function ScreenBody({
           // this, which is what the fallback below is for.
           contentOffset={{ x: 0, y: strip + initial.current }}
           onScroll={onScrollAnimated}
+          refreshControl={nativeControl}
           onContentSizeChange={(_width, height) => {
             // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
             keyboardContentChanged();
@@ -757,7 +782,9 @@ const ScreenBody = React.memo(function ScreenBody({
       )}
       {onRefresh && Platform.OS === 'web' ? (
         <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, webDiscStyle]}>
-          {discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
+          {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
+          {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
+            : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
         </Reanimated.View>
       ) : null}
     </KeyboardAvoidingView>

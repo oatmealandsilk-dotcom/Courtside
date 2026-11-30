@@ -24,7 +24,8 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { anyModalOpen } from '@/lib/modalOpen';
 import type { User } from '@/data/types';
-import { colors, spacing, typography } from '@/theme';
+import { buttonShape, colors, spacing, typography } from '@/theme';
+import { TOP_ALERT_NEW } from '@/features/topAlert/topAlertLook';
 import { TextScale } from '@/theme/textScale';
 
 /** How long a banner stays, the way Instagram's does. */
@@ -41,6 +42,12 @@ const SCREEN_READER_MAX_MS = 15000;
 const GAP_MS = 140;
 /** A gentle drop: settles with the faintest give, no bounce. */
 const SPRING = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.Never };
+/**
+ * TOP_ALERT_LOOK 'new' (features/topAlert): down on a plain ease-out, as the iPhone's own banner comes in, and back
+ * under a finger let go short of a flick the same way. No spring, so nothing settles or gives.
+ */
+const EASE_IN_PLACE = { duration: 320, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
+const BACK_IN_PLACE = { duration: 200, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
 /** Our own Reduce Motion handling picks the animation, so Reanimated is told not to second-guess it. */
 const NEVER = ReduceMotion.Never;
 /**
@@ -239,7 +246,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       if (reduced) y.value = 0;
       else {
         y.value = away;
-        y.value = withSpring(0, SPRING);
+        y.value = TOP_ALERT_NEW ? withTiming(0, EASE_IN_PLACE) : withSpring(0, SPRING);
       }
       haptics.arrive();
     }
@@ -293,7 +300,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         if (!reduced) y.value = withSpring(away, { velocity: Math.min(e.velocityY, -800), stiffness: 300, damping: 30, overshootClamping: true, reduceMotion: NEVER });
         else y.value = away;
         runOnJS(fling)();
-      } else y.value = withSpring(0, SPRING);
+      } else y.value = TOP_ALERT_NEW ? withTiming(0, BACK_IN_PLACE) : withSpring(0, SPRING);
     })
     .onFinalize(() => { runOnJS(letGo)('finger'); }), [hold, letGo, fling, y, away, reduced]);
 
@@ -361,6 +368,36 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   };
 
   const wrap = [styles.wrap, isPhone ? styles.wrapPhone : styles.wrapWide, { paddingTop: insets.top + top }];
+  const row = view ? (
+    <View style={styles.row}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={view.label}
+        accessibilityHint={visible?.kind === 'pile' ? 'Opens your messages' : 'Opens the chat'}
+        accessibilityActions={[{ name: 'escape' }, { name: 'dismiss', label: 'Dismiss' }]}
+        onAccessibilityAction={dismiss}
+        onPress={open}
+        onHoverIn={() => hold('pointer')}
+        onHoverOut={() => letGo('pointer')}
+        style={({ pressed }) => [styles.info, TOP_ALERT_NEW && styles.infoPlain, pressed && styles.pressed]}
+      >
+        <FaceView face={view.face} />
+        <View style={styles.words}>
+          <View style={styles.top}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, TOP_ALERT_NEW && styles.titlePlain]} numberOfLines={1}>{view.title}</Text>
+            {view.count > 1 && visible?.kind === 'chat' ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.count} numberOfLines={1}>{view.count} new messages</Text> : null}
+          </View>
+          {view.body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.body, TOP_ALERT_NEW && styles.bodyPlain]} numberOfLines={1}>{view.body}</Text> : null}
+        </View>
+      </Pressable>
+      {/* A computer has no flick: a small close button, as on the computer's own notifications. */}
+      {!isPhone ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={dismiss} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+          <Ionicons name="close" size={16} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
   const card = view ? (
     <GestureDetector gesture={flick}>
       <Animated.View
@@ -368,38 +405,16 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}
         style={[isPhone ? styles.cardPhone : styles.cardWide, style]}
       >
-        <View style={styles.shadow}>
-          <Glass behind radius={22} tint={colors.surface} style={[styles.card, styles.solid]}>
-            <View style={styles.row}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={view.label}
-                accessibilityHint={visible?.kind === 'pile' ? 'Opens your messages' : 'Opens the chat'}
-                accessibilityActions={[{ name: 'escape' }, { name: 'dismiss', label: 'Dismiss' }]}
-                onAccessibilityAction={dismiss}
-                onPress={open}
-                onHoverIn={() => hold('pointer')}
-                onHoverOut={() => letGo('pointer')}
-                style={({ pressed }) => [styles.info, pressed && styles.pressed]}
-              >
-                <FaceView face={view.face} />
-                <View style={styles.words}>
-                  <View style={styles.top}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title} numberOfLines={1}>{view.title}</Text>
-                    {view.count > 1 && visible?.kind === 'chat' ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.count} numberOfLines={1}>{view.count} new messages</Text> : null}
-                  </View>
-                  {view.body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body} numberOfLines={1}>{view.body}</Text> : null}
-                </View>
-              </Pressable>
-              {/* A computer has no flick: a small close button, as on the computer's own notifications. */}
-              {!isPhone ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={dismiss} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-                  <Ionicons name="close" size={16} color={colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-          </Glass>
-        </View>
+        {TOP_ALERT_NEW ? (
+          // TOP_ALERT_LOOK 'new': one solid surface, as the iPhone's own banner and Instagram's in-app one.
+          <View style={styles.plainShadow}>
+            <View style={styles.plain}>{row}</View>
+          </View>
+        ) : (
+          <View style={styles.shadow}>
+            <Glass behind radius={22} tint={colors.surface} style={[styles.card, styles.solid]}>{row}</Glass>
+          </View>
+        )}
       </Animated.View>
     </GestureDetector>
   ) : null;
@@ -449,8 +464,9 @@ function FaceView({ face }: { face: Face }) {
   );
 }
 
-const FACE = 40;
-const BADGE = 20;
+// TOP_ALERT_LOOK 'new': a compact banner's face, the size the iPhone's own banner gives its picture.
+const FACE = TOP_ALERT_NEW ? 36 : 40;
+const BADGE = TOP_ALERT_NEW ? 18 : 20;
 
 const styleDefinitions = StyleSheet.create({
   // Over everything the app draws, the bar included; under the phone's own status bar and island.
@@ -479,4 +495,11 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.surfaceAlt, borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   blank: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  // TOP_ALERT_LOOK 'new': one solid surface with a hairline edge and one small neutral shadow, its corner the phone's own.
+  plainShadow: { borderRadius: 18, ...buttonShape.curve, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  plain: { borderRadius: 18, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  infoPlain: { gap: 10, paddingVertical: 10, paddingLeft: 12, paddingRight: 14, minHeight: 58 },
+  // The name in semibold over what they said in regular, both in the page's ink, as the phone's own banner sets them.
+  titlePlain: { lineHeight: 20 },
+  bodyPlain: { fontSize: 15, lineHeight: 20, color: colors.text, marginTop: 0 },
 });

@@ -3,6 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { SectionPager } from '@/components/SectionPager';
 import { PULL_GAP } from '@/lib/pullRefresh';
+import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -206,7 +207,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const refreshPage = useCallback(() => { void loadPinnedQuestion(); return refreshApp(); }, [loadPinnedQuestion, refreshApp]);
   const refresh = previewSection === undefined && !isDesktopBrowser() ? refreshPage : undefined;
   // The page's top is below 0 by the pull strip on the phone; scrolling to 0 opened the strip and set a refresh going (Oct 4).
-  const pageTop = Platform.OS !== 'web' && refresh ? PULL_GAP : 0;
+  const pageTop = Platform.OS !== 'web' && refresh && !NATIVE_PULL ? PULL_GAP : 0;
   const { isPhone } = useResponsive();
   // The real tab takes each ask as it hears it, so an old one can't come back
   // if the tab is rebuilt later. A picture of the tab sliding in (previewSection)

@@ -26,6 +26,7 @@ import { closed, onWithdraw, useToast, type ToastClosed, type ToastMessage } fro
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { TOAST_LOOK, TOAST_LOOK_FOR, type ToastLook } from '@/theme/look';
+import { TOP_ALERT_NEW } from '@/features/topAlert/topAlertLook';
 
 const SHOW_MS = 2800;
 // A toast with a button ("Undo") waits longer: long enough to read it,
@@ -186,9 +187,12 @@ export function Toast() {
     });
 
   // Every toast is glass: it comes and goes by moving only, never by fading (no opacity on any
-  // parent of a Glass, Oct 17). It slides in from the top edge and back out.
+  // parent of a Glass, Oct 17). It slides in from the top edge and back out, growing from 97% on
+  // the way; with TOP_ALERT_LOOK 'new' (features/topAlert) it only slides, at its full size.
   const slide = useAnimatedStyle(() => ({
-    transform: [{ translateY: y.value + underBanner.value }, { scale: 0.97 + shown.value * 0.03 }],
+    transform: TOP_ALERT_NEW
+      ? [{ translateY: y.value + underBanner.value }]
+      : [{ translateY: y.value + underBanner.value }, { scale: 0.97 + shown.value * 0.03 }],
   }));
 
   if (!toast) return null;

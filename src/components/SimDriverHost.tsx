@@ -11,6 +11,7 @@ import { setAutoDark, themes, useTheme, type ThemeName } from '@/theme/ThemeProv
 import { launchLookAtOpen, launchLookNow, launchLookStatus } from '@/lib/launchLook';
 import { learned } from '@/features/tips/tips';
 import { lastTourRect, nextStep, replayTour, skipTour } from '@/features/tour/tourStore';
+import { allowSimBanners } from '@/features/topAlert/simBanner';
 
 /**
  * The simulator proof harness's app-wide commands (simDriver: demo builds with EXPO_PUBLIC_SIM_DRIVER only; AppShell mounts
@@ -99,6 +100,13 @@ export function SimDriverHost() {
       // The launch screen in the look picked (Nov 2, src/lib/launchLook.ts): pick a court (name=night, clean, us-open …)
       // or Match phone (on=1/0) as the Theme page would, then read what the launch-look module did (sync=1: put iOS's
       // saved pictures right first) into sim-log.txt.
+      // "banner kind=one|group|pile": the message banner may show from now on, and a demo message (or a group's, or a
+      // pile of chats) arrives a moment later, for the top alert's video (TOP_ALERT_LOOK, features/topAlert).
+      simAction('banner', (q) => {
+        allowSimBanners();
+        const kind = q.kind === 'group' || q.kind === 'pile' ? q.kind : 'one';
+        setTimeout(() => now.current.demoIncoming(kind), Number(q.after) || 400);
+      }),
       simAction('theme', (q) => { if (q.name && q.name in themes) pick.current(q.name as ThemeName); }),
       simAction('matchphone', (q) => { setAutoDark(q.on === '1'); }),
       // The tutorial (Nov 28, Apple's bar's check): from the start, its next step, or put away; "tourrects" writes where the
