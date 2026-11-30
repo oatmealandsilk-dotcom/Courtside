@@ -23,6 +23,13 @@ export const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
  * York's navy), with two warnings each time; nearly solid also keeps the
  * labels readable over a busy clip.
  */
+/**
+ * True while the page this sits in is moving (a page that moved in, Apple's zoom scaling all of it: features/motion/
+ * moveIn): Apple's glass under a scaled parent can turn see-through and stay that way (Oct 17), so until the page is at
+ * rest the glass in it draws a plain fill of about its look instead (Glass, GlassFill). False everywhere else.
+ */
+export const GlassHoldContext = createContext(false);
+
 export function Glass({ children, style, radius = 999, interactive = false, tint, clear = false, light = false, behind = false, dark: darkGlass }: {
   children?: React.ReactNode; style?: StyleProp<ViewStyle>; radius?: number; interactive?: boolean;
   /** A hint of colour in the glass; the theme's ground by default. */ tint?: string;
@@ -37,6 +44,9 @@ export function Glass({ children, style, radius = 999, interactive = false, tint
   const rounded = { borderRadius: radius, overflow: 'hidden' as const };
   // Read at draw time, so the veil is the court you are on, not the one the file loaded with.
   const veil = { backgroundColor: `${(tint ?? colors.surface).slice(0, 7)}${clear ? (light ? alphaHex(LIGHT_GLASS_ALPHA) : 'B3') : 'CC'}` };
+  // The page it sits in still moving (GlassHoldContext): a plain fill of about its look until it is at rest.
+  const held = useContext(GlassHoldContext);
+  if (held && Platform.OS === 'ios') return <View style={[rounded, veil, style]}>{children}</View>;
   if (Platform.OS === 'ios' && isLiquidGlassAvailable()) {
     // Answering a touch (Apple's glass swelling and shimmering under the finger) only when asked
     // for: the tab bar's `clear` glass did it too, so every tap wobbled the whole bar with every
@@ -156,8 +166,10 @@ export function GlassFill({ radius, tint, strength = 0.35, fill = 'rgba(16,18,17
 }) {
   const steady = useGlassSteady(fade);
   const shown = usePresent(present);
+  // The page it sits in still moving (GlassHoldContext): the plain fill, as while a fade over it is part way.
+  const held = useContext(GlassHoldContext);
   if (!liquidGlass || !shown) return null;
-  if (!steady) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: fill }]} />;
+  if (!steady || held) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: fill }]} />;
   const hex = Math.round(Math.max(0, Math.min(1, strength)) * 255).toString(16).padStart(2, '0');
   return <GlassView pointerEvents="none" glassEffectStyle="clear" tintColor={`${tint.slice(0, 7)}${hex}`} colorScheme="dark" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} />;
 }

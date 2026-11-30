@@ -15,6 +15,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI as LESS_AI_LOOK, corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
+// The iPhone has Discover in the Feed's place (no Feed, no top row): a Join's note says where the group is there (sweep, Nov 30).
+import { DISCOVER } from '@/features/community/communityMapLook';
 
 /** No boxes (features/noBoxes): the hand-made row (a small Join at its end, Not now in words), Join in ink. */
 const PLAIN = noBoxes(44);
@@ -45,7 +47,7 @@ export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone ca
 /** What a finished Join says, as a toast. */
 export function toastForJoin(outcome: string, name: string) {
   if (outcome === 'requested') showToast({ title: 'Sent to the admins', body: `You were taken out of ${name}, so an admin lets you back in.`, icon: 'hourglass-outline' });
-  else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline' });
+  else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline' });
 }
 
 export function GroupInvitesSection({ onOpen }: {

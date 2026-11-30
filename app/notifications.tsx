@@ -47,6 +47,7 @@ import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { useArrived } from '@/lib/useArrived';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
+import { openPost } from '@/features/navigation/openPost';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -664,11 +665,14 @@ export default function Notifications() {
     });
     return () => { on = false; };
   }, [groups, posts, actions]); // eslint-disable-line react-hooks/exhaustive-deps
-  const thumbFor = (group: Group): { uri?: string; clip: boolean; words: boolean; seed: string } | null => {
+  const thumbFor = (group: Group): { uri?: string; clip: boolean; words: boolean; seed: string; pending?: boolean } | null => {
     const seed = group.targetId;
     if (group.targetKind === 'post') {
       const p = postsById.get(group.targetId);
       if (p) return { uri: p.thumbnailUrl ?? p.imageUrl, clip: p.kind === 'clip', words: p.kind === 'note' && !p.imageUrl && !p.videoUrl, seed };
+      // Still being asked for: its slot is kept, plain, so the row's words don't rewrap when the picture lands (sweep, Nov 30).
+      // (A demo build asks nothing: its answer is always none, so it keeps no slot.)
+      if (isSupabaseConfigured && !(group.targetId in thumbs)) return { clip: false, words: false, seed, pending: true };
       const t = thumbs[group.targetId];
       return t ? { uri: t.thumb, clip: t.kind === 'clip', words: t.kind === 'note' && !t.thumb, seed } : null;
     }
@@ -807,7 +811,10 @@ export default function Notifications() {
                   // tabs. Never '/', the splash screen's address too, which opened a second app on top.
                   // (Discover in the Feed's place, DISCOVER: your post brought to the top of Posts, or where it does show: revealPost.)
                   if (to === '/' && DISCOVER && group.kind === 'posted') { goHome(); revealPost(group.targetId); }
-                  else if (to === '/') { goHome(); requestScrollToTop('/'); } else router.push(to);
+                  else if (to === '/') { goHome(); requestScrollToTop('/'); }
+                  // A post: straight to its author's feed when it is here (openPost), so no empty page slides in first.
+                  else if (group.targetKind === 'post' && to === `/post/${group.targetId}`) openPost(posts.find((p) => p.id === group.targetId), group.targetId);
+                  else router.push(to);
                 }}
                 style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && !dead && styles.rowPressed]}
               >
@@ -951,10 +958,11 @@ export default function Notifications() {
                 ) : (group.kind === 'follow' || group.kind === 'joined' || group.kind === 'map-new-player') && first && first !== currentUserId ? (
                   <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(first)} userId={first} onPress={() => { const who = users.find((u) => u.id === first); if (who && followingIds.includes(first)) confirmUnfollow(who, () => actions.toggleFollow(first)); else actions.toggleFollow(first); }} name={nameOf(first).split(' ')[0]} />
                 ) : thumb ? (
-                  <View style={[styles.thumb, !thumb.uri && !thumb.words && { backgroundColor: surfaceColorFor(thumb.seed) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <View style={[styles.thumb, !thumb.uri && !thumb.words && !thumb.pending && { backgroundColor: surfaceColorFor(thumb.seed) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     {thumb.uri ? <TileCover uri={thumb.uri} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
                       // A post that is only words: a speech mark where a picture would be.
                       : thumb.words ? <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.textMuted} />
+                      : thumb.pending ? null
                       // A photo or clip with no picture yet: the tinted court tile the app uses everywhere for that.
                       : <CourtGlyph size={14} color={colors.brandInk} />}
                     {thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}

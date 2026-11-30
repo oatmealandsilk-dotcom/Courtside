@@ -9,7 +9,7 @@
 import { achievements } from './mock/achievements';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
 import { answers, questions } from './mock/discussions';
-import { simLongThread } from '@/lib/simSeed';
+import { simClips, simLongThread } from '@/lib/simSeed';
 import { coachQuestions, coachReplies } from './mock/coachQuestions';
 import { comments, posts } from './mock/feed';
 import { demoGroupPosts } from './mock/groups';
@@ -211,7 +211,8 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // The demo reels are gone: real clips and hits come from people now.
       // The demo written posts and threads stay, so the app is never empty,
       // and so does the one clip tagged at a demo court, for its page and reel.
-      posts: [...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)],
+      // (The simulator's proof only, simSeed: a few clips with real video from the Mac; nothing anywhere else.)
+      posts: [...simClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)],
       // Nobody's live Instants either; only your own old ones, past their day
       // or put away, so the Archive has something to show.
       stories: stories.filter((s) => s.authorId === CURRENT_USER_ID && (s.archived || Date.parse(s.expiresAt) <= Date.now())),

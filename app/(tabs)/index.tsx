@@ -80,6 +80,7 @@ import { loadSeen, markSeen, seenOnPhone } from '@/features/feed/seenPosts';
 import { challengeFor, entriesFor } from '@/features/challenge/weekly';
 import { ChallengePage } from '@/components/ChallengePage';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
+import { openPost } from '@/features/navigation/openPost';
 import { ACTIVITIES_KEY, FOR_YOU, closeFeedWindows, noteFeedPressIn, noteFeedReady, noteFeedShown, noteFeedSpot, noteFeedWhole, noteRowSwitch, requestFeedWindows, spotOf, spotOfPost, useFeedWindowsOn, useWindowsLeaving, useWindowsRising, windowsState, type Spot } from '@/features/feed/feedWindows';
 import { FeedWindows, SnapFrame, WindowsClosedOnly, WindowsGround, WindowsLayer, WindowsRow, type WindowMeta } from '@/features/feed/FeedWindowsView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -2436,7 +2437,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         onToggleSave={() => actions.toggleSavePost(post.id)}
                         onShare={post.removed ? undefined : () => share('post', post.id)}
                         onComment={() => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } })}
-                        onPress={() => router.push(`/post/${post.id}`)}
+                        // Its words open its author's feed, but on that feed already (a grid's written tile) they open
+                        // nothing: the same page slid in again on top of itself, and Back had to be pressed twice (sweep, Nov 30).
+                        onPress={scope?.userId === post.authorId ? () => undefined : () => openPost(post)}
                         onPressAuthor={() => router.push(`/user/${author.id}`)}
                         onMore={() => router.push({ pathname: '/post-menu', params: { id: post.id } })}
                         clamp={8}

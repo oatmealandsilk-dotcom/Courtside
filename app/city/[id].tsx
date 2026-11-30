@@ -37,6 +37,7 @@ import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { openPost } from '@/features/navigation/openPost';
 
 /** No boxes (features/noBoxes): the foot's ask as plain words at the left, the way one ink button. */
 const PLAIN = noBoxes(32);
@@ -462,7 +463,7 @@ function Hero({ cityName, month, clip, post, author, height, top, playing }: { c
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`Most watched clip in ${cityName}${isAllTime(month) ? '' : ' this month'}, by ${author.name}. Open clip`}
-      onPress={() => router.push(`/post/${clip.postId}`)}
+      onPress={() => openPost(post, clip.postId)}
       style={[styles.hero, { height }]}
     >
       {video ? <ClipVideo uri={video} poster={post?.thumbnailUrl} active={playing} muted fit="cover" /> : <MediaPlaceholder label="Clip" seed={cityName} fill />}

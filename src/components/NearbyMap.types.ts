@@ -4,6 +4,7 @@ import type { TaggedCourt, User } from '@/data/types';
 import type { FoundPlace } from '@/features/places/geocode';
 import type { LatLng } from '@/features/players/positions';
 import type { GrowPlan } from '@/features/players/mapGrow';
+import type { MapMoveIn } from '@/features/players/mapMoveIn';
 
 export interface NearbyMapProps {
   me: User; players: User[]; onOpen: (id: string) => void;
@@ -95,4 +96,13 @@ export interface NearbyMapProps {
   growFrom?: GrowPlan | null;
   /** The grown card has handed over to the full map (it is now just the full map): told once. */
   onGrown?: () => void;
+  /**
+   * The full map, opened by the Community card moving in (Apple's zoom, features/motion/moveIn): where it starts (the
+   * card's own centre and zoom) and the card's picture over its middle until its streets have drawn. iPhone only.
+   */
+  moveIn?: MapMoveIn | null;
+  /** With `moveIn`: the page is at rest (not opening, not shrinking back, not being swiped back): its buttons in, the picture away once drawn. */
+  moveSteady?: boolean;
+  /** With `moveIn`: closing under a finger (a swipe from the edge, which may yet be let go), not by Back. */
+  moveSwipe?: boolean;
 }

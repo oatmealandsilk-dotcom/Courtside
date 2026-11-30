@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, cancelAnimation, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { PAGE_GUTTER, activationDistance, claimedDepth, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PAGE_GUTTER, activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { isPageSwipeLocked, sectionPan, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
 import { useResponsive } from '@/lib/useResponsive';
 import { useTabActive } from '@/features/navigation/tabFocus';
@@ -284,6 +284,13 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
     };
     return Gesture.Pan()
     .manualActivation(true)
+    // The tab row's swipe follows the same finger alongside this one, never shut out by it
+    // (tabRowPan): which of the two moves is decided below, by claimedDepth alone. Before, the
+    // first of the two iPhone counted as dragging (about 10 points in) took the finger from the
+    // other for good, so a swipe this row hands on (right on its first pane, left on its last)
+    // reached neither row, and lifting the finger on a clip in Discover's Posts opened the reel
+    // (Nov 29).
+    .simultaneousWithExternalGesture(tabRowPan)
     .onTouchesDown((e) => {
       'worklet';
       const t = e.allTouches[0];
@@ -306,7 +313,12 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
       if (Math.abs(dx) > activationDistance(c.depth) && Math.abs(dx) > Math.abs(dy) * 1.4) {
         const at = Math.round(position.value);
         const handedOff = (c.delegateRight && dx > 0 && at <= 0) || (c.delegateLeft && dx < 0 && at >= c.last) || (c.edgeBack && dx > 0 && startScreenX.value < BACK_EDGE);
-        if (!c.enabled || locked.value || handedOff || claimedDepth.value > c.depth + 1) state.fail();
+        // A deeper row already has this finger, or the tab row above already took it: never two
+        // rows moving under one finger. (The tab row and this row follow a finger together, see
+        // tabRowPan, so this is where that is decided.)
+        const claim = claimedDepth.value;
+        const taken = claim > c.depth + 1 || (claim > 0 && claim < c.depth + 1);
+        if (!c.enabled || locked.value || handedOff || taken) state.fail();
         else if (blocked && blocked.value) {
           // Held: this pager takes the drag so the tab row above cannot (it stands down for a
           // deeper claim), and moves nothing with it (see onStart and onUpdate).
@@ -314,7 +326,9 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
           claimedDepth.value = c.depth + 1;
           state.activate();
         }
-        else if (waitsForDeeper(c.depth) && !armed.value) armed.value = true;
+        // Waiting the one beat for a deeper row, this row already holds the drag against the
+        // tab row above, so the tab row never takes a swipe this row is about to.
+        else if (waitsForDeeper(c.depth) && !armed.value) { armed.value = true; claimedDepth.value = c.depth + 1; }
         else { claimedDepth.value = c.depth + 1; state.activate(); }
       } else if (Math.abs(dy) > 12) {
         state.fail();

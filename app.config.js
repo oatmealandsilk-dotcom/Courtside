@@ -204,7 +204,7 @@ module.exports = {
       }],
       // Android draws the status-bar alert icon in white from the picture's shape alone, so
       // it gets the mark as a white cut-out (Oct 4); the full-colour app icon would be a blank square.
-      ['expo-notifications', { color: '#3F7049', icon: './assets/notification-icon.png', defaultChannel: 'activity' }],
+      ['expo-notifications', { color: '#1C5835', icon: './assets/notification-icon.png', defaultChannel: 'activity' }],
       // Android's alert channels are made by the app (src/features/push/channels.ts). Every server
       // alert must name its channel (send_push does, migration 106): Expo's push service sends
       // Android alerts as data that the app draws itself, and one naming no channel lands in a new,

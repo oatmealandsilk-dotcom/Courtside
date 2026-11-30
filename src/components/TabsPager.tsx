@@ -14,7 +14,7 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
-import { activationDistance, claimedDepth, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { setPendingTab } from '@/features/navigation/pendingTab';
 import { askedSection, requestSection } from '@/features/navigation/swipeOrder';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
@@ -250,7 +250,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
     catchUpNow([TAB_PATHS[i], TAB_PATHS[i - 1], TAB_PATHS[i + 1]].filter((p): p is (typeof TAB_PATHS)[number] => !!p));
   }).current;
   const pan = useMemo(() => {
-    return Gesture.Pan()
+    const swipe = Gesture.Pan()
       .manualActivation(true)
       .onTouchesDown((e) => {
         'worklet';
@@ -338,8 +338,12 @@ export function TabsPager({ pathname }: { pathname: string }) {
           lensSettle(dest, 160);
         }
       });
+    // Named for the section rows inside the tabs, so neither swipe shuts the other out (tabRowPan).
+    tabRowPan.current = swipe;
+    return swipe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => () => { if (tabRowPan.current === pan) tabRowPan.current = undefined; }, [pan]);
 
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value * widthValue.value }] }));
   // Built once. React skips re-rendering an element it has seen before, so
