@@ -15,7 +15,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *           computer's centred dialog stacks the same way.
  *   'B'     The centred card from before the no-boxes look (ConfirmOptions.look 'today'), its rows one under the other.
  *   'C'     On an iPhone, Apple's own choice sheet (ActionSheetIOS). The website keeps A (a browser opens its camera or
- *           file box only from a tap on the page's own card, see mediaSource), and Android keeps A.
+ *           file box only from a tap on the page's own card, see mediaSource), and Android keeps A. So does a question
+ *           with its own onCancel (Apple reports a tap outside as Cancel; onCancel runs only on Cancel's own row).
+ *           Apple's sheet never holds the question line: iOS can drop it without an answer (ConfirmHost, inApple).
  *
  * Nothing changes until the owner picks from the pictures (~/Desktop/CourtSide-Choice-Sheet).
  */

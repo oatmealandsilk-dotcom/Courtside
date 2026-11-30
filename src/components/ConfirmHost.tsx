@@ -24,8 +24,12 @@ const PLAIN = noBoxes(2);
 const CHOICES = choiceSheet();
 /** More than one answer: the action and at least one `also`. The session flows' own questions (look 'today') never change. */
 const many = (q: ConfirmOptions) => q.look !== 'today' && alsoChoices(q).length > 0;
-/** C: on an iPhone, Apple's own choice sheet instead of anything drawn here. */
-const appleSheet = (q: ConfirmOptions) => CHOICES === 'C' && Platform.OS === 'ios' && many(q);
+/**
+ * C: on an iPhone, Apple's own choice sheet instead of anything drawn here. Not for a question with its own onCancel:
+ * Apple reports a tap outside its sheet as Cancel, and onCancel must run only when Cancel's own row is tapped (such
+ * a question keeps A).
+ */
+const appleSheet = (q: ConfirmOptions) => CHOICES === 'C' && Platform.OS === 'ios' && many(q) && !q.onCancel;
 /** A (and C where Apple's sheet is not used: the website, Android): the answers stacked full width. */
 const stacked = (q: ConfirmOptions) => (CHOICES === 'A' || CHOICES === 'C') && many(q);
 /** B: the centred card from before the no-boxes look. */
@@ -47,6 +51,8 @@ const OUT = POP_OUT;
  * still cancel at once.
  */
 const SETTLE_MS = POP_SETTLE_MS;
+/** C: the same question asked again this soon after Apple's sheet was asked for is a double tap, asked once. */
+const APPLE_TWICE_MS = 1000;
 const TITLE_ID = 'courtside-confirm-title';
 const MESSAGE_ID = 'courtside-confirm-message';
 
@@ -103,6 +109,12 @@ export function ConfirmHost() {
   const titleRef = useRef<Text>(null);
   const cancelRef = useRef<View>(null);
 
+  // C: the question now in Apple's own sheet, and when it was asked. Kept apart from `live` and the line on purpose:
+  // iOS can take its sheet away without a word (the screen under it closed mid-way, or the sheet refused while a page
+  // was still moving), and a question waiting on that word would hold every later one back until a restart.
+  const inApple = useRef<ConfirmOptions | null>(null);
+  const appleAt = useRef(0);
+
   // When the current card came up, and when the touch now on it began (0: none yet).
   const openedAt = useRef(0);
   const touchAt = useRef(0);
@@ -117,6 +129,13 @@ export function ConfirmHost() {
   useEffect(() => {
     setConfirmHost({
       show: (next) => {
+        if (appleSheet(next)) {
+          // A double tap asks the same thing twice; it is asked once. Only within a moment: a sheet iOS dropped
+          // silently must not keep the same question from being asked again later.
+          if (inApple.current && sameQuestion(inApple.current, next) && Date.now() - appleAt.current < APPLE_TWICE_MS) return;
+          askApple(next);
+          return;
+        }
         const asking = live.current;
         if (!asking) { present(next); return; }
         // A double tap asks the same thing twice; it is asked once.
@@ -125,9 +144,13 @@ export function ConfirmHost() {
       },
       // The screen that asked has gone: its question leaves unanswered, as Cancel would leave it.
       withdraw: (request) => {
+        if (inApple.current === request) {
+          inApple.current = null; // its answer, if one still comes, is ignored
+          ActionSheetIOS.dismissActionSheet();
+          return;
+        }
         line.current = line.current.filter((q) => q !== request);
         if (live.current !== request) return;
-        if (appleSheet(request)) ActionSheetIOS.dismissActionSheet();
         answer('cancel');
       },
     });
@@ -187,14 +210,20 @@ export function ConfirmHost() {
 
   /**
    * C: Apple's own choice sheet (iPhone). The words as the title and the line under it, then the action, each other
-   * answer in order (red where it deletes) and Cancel apart at the foot. The answer runs once the sheet has gone, as
-   * on the card. A tap above the sheet is Cancel. The app is iPhone-only (supportsTablet false): an iPad runs it in
-   * the phone's mode, where the sheet is the phone's and needs no anchor (React Native would centre it, arrowless).
+   * answer in order (red where it deletes) and Cancel last. The answer runs once the sheet has gone, as on the card.
+   * A tap outside the sheet is Cancel. The app is iPhone-only (supportsTablet false): an iPad runs it in the phone's
+   * mode, where the sheet is the phone's and needs no anchor (React Native would centre it, arrowless).
+   * It is shown at once and never waits in the line or holds it (see inApple).
    */
   const askApple = (q: ConfirmOptions) => {
     const choices = alsoChoices(q);
     const cancelAt = choices.length + 1;
     const red = [q.destructive, ...choices.map((c) => c.destructive)].flatMap((d, at) => (d ? [at] : []));
+    inApple.current = q;
+    appleAt.current = Date.now();
+    // The phone's keyboard would stay up under the sheet.
+    Keyboard.dismiss();
+    haptics.asking(!!q.destructive);
     ActionSheetIOS.showActionSheetWithOptions({
       title: q.title,
       message: q.message,
@@ -203,10 +232,11 @@ export function ConfirmHost() {
       destructiveButtonIndex: red,
       userInterfaceStyle: darkRef.current ? 'dark' : 'light',
     }, (at) => {
-      if (live.current !== q) return; // taken back meanwhile (withdraw)
-      if (at === 0) answer('yes');
-      else if (at === cancelAt) answer('cancel', true);
-      else answer(at - 1);
+      if (inApple.current !== q) return; // taken back meanwhile (withdraw)
+      inApple.current = null;
+      if (at === 0) void q.onConfirm();
+      else if (at !== cancelAt) void choices[at - 1]?.onPress();
+      // Cancel, or a tap outside the sheet (Apple reports both as Cancel): nothing, as a tap outside the card.
     });
   };
 
@@ -216,7 +246,6 @@ export function ConfirmHost() {
     // The phone's keyboard sits above the app and would cover the card's buttons.
     if (Platform.OS !== 'web') Keyboard.dismiss();
     haptics.asking(!!request.destructive);
-    if (appleSheet(request)) { askApple(request); return undefined; }
     // Straight from nothing it grows in; a question that follows one still fading picks up where that one is.
     if (shown.value < 0.05) scale.value = reduceRef.current ? 1 : FROM_SCALE;
     shown.value = withTiming(1, IN);
@@ -252,8 +281,6 @@ export function ConfirmHost() {
   const insets = useSafeAreaInsets();
 
   if (!request) return null;
-  // Apple's sheet (C) is the phone's own: nothing is drawn here meanwhile.
-  if (appleSheet(request)) return null;
 
   const web = Platform.OS === 'web';
   // In a browser it is announced as an alert dialog: the question, then the line under it.
@@ -285,12 +312,16 @@ export function ConfirmHost() {
           </ScrollView>
           {stacked(request) ? (
             // A: one answer per row, full width: the action in ink on top, the others in order under it, Cancel last.
-            // Cancel still comes first for the keyboard and the browser's focus; the column is turned over so it is drawn last.
+            // Read (keyboard, browser focus, screen reader) in today's order: Cancel, the other answers in order, the
+            // action. Only the outer column is turned over, so Cancel is drawn last and the action first; the other
+            // answers sit in a plain column of their own between them, so they keep their order both ways.
             <View style={styles.stack}>
               <TextAction nativeRef={cancelRef} label={request.cancelLabel ?? 'Cancel'} tone="muted" hitSlop={0} onPressIn={touchBegan} onPress={() => tapped('cancel', true)} />
-              {alsoChoices(request).map((choice, at) => (
-                <TextAction key={`${at}-${choice.label}`} label={choice.label} tone={choice.destructive ? 'danger' : 'ink'} hitSlop={0} onPressIn={touchBegan} onPress={() => tapped(at)} />
-              )).reverse()}
+              <View>
+                {alsoChoices(request).map((choice, at) => (
+                  <TextAction key={`${at}-${choice.label}`} label={choice.label} tone={choice.destructive ? 'danger' : 'ink'} hitSlop={0} onPressIn={touchBegan} onPress={() => tapped(at)} />
+                ))}
+              </View>
               <InkButton label={request.confirmLabel} tone={request.destructive ? 'danger' : 'ink'} onPressIn={touchBegan} onPress={() => tapped('yes')} style={styles.stackInk} />
             </View>
           ) : (
@@ -342,19 +373,22 @@ export function ConfirmHost() {
             >
               <Text style={styles.cancel}>{request.cancelLabel ?? 'Cancel'}</Text>
             </Pressable>
-            {/* The other answers, between the two; laid in backwards, as the column is turned over. */}
-            {alsoChoices(request).map((choice, at) => (
-              <Pressable
-                key={`${at}-${choice.label}`}
-                accessibilityRole="button"
-                accessibilityLabel={choice.label}
-                onPressIn={touchBegan}
-                onPress={() => tapped(at)}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-              >
-                <Text style={[styles.action, choice.destructive && styles.danger]}>{choice.label}</Text>
-              </Pressable>
-            )).reverse()}
+            {/* The other answers, between the two, in a plain column of their own: drawn in order under the
+                action and read in order after Cancel, as on the no-boxes sheet (B keeps today's reading order). */}
+            {alsoChoices(request).length > 0 ? <View>
+              {alsoChoices(request).map((choice, at) => (
+                <Pressable
+                  key={`${at}-${choice.label}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={choice.label}
+                  onPressIn={touchBegan}
+                  onPress={() => tapped(at)}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.action, choice.destructive && styles.danger]}>{choice.label}</Text>
+                </Pressable>
+              ))}
+            </View> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={request.confirmLabel}
