@@ -826,6 +826,9 @@ export function NearbyMap(props: NearbyMapProps) {
     if (!soft) mapTimingNote(mapStatus === 'failed' ? 'failed' : 'finger');
     setBridgeUp(false);
     glideOff.current = false;
+    // A swipe from the edge begun before its page could hear it (its page drops what it is sent until it is ready): the
+    // card's look now, before its own pins go to it, or they came in on the page under the finger (simulator, Nov 30).
+    if (swipeLook.current) canvas.current?.cardLook(true, 0);
     if (!soft || still) { bridgeOff(); return; }
     const reveal = () => {
       bridgeShow.value = withTiming(0, { duration: BRIDGE_NAMES_MS }, (done) => { if (done) runOnJS(setBridgePic)(false); });
@@ -849,9 +852,15 @@ export function NearbyMap(props: NearbyMapProps) {
     // Nov 30), a jump.
     reveal();
     setSettling(true);
-    camMoved.current = true;
     const to = { center: start.center, zoom: start.zoom ?? CITY_ZOOM };
-    bridgeTimers.current.push(setTimeout(() => { if (glideOff.current) return; if (SIM_DRIVER) simLog('[move-in] settle'); mapTimingMark('settle', 'open'); canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0); }, SETTLE_AFTER_MS));
+    // (Not under a finger swiping it away, nor once Back has it: it stays on the card's view then.)
+    bridgeTimers.current.push(setTimeout(() => {
+      if (glideOff.current || swipeLook.current || closingNow.current) return;
+      if (SIM_DRIVER) simLog('[move-in] settle');
+      mapTimingMark('settle', 'open');
+      camMoved.current = true;
+      canvas.current?.ease(to.center, to.zoom, SETTLE_MS, 0);
+    }, SETTLE_AFTER_MS));
     bridgeTimers.current.push(setTimeout(() => { if (glideOff.current) return; showPins(); setSettling(false); }, SETTLE_AFTER_MS + SETTLE_MS + 40));
   };
   // Its own pins (every court and player) and its place names, in place of the card's.
@@ -859,7 +868,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const showPins = () => {
     if (pinsShown.current) return;
     pinsShown.current = true;
-    canvas.current?.names(true, 0);
+    // (Not while the card's look is on, for a swipe from the edge or Back: its names come back with its own look.)
+    if (!swipeLook.current && !closingNow.current) canvas.current?.names(true, 0);
     setCardPinsOn(false);
     mapTimingMark('filled', 'open');
     bridgeTimers.current.push(setTimeout(() => mapTimingFile('open'), 300));
