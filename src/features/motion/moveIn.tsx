@@ -41,9 +41,9 @@ export type Reach = 'off' | 'admins' | 'everyone';
 /** Community's map card grows into the full map. */
 export const MAP_ZOOM: Reach = 'off';
 /** A clip card grows into the full-screen reel. */
-export const CLIP_ZOOM: Reach = 'off';
+export const CLIP_ZOOM: Reach = 'admins';
 /** The main clip card on screen plays by itself (Discover's Posts, Community's activity), muted, looping. */
-export const FEED_AUTOPLAY: Reach = 'off';
+export const FEED_AUTOPLAY: Reach = 'admins';
 
 type Key = 'map' | 'clip' | 'autoplay';
 const asReach = (v: string | undefined): Reach | undefined => (v === 'off' || v === 'admins' || v === 'everyone' ? v : undefined);
