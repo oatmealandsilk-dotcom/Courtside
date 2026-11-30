@@ -162,9 +162,10 @@ function FindingBand({ width, radius }: { width: number; radius: number }) {
 /**
  * The Find Players card's Up to hit pill (top right of the card): "Up to hit", or while it is on,
  * "Up to hit · till 10pm" on green. Its width glides between the two, laid out from unseen copies
- * of both, so the words never squeeze; while it shuts, the green keeps its words until it has gone.
+ * of both, so the words never squeeze; while it shuts, the green keeps its words until it has gone. `onWidth` is told
+ * the width it comes to rest at (the card's label keeps clear of it: headingTweaks 1A).
  */
-export function UpToHitPill({ control }: { control: CheckInControl }) {
+export function UpToHitPill({ control, onWidth }: { control: CheckInControl; onWidth?: (width: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // Slipping out with the check-in zoom's grow: its quick moment (mapGrow).
@@ -179,9 +180,12 @@ export function UpToHitPill({ control }: { control: CheckInControl }) {
   const want = control.on ? onW : offW;
   // Its width rests as a plain style held by React (useRestLength): see restMotion.
   const w = useRestLength('width');
+  const onWidthNow = useRef(onWidth);
+  onWidthNow.current = onWidth;
   useEffect(() => {
     if (!want) return;
     const to = want + 2;
+    onWidthNow.current?.(to);
     if (w.target.current == null || m.reduce) w.jump(to);
     else if (to !== w.target.current) {
       if (control.on) w.glide(to, (t, done) => withSpring(t, WIDEN, done));

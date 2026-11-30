@@ -726,9 +726,10 @@ const QUIET_PAGES = 8;
  * day's newest of them falls in the feed's time order; a later page bringing more of that day adds to the same row.
  * The day is the one it was PLAYED (the session's own day), never the day it was posted: Saturday's match logged on
  * Monday is "played on Saturday", with Saturday's. Only a day still to come here (the player's clock a day ahead of
- * yours) falls back to the day it was posted.
+ * yours) falls back to the day it was posted. `startAt`: how many items go above the start block (START_AFTER, or the
+ * iPhone Community's place under the first picture: headingTweaks 4A).
  */
-export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false): Row[] {
+export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false, startAt = START_AFTER): Row[] {
   const out: Row[] = [];
   // Discover's Posts (`everything`): every post as a card (a photo, a clip's cover, a text post), in the order given.
   if (everything) {
@@ -750,7 +751,7 @@ export function galleryRows(posts: Post[], me: string | null | undefined, showSt
       r.posts.push(post);
     }
   }
-  if (showStart) out.splice(Math.min(START_AFTER, out.length), 0, { key: 'start', kind: 'start' });
+  if (showStart) out.splice(Math.min(startAt, out.length), 0, { key: 'start', kind: 'start' });
   // Under another of your rows, a row sits on a hairline rather than the band (once the start block is placed).
   return out.map((r, i): Row => (r.kind === 'own' && out[i - 1]?.kind === 'own' ? { ...r, joined: true } : r));
 }
@@ -773,6 +774,13 @@ interface GalleryFeedArgs {
   inPage?: boolean;
   /** Discover's Posts: every kind of post as a card, not sessions only, in the order given. */
   everything?: boolean;
+  /**
+   * The iPhone's Community (headingTweaks 4A, Nov 30, owner: "ppl u may know should be shown at least under the first
+   * activity with photo"): the follow block under the first item with a photo or clip, never above every picture.
+   */
+  startAfterPicture?: boolean;
+  /** With `startAfterPicture`: the posts are in (the store's own), so the follow block's place can be kept. */
+  postsIn?: boolean;
 }
 
 /**
@@ -781,13 +789,29 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
-  const rows = useMemo(() => galleryRows(posts, currentUserId, showStart, rollup, following, everything), [posts, currentUserId, showStart, rollup, following, everything]);
+  // `startAfterPicture` (headingTweaks 4A): the follow block after the first item with a picture, or after the 2nd as
+  // today when that picture comes sooner; with no picture among the items loaded, today's place. Kept once the posts are
+  // in, so a later page never moves it under the reader's thumb; a pull (reopen) places it again.
+  const startPlaced = useRef<number | null>(null);
+  const [startEpoch, setStartEpoch] = useState(0);
+  const pictureStart = startAfterPicture && showStart && !everything;
+  const rows = useMemo(() => {
+    if (!pictureStart) return galleryRows(posts, currentUserId, showStart, rollup, following, everything);
+    let at = startPlaced.current;
+    if (at === null) {
+      const bare = galleryRows(posts, currentUserId, false, rollup, following);
+      const first = bare.findIndex((r) => r.kind === 'post');
+      at = first < 0 ? START_AFTER : Math.max(START_AFTER, first + 1);
+      if (postsIn && bare.length) startPlaced.current = at;
+    }
+    return galleryRows(posts, currentUserId, true, rollup, following, false, at);
+  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, startEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
   const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
@@ -919,7 +943,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   /** The end of the list reached: the next page, unless a run of quiet pages stopped it (then the row's tap asks). */
   const onEnd = useCallback(() => { if (!stalledRef.current) loadMore(); }, [loadMore]);
   /** A pull brought the newest again: the run's count starts over. */
-  const reopen = useCallback(() => { tries.current = 0; stalledRef.current = false; setStalled(false); }, []);
+  const reopen = useCallback(() => {
+    tries.current = 0; stalledRef.current = false; setStalled(false);
+    // The follow block placed again from the fresh load (headingTweaks 4A only: kept nowhere else).
+    if (startPlaced.current !== null) { startPlaced.current = null; setStartEpoch((x) => x + 1); }
+  }, []);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
@@ -1216,7 +1244,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, sim = 'homeclip' }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, sim = 'homeclip' }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -1230,11 +1258,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   slots: FeedSlot[];
   /** Discover's Posts: every kind of post as a card (galleryRows' `everything`). */
   everything?: boolean;
+  /** The follow block under the first item with a picture (the iPhone's Community, headingTweaks 4A). */
+  startAfterPicture?: boolean;
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);

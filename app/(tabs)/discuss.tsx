@@ -39,6 +39,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
+import { HEADING_NO_FACES, HEADING_NO_GAP, PYMK_AFTER_PICTURE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -642,7 +643,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
   // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
   // where the activity starts in the page (`feedTop`, from the column's top).
-  const headingFoot = Math.max(0, barTop - HEAD_GAP);
+  // (headingTweaks 3A, Nov 30, owner: "too much gap before the photos activity start showing": none. Scrolled, that
+  // ground was an empty band the bar's height between the heading and the first activity; now the activity starts right
+  // under the heading, the column's own gap between, and at rest the first activity simply sits under the glass bar.)
+  const headingFoot = HEADING_NO_GAP ? 0 : Math.max(0, barTop - HEAD_GAP);
   const [feedTop, setFeedTop] = useState(0);
   const feedTopRef = useRef(0);
   feedTopRef.current = feedTop;
@@ -1196,7 +1200,9 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   const start = useMemo(() => follow ?? (showStart ? <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={sessions} shown={startShown} onTop /> : null), [follow, showStart, nearCount, sessions, startShown]);
   // The posts are in: the store's own, not just the phone's copy from last time (the page's rows past them can show).
   const postsIn = ready && (remoteLoaded || !isSupabaseConfigured);
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots });
+  // People you may know under the first activity with a photo or clip (headingTweaks 4A; only People you may know, never
+  // the new player's "Follow more players", which keeps its place).
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
@@ -1245,7 +1251,8 @@ function FeedHeading({ onPress, onLayout }: { onPress: () => void; onLayout: (e:
       onPress={onPress}
       style={({ pressed }) => [styles.feedHeading, pressed && { opacity: PRESS_DIM }]}
     >
-      {faces.length ? (
+      {/* (headingTweaks 2A, Nov 30, owner: "The bottom is too many circle looking": the words alone, no faces.) */}
+      {faces.length && !HEADING_NO_FACES ? (
         <View style={styles.headingFaces}>
           {faces.map((u, i) => <View key={u.id} style={[styles.headingFace, i > 0 && styles.headingFaceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></View>)}
         </View>

@@ -69,6 +69,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
 import type { CheckInControl } from '@/features/players/useLocationToggle';
 import { UpToHitPill, UpToHitRound } from '@/components/map/UpToHit';
+import { LABEL_MIDDLE } from '@/features/community/headingTweaks';
 import { formatSpotMiles } from '@/features/players/geo';
 import type { MapVisibility } from '@/data/types';
 import type { FoundPlace } from '@/features/places/geocode';
@@ -1778,6 +1779,11 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
   );
 }
 
+/** The card's label (PreviewOverlay's `label`): how far in from the card's edge it sits, as Up to hit does. */
+const LABEL_EDGE = 12;
+/** headingTweaks 1A: the least gap between the label in the middle and Up to hit. */
+const LABEL_CLEAR = 8;
+
 /**
  * The thin edge in the map's ground colour on the card's city words. A
  * browser draws it as a tight ring of three short shadows, close to a map
@@ -1833,6 +1839,22 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
     : count ? `${count} ${count === 1 ? 'friend' : 'friends'} around`
       : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play` : '';
   const small = label && !chip;
+  // headingTweaks 1A (Nov 30, owner: "Raleigh should be in the middle on the map"): the label in the top MIDDLE, Up to
+  // hit's width (and a gap) kept clear on BOTH sides so it stays centred and never meets the pill. The town with its
+  // words when that fits there, the town alone when only that does; when even the town alone would not (a long name,
+  // larger text, or while you're up: "Up to hit · till 10pm" reaches past the middle on every iPhone), today's place,
+  // top left. Drawn once all of it is measured (the card, the pill, both wordings), so it never shows in one place first.
+  const middleAsked = small && LABEL_MIDDLE;
+  const [cardW, setCardW] = useState(0);
+  const [pillW, setPillW] = useState(0);
+  const [fullW, setFullW] = useState(0);
+  const [placeW, setPlaceW] = useState(0);
+  const fullWords = labelWords ? `${labelPlace} · ${labelWords}` : labelPlace;
+  const side = LABEL_EDGE + (checkIn ? pillW + LABEL_CLEAR : 0);
+  const room = cardW - 2 * side;
+  const measured = cardW > 0 && fullW > 0 && placeW > 0 && (!checkIn || pillW > 0);
+  const fitsFull = fullW <= room;
+  const middle = middleAsked && measured && !pillWide && (fitsFull || placeW <= room);
   const weatherChip = weather ? (
     <View style={styles.previewChip}>
       <Ionicons name={weather.icon as keyof typeof Ionicons.glyphMap} size={13} color={colors.text} />
@@ -1841,7 +1863,27 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
   ) : null;
   return (
     <>
-      {small ? (
+      {small && middleAsked ? (
+        <>
+          {/* What the middle has to fit in: the card's width, and each wording's width (unseen copies, free of the card). */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setCardW(Math.floor(e.nativeEvent.layout.width))} />
+          <View pointerEvents="none" style={styles.labelMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <View style={styles.label} onLayout={(e) => setFullW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{fullWords}</Text>
+            </View>
+            <View style={styles.label} onLayout={(e) => setPlaceW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelPlace}</Text>
+            </View>
+          </View>
+        </>
+      ) : null}
+      {small && middle ? (
+        <Animated.View pointerEvents="none" style={[styles.labelSpotMiddle, { left: side, right: side }, labelAway]}>
+          <MapGlass radius={radius.pill} dense style={styles.label}>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{fitsFull ? fullWords : labelPlace}</Text>
+          </MapGlass>
+        </Animated.View>
+      ) : small && (!middleAsked || measured) ? (
         <Animated.View pointerEvents="none" style={[styles.labelSpot, pillWide && styles.labelSpotNarrow, labelAway]}>
           <MapGlass radius={radius.pill} dense style={styles.label}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.labelText}>{labelWords ? `${labelPlace} · ${labelWords}` : labelPlace}</Text>
@@ -1883,7 +1925,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           {copy ? null : <View pointerEvents="none" style={styles.previewPulse}><TipPulse where="card" size={32} /></View>}
           {/* The Up to hit pill (Oct 27, the owner's pick: "Up to hit"; migration 189): "Up to hit", or while it is on,
               "Up to hit · till 10pm" on green (a tap turns it off). UpToHit: it springs to its words as the green sweeps in. */}
-          <UpToHitPill control={checkIn} />
+          <UpToHitPill control={checkIn} onWidth={middleAsked ? setPillW : undefined} />
           {copy ? null : <>
             <HideTip where="card" style={{ top: 52, right: 8 }} />
             <UpToHitTip ready={uthTip && !checkIn.on && !checkIn.busy} span={checkIn.span} />
@@ -2336,8 +2378,11 @@ const styleDefinitions = StyleSheet.create({
   previewBar: { position: 'absolute', left: 10, right: 30, bottom: 10, alignSelf: 'auto' },
   previewWeather: { position: 'absolute', left: 12, bottom: 12 },
   // The iPhone's Community map: its one small label, top left (Up to hit is top right), as tall as the pill beside it.
-  labelSpot: { position: 'absolute', left: 12, top: 12, maxWidth: '62%', zIndex: 10 },
+  labelSpot: { position: 'absolute', left: LABEL_EDGE, top: 12, maxWidth: '62%', zIndex: 10 },
   labelSpotNarrow: { maxWidth: '40%' },
+  // headingTweaks 1A: the label in the top middle, between Up to hit's room on either side (left and right set inline).
+  labelSpotMiddle: { position: 'absolute', top: 12, alignItems: 'center', zIndex: 10 },
+  labelMeasure: { position: 'absolute', left: 0, top: 0, width: 2000, alignItems: 'flex-start', opacity: 0 },
   label: { height: 32, justifyContent: 'center', paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   labelText: { ...typography.smallStrong, color: colors.text },
   previewChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
