@@ -5,7 +5,7 @@ import { AppState, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowD
 import { Image as PhotoImage } from 'expo-image';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { File, Paths } from 'expo-file-system';
-import Reanimated, { Easing, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeOut, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,7 +14,7 @@ import { CardStage } from '@/components/map/CardStage';
 import { warmMapEngine } from '@/components/map/engineCopy';
 import { MapCanvas, type CanvasMarker, type MapCanvasHandle, type MapLoadStatus, type MapVeil } from '@/components/map/MapCanvas';
 import { MAP_LOADING, softShotAllowed, MAP_REVEAL_MS, MapCardFailed, MapCardLoading, MapLoadPill } from '@/components/map/MapLoadState';
-import { cardCaptureBroken, cardHint, hasCardShot, hashText, loadCardShots, peekCardShot, peekPlaceShot, saveCardShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
+import { MIN_SHOT_BYTES, cardCaptureBroken, cardHint, hasCardShot, hashText, loadCardShots, peekCardShot, peekPlaceShot, saveCardShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
 import { CARD_HEIGHT, CARD_ZOOM, liftedCenter, onCard } from '@/components/map/cardFit';
 import { STYLE, cardLook, lookFor } from '@/components/map/look';
@@ -53,8 +53,8 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
-import { useIsFocusedLater } from '@/lib/useIsFocused';
-import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, useMapZoom } from '@/features/motion/moveIn';
+import { useIsFocusedLater, useIsFocusedNow } from '@/lib/useIsFocused';
+import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, moveInLinked, useMapZoom } from '@/features/motion/moveIn';
 import { handMapMoveIn, mapMiddle } from '@/features/players/mapMoveIn';
 import { colors, radius, spacing } from '@/theme';
 
@@ -732,9 +732,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // Moved in from the Community card (Apple's zoom): until the page has landed and its streets have drawn, the card's own
   // picture over its middle (where the card lines up) on the map's paper, so the move starts on exactly the card and nothing
   // pops in under it; then that picture dissolves (a leaf layer: never a parent of the buttons) and the buttons slide in.
-  // Shrinking away (Back, or a swipe from the edge), the card's picture comes back over the middle first, so it lands in
-  // the card as the card; the paper round it never does (the map stays on show round it: a swipe from the edge let go part
-  // way must not have blanked the map meanwhile, simulator proof, Nov 30).
+  // Shrinking away, it shrinks as the map it is (with Back, the page has left the app's hands before iOS shrinks it), into
+  // the card's own picture (closeShot); a swipe from the edge: below (moveSwipe).
   const moveSteady = props.moveSteady !== false;
   const [moveLanded, setMoveLanded] = useState(false);
   const [moveLate, setMoveLate] = useState(false);
@@ -754,13 +753,26 @@ export function NearbyMap(props: NearbyMapProps) {
     return () => clearTimeout(t);
   }, [moveLanded]);
   const moveDrawn = mapStatus === 'painted' || mapStatus === 'failed' || moveLate;
+  // A swipe from the edge brings no picture back: under a finger the page may be let go, and iOS says so only once it has
+  // settled back (half a second on), so the picture lay over a map that had moved on under it, a hard seam across the
+  // streets (review, Nov 30). A close the app hears before the page goes (never a finger's) still brings it back, and
+  // should the page ever be at rest again after that, it goes at once.
+  const moveSwipe = props.moveSwipe === true;
+  const moveClosed = useRef(false);
   useEffect(() => {
     if (!moveIn) return;
-    if (moveSteady && moveLanded && moveDrawn) {
+    if (moveSteady && moveClosed.current) {
+      moveClosed.current = false;
+      cancelAnimation(moveCover);
+      moveCover.value = 0;
+    } else if (moveSteady && moveLanded && moveDrawn) {
       moveCover.value = withTiming(0, { duration: MOVE_COVER_OUT_MS });
       movePaper.value = withTiming(0, { duration: MOVE_COVER_OUT_MS });
-    } else if (!moveSteady && moveLanded) moveCover.value = withTiming(1, { duration: MOVE_COVER_IN_MS });
-  }, [moveIn, moveSteady, moveLanded, moveDrawn]); // eslint-disable-line react-hooks/exhaustive-deps
+    } else if (!moveSteady && moveLanded && !moveSwipe) {
+      moveClosed.current = true;
+      moveCover.value = withTiming(1, { duration: MOVE_COVER_IN_MS });
+    }
+  }, [moveIn, moveSteady, moveLanded, moveDrawn, moveSwipe]); // eslint-disable-line react-hooks/exhaustive-deps
   // Timed from the moment the push-in started (the moment you were found), not from this page opening.
   useEffect(() => {
     if (!growFrom || growFrom.v7) return undefined;
@@ -1117,6 +1129,42 @@ export function NearbyMap(props: NearbyMapProps) {
     }, 1200);
     return () => clearInterval(t);
   }, [expanded, keepNone, cardUp, drawn, coverGone, key, markerHash]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Moving in (MAP_ZOOM): what grows out of the card must be the card's own picture, never a blank page (simulator proof,
+  // Nov 30, the reel). When no kept picture is exactly what the card shows (Only me or a teen who has not chosen, whose
+  // card keeps nothing on this device; a card on your own spot or with your own pin; an old one), a picture of the card
+  // as it shows now is taken and held in memory only, never stored: let go with the card, and taken again whenever what
+  // it shows changes. With none yet (a tap in its first moment), the card opens the full map as before (openCard).
+  const memShot = useRef<{ sig: string; uri: string } | null>(null);
+  const memSig = `${theme}|${lookSig}|${view.center.lat.toFixed(5)},${view.center.lng.toFixed(5)}|${cardWidth}x${cardHeight ?? HEIGHT}@${scale}|${lock ?? 'open'}|${still ? 1 : 0}|${markerHash}`;
+  const memSigNow = useRef(memSig);
+  memSigNow.current = memSig;
+  const keptCard = !keepNone && !!key && hasCardShot(key, 'card', markerHash);
+  // On show this very moment (never once a page has started to cover it: a map page under another draws nothing, and
+  // its picture came out black, simulator proof, Nov 30), before and after the picture is taken.
+  const shownNow = useIsFocusedNow();
+  const shownNowRef = useRef(shownNow);
+  shownNowRef.current = shownNow;
+  useEffect(() => {
+    if (expanded || !growsHere || !onExpand || !mapZoom || !moveInLinked('map') || keptCard || !cardUp || !drawn || !coverGone) return undefined;
+    if (memShot.current?.sig === memSig) return undefined;
+    let tries = 0;
+    const t = setInterval(() => {
+      tries += 1;
+      if (tries > 8) { clearInterval(t); return; }
+      if (!shownNowRef.current || !inViewNow() || curtainState() !== 'down' || !mapBox.current || cardCaptureBroken()) return;
+      clearInterval(t);
+      const sig = memSig;
+      captureRef(mapBox.current, { format: 'jpg', quality: 0.9, result: 'data-uri' })
+        .then((uri) => {
+          // Still what the card shows, still on show, and not blank (a blank photograph is a few kilobytes).
+          const ok = sig === memSigNow.current && shownNowRef.current && inViewNow() && (uri.length - uri.indexOf(',') - 1) * 0.75 >= MIN_SHOT_BYTES;
+          if (ok) memShot.current = { sig, uri };
+          if (SIM_DRIVER) simLog(`[move-in] card picture in memory ${ok ? 'kept' : 'dropped'} ${Math.round(uri.length * 0.75 / 1024)} KB`);
+        })
+        .catch(() => undefined);
+    }, 1200);
+    return () => clearInterval(t);
+  }, [expanded, growsHere, mapZoom, keptCard, cardUp, drawn, coverGone, memSig, shownNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the card was, for next time (mapModel's hint): only a centre from a real fix.
   useEffect(() => {
     if (!expanded && !keepNone && cardUp && place.locationOn && place.at && model.city && !model.cityExact) setCardHint(me.id, { lat: model.city.lat, lng: model.city.lng, name: cityName });
@@ -1222,15 +1270,24 @@ export function NearbyMap(props: NearbyMapProps) {
       if (!mapZoom) { onExpand(); return true; }
       // Never on top of Up to hit's own move (v7), nor twice from one double tap.
       if (v7Flying() || Date.now() - movedAt.current < 1000) return false;
+      // What the card shows now, pins and all: the picture kept for exactly this, or the one held in memory (memShot).
+      // A streets-only picture would drop the pins as the move starts, and none at all would grow a blank page: then the
+      // full map opens as before (review, Nov 30).
+      const kept = key && !keepNone ? peekCardShot(key, markerHash) : null;
+      const shot = kept?.kind === 'card' ? kept.uri : memShot.current?.sig === memSig ? memShot.current.uri : null;
+      if (!shot) {
+        if (SIM_DRIVER) simLog('[move-in] map tap: no picture of the card yet, opens as before');
+        onExpand();
+        return false;
+      }
       movedAt.current = Date.now();
-      // What the card shows now: the full map opens on exactly that (its picture too, if one is kept for this look).
-      const shot = key && !keepNone ? peekCardShot(key, markerHash) : null;
-      handMapMoveIn({ center: view.center, zoom: CARD_ZOOM, w: cardWidth, h: cardH, shot: shot?.uri ?? null });
-      moveShot.current = shot?.uri ?? null;
+      // The full map opens on exactly what the card shows, its picture over the middle until its own streets have drawn.
+      handMapMoveIn({ center: view.center, zoom: CARD_ZOOM, w: cardWidth, h: cardH, shot });
+      moveShot.current = shot;
       frozen.current = true;
       frozenCovered.current = false;
       setTimeout(() => { if (!frozenCovered.current) unfreeze(); }, FREEZE_UNUSED_MS);
-      if (SIM_DRIVER) simLog(`[move-in] map tap zoom=${zoom ? 1 : 0} shot=${shot?.kind ?? 'none'}`);
+      if (SIM_DRIVER) simLog(`[move-in] map tap zoom=${zoom ? 1 : 0} shot=${kept?.kind === 'card' ? 'card' : 'memory'}`);
       // On an iPhone without Apple's zoom: a quick fade (moveInAnimation), never the slide. With it, the card's Link opens it.
       if (!zoom) router.push({ pathname: '/map', params: { [MOVE_IN_PARAM]: '1' } });
       return true;

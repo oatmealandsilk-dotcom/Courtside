@@ -14,7 +14,8 @@ import { useApp } from '@/store/AppContext';
 import { colors } from '@/theme';
 import { endGrow, takeGrowPlan } from '@/features/players/mapGrow';
 import { takeMapMoveIn } from '@/features/players/mapMoveIn';
-import { MOVE_IN_PARAM, useMoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
+import { MOVE_IN_PARAM, MoveInEdge, useMoveInPhase } from '@/features/motion/moveIn';
+import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 
 /** The community map as the whole page: tiles edge to edge, the controls laid over them. */
 export default function MapScreen() {
@@ -36,8 +37,8 @@ export default function MapScreen() {
   // back (panning the map never does); its pins come in as one wave once it has landed, never part way through the move.
   const moved = params[MOVE_IN_PARAM] === '1';
   const [moveIn] = useState(() => (moved ? takeMapMoveIn() : null));
-  useMoveInEdge();
-  const moveSteady = useMoveInSteady(moved);
+  const { steady: moveSteady, swiping: moveSwipe } = useMoveInPhase(moved);
+  useEffect(() => { if (SIM_DRIVER && moved) simLog(`[move-in] map steady ${moveSteady ? 1 : 0}${moveSwipe ? ' swipe' : ''}`); }, [moveSteady, moveSwipe, moved]);
   const [moveLanded, setMoveLanded] = useState(!moved);
   useEffect(() => { if (moveSteady) setMoveLanded(true); }, [moveSteady]);
   // Opened by the Community card growing into it (the check-in zoom, mapGrow): it opened with no slide, starting
@@ -75,8 +76,9 @@ export default function MapScreen() {
   const holdPins = sheetUp || (mapLive === null && !waited) || !moveLanded;
   return (
     <View style={{ flex: 1, backgroundColor: grown ? colors.bgElevated : 'transparent' }}>
+      <MoveInEdge />
       {currentUser ? (
-        <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} />
+        <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} moveSwipe={moveSwipe} />
       ) : (
         <EmptyState inset title="Log in to see who is around" />
       )}

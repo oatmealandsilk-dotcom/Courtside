@@ -170,11 +170,12 @@ function RootStack() {
       <Stack.Screen name="map" options={({ route }) => (movedIn(route.params) ? { animation: moveInAnimation(instantExit, mapZoomOn()) } : mapScreenOptions(route.params))} />
       {/* A clip card's full-screen reel: moves in from the card (Apple's zoom, moveIn) when its switch is on; as any page
           otherwise. A tab tapped from it after it moved in: iOS still runs its own close for a page opened with the zoom
-          (with the card off screen, a slide), whatever the stack's animation says; so the page is see-through as it goes
-          (app/reel.tsx), gone at once to the eye, as every page. */}
+          (with the card off screen, a slide), whatever the stack's animation says; so the page goes see-through as it is
+          taken away (app/reel.tsx), gone at once to the eye, as every page. Its screen is see-through all along for that
+          (the reel draws its own black ground), so nothing of the screen has to change in the moment it goes. */}
       <Stack.Screen name="reel" options={({ route }) => {
         const moved = movedIn(route.params) && clipZoomOn();
-        return { animation: moveInAnimation(instantExit, moved), ...(moved && instantExit ? { contentStyle: { backgroundColor: 'transparent' } } : null) };
+        return { animation: moveInAnimation(instantExit, moved), ...(moved && Platform.OS === 'ios' ? { contentStyle: { backgroundColor: 'transparent' } } : null) };
       }} />
       {/* Edit Profile always slides away to the right, however you leave it (Oct 5, owner: it sometimes just vanished
           when a tab was tapped, and slid when Back or Save was used). */}

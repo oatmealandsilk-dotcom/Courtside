@@ -1,8 +1,12 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { use, useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Link, useNavigation, usePreventZoomTransitionDismissal, type Href } from 'expo-router';
+import { Link, useNavigation, usePreventZoomTransitionDismissal, useRoute, type Href } from 'expo-router';
+// expo-router's own record of the zoom a page was opened with (not exported from its index): read only to know when that
+// zoom is wired (`hasEnabler`), so the edge-only rule below is set once it can take (MoveInEdge).
+import { ZoomTransitionTargetContext } from 'expo-router/build/link/zoom/zoom-transition-context';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 
 /*
  * "Move in" (Nov 30, owner: "when you tap in it shouldn't swipe to the side it should move in", "Tapping the map should
@@ -115,6 +119,8 @@ type Align = { x: number; y: number; width: number; height: number };
  * With the switch 'off', nothing of this is drawn at all: the pressable exactly as before.
  */
 const linked = (kind: 'map' | 'clip') => ZOOM_CAPABLE && REACH[kind] !== 'off';
+/** Whether taps of this kind can move in on this phone at all (the Link is drawn): what is got ready for a move goes by this. */
+export const moveInLinked = linked;
 
 /**
  * The pressable as a Link hands it its props (Slot): a flat style (Slot cannot merge a list of styles), its own role, so
@@ -195,35 +201,82 @@ let closingUntil = 0;
 export const moveInSwallowsTap = (): boolean => closing > 0 || Date.now() < closingUntil;
 const TAP_AFTER_CANCEL_MS = 400;
 
+/** A moved-in page's moment: at rest, or moving; and when moving to close, whether a finger is doing it (a swipe from the edge). */
+export interface MovePhase { steady: boolean; swiping: boolean }
+const AT_REST: MovePhase = { steady: true, swiping: false };
+const MOVING: MovePhase = { steady: false, swiping: false };
+const SWIPED: MovePhase = { steady: false, swiping: true };
+
 export function useMoveInSteady(on: boolean): boolean {
+  return useMoveInPhase(on).steady;
+}
+
+/**
+ * useMoveInSteady's answer, and whether a close under way is a finger's (iOS started it, the page still in its stack: a
+ * swipe from the edge, which may yet be let go) rather than the app's (Back: the page already out of its stack).
+ */
+export function useMoveInPhase(on: boolean): MovePhase {
   const navigation = useNavigation();
-  const [steady, setSteady] = useState(!on);
+  const route = useRoute();
+  const [phase, setPhase] = useState<MovePhase>(on ? MOVING : AT_REST);
   useEffect(() => {
+    const setSteady = (v: boolean) => setPhase(v ? AT_REST : MOVING);
     if (!on) { setSteady(true); return undefined; }
     type Listen = (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void;
     const listen = (navigation as unknown as { addListener?: Listen }).addListener;
     if (!listen) { setSteady(true); return undefined; }
+    // Landed once: from then on, a page over it opening or closing is not this page moving (iOS tells this page "closing"
+    // as a page is pushed over it, and "opening" as that page goes: the full map's player or court page, a reel's author).
+    let landed = false;
+    const land = () => { landed = true; setSteady(true); };
     let fallback: ReturnType<typeof setTimeout> | null = null;
-    const settle = (ms: number) => { if (fallback) clearTimeout(fallback); fallback = setTimeout(() => { fallback = null; setSteady(true); }, ms); };
+    const settle = (ms: number) => { if (fallback) clearTimeout(fallback); fallback = setTimeout(() => { fallback = null; land(); }, ms); };
+    // Where this page is in its stack: covered (another page over it), on top (a close iOS started: a swipe), or gone
+    // (a close the app started: Back).
+    const where = (): 'covered' | 'top' | 'gone' => {
+      try {
+        const routes = (navigation as unknown as { getState?: () => { routes?: { key: string }[] } }).getState?.()?.routes ?? [];
+        const at = routes.findIndex((r) => r.key === route.key);
+        return at < 0 ? 'gone' : at < routes.length - 1 ? 'covered' : 'top';
+      } catch { return 'gone'; }
+    };
     let mine = false;
     const closed = (after: number) => { if (mine) { mine = false; closing = Math.max(0, closing - 1); } closingUntil = Math.max(closingUntil, Date.now() + after); };
     const offs = [
       listen.call(navigation, 'transitionStart', (e) => {
-        setSteady(false);
-        if (!e?.data?.closing) settle(900);
-        else if (!mine) { mine = true; closing += 1; }
+        if (e?.data?.closing) {
+          const at = where();
+          if (at === 'covered') return;
+          setPhase(at === 'top' ? SWIPED : MOVING);
+          if (!mine) { mine = true; closing += 1; }
+        } else if (!landed) { setSteady(false); settle(900); }
       }),
-      listen.call(navigation, 'transitionEnd', (e) => { if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; setSteady(true); } else closed(0); }),
+      listen.call(navigation, 'transitionEnd', (e) => {
+        if (!e?.data?.closing) { if (fallback) clearTimeout(fallback); fallback = null; land(); }
+        else if (mine) closed(0);
+      }),
       listen.call(navigation, 'gestureCancel', () => { setSteady(true); closed(TAP_AFTER_CANCEL_MS); }),
     ];
     // In case it never says it has landed (opened without a transition): a moment, then at rest.
     settle(900);
     return () => { if (fallback) clearTimeout(fallback); offs.forEach((off) => off?.()); closed(0); };
-  }, [on, navigation]);
-  return steady;
+  }, [on, navigation, route.key]);
+  return phase;
 }
 
-/** On a page that moves in: the swipe that closes it starts only at the left edge (nothing elsewhere, never a pan or a page swipe). */
-export function useMoveInEdge() {
+/**
+ * On a page that moves in: the swipe that closes it starts only at the left edge (nothing elsewhere: never a pan or a
+ * pinch of the map, never a page swipe or a swipe down in the reel). Drawn anywhere in the page; nothing on a page opened
+ * any other way. expo-router's rule (usePreventZoomTransitionDismissal) is set from here only once the page's zoom is
+ * wired (`hasEnabler`): called in the page itself it runs first, finds no zoom yet and is never run again, leaving iOS's
+ * own closes on (a swipe down, a pinch: review, Nov 30).
+ */
+export function MoveInEdge() {
+  const target = use(ZoomTransitionTargetContext);
+  return target?.hasEnabler ? <EdgeOnly /> : null;
+}
+function EdgeOnly() {
   usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: { maxX: EDGE } });
+  useEffect(() => { if (SIM_DRIVER) simLog(`[move-in] edge only (maxX ${EDGE})`); }, []);
+  return null;
 }

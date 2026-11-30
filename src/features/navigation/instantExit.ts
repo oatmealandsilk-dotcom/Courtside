@@ -15,6 +15,9 @@ export function setInstantExit(next: boolean) {
   listeners.forEach((fn) => fn());
 }
 
+/** Whether it is on now (read at the moment a page is taken away: app/reel.tsx). */
+export const instantExitNow = (): boolean => on;
+
 export function useInstantExit(): boolean {
   return useSyncExternalStore(
     (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },

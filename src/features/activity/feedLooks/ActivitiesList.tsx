@@ -551,6 +551,37 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
   );
 });
 
+/** A card that was not playing, back on show after the reel it grew into: the reel's frame dissolves into its cover. */
+const REEL_BACK_OUT = FadeOut.duration(200);
+/** ...and one whose reel never opened lets go of this after this long. */
+const REEL_BACK_UNUSED_MS = 3000;
+
+/**
+ * A clip card that was not playing when it was tapped (autoplay off, not the main card, or tapped before it started),
+ * while the reel it grew into is up: the reel's own player shown in it (as CardClip's back view, with no player of its
+ * own: nothing more is loaded), so the shrink back lands on exactly the reel's frame, never the card's cover (the clip's
+ * first moment) and then a jump (review, Nov 30). Put in at the tap, with the reel's opening (a view put in as the reel
+ * shrinks back stops Apple's shrink); once the reel has landed back in the card, it dissolves into the cover, well before
+ * the reel's player is let go (RELEASE_LATER_MS).
+ */
+function ReelBack({ post, onGone }: { post: Post; onGone: () => void }) {
+  const [from, setFrom] = useState<VideoPlayer | null>(null);
+  useEffect(() => onClipPlaying((uri, p) => { if (uri === post.videoUrl && reelCovers(post.id)) setFrom(p); }), [post.id, post.videoUrl]);
+  const covers = useSyncExternalStore(onReelOpenChange, () => reelCovers(post.id), () => false);
+  const seen = useRef(false);
+  useEffect(() => {
+    if (covers) { seen.current = true; return undefined; }
+    if (seen.current) { onGone(); return undefined; }
+    const t = setTimeout(onGone, REEL_BACK_UNUSED_MS);
+    return () => clearTimeout(t);
+  }, [covers]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Reanimated.View exiting={REEL_BACK_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <VideoView player={from} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+    </Reanimated.View>
+  );
+}
+
 /**
  * Where, on the reel's screen (W x H), the part of the clip a card shows lies: the clip as the reel draws it (filling the
  * screen, or a landscape clip's band across it; the author's crop on top), then the card's 4:5 window from its middle,
@@ -666,8 +697,13 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
     };
     // Not moving in for this person: the reel opens exactly as before.
     if (!zoomNow && !zoom) { carry(); onOpenClip(post.id); return true; }
-    return onTapClip(post.id, zoomNow, zoom, carry);
+    const ok = onTapClip(post.id, zoomNow, zoom, carry);
+    // Moving in from a card with no player of its own: it shows the reel's, for the shrink back (ReelBack).
+    if (ok && zoomNow && playNow.current === 0 && Platform.OS === 'ios') setReelBack(true);
+    return ok;
   };
+  const [reelBack, setReelBack] = useState(false);
+  const reelBackGone = useCallback(() => setReelBack(false), []);
   const caption = post.body?.trim().replace(/\s+/g, ' ') ?? '';
   const nearLine = near ? <View style={styles.near}><NearYouTag user={author} /></View> : null;
   const captionView = (lines: number) => caption ? (
@@ -703,7 +739,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
             <Media post={post} stand={stand} bare={ig} onAspect={zoom ? setAspect : undefined} />
-            {play ? <CardClip ref={clipRef} post={post} live={play === 2} /> : null}
+            {play ? <CardClip ref={clipRef} post={post} live={play === 2} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
           </Pressable>
         </ZoomPress>
       ) : (

@@ -103,4 +103,6 @@ export interface NearbyMapProps {
   moveIn?: MapMoveIn | null;
   /** With `moveIn`: the page is at rest (not opening, not shrinking back, not being swiped back): its buttons in, the picture away once drawn. */
   moveSteady?: boolean;
+  /** With `moveIn`: closing under a finger (a swipe from the edge, which may yet be let go), not by Back. */
+  moveSwipe?: boolean;
 }
