@@ -19,6 +19,7 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
+import { openPost } from '@/features/navigation/openPost';
 
 /** Everything the player has bookmarked: clips and posts, plus discussions. */
 export default function Saved() {
@@ -72,7 +73,7 @@ export default function Saved() {
                   key={post.id}
                   accessibilityRole="link"
                   accessibilityLabel={`Open ${video ? 'video' : 'post'} by ${author?.name ?? 'a player'}: ${post.body}`}
-                  onPress={() => router.push(`/post/${post.id}`)}
+                  onPress={() => openPost(post)}
                   style={({ pressed }) => [styles.tile, { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}
                 >
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}>

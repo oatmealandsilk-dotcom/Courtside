@@ -1,12 +1,13 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Field } from '@/components/ui';
 import { PLACES, searchPlaces } from '@/data/locations';
 import { searchCitiesRemote, type CityHit } from '@/features/places/search';
 import { useApp } from '@/store/AppContext';
+import { currentKeyboardHeight, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -24,6 +25,33 @@ const matchLength = (name: string, typed: string) => {
 };
 
 type At = { lat: number; lng: number };
+/** The most places offered at once. */
+const MOST = 6;
+
+/**
+ * The places under the box. On a phone, no taller than `cap` (the room between
+ * the box and the keyboard): any that do not fit scroll inside it, so the page
+ * never has to push the box out of sight to show them all. The website draws
+ * them as before.
+ */
+function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode }) {
+  const [tall, setTall] = useState(0);
+  if (Platform.OS === 'web') return <>{children}</>;
+  const scrolls = cap != null && tall > cap + 0.5;
+  return (
+    <ScrollView
+      style={cap != null ? { maxHeight: cap } : undefined}
+      scrollEnabled={scrolls}
+      showsVerticalScrollIndicator={scrolls}
+      alwaysBounceVertical={false}
+      nestedScrollEnabled
+      keyboardShouldPersistTaps="handled"
+      onContentSizeChange={(_w, h) => setTall(h)}
+    >
+      {children}
+    </ScrollView>
+  );
+}
 export function LocationField({ value, onChange, onSettle, row = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
@@ -52,15 +80,44 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
   const options = useMemo<CityHit[]>(() => {
     const local = searchPlaces(value).map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }));
     const names = new Set(local.map((p) => p.name.toLowerCase()));
-    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value).slice(0, 6);
+    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value).slice(0, MOST);
   }, [value, remote]);
   const showDetected = locationEnabled && detectedLocation && detectedLocation !== value;
+  // As the places open under the box (sweep, Nov 30: they were left behind the keys), the page lifts the box
+  // far enough for all of them under it, but never past the page's top: the box being typed in stays in sight
+  // (Nov 29, owner: "When I tap the box I should be able to see what I'm typing"). The places then fit
+  // themselves into the room left above the keys and scroll inside it. Once as they open, never as their count
+  // changes while typing (the world's towns arriving moved the page each time), and again only if the keys
+  // change height. A phone only: a browser scrolls its own page.
+  const reveal = useRevealOnFocus();
+  const head = useRef<View>(null);
+  const rowTall = useRef(0);
+  const [room, setRoom] = useState<number | undefined>(undefined);
+  const open = focused && options.length > 0;
+  const openNow = useRef(open);
+  openNow.current = open;
+  useEffect(() => {
+    if (!open || Platform.OS === 'web') return undefined;
+    const ask = () => reveal(head.current, {
+      want: () => MOST * (rowTall.current || (row ? 44 : 46)),
+      got: (r) => { if (openNow.current) setRoom(Math.round(r)); },
+    });
+    ask();
+    // The keys' own first rise is the ask's to wait for; after that, only keys that change height ask again.
+    let rising = currentKeyboardHeight() <= 0;
+    const keys = Keyboard.addListener('keyboardDidShow', () => { if (rising) rising = false; else ask(); });
+    return () => keys.remove();
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!focused) setRoom(undefined); }, [focused]);
+  // At least one whole place shows, however little room there is.
+  const cap = open && room != null ? Math.max(room, rowTall.current || 44) : undefined;
+  const measureRow = (index: number) => (index === 0 ? (e: { nativeEvent: { layout: { height: number } } }) => { rowTall.current = e.nativeEvent.layout.height; } : undefined);
   const useDetected = () => { if (!detectedLocation) return; const bank = PLACES.find((p) => p.name === detectedLocation); onChange(detectedLocation, bank ? { lat: bank.lat, lng: bank.lng } : null); setFocused(false); onSettle?.(); };
 
   if (row) {
     return (
       <View>
-        <View style={styles.rowLine}>
+        <View ref={head} collapsable={false} style={styles.rowLine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Town</Text>
           <View style={styles.rowBox}>
             <Field
@@ -76,20 +133,25 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
             />
           </View>
         </View>
-        {focused && options.length ? options.map((place) => (
-          <Pressable
-            key={place.name}
-            accessibilityRole="button"
-            accessibilityLabel={`Use ${place.name}`}
-            onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
-            style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
-          >
-            <Text style={styles.optionText} numberOfLines={1}>
-              <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
-              {place.name.slice(matchLength(place.name, value))}
-            </Text>
-          </Pressable>
-        )) : null}
+        {open ? (
+          <PlacesList cap={cap}>
+            {options.map((place, index) => (
+              <Pressable
+                key={place.name}
+                accessibilityRole="button"
+                accessibilityLabel={`Use ${place.name}`}
+                onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                onLayout={measureRow(index)}
+                style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
+              >
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.optionText} numberOfLines={1}>
+                  <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
+                  {place.name.slice(matchLength(place.name, value))}
+                </Text>
+              </Pressable>
+            ))}
+          </PlacesList>
+        ) : null}
         {showDetected ? (
           <Pressable accessibilityRole="button" onPress={useDetected} style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}>
             <Ionicons name="navigate" size={15} color={colors.brand} />
@@ -102,7 +164,8 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.box, focused && options.length > 0 && styles.boxOpen]}>
+      <View style={[styles.box, open && styles.boxOpen]}>
+        <View ref={head} collapsable={false}>
         <Field
           label="Location"
           value={value}
@@ -111,25 +174,29 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
           onBlur={() => setTimeout(() => setFocused(false), 150)}
           autoCapitalize="words"
           autoCorrect={false}
-          flush={focused && options.length > 0}
+          flush={open}
         />
-        {focused && options.length ? (
+        </View>
+        {open ? (
           <View style={styles.list}>
-            {options.map((place, index) => (
-              <Pressable
-                key={place.name}
-                accessibilityRole="button"
-                accessibilityLabel={`Use ${place.name}`}
-                onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
-                style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceAlt }]}
-              >
-                <Ionicons name="location-outline" size={16} color={colors.textMuted} />
-                <Text style={styles.optionText}>
-                  <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
-                  {place.name.slice(matchLength(place.name, value))}
-                </Text>
-              </Pressable>
-            ))}
+            <PlacesList cap={cap}>
+              {options.map((place, index) => (
+                <Pressable
+                  key={place.name}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${place.name}`}
+                  onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                  onLayout={measureRow(index)}
+                  style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceAlt }]}
+                >
+                  <Ionicons name="location-outline" size={16} color={colors.textMuted} />
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.optionText}>
+                    <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
+                    {place.name.slice(matchLength(place.name, value))}
+                  </Text>
+                </Pressable>
+              ))}
+            </PlacesList>
           </View>
         ) : null}
       </View>

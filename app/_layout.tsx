@@ -27,6 +27,7 @@ import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 
 import { AppProvider } from '@/store/AppContext';
 import { AppShell } from '@/components/AppShell';
+import { GestureRoot } from '@/components/GestureRoot';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { EarlyThemesGate } from '@/theme/EarlyThemesGate';
 import { VisitorThemeGate } from '@/theme/VisitorThemeGate';
@@ -111,6 +112,8 @@ export default function RootLayout() {
   }
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* iPhone: a swipe that takes the finger lets go of the press under it from the first touch (GestureRoot, Nov 29). */}
+      <GestureRoot />
       {/* Every phone gets the same motion, Reduce Motion or not (Oct 5, owner; see src/lib/useReducedMotion.ts). */}
       <ReducedMotionConfig mode={ReduceMotion.Never} />
       <ThemeProvider><SafeAreaProvider>

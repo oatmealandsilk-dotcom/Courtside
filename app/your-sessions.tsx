@@ -18,7 +18,7 @@ import { boxLook, cardLook, creamFill, quietBox } from '@/components/session/Ses
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
 import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
 import { Avatar, EmptyState, Screen, ShirtWash } from '@/components/ui';
-import type { DetectedActivity, PracticeSession, SessionTag, User } from '@/data/types';
+import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
@@ -41,6 +41,7 @@ import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, radius, spacing, typography, withAlpha, buttonShape } from '@/theme';
 import { LESS_AI_ROUND2, LESS_AI_SESSIONS, corner } from '@/theme/look';
+import { openPost } from '@/features/navigation/openPost';
 
 /** Weeks shown at first; "Show earlier weeks" adds as many again. */
 const WEEKS = 8;
@@ -410,6 +411,7 @@ export default function YourSessions() {
                     // A run from the Watch keeps its distance once logged: "Run · 3.1 mi", as it said while waiting.
                     far={activity && !isTennisActivity(activity) ? formatDistance(activity.distanceM) : null}
                     postId={postId}
+                    post={itsPost}
                     // Post it only on the last 7 days' sessions under the hand-made look (Oct 24): an old one is quieter as it is.
                     postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
                     onPost={() => router.push({ pathname: '/compose', params: pick.type === 'tracker' ? { activity: pick.activity.id } : { session: s.id } })}
@@ -620,7 +622,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
  * where it came from ("WHOOP", "with Mira") reads on the day's line, so
  * nothing on the big line is ever squeezed to fit beside the buttons.
  */
-function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, postable, onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null }: {
+function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, post, postable, onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null }: {
   session: PracticeSession;
   /** "vs Mira" (accepted), "vs June · Waiting", "with Dev", a name you typed. */
   people: PeopleLine | null;
@@ -634,6 +636,8 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   /** A workout's distance from its tracker ("3.1 mi"). */
   far?: string | null;
   postId?: string; postable: boolean; onPost: () => void; onShare: () => void;
+  /** Its post, when it is here: Posted opens it directly (openPost). */
+  post?: Post;
   /** A hold on the row: remove it from your log (after a yes). Offered to a screen reader as an action of its own. */
   onRemove: () => void;
   /** Logged for you by the server (migration 185): a small "Not tennis? Remove" under the row. */
@@ -721,7 +725,7 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
         </Pressable>
         <View style={styles.postSlot}>
           {postId ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`Posted. Open the post: ${title}`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 8 }} onPress={() => router.push(`/post/${postId}`)} style={({ pressed }) => [styles.posted, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="link" accessibilityLabel={`Posted. Open the post: ${title}`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 8 }} onPress={() => openPost(post, postId)} style={({ pressed }) => [styles.posted, pressed && styles.pressed]}>
               <Ionicons name="checkmark" size={14} color={colors.textMuted} />
               <Text style={styles.postedText}>Posted</Text>
             </Pressable>

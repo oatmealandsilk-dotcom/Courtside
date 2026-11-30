@@ -14,21 +14,37 @@ export interface Measurable {
  * box calls it when it gains focus. Without this, iOS only pads the page for
  * the keyboard and leaves the box you tapped sitting under it.
  */
-export const KeyboardScrollContext = createContext<((node: Measurable | null) => void) | null>(null);
+export const KeyboardScrollContext = createContext<((node: Measurable | null, room?: RevealRoom) => void) | null>(null);
+
+/**
+ * Room asked for under a box as a list opens beneath it (LocationField's
+ * towns): the page lifts the box far enough for `want()` points under it as
+ * well, never so far that the box's own top goes above the page's top (under
+ * its header), and tells `got` how much room there is then between the box
+ * and the keyboard, for the list to fit itself into (and scroll inside). The
+ * box being typed in always stays in sight (Nov 29, owner: "When I tap the box
+ * I should be able to see what I'm typing"); before, the whole box-and-list
+ * was lifted above the keys, which on a short phone or at a large Text Size
+ * put the box under the header (Nov 30 review).
+ */
+export interface RevealRoom {
+  want: () => number;
+  got: (room: number) => void;
+}
 
 export function useRevealOnFocus() {
   const reveal = useContext(KeyboardScrollContext);
-  return (node: Measurable | null) => {
+  return (node: Measurable | null, room?: RevealRoom) => {
     if (!node) return;
     if (Platform.OS === 'web') {
       // The browser can do this itself once the keyboard (or nothing) is up.
       setTimeout(() => node.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 80);
       return;
     }
-    if (reveal) reveal(node);
+    if (reveal) reveal(node, room);
     // Asked for above any page's scroller (a page whose own body draws its Screen: the thread's reply
     // box, a post's minutes box), it finds none in the context: the scroller holding the box does it.
-    else revealInPageHolding(node);
+    else revealInPageHolding(node, room);
   };
 }
 
@@ -88,6 +104,34 @@ export interface RevealScroller {
 
 /** The air kept between a box being typed in and the keyboard's top edge. */
 const KEYBOARD_AIR = 24;
+/** With room asked for under it (RevealRoom): the air kept between the box's top and the page's top. */
+const TOP_AIR = 12;
+
+/**
+ * How far up to scroll a page so a box (its top `y` and height `h` on screen)
+ * ends at or above `limit` (the keys' top edge less the air), and, with `room`,
+ * up to `room.want()` points more, short of lifting the box's top above
+ * `top + TOP_AIR` (`top`: the page's top on screen). Where the box alone does
+ * not fit, its bottom wins, as always. Tells `room.got` the room left under the
+ * box once scrolled. At or under 0: no scroll.
+ */
+function liftFor(y: number, h: number, limit: number, top: number, room?: RevealRoom): number {
+  const clear = y + h - limit;
+  if (!room) return clear;
+  const up = Math.max(clear, Math.min(clear + Math.max(0, room.want()), y - (top + TOP_AIR)));
+  room.got(Math.max(0, limit - (y + h - Math.max(0, up))));
+  return up;
+}
+
+/**
+ * The room under a box once the page's scroll has landed (RevealRoom): told
+ * again then, as measured, in case the page could not scroll as far as it was
+ * asked (its end reached).
+ */
+function roomOnceLanded(node: Measurable, limit: () => number, room?: RevealRoom) {
+  if (!room) return;
+  setTimeout(() => node.measureInWindow?.((_x, y, _w, h) => room.got(Math.max(0, limit() - (y + h)))), 420);
+}
 
 /**
  * Scrolls `scroller` just far enough that `node` ends KEYBOARD_AIR points
@@ -103,19 +147,21 @@ const KEYBOARD_AIR = 24;
  * under the keys. `fallback` gives where the page is for a scroller that
  * cannot be measured.
  */
-export function clearOfKeyboard(scroller: RevealScroller | null, node: Measurable | null, fallback?: () => number) {
+export function clearOfKeyboard(scroller: RevealScroller | null, node: Measurable | null, fallback?: () => number, room?: RevealRoom) {
   if (!scroller || !node?.measureInWindow) return;
   const content = scroller.getInnerViewRef?.() as Measurable | null | undefined;
-  const scrollBy = (at: number, bottom = Infinity) => {
+  const scrollBy = (at: number, bottom = Infinity, top = initialWindowMetrics?.insets.top ?? 0) => {
+    // The keys' top edge, or the scroller's own bottom if that is higher: a sheet's form ends
+    // above its keyboard, over its Post button that rides up on the keys.
+    const limit = () => Math.min(visibleAboveKeyboard(), bottom) - KEYBOARD_AIR;
     node.measureInWindow?.((_x, y, _w, h) => {
-      // The keys' top edge, or the scroller's own bottom if that is higher: a sheet's form ends
-      // above its keyboard, over its Post button that rides up on the keys.
-      const overflow = y + h - (Math.min(visibleAboveKeyboard(), bottom) - KEYBOARD_AIR);
+      const overflow = liftFor(y, h, limit(), top, room);
       if (overflow > 0.5) scroller.scrollTo({ y: at + overflow, animated: true });
+      roomOnceLanded(node, limit, room);
     });
   };
   if (scroller.measureInWindow && content?.measureInWindow) {
-    scroller.measureInWindow((_sx, top, _sw, height) => content.measureInWindow?.((_cx, contentTop) => scrollBy(top - contentTop, top + height)));
+    scroller.measureInWindow((_sx, top, _sw, height) => content.measureInWindow?.((_cx, contentTop) => scrollBy(top - contentTop, top + height, top)));
   } else if (fallback) scrollBy(fallback());
 }
 
@@ -132,7 +178,7 @@ export function foldOpened() {
 }
 
 /** Every scroller that keeps boxes clear of the keyboard (useKeyboardFollow), for revealInPageHolding. */
-const pages = new Set<{ scroller: React.RefObject<RevealScroller | null>; reveal: (node: Measurable | null) => void }>();
+const pages = new Set<{ scroller: React.RefObject<RevealScroller | null>; reveal: (node: Measurable | null, room?: RevealRoom) => void }>();
 /**
  * For a box whose reveal was asked for outside any page's KeyboardScrollContext:
  * the page whose scroller holds it (its content is the box's ancestor, the
@@ -140,7 +186,7 @@ const pages = new Set<{ scroller: React.RefObject<RevealScroller | null>; reveal
  * the thread's own reply box asked from above its page's Screen and so was
  * never brought above the keyboard at all (Nov 29).
  */
-function revealInPageHolding(node: Measurable) {
+function revealInPageHolding(node: Measurable, room?: RevealRoom) {
   if (!node.measureLayout) return;
   let found = false;
   pages.forEach((page) => {
@@ -149,7 +195,7 @@ function revealInPageHolding(node: Measurable) {
     node.measureLayout?.(content as never, () => {
       if (found) return;
       found = true;
-      page.reveal(node);
+      page.reveal(node, room);
     }, () => undefined);
   });
 }
@@ -171,12 +217,14 @@ export function useKeyboardFollow(scroller: React.RefObject<RevealScroller | nul
   const fallbackNow = useRef(fallback);
   fallbackNow.current = fallback;
   const keepClear = useCallback((node: Measurable) => clearOfKeyboard(scroller.current, node, fallbackNow.current), [scroller]);
-  const reveal = useCallback((node: Measurable | null) => {
+  const reveal = useCallback((node: Measurable | null, room?: RevealRoom) => {
     if (!node?.measureInWindow || !scroller.current) return;
     followed.current = null;
     afterKeyboard(() => {
+      // Followed from then on, without the room: a list growing under the box never moves the page.
       followed.current = { node, input: TextInput.State.currentlyFocusedInput() };
-      keepClear(node);
+      if (room) clearOfKeyboard(scroller.current, node, fallbackNow.current, room);
+      else keepClear(node);
     });
   }, [scroller, keepClear]);
   const contentChanged = useCallback(() => {
@@ -238,9 +286,11 @@ export function useKeyboardReveal() {
   const scroller = useRef<ScrollView | null>(null);
   const offset = useRef(0);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { offset.current = e.nativeEvent.contentOffset.y; }, []);
-  const reveal = useCallback((node: Measurable | null) => {
+  const reveal = useCallback((node: Measurable | null, room?: RevealRoom) => {
     if (!node?.measureInWindow || !scroller.current) return;
     afterKeyboard(() => {
+      // Room asked for under the box (RevealRoom): measured as Screen measures, the box kept under the page's top.
+      if (room) { clearOfKeyboard(scroller.current, node, () => offset.current, room); return; }
       node.measureInWindow?.((_x, y, _w, h) => {
         const visibleBottom = visibleAboveKeyboard() - 24;
         const overflow = y + h - visibleBottom;

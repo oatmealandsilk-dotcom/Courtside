@@ -97,6 +97,7 @@ const MENU_POP_REST = { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }]
 import { colors, lift, pageIsDark, radius, spacing, typography, font, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
+import { openPost } from '@/features/navigation/openPost';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
 const INPUT_LINE = 21;
@@ -345,6 +346,10 @@ export default function Thread() {
       .filter((m): m is Message => !!m && (!hiddenAt || m.createdAt > hiddenAt)),
     [conversation?.messageIds, byId, hiddenAt],
   );
+  // A new chat's hello is drawn in place when the chat opens with it, so the page slides in whole
+  // (owner, Oct 22: nothing framing in); it fades in only when it comes later, a chat emptied say (sweep, Nov 30).
+  const helloAtOpen = useRef(!thread.length);
+  useEffect(() => { if (thread.length) helloAtOpen.current = false; }, [thread.length]);
 
   // "Typing…": who else in this chat is typing right now. Heard straight from
   // their phone (nothing is stored). It holds steady for as long as they have
@@ -1027,7 +1032,7 @@ export default function Thread() {
         ) : null}
         {!thread.length && !olderLoading ? (
           // A new chat with nobody's words in it yet: who it is with, and a first hello one tap away (Instagram's wave).
-          <Reanimated.View entering={FadeIn.duration(280)} style={styles.hello}>
+          <Reanimated.View entering={helloAtOpen.current ? undefined : FadeIn.duration(280)} style={styles.hello}>
             {group || !other
               ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
               : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} />}
@@ -1951,7 +1956,7 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       accessibilityLabel={`${kindWord}: ${label}, sent ${sentAt}`}
       scaleTo={0.97}
       onLongPress={onLongPress}
-      onPress={() => (opens ? router.push(message.kind === 'profile' ? `/user/${message.sharedId}` : message.kind === 'post' ? `/post/${message.sharedId}` : `/question/${message.sharedId}`) : undefined)}
+      onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(message.kind === 'profile' ? `/user/${message.sharedId}` : `/question/${message.sharedId}`))}
       style={[styles.sharedCard, post && styles.sharedCardClip]}
     >
       {post ? (
