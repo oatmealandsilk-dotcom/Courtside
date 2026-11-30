@@ -47,7 +47,8 @@ export function PlainFace({ look, face }: { look: PlainLook; face: Face }) {
     const small = PAIR[look];
     return (
       <View style={{ width: size, height: size }}>
-        <View style={styles.pairBack}><Avatar quiet name={face.back.name} seed={face.back.seed} uri={face.back.uri} size={small} /></View>
+        {/* The face behind: no initials (`plain`), which it would only show cut in half. */}
+        <View style={styles.pairBack}><Avatar quiet plain name={face.back.name} seed={face.back.seed} uri={face.back.uri} size={small} /></View>
         <View style={[styles.pairFront, { borderRadius: small / 2 + 2 }]}><Avatar quiet name={face.front.name} seed={face.front.seed} uri={face.front.uri} size={small} /></View>
       </View>
     );
@@ -214,7 +215,9 @@ export function PlainRow(props: PlainRowProps) {
   useTheme();
   const styles = useThemedStyles(styleDefinitions);
   const { look, dead, onPress, label, hint, role = 'link' } = props;
-  const style = look === 'A' ? styles.rowA : styles.rowB;
+  // A: a row with buttons (or an answer's line) under its words keeps its face level with the words' first line, not
+  // floating halfway down beside the buttons.
+  const style = look === 'A' ? (props.below ? [styles.rowA, styles.rowATop] : styles.rowA) : styles.rowB;
   if (!onPress) return <View style={style}><RowInside {...props} /></View>;
   return (
     <Pressable
@@ -244,7 +247,8 @@ function RowInside({ look, face, who, verb, detail, join, time, unread, first, t
           <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={4} style={styles.sentence}>
             <Text style={styles.who}>{who}</Text>
             {said ? ` ${said}` : ''}
-            {time ? <Text style={styles.time}>{`  ${time}`}</Text> : null}
+            {/* The time never breaks across lines ("Oct" at one line's end, "9" on the next): its own space is a no-break one. */}
+            {time ? <Text style={styles.time}>{`  ${time.replace(/ /g, '\u00A0')}`}</Text> : null}
           </Text>
           {below}
         </View>
@@ -265,7 +269,8 @@ function RowInside({ look, face, who, verb, detail, join, time, unread, first, t
       <View style={styles.bodyB}>
         {first ? null : <View style={styles.lineB} />}
         <View style={styles.topLineB}>
-          <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={1} style={[styles.whoB, styles.flex]}>{who}</Text>
+          {/* A title, as Mail's sender is: CourtSide's own ("Tennis detected.") without the sentence's full stop. */}
+          <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={1} style={[styles.whoB, styles.flex]}>{face.kind === 'app' ? who.replace(/\.$/, '') : who}</Text>
           {time ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.timeB}>{time}</Text> : null}
         </View>
         {line || trailing ? (
@@ -308,6 +313,7 @@ const styleDefinitions = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
   },
+  rowATop: { alignItems: 'flex-start' },
   rowB: {
     flexDirection: 'row',
     alignItems: 'flex-start',

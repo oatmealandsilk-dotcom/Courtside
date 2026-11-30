@@ -22,7 +22,8 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *        under it in grey; people round, CourtSide's own rows a rounded square like an app's icon; lines between rows
  *        that start where the words start; Mail's unread dot beside the face; Today / This week / This month /
  *        Earlier headings at 17pt (no "New"). App Store GET-style buttons (a light green fill, green words; grey once
- *        done). The line under the name starts with the verb ("Up for a hit today", "Called off the hit. …"). The
+ *        done). The line under the name starts with the verb ("Up for a hit today", "Called off the hit. …"); CourtSide's
+ *        own titles drop the sentence's full stop ("Tennis detected"). The
  *        only motion: a row's buttons, or a declined row, going the way an iPhone list deletes a row.
  *
  * Both: the phone's own pull-to-refresh (the grey spinner every iPhone list has) in place of the drawn ring, with no
