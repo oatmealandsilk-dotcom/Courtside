@@ -206,10 +206,14 @@ export function ZoomSourceBox({ kind, alignmentRect }: { kind: 'map' | 'clip'; a
  */
 export function ZoomTargetBox({ kind, rect }: { kind: 'map' | 'clip'; rect: { left: number; top: number; width: number; height: number } }) {
   if (!linked(kind)) return null;
+  // Never a target for a finger (the whole of it, the zoom's own wrapper too): iOS's swipe back from the edge must still
+  // begin over this place (simulator, Nov 30: with the mark taking part in hit-testing, a swipe there did not).
   return (
-    <Link.AppleZoomTarget>
-      <View pointerEvents="none" collapsable={false} style={[styles.target, rect]} />
-    </Link.AppleZoomTarget>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Link.AppleZoomTarget>
+        <View pointerEvents="none" collapsable={false} style={[styles.target, rect]} />
+      </Link.AppleZoomTarget>
+    </View>
   );
 }
 

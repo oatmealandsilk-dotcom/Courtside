@@ -157,6 +157,8 @@ interface Props {
   onTallShot?: (dataUrl: string) => void;
   /** The answer to ping. */
   onFrame?: () => void;
+  /** The full map moved in to (firstLook): a finger has come down on the map itself (never on what lies over it). */
+  onTouch?: () => void;
   /** The full map moved in to (MAP_BRIDGE): it starts in the card's own look, with no place names (names() brings them). Read once. */
   firstLook?: 'card';
   /** Its first pins are simply there, with no fade in, until it has drawn (the card's own, as the card shows them). Read once. */
@@ -211,7 +213,7 @@ const NAMES_IN = 15;
  * Tap to try again (retry). If iOS or Android stops the web view to free
  * memory, it is started again by itself (Oct 5).
  */
-export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({ center, zoom, look, interactive, markers, tpl, popIn = false, full = false, now = false, veil = null, holdPins = false, pad, onTap, onMapTap, onMove, onPainted, onShot, onLost, onStatus, farBelow, onFar, onSwooped, style, active = true, layer = false, phaseLock = false, onV7, tall = null, onTallShot, onFrame, firstLook, calmStart = false, fastPaint = false, offsetY0 = 0 }, ref) {
+export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({ center, zoom, look, interactive, markers, tpl, popIn = false, full = false, now = false, veil = null, holdPins = false, pad, onTap, onMapTap, onMove, onPainted, onShot, onLost, onStatus, farBelow, onFar, onSwooped, style, active = true, layer = false, phaseLock = false, onV7, tall = null, onTallShot, onFrame, onTouch, firstLook, calmStart = false, fastPaint = false, offsetY0 = 0 }, ref) {
   const styles = useThemedStyles(styleDefinitions);
   const web = useRef<WebView | null>(null);
   const ready = useRef(false);
@@ -220,8 +222,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   // Getting the page going, and again if it fails (useMapLoad): each try is a new web view.
   const load = useMapLoad(interactive ? 'full map' : 'map card', active);
   useEffect(() => { ready.current = false; styled.current = false; }, [load.attempt]);
-  const latest = useRef({ onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame });
-  latest.current = { onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame };
+  const latest = useRef({ onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame, onTouch });
+  latest.current = { onTap, onMapTap, onMove, onPainted, onShot, onLost, onFar, onStatus, onSwooped, onV7, onTallShot, onFrame, onTouch };
   // The way back's answer (back): one at a time.
   const backDone = useRef<((moved: boolean) => void) | null>(null);
   // The card drawn tall (the map's bridge), as the page is made.
@@ -389,7 +391,7 @@ map.on('click',function(){post({type:'maptap'})});
 map.on('moveend',function(){if(VEIL)return;var c=map.getCenter(),b=map.getBounds();post({type:'move',lat:c.lat,lng:c.lng,zoom:map.getZoom(),s:b.getSouth(),w:b.getWest(),n:b.getNorth(),e:b.getEast()})});
 // The pins: one engine with the browser's map (pinEngine), so both gather, split and cascade alike.
 var engine=(${PIN_ENGINE_JS})(map,maplibregl,{tap:function(id){post({type:'tap',id:id})},gathered:function(){post({type:'gathered'})},popIn:${popIn ? 'true' : 'false'},hold:${holdNow.current ? 'true' : 'false'},quiet:${interactive ? 'false' : 'true'},full:${full ? 'true' : 'false'},now:${now ? 'true' : 'false'},calm:${calmStart ? 'true' : 'false'},box:${JSON.stringify(interactive || full ? FULL_MAP_BOX : CARD_BOX)},pad:${JSON.stringify(pad ?? null)},view:${tallNow.current ? 'function(){var vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;return {x:(box.clientWidth-vw)/2,y:(box.clientHeight-vh)/2,w:vw,h:vh}}' : 'null'}});
-${firstLook ? "CARDSET=INIT;box.addEventListener('touchstart',function(){if(SETTLE){SETTLE=0;try{map.stop()}catch(e){}}},{passive:true});" : ''}
+${firstLook ? "CARDSET=INIT;box.addEventListener('touchstart',function(){if(SETTLE){SETTLE=0;try{map.stop()}catch(e){}}post({type:'touch'})},{passive:true});" : ''}
 // The part of the page that shows (the card drawn tall shows only its middle), in the canvas's own pixels.
 function band(c){var k=c.width/(box.clientWidth||1),vw=TALL?document.documentElement.clientWidth:box.clientWidth,vh=TALL?document.documentElement.clientHeight:box.clientHeight;return {x:Math.round((box.clientWidth-vw)/2*k),y:Math.round((box.clientHeight-vh)/2*k),w:Math.round(vw*k),h:Math.round(vh*k)}}
 // Place names in (the first time from none at all: they come in with the map's own fade for new words) or out, over ms.
@@ -483,7 +485,7 @@ ${ENGINE_JS}
           let msg: { type: string; ok?: boolean; sw?: number; data?: string; blank?: boolean; moved?: boolean; id?: string; lat?: number; lng?: number; zoom?: number; s?: number; w?: number; n?: number; e?: number; far?: boolean; stage?: string; detail?: string; why?: string };
           try { msg = JSON.parse(e.nativeEvent.data); } catch { return; }
           // The simulator's proof only: how each map's page is getting on (its kind, what it said), into sim-log.txt.
-          if (SIM_DRIVER && msg.type !== 'move' && msg.type !== 'v7landed' && msg.type !== 'shot' && msg.type !== 'tap' && msg.type !== 'maptap' && msg.type !== 'back' && msg.type !== 'frame') simLog(`[page ${layer ? 'layer' : interactive ? 'full' : 'card'}] ${msg.type}${msg.why ? ` ${msg.why}` : ''}${msg.stage ? ` ${msg.stage}` : ''}${msg.detail ? ` ${msg.detail}` : ''}`);
+          if (SIM_DRIVER && msg.type !== 'move' && msg.type !== 'v7landed' && msg.type !== 'shot' && msg.type !== 'tap' && msg.type !== 'maptap' && msg.type !== 'back' && msg.type !== 'frame' && msg.type !== 'touch') simLog(`[page ${layer ? 'layer' : interactive ? 'full' : 'card'}] ${msg.type}${msg.why ? ` ${msg.why}` : ''}${msg.stage ? ` ${msg.stage}` : ''}${msg.detail ? ` ${msg.detail}` : ''}`);
           // How the page is getting on (useMapLoad): a word of any kind shows it is alive.
           if (msg.type === 'fail') { load.failed([msg.stage, msg.detail ?? msg.why].filter(Boolean).join(': ') || 'failed'); return; }
           if (msg.type === 'online') { load.online(); return; }
@@ -498,6 +500,7 @@ ${ENGINE_JS}
           if (msg.type === 'tall') { if (!msg.blank && typeof msg.data === 'string' && msg.data.startsWith('data:image/')) latest.current.onTallShot?.(msg.data); return; }
           if (msg.type === 'back') { const give = backDone.current; backDone.current = null; give?.(!!msg.moved); return; }
           if (msg.type === 'frame') { latest.current.onFrame?.(); return; }
+          if (msg.type === 'touch') { latest.current.onTouch?.(); return; }
           load.heard(msg.type === 'boot' || msg.type === 'progress' || msg.type === 'up' || msg.type === 'painted' ? msg.type : 'other');
           if (msg.type === 'ready') {
             ready.current = true;

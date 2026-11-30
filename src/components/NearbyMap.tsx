@@ -821,7 +821,7 @@ export function NearbyMap(props: NearbyMapProps) {
       canvas.current?.names(true, soft ? BRIDGE_NAMES_MS : 0);
       setCardPinsOn(false);
       mapTimingMark('filled', 'open');
-      bridgeTimers.current.push(setTimeout(mapTimingFile, 300));
+      bridgeTimers.current.push(setTimeout(() => mapTimingFile('open'), 300));
     };
     if (!soft || still || !mapSettleOn()) { fill(); return; }
     // The glide first, with only the card's pins, then the place names and the rest of the pins where it lands: making every
@@ -839,6 +839,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const settleFill = useRef<(() => void) | null>(null);
   const dropBridgeNow = useRef(dropBridge);
   dropBridgeNow.current = dropBridge;
+  const bridgeUpNow = useRef(bridgeUp);
+  bridgeUpNow.current = bridgeUp;
   // Its timing row (admins first: mapMoveInTiming), from the tap.
   useEffect(() => {
     if (!bridge || !moveIn) return undefined;
@@ -938,11 +940,23 @@ export function NearbyMap(props: NearbyMapProps) {
   };
   // A swipe from the edge (the finger may yet let go): the card's look only, over the map as it is (no picture laid over it,
   // the page follows the finger); let go, its own look again.
+  // Moved off the card's view (the glide, a pan): back to it as the swipe starts, so what lands in the card is the card; let go
+  // after the glide, it glides in again.
   const swipeLook = useRef(false);
+  const swipeEased = useRef(false);
   useEffect(() => {
-    if (!bridge) return;
-    if (moveSwipe && !swipeLook.current) { swipeLook.current = true; canvas.current?.cardLook(true, still ? 0 : 150); }
-    else if (!moveSwipe && moveSteady && swipeLook.current) { swipeLook.current = false; canvas.current?.cardLook(false, still ? 0 : 150); }
+    if (!bridge || !moveIn) return;
+    if (moveSwipe && !swipeLook.current) {
+      swipeLook.current = true;
+      canvas.current?.cardLook(true, still ? 0 : 150);
+      swipeEased.current = camMoved.current && !still;
+      if (swipeEased.current) canvas.current?.ease(moveIn.center, moveIn.zoom, BACK_EASE_MS, bridge.offsetY);
+    } else if (!moveSwipe && moveSteady && swipeLook.current) {
+      swipeLook.current = false;
+      canvas.current?.cardLook(false, still ? 0 : 150);
+      if (swipeEased.current && mapSettleOn()) canvas.current?.ease(start.center, start.zoom ?? CITY_ZOOM, SETTLE_MS, 0);
+      swipeEased.current = false;
+    }
   }, [bridge, moveSwipe, moveSteady]); // eslint-disable-line react-hooks/exhaustive-deps
   // Timed from the moment the push-in started (the moment you were found), not from this page opening.
   useEffect(() => {
@@ -1438,7 +1452,7 @@ export function NearbyMap(props: NearbyMapProps) {
       if (e?.data?.closing) return;
       setMoveInClosing(false);
       mapTimingMark('closed', 'back');
-      mapTimingFile();
+      mapTimingFile('back');
     });
     return () => off?.();
   }, [growsHere, navigation]);
@@ -1469,6 +1483,8 @@ export function NearbyMap(props: NearbyMapProps) {
       tall={cardTall}
       onTallShot={bridgeCard ? onTallShot : undefined}
       onFrame={expanded ? undefined : () => frameWait.current?.()}
+      // A finger on the map itself (never Back or the search over it): the bridge goes at once, a glide stops and the rest comes in.
+      onTouch={bridge ? () => { if (closingNow.current) return; if (bridgeUpNow.current) dropBridgeNow.current(false); else settleFill.current?.(); } : undefined}
       veil={veil}
       full={fullCard}
       // v7: the card's and the full map's pulses keep the wall clock's phase, as the zoom layer's do (MapCanvas phaseLock).
@@ -1708,7 +1724,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // Not while the bridge is up or the map is about to glide in (MAP_SETTLE): the map is coming closer, the courts with it.
   const zoomNote = model.courtsOn && far && !model.selectedCourt && !model.query.trim() && !bridgeUp && !settling;
   return (
-    <View style={styles.fill} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height))} onTouchStart={bridgeUp ? () => dropBridge(false) : settling ? () => settleFill.current?.() : undefined}>
+    <View style={styles.fill} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height))}>
       {/* Opened by the card growing into it: the picture of the Community page, carrying on the push-in under the map's */}
       {/* page (see-through, its pins showing on the card's spots: MapCanvas veil) until its streets have come in over it; */}
       {/* over the card in it, the card's map alone (its words, buttons and your pin gone by then: mapGrow). */}
@@ -1725,8 +1741,14 @@ export function NearbyMap(props: NearbyMapProps) {
           </Reanimated.View>
         </Reanimated.View>
       ) : null}
+      {/* Where the card is, for Apple's zoom to line the page up on (no scaling: the page grows round the card from its own size);
+          under everything, never a target for a finger. */}
+      {bridge && moveIn ? <ZoomTargetBox kind="map" rect={{ left: 0, top: bridge.top, width: moveIn.w, height: moveIn.h }} /> : null}
       {mapView}
       {moveIn && !bridge ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.background?.fill ?? colors.bgElevated }, movePaperStyle]} /> : null}
+      {/* A swipe from the left edge closes it (iOS's own, the zoom's): the map never takes a finger that starts right at the edge,
+          or it pans the map instead (simulator, Nov 30: an edge swipe over the map mostly moved the map, the first move in too). */}
+      {bridge ? <View collapsable={false} style={styles.edgeGuard} /> : null}
       {/* The bridge: the card's streets the screen's height, centred where the card's map is (until the map has drawn them). */}
       {bridge && moveIn && bridgeUp ? (
         <View pointerEvents="none" style={[styles.moveBand, { left: 0, top: bridge.top + moveIn.h / 2 - bridge.tallH / 2, width: windowW, height: bridge.tallH }]}>
@@ -1739,8 +1761,6 @@ export function NearbyMap(props: NearbyMapProps) {
           <PhotoImage source={{ uri: moveIn.shot }} contentFit="fill" transition={0} cachePolicy="memory" style={bridge ? { position: 'absolute', left: 0, top: 0, width: moveIn.w, height: moveIn.h } : StyleSheet.absoluteFill} />
         </Reanimated.View>
       ) : null}
-      {/* Where the card is, for Apple's zoom to line the page up on (no scaling: the page grows round the card from its own size). */}
-      {bridge && moveIn ? <ZoomTargetBox kind="map" rect={{ left: 0, top: bridge.top, width: moveIn.w, height: moveIn.h }} /> : null}
       <Reanimated.View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + spacing.sm }, growFrom || moveIn ? topSlide : null]}>
         {/* Two rows (Oct 11, owner: "Two rows weather in search"): Back, the search and Location, the city and its weather in the bar itself; then the filter chips. */}
         <MapTopBar onBack={bridge ? closeMoveIn : onBack} query={model.query} onQuery={model.setQuery} checkIn={onToggleLocation ? (fz && chromeControl ? chromeControl : checkIn) : undefined} results={model.courtResults} onPickCourt={model.pickCourt} places={model.placeSearch} onPickPlace={model.pickPlace} players={model.query.trim() ? model.tray.length : 0} cityName={fz ? (fz.homeKnown ? fz.cityName : '') : model.homeKnown ? cityName : ''} weather={fz ? (fz.homeKnown ? fz.weather : null) : model.homeKnown ? weather : null} copy={!!fz} />
@@ -1926,6 +1946,8 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bgElevated, overflow: 'hidden' },
   // Moved in: where the card's picture sits over the full map's middle (mapMoveIn's mapMiddle).
   moveBand: { position: 'absolute', overflow: 'hidden' },
+  // The left edge of a full map moved in to: iOS's swipe back, never the map's pan (EDGE_GUARD wide).
+  edgeGuard: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 20 },
   // Back's fold (MAP_CLOSE_CLIP): Community's picture, clipped to the part above (or below) the card's strip.
   curtain: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, gap: 2 },

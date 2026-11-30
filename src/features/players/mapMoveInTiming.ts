@@ -28,11 +28,11 @@ export function mapTimingMark(name: string, kind?: Kind) {
 export function mapTimingNote(word: string) {
   if (rec && !rec.notes.includes(word)) rec.notes.push(word);
 }
-/** Filed now, once (a new open or Back files the last one first; otherwise a few seconds on). */
-export function mapTimingFile() {
+/** Filed now, once (a new open or Back files the last one first; otherwise a few seconds on). `kind`: only if it is that one's. */
+export function mapTimingFile(kind?: Kind) {
   const r = rec;
+  if (!r || (kind && r.kind !== kind)) return;
   rec = null;
-  if (!r) return;
   if (r.timer) clearTimeout(r.timer);
   const row = `[map-move-in] ${r.kind} | ${r.kind === 'open' ? 'tap' : 'back'} 0 ${r.marks.map(([n, t]) => `${n} ${t}`).join(' ')}${r.notes.length ? ` | ${r.notes.join(' ')}` : ''}`;
   if (SIM_DRIVER) simLog(row);
