@@ -66,6 +66,8 @@ export function markReelClosed(id: string) {
 }
 /** Whether a moved-in reel out of post `id`'s card is up now (or still shrinking back into it). */
 export const reelCovers = (id: string | null | undefined): boolean => !!id && (open.has(id) || Date.now() - (closedAt.get(id) ?? 0) < LAND_MS);
+/** Whether any moved-in reel is up now (its page still there). */
+export const reelOpenNow = (): boolean => open.size > 0;
 /** Whether a player let go now should wait (a moved-in reel is up, or its page has only just left). */
 export const reelHoldsPlayers = (): boolean => open.size > 0 || Date.now() - lastClosed < 100;
 export function onReelOpenChange(fn: () => void): () => void { openListeners.add(fn); return () => { openListeners.delete(fn); }; }
