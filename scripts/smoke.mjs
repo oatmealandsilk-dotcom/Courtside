@@ -1969,6 +1969,9 @@ const STEPS = [
       await page.tap({ label: 'Profile' });
       await page.tap({ label: /^Notifications/ });
       await page.waitFor({ label: /invited you to Silver Lake sunrise$/ });
+      // Later in the day the demo's alerts above it (hits today, the week's summary) push its row under the bottom bar
+      // (Nov 30: failing on main from about 10:45 am): scrolled up into view first, as a thumb would.
+      await page.reveal({ label: 'Join Silver Lake sunrise' });
       await page.tap({ label: 'Join Silver Lake sunrise' });
       await page.gone({ label: 'Join Silver Lake sunrise' });
       await page.tap({ label: 'Go back' });
