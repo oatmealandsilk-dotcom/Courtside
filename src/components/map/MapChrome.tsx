@@ -69,7 +69,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
 import type { CheckInControl } from '@/features/players/useLocationToggle';
 import { NARROW_MS as PILL_NARROW_MS, UpToHitPill, UpToHitRound, WIDEN as PILL_WIDEN } from '@/components/map/UpToHit';
-import { LABEL_MIDDLE } from '@/features/community/headingTweaks';
+import { LABEL_MIDDLE, MAP_OLD_MIDDLE } from '@/features/community/headingTweaks';
 import { formatSpotMiles } from '@/features/players/geo';
 import type { MapVisibility } from '@/data/types';
 import type { FoundPlace } from '@/features/places/geocode';
@@ -1846,7 +1846,10 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
     : count ? `${count} ${count === 1 ? 'friend' : 'friends'} around`
       : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play` : '';
   const labelWords = pillWide ? '' : countWords;
-  const small = label && !chip;
+  // headingTweaks 1C (Nov 30, owner: "it should've looked like how the old map looked with a display of a city on the
+  // middle"): no small label; the town's name big in the middle with its lines under it, exactly as the card before Nov 28
+  // drew them (below), and still no weather.
+  const small = label && !chip && !MAP_OLD_MIDDLE;
   // headingTweaks 1A (Nov 30, owner: "Raleigh should be in the middle on the map"): the label in the top MIDDLE, Up to
   // hit's width (and a gap) kept clear on BOTH sides so it stays centred and never meets the pill. The town with its
   // words when that fits there, the town alone when only that does. While you're up, "Up to hit · till 10pm" reaches
@@ -1928,7 +1931,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
       {/* The check-in zoom's grow (mapGrow): the words step out of the way as the card grows into the full map (words only, no glass). */}
       <Animated.View pointerEvents="none" style={[styles.cityMark, labelsOut]}>
         <View style={styles.cityGlow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1}>{cityName}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1}>{label ? labelPlace : cityName}</Text>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, edge]}>{line}</Text>
           {hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.
@@ -1951,7 +1954,7 @@ export function PreviewOverlay({ cityName, count, placeCount = 0, hitCount = 0, 
           </>}
         </>
       ) : null}
-      {weatherChip && !chip && !small ? (
+      {weatherChip && !chip && !label ? (
         <Animated.View pointerEvents="none" style={[styles.previewWeather, weatherAway]}>{weatherChip}</Animated.View>
       ) : null}
       {/* The one-tap Check in bar over the map is gone (Oct 27, owner: "I don't like how there's two check in things take out the one on bottom of map"): the Check in button is the one way in. */}

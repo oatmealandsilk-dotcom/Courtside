@@ -18,10 +18,23 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              and more than 7 miles from a big city's middle, the map is centred near YOU (your spot to a few km) and
  *              only named after the town the map search says you're in, so north Raleigh read "Raleigh" over Falls Lake.
  *        'AB'  both.
+ *        'C'   (round 2, Nov 30, owner: "it should've looked like how the old map looked with a display of a city on the
+ *              middle if you're in Carrie, it's Carrie if you're in Raleigh Raleigh") the town you're in, its name big in
+ *              the middle of the map as the old map had it (before Nov 28): the town in large letters, under it a green
+ *              "3 friends around" (or "N places to play nearby"), then a grey "7 open hits nearby"; no small label top
+ *              left, no weather. Cary if you're in Cary, Raleigh if you're in Raleigh: the town your street address is in
+ *              (the map search), never the big city next door (today East Cary reads "Raleigh"), the map centred on
+ *              that town's middle, but never more than CARD_REACH_MILES from you, so you are always on the map
+ *              (north Raleigh, 10 miles out: the map sits 3 miles north of downtown, downtown just under the word).
  *   2  "too many circle looking" above the bar (the bar itself unchanged):
  *        'A'   the "Friends' activity" row without its three faces: the words, the newest line, the chevron.
  *        'B'   A, and Open to hit (still under the map) shows your own face and at most FEWER_FACES more, then a
  *              "+N more" pill that opens the whole row as today (the row no longer runs off the screen's edge).
+ *        'C'   (round 2, Nov 30, owner: "I didn't like how it had the bar and then immediately like the who played today
+ *              thing right under it, which makes it seem like there's just a bunch of stuff going on") no "Friends'
+ *              activity" row at all: under Open to hit the activity itself starts (the first one's face, name and
+ *              numbers where the row was, its picture going on under the glass bar), with no empty band (as 3A). The
+ *              map keeps exactly today's size: it still leaves the row's room (an unseen copy of it is measured).
  *   3  "too much gap before the photos activity start showing":
  *        'A'   no empty band under the "Friends' activity" row: the activity starts right under it (at rest the first
  *              activity simply sits under the glass bar, as on any page). Today the page keeps the bar's height empty
@@ -29,33 +42,48 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              of the first activity (a face, a cut line of words) then shows beside and through the glass bar.
  *        'B'   A, and the map HEADING_PEEK shorter (its least height too), so on the first screen the first activity's
  *              face and name sit whole above the bar rather than half under it (on a 6.3" iPhone the map is 349pt, not 429).
+ *        'C'   (round 2, Nov 30, owner: "remove before the activity starts to push the activity with the pictures up
+ *              first") A, and the activity with a picture first: the newest session with a photo or clip moves up above
+ *              the "who played" rows ("Trishiv played yesterday", "Griffin and Trishiv played on Wednesday") and your own
+ *              sessions without one, which follow it in their usual order. Nothing else moves; which session leads is
+ *              kept once the posts are in (a later page never moves anything under your thumb), and found again on a pull.
  *   4  "ppl u may know should be shown at least under the first activity with photo":
  *        'A'   People you may know comes after the first activity with a photo or clip (never above every picture):
  *              after the 2nd item as today, or under the first picture when that comes later. With no picture in the
  *              activity loaded when it is first placed, today's place; once placed it stays put (a later page never
  *              moves it under your thumb).
+ *        'B'   (round 2, Nov 30, owner: "do whatever Instagram kind would do") where Instagram puts "Suggested for you":
+ *              never first, one row a few posts in (A's place: after the 2nd item, never above the first picture), and
+ *              right under the first item for someone who follows fewer than FEW_FOLLOWS people (Instagram leans on
+ *              suggestions for a barely-following account: Meta's "Suggested accounts" page, Mar 2025). Once, not
+ *              repeated: our list is one short row of people, and a second copy would show the same faces. Who is
+ *              suggested (the teen rules with it) is exactly today's.
  *
  * The iPhone's Community only (DISCOVER): the website and every other page are exactly as they are whatever these say.
  * Going live is setting a line here and shipping an over-the-air update (no database change, no new native code).
  */
-export type MapTweak = 'today' | 'A' | 'B' | 'AB';
-export type Tweak = 'today' | 'A';
+export type MapTweak = 'today' | 'A' | 'B' | 'AB' | 'C';
 export type TwoWay = 'today' | 'A' | 'B';
+export type ThreeWay = 'today' | 'A' | 'B' | 'C';
 
 export const HEADING_TWEAK_MAP = 'today' as MapTweak;
-export const HEADING_TWEAK_FACES = 'today' as TwoWay;
-export const HEADING_TWEAK_GAP = 'today' as TwoWay;
-export const HEADING_TWEAK_PYMK = 'today' as Tweak;
+export const HEADING_TWEAK_FACES = 'today' as ThreeWay;
+export const HEADING_TWEAK_GAP = 'today' as ThreeWay;
+export const HEADING_TWEAK_PYMK = 'today' as TwoWay;
 
 /** 2B: Open to hit's faces after your own before its "+N more". */
 export const FEWER_FACES = 3;
 /** 3B: how much shorter the map is, so the first activity's face and name show whole above the bar on the first screen. */
 export const HEADING_PEEK = 80;
+/** 1C: the farthest the map's middle may be from you, so you are always on it (the map is about 9 miles each side of its middle). */
+export const CARD_REACH_MILES = 7;
+/** 4B: following fewer people than this, People you may know comes right under the first item (Instagram's habit). */
+export const FEW_FOLLOWS = 3;
 
 /**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A" or "today" (every switch 'today'); a switch it does not name keeps its line above. The live
- * app always follows the lines above.
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B" or "today" (every switch 'today'); a switch it does not name keeps its line
+ * above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
   if (isSupabaseConfigured) return null;
@@ -63,7 +91,7 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|TODAY)$/);
+    const m = part.trim().toUpperCase().match(/^([1-4])(AB|A|B|C|TODAY)$/);
     if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2]);
     else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4']) out.set(k, 'today');
   }
@@ -76,21 +104,33 @@ const pick = <T extends string>(item: string, line: T, allowed: readonly T[]): T
   return v && allowed.includes(v) ? v : line;
 };
 
-const MAP = pick<MapTweak>('1', HEADING_TWEAK_MAP, ['today', 'A', 'B', 'AB']);
+const MAP = pick<MapTweak>('1', HEADING_TWEAK_MAP, ['today', 'A', 'B', 'AB', 'C']);
 
 /** 1A: the town label in the top middle of the Community map. */
 export const LABEL_MIDDLE = DISCOVER && (MAP === 'A' || MAP === 'AB');
-/** 1B: the Community map centred on the town its label names. */
-export const MAP_ON_TOWN = DISCOVER && (MAP === 'B' || MAP === 'AB');
-const FACES = DISCOVER ? pick<TwoWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B']) : 'today';
-const GAP = DISCOVER ? pick<TwoWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B']) : 'today';
+/** 1B (and 1C): the Community map centred on the town its name says. */
+export const MAP_ON_TOWN = DISCOVER && (MAP === 'B' || MAP === 'AB' || MAP === 'C');
+/**
+ * 1C: the town you're in, its name big in the middle like the old map: Cary if you're in Cary, Raleigh if you're in
+ * Raleigh (the map centred toward that town's middle, never more than CARD_REACH_MILES from you).
+ */
+export const MAP_OLD_MIDDLE = DISCOVER && MAP === 'C';
+const FACES = DISCOVER ? pick<ThreeWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C']) : 'today';
+const GAP = DISCOVER ? pick<ThreeWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B', 'C']) : 'today';
 /** 2A (and 2B): the "Friends' activity" row without its faces. */
 export const HEADING_NO_FACES = FACES === 'A' || FACES === 'B';
 /** 2B: Open to hit under the map with at most FEWER_FACES faces after yours, then "+N more". */
 export const HEADING_FEWER_FACES = FACES === 'B';
-/** 3A (and 3B): no empty band between the "Friends' activity" row and the first activity. */
-export const HEADING_NO_GAP = GAP === 'A' || GAP === 'B';
+/** 2C: no "Friends' activity" row: the activity starts right under Open to hit, the map its size today. */
+export const HEADING_NONE = FACES === 'C';
+/** 3A (and 3B, 3C): no empty band between the "Friends' activity" row and the first activity. */
+export const HEADING_NO_GAP = GAP === 'A' || GAP === 'B' || GAP === 'C';
 /** 3B: the map HEADING_PEEK shorter, the first activity's face and name above the bar on the first screen. */
 export const HEADING_PEEK_ON = GAP === 'B';
-/** 4A: People you may know under the first activity with a photo or clip. */
-export const PYMK_AFTER_PICTURE = DISCOVER && pick<Tweak>('4', HEADING_TWEAK_PYMK, ['today', 'A']) === 'A';
+/** 3C: the newest activity with a photo or clip first, above the "who played" rows. */
+export const PICTURES_FIRST = GAP === 'C';
+const PYMK = DISCOVER ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B']) : 'today';
+/** 4A (and 4B): People you may know under the first activity with a photo or clip. */
+export const PYMK_AFTER_PICTURE = PYMK === 'A' || PYMK === 'B';
+/** 4B: Instagram's place: as 4A, and right under the first item for someone following fewer than FEW_FOLLOWS. */
+export const PYMK_INSTAGRAM = PYMK === 'B';

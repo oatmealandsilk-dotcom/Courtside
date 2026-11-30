@@ -39,7 +39,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, PYMK_AFTER_PICTURE } from '@/features/community/headingTweaks';
+import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -648,7 +648,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // (headingTweaks 3A, Nov 30, owner: "too much gap before the photos activity start showing": none. Scrolled, that
   // ground was an empty band the bar's height between the heading and the first activity; now the activity starts right
   // under the heading, the column's own gap between, and at rest the first activity simply sits under the glass bar.)
-  const headingFoot = HEADING_NO_GAP ? 0 : Math.max(0, barTop - HEAD_GAP);
+  // (headingTweaks 2C: no heading, and so no band either: the activity starts right under Open to hit.)
+  const headingFoot = HEADING_NO_GAP || HEADING_NONE ? 0 : Math.max(0, barTop - HEAD_GAP);
   const [feedTop, setFeedTop] = useState(0);
   const feedTopRef = useRef(0);
   feedTopRef.current = feedTop;
@@ -959,10 +960,23 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             return (
               <>
                 {block}
-                <FeedHeading
-                  onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
-                  onPress={() => openActivity()}
-                />
+                {/* (headingTweaks 2C, Nov 30, owner: "I didn't like how it had the bar and then immediately like the who
+                    played today thing right under it": no heading. An unseen copy of it, out of the column's flow, is
+                    still measured, so the map keeps exactly today's size and the first activity takes the heading's
+                    place above the bar.) */}
+                {HEADING_NONE ? (
+                  <View pointerEvents="none" style={styles.headingUnseen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+                    <FeedHeading
+                      onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                      onPress={() => undefined}
+                    />
+                  </View>
+                ) : (
+                  <FeedHeading
+                    onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                    onPress={() => openActivity()}
+                  />
+                )}
                 <View pointerEvents="none" style={{ height: headingFoot }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; const at = Math.round(y + height); if (at > 0 && at !== feedTop) setFeedTop(at); }} />
               </>
             );
@@ -1205,7 +1219,8 @@ function HomePane({ feedOn, paused, follow, slots, onRefresh, children, ...pane 
   const postsIn = ready && (remoteLoaded || !isSupabaseConfigured);
   // People you may know under the first activity with a photo or clip (headingTweaks 4A; only People you may know, never
   // the new player's "Follow more players", which keeps its place).
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow });
+  // (headingTweaks 3C: the newest activity with a picture first; 4B: Instagram's place for it.)
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig };
@@ -1277,6 +1292,8 @@ const styleDefinitions = StyleSheet.create({
   feedHeadingWords: { flex: 1, minWidth: 0, gap: 1 },
   feedHeadingText: { ...typography.heading, color: colors.text },
   feedHeadingLine: { ...typography.small, color: colors.textMuted },
+  // headingTweaks 2C: the heading's unseen copy, only measured (out of the column's flow, so no gap is kept for it).
+  headingUnseen: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   // The first friends' faces in it, overlapping as the gallery's "who played" row's do, each ringed in the page's ground.
   headingFaces: { flexDirection: 'row', alignItems: 'center' },
   headingFace: { borderRadius: 16, borderWidth: 2, borderColor: colors.bg },

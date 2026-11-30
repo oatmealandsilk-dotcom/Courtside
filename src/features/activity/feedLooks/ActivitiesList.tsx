@@ -34,6 +34,7 @@ import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion'
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
+import { FEW_FOLLOWS } from '@/features/community/headingTweaks';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -728,9 +729,11 @@ const QUIET_PAGES = 8;
  * The day is the one it was PLAYED (the session's own day), never the day it was posted: Saturday's match logged on
  * Monday is "played on Saturday", with Saturday's. Only a day still to come here (the player's clock a day ahead of
  * yours) falls back to the day it was posted. `startAt`: how many items go above the start block (START_AFTER, or the
- * iPhone Community's place under the first picture: headingTweaks 4A).
+ * iPhone Community's place under the first picture: headingTweaks 4A). `lead` (the iPhone Community's pictures first,
+ * headingTweaks 3C): that post's card moves up to just above the first row without a picture ("who played", or your
+ * own session's), when one comes before it; every other row keeps its order.
  */
-export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false, startAt = START_AFTER): Row[] {
+export function galleryRows(posts: Post[], me: string | null | undefined, showStart: boolean, rollup = false, follows: ReadonlySet<string> = new Set(), everything = false, startAt = START_AFTER, lead: string | null = null): Row[] {
   const out: Row[] = [];
   // Discover's Posts (`everything`): every post as a card (a photo, a clip's cover, a text post), in the order given.
   if (everything) {
@@ -751,6 +754,11 @@ export function galleryRows(posts: Post[], me: string | null | undefined, showSt
       if (!r) { r = { key: `day:${day}`, kind: 'rollup', day, posts: [] }; days.set(day, r); out.push(r); }
       r.posts.push(post);
     }
+  }
+  if (lead) {
+    const li = out.findIndex((r) => r.kind === 'post' && r.post.id === lead);
+    const ti = out.findIndex((r) => r.kind !== 'post');
+    if (li > 0 && ti >= 0 && ti < li) out.splice(ti, 0, ...out.splice(li, 1));
   }
   if (showStart) out.splice(Math.min(startAt, out.length), 0, { key: 'start', kind: 'start' });
   // Under another of your rows, a row sits on a hairline rather than the band (once the start block is placed).
@@ -782,6 +790,17 @@ interface GalleryFeedArgs {
   startAfterPicture?: boolean;
   /** With `startAfterPicture`: the posts are in (the store's own), so the follow block's place can be kept. */
   postsIn?: boolean;
+  /**
+   * With `startAfterPicture` (headingTweaks 4B, Nov 30, owner: "do whatever Instagram kind would do"): following fewer
+   * than FEW_FOLLOWS people, the follow block right under the first item (still never above the first picture).
+   */
+  fewFollowsFirst?: boolean;
+  /**
+   * The iPhone's Community (headingTweaks 3C, Nov 30, owner: "push the activity with the pictures up first"): the newest
+   * item with a photo or clip first, above the "who played" rows and your own sessions without one. Which one leads is
+   * kept once the posts are in (a later page never moves anything under the thumb); a pull finds it again.
+   */
+  picturesFirst?: boolean;
 }
 
 /**
@@ -790,7 +809,7 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
@@ -802,17 +821,33 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const startPlaced = useRef<number | null>(null);
   const [startEpoch, setStartEpoch] = useState(0);
   const pictureStart = startAfterPicture && showStart && !everything;
+  // headingTweaks 3C (`picturesFirst`): the item with a picture that leads (its post id; null: none), once the posts are in.
+  const leadPlaced = useRef<string | null | undefined>(undefined);
+  const leading = picturesFirst && !everything;
+  // headingTweaks 4B (`fewFollowsFirst`): Instagram's suggestions come sooner for an account that follows few people.
+  const fewFollows = fewFollowsFirst && following.size < FEW_FOLLOWS;
   const rows = useMemo(() => {
-    if (!pictureStart) return galleryRows(posts, currentUserId, showStart, rollup, following, everything);
+    let lead: string | null = null;
+    if (leading) {
+      if (leadPlaced.current !== undefined) lead = leadPlaced.current;
+      else {
+        const bare = galleryRows(posts, currentUserId, false, rollup, following);
+        const first = bare.find((r) => r.kind === 'post');
+        lead = first && first.kind === 'post' ? first.post.id : null;
+        if (postsIn && bare.length) leadPlaced.current = lead;
+      }
+    }
+    if (!pictureStart) return galleryRows(posts, currentUserId, showStart, rollup, following, everything, START_AFTER, lead);
     let at = startPlaced.current;
     if (at === null) {
-      const bare = galleryRows(posts, currentUserId, false, rollup, following);
+      const bare = galleryRows(posts, currentUserId, false, rollup, following, false, START_AFTER, lead);
       const first = bare.findIndex((r) => r.kind === 'post');
-      at = first < 0 ? START_AFTER : Math.max(START_AFTER, first + 1);
+      const least = fewFollows ? 1 : START_AFTER;
+      at = first < 0 ? START_AFTER : Math.max(least, first + 1);
       if (postsIn && bare.length) startPlaced.current = at;
     }
-    return galleryRows(posts, currentUserId, true, rollup, following, false, at);
-  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, startEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+    return galleryRows(posts, currentUserId, true, rollup, following, false, at, lead);
+  }, [posts, currentUserId, showStart, rollup, following, everything, pictureStart, postsIn, startEpoch, leading, fewFollows]); // eslint-disable-line react-hooks/exhaustive-deps
   // Anything from someone else on show (with none, the empty note says how friends' sessions show up here).
   const fromOthers = useMemo(() => rows.some((r) => r.kind === 'rollup' || (r.kind === 'post' && r.post.authorId !== currentUserId)), [rows, currentUserId]);
   // The "who played" rows opened, by day: a page arriving keeps them open (each day's row keeps its key).
@@ -946,8 +981,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   /** A pull brought the newest again: the run's count starts over. */
   const reopen = useCallback(() => {
     tries.current = 0; stalledRef.current = false; setStalled(false);
-    // The follow block placed again from the fresh load (headingTweaks 4A only: kept nowhere else).
-    if (startPlaced.current !== null) { startPlaced.current = null; setStartEpoch((x) => x + 1); }
+    // The follow block placed again from the fresh load (headingTweaks 4A only: kept nowhere else), and (3C) the item
+    // with a picture that leads.
+    const again = startPlaced.current !== null || leadPlaced.current !== undefined;
+    startPlaced.current = null;
+    leadPlaced.current = undefined;
+    if (again) setStartEpoch((x) => x + 1);
   }, []);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -1245,7 +1284,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, sim = 'homeclip' }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, sim = 'homeclip' }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -1261,11 +1300,15 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   everything?: boolean;
   /** The follow block under the first item with a picture (the iPhone's Community, headingTweaks 4A). */
   startAfterPicture?: boolean;
+  /** With `startAfterPicture`: following few people, the follow block under the first item (headingTweaks 4B). */
+  fewFollowsFirst?: boolean;
+  /** The newest item with a picture first (the iPhone's Community, headingTweaks 3C). */
+  picturesFirst?: boolean;
   /** The simulator proof's command that opens this feed's first clip. */
   sim?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn });
+  const { rows, renderRow, openClip, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
