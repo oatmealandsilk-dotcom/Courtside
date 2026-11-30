@@ -164,7 +164,7 @@ export default function Peek() {
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
-              <Text style={styles.signIn}>Sign in</Text>
+              <Text style={styles.signIn}>Log in</Text>
             </Pressable>
           </View>
 
@@ -253,7 +253,7 @@ export default function Peek() {
         {PLAIN_BAR ? (
           <View style={styles.stickyInner}>
             <PlainActions style={styles.plainBar}>
-              <TextAction label="Sign in" onPress={() => { void signUp(null, false); }} />
+              <TextAction label="Log in" onPress={() => { void signUp(null, false); }} />
               <InkButton label="Create a free account" onPress={() => { void signUp(null, true); }} />
             </PlainActions>
           </View>
@@ -261,7 +261,7 @@ export default function Peek() {
         <View style={styles.stickyInner}>
           <Button label="Create a free account" full onPress={() => { void signUp(null, true); }} />
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
-            <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Sign in</Text></Text>
+            <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Log in</Text></Text>
           </Pressable>
         </View>
         )}
@@ -317,12 +317,13 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
       <Animated.View key="sheet" entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, PLAIN_ASK && styles.plainSheet, { paddingBottom: PLAIN_ASK ? plainFoot(insets.bottom) : insets.bottom + spacing.lg }]} accessibilityViewIsModal>
         {PLAIN_ASK ? (
           <View style={[styles.sheetInner, styles.plainSheetInner]}>
-            {/* Today's words, in the plain sheet: the ask, the hit's facts, the small print, the answers at the right. */}
+            {/* Today's words, in the plain sheet: the ask, the hit's facts, the small print, the answers at the right
+                (Log in as words beside the ink button, one row at 390 wide as on his board 10). */}
             <Text accessibilityRole="header" style={styles.plainTitle}>{hit.hostFirst ? `Make a free account to join ${hit.hostFirst}’s hit ${whenInWords(hit.startsAt)}` : `Make a free account to join this hit ${whenInWords(hit.startsAt)}`}</Text>
             <Text style={styles.plainBody}>{hit.court.name} · {FORMAT_LABEL[hit.format]} · {spotsText(hit.spotsLeft)}</Text>
             <Text style={[styles.sheetNote, styles.plainNoteFirst]}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
             <PlainActions style={styles.plainSheetActions}>
-              <TextAction label="I already have an account" onPress={() => onGo(false)} />
+              <TextAction label="Log in" onPress={() => onGo(false)} />
               <InkButton label="Create a free account" onPress={() => onGo(true)} />
             </PlainActions>
             <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.plainClose, pressed && styles.pressed]}>

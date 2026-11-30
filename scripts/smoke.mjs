@@ -960,8 +960,14 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'I\'m in' });
       await page.waitFor({ text: /^Make a free account to join Sam’s hit/ });
+      // No boxes, spot 10 (Nov 29, owner: "do login"): "Log in" as words beside the ink button, the two answers
+      // on one row at this 390 width, as on his board. The bar's own pair under the dim is covered, so these are the
+      // sheet's, read once the sheet has finished rising.
+      const logIn = await page.waitForStill({ label: 'Log in' });
+      const create = await page.waitForStill({ label: 'Create a free account' });
+      if (Math.abs(logIn.y - create.y) > 4) throw new Error(`the join sheet's Log in and Create a free account are not on one row (Log in at ${Math.round(logIn.y)}, Create at ${Math.round(create.y)})`);
     },
-    expect: [{ label: 'Create a free account' }, { label: 'I already have an account' }, { label: 'Not now' }],
+    expect: [{ label: 'Create a free account' }, { label: 'Log in' }, { label: 'Not now' }],
   },
   {
     name: 'peek-empty',
@@ -1145,7 +1151,7 @@ const STEPS = [
       // The first open hit sits under the map now: scrolled up to it, as a thumb would.
       await page.reveal({ label: 'I\'m in' });
     },
-    expect: [{ label: 'I\'m in' }, { label: 'Sign in' }],
+    expect: [{ label: 'I\'m in' }, { label: 'Log in' }],
   },
   {
     name: 'guest-profile',
@@ -1160,7 +1166,7 @@ const STEPS = [
   },
   {
     name: 'sign-in',
-    title: 'Sign in to the demo',
+    title: 'Log in to the demo',
     async run(page) {
       // Signed out on the web is guest mode now (Oct 17): sign-in is its own page.
       await page.goto('/sign-in');

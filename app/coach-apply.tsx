@@ -268,7 +268,7 @@ export default function CoachApply() {
                     <View style={styles.note}>
                       <Text style={styles.noteText}>
                         UTR: open app.utrsports.net, go to your own profile, and copy the address from the top of the page. It ends in a number, like /profiles/1234567.{'\n\n'}
-                        NTRP: sign in on usta.com, open the page that shows your NTRP rating, and copy its address.
+                        NTRP: log in on usta.com, open the page that shows your NTRP rating, and copy its address.
                       </Text>
                     </View>
                   </View>
