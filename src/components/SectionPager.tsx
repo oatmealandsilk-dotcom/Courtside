@@ -16,6 +16,11 @@ const BACK_EDGE = 24;
 /** How fast a flick has to be (points a second) to turn the page however short it was. */
 const FLICK = 350;
 /**
+ * How far a sideways drag goes before the row lets go of one it hands on (past its first or last pane, or the
+ * phone's back swipe): well inside the 10 or so points at which iPhone's own pan counts a finger as dragging.
+ */
+const HAND_OFF = 5;
+/**
  * The settle after a swipe: a spring that carries on at the finger's own
  * speed and comes to rest on the page without bouncing past it (a bounce
  * would show the gutter and the next pane's edge).
@@ -301,12 +306,22 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
       const dx = t.x - startX.value;
       const dy = t.y - startY.value;
       const c = config.value;
+      const sideways = Math.abs(dx) > Math.abs(dy) * 1.4;
+      const at = Math.round(position.value);
+      const handedOff = (c.delegateRight && dx > 0 && at <= 0) || (c.delegateLeft && dx < 0 && at >= c.last) || (c.edgeBack && dx > 0 && startScreenX.value < BACK_EDGE);
+      // A drag the row hands on (right on its first pane, left on its last, the phone's back swipe) is let go at once,
+      // HAND_OFF points in, not at the row's own take-over distance (activationDistance, 11 points for a section row).
+      // Held that long, the row's own pan had iPhone count the finger as dragging at about 10 points, which takes the
+      // finger from the tab row above for good (gesture-handler pans never share one): the tab row never moved, and
+      // lifting the finger on a clip in Discover's Posts opened the reel instead (Nov 29).
+      if (handedOff && sideways && Math.abs(dx) > HAND_OFF) {
+        state.fail();
+        return;
+      }
       // The direction is decided once, in the first few points: mostly
       // sideways takes the row, anything else is left to the page's scroll.
-      if (Math.abs(dx) > activationDistance(c.depth) && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        const at = Math.round(position.value);
-        const handedOff = (c.delegateRight && dx > 0 && at <= 0) || (c.delegateLeft && dx < 0 && at >= c.last) || (c.edgeBack && dx > 0 && startScreenX.value < BACK_EDGE);
-        if (!c.enabled || locked.value || handedOff || claimedDepth.value > c.depth + 1) state.fail();
+      if (Math.abs(dx) > activationDistance(c.depth) && sideways) {
+        if (!c.enabled || locked.value || claimedDepth.value > c.depth + 1) state.fail();
         else if (blocked && blocked.value) {
           // Held: this pager takes the drag so the tab row above cannot (it stands down for a
           // deeper claim), and moves nothing with it (see onStart and onUpdate).
