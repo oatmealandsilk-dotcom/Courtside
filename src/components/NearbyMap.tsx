@@ -5,7 +5,7 @@ import { AppState, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowD
 import { Image as PhotoImage } from 'expo-image';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { File, Paths } from 'expo-file-system';
-import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,7 +54,7 @@ import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useIsFocusedLater } from '@/lib/useIsFocused';
-import { MOVE_IN_PARAM, ZoomLink, ZoomSource, useMapZoom } from '@/features/motion/moveIn';
+import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, useMapZoom } from '@/features/motion/moveIn';
 import { handMapMoveIn, mapMiddle } from '@/features/players/mapMoveIn';
 import { colors, radius, spacing } from '@/theme';
 
@@ -75,6 +75,10 @@ const MOVE_COVER_OUT_MS = 220;
 const MOVE_COVER_IN_MS = 140;
 /** ...and goes anyway this long after landing, drawn or not (the map's own loading look then shows). */
 const MOVE_COVER_MAX_MS = 2500;
+/** Moving in, back on show: the card's picture stays over its map this long (the shrink back into it lands in about 0.3 s)... */
+const CLOSE_SHOT_MS = 550;
+/** ...then dissolves into the live map under it this quickly. */
+const CLOSE_SHOT_OUT = FadeOut.duration(160);
 /** The full map, moved in to (the card's Link: the same object always). */
 const MOVE_IN_HREF = { pathname: '/map' as const, params: { [MOVE_IN_PARAM]: '1' } };
 
@@ -899,13 +903,25 @@ export function NearbyMap(props: NearbyMapProps) {
   // after the shrink has landed (FREEZE_AFTER_MS). A push that never covered it: let go at FREEZE_UNUSED_MS (openCard).
   useEffect(() => {
     if (!frozen.current) return undefined;
-    if (!onScreen) { frozenCovered.current = true; return undefined; }
+    if (!onScreen) {
+      frozenCovered.current = true;
+      // Covered now (nobody sees the card): its picture goes over its map for the way back (closeShot).
+      if (moveShot.current) setCloseShot(moveShot.current);
+      return undefined;
+    }
     if (!frozenCovered.current) return undefined;
     const t = setTimeout(unfreeze, FREEZE_AFTER_MS);
-    return () => clearTimeout(t);
+    const t2 = setTimeout(() => setCloseShot(null), CLOSE_SHOT_MS);
+    return () => { clearTimeout(t); clearTimeout(t2); };
   }, [onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
   // One full map per tap: a quick second tap while it opens opens no second one (moving in only).
   const movedAt = useRef(0);
+  // Moving in, on the way back: the card's own map draws nothing while iOS shrinks the full map back into it (a web view
+  // in the page being returned to stays blank until the move has ended: simulator proof, Nov 30), so the card's picture
+  // (the one handed to the full map at the tap) lies over its map from the moment the full map covers the card until a
+  // moment after the card is back (CLOSE_SHOT_MS), then dissolves into the live map under it. None kept: as before.
+  const moveShot = useRef<string | null>(null);
+  const [closeShot, setCloseShot] = useState<string | null>(null);
   // v7: the full map's own pins (its courts, lit ones too, open hits, friends up to hit; your pin waits to land), for the
   // zoom layer to switch to as the card covers the screen. The card keeps its own.
   const glowFull = useCourtGlow(model, false, v7On ? model.ranked : [], playing?.courtId, v7On ? { full: true, seen: inViewNow } : undefined);
@@ -1203,6 +1219,7 @@ export function NearbyMap(props: NearbyMapProps) {
       // What the card shows now: the full map opens on exactly that (its picture too, if one is kept for this look).
       const shot = key && !keepNone ? peekCardShot(key, markerHash) : null;
       handMapMoveIn({ center: view.center, zoom: CARD_ZOOM, w: cardWidth, h: cardH, shot: shot?.uri ?? null });
+      moveShot.current = shot?.uri ?? null;
       frozen.current = true;
       frozenCovered.current = false;
       setTimeout(() => { if (!frozenCovered.current) unfreeze(); }, FREEZE_UNUSED_MS);
@@ -1223,11 +1240,17 @@ export function NearbyMap(props: NearbyMapProps) {
       >
         {/* Not yet drawn: covered, not tappable, and not read out (the city and its players come with the map). */}
         <View pointerEvents={cardUp ? 'auto' : 'none'} accessibilityElementsHidden={!cardUp} importantForAccessibility={cardUp ? 'auto' : 'no-hide-descendants'} style={StyleSheet.absoluteFill}>
-          {/* The map alone, photographed for the card's picture (never what lies over it); what moves in to the full map
-              (moveIn: only the map, never Up to hit's pill or the words over it), lined up with the full map's middle. */}
-          <ZoomSource kind="map" alignmentRect={moveCard ? cardMiddle : undefined}>
-            <View ref={mapBox} collapsable={false} style={StyleSheet.absoluteFill}>{mapView}</View>
-          </ZoomSource>
+          {/* The map alone, photographed for the card's picture (never what lies over it). */}
+          <View ref={mapBox} collapsable={false} style={StyleSheet.absoluteFill}>{mapView}</View>
+          {/* Where the full map moves in from (moveIn: the map's box, never Up to hit's pill or the words over it), lined up
+              with the full map's middle; a see-through place over the map, so the card's map stays on show (ZoomSourceBox). */}
+          {moveCard ? <ZoomSourceBox kind="map" alignmentRect={cardMiddle} /> : null}
+          {/* Moving in, on the way back: the card's picture over its map while the full map shrinks back into it (closeShot). */}
+          {closeShot ? (
+            <Reanimated.View exiting={CLOSE_SHOT_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <PhotoImage source={{ uri: closeShot }} contentFit="fill" transition={0} cachePolicy="memory" style={StyleSheet.absoluteFill} />
+            </Reanimated.View>
+          ) : null}
           {/* Over the map until it has drawn: the card's picture (cardShot), under the city's name and counts, which are live. */}
           {!coverGone && cover.uri ? (
             <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, coverFade]}>

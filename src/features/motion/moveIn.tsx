@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Link, useNavigation, usePreventZoomTransitionDismissal, type Href } from 'expo-router';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -129,7 +129,7 @@ const forLink = (child: Pressable) => React.cloneElement(child, {
 /**
  * The tap. `open(zoom)` is called on every tap: it returns false to open nothing (a drag, a second tap, a map that
  * failed to load and is being tried again); with `zoom` false it opens the page itself, exactly as before (router.push).
- * With `zoom` true the Link opens `href` and iOS grows it out of the ZoomSource.
+ * With `zoom` true the Link opens `href` and iOS grows it out of the ZoomSourceBox (or the ZoomPress).
  */
 const pressFor = (on: boolean, open: (zoom: boolean) => boolean) => (e: { preventDefault: () => void }) => {
   const zoom = on;
@@ -137,7 +137,7 @@ const pressFor = (on: boolean, open: (zoom: boolean) => boolean) => (e: { preven
 };
 
 /**
- * The tap that opens a page by moving in, when what grows is something inside the pressable (ZoomSource), not all of
+ * The tap that opens a page by moving in, when what grows is a part of the pressable (ZoomSourceBox), not all of
  * it (Community's map card: only its map grows, never the Up to hit pill over it). `children` is the one pressable that
  * takes the tap, drawn without an onPress of its own. `on`: this person moves in now (useMapZoom).
  */
@@ -147,18 +147,26 @@ export function ZoomLink({ kind, on, href, open, children }: { kind: 'map' | 'cl
 }
 
 /**
- * What the page grows out of, and shrinks back into: a single native view inside a ZoomLink of the same kind.
- * `alignmentRect`: the part of the opened page (its own coordinates) that lines up with this view as the zoom starts
- * and the shrink ends (the full map's middle), so nothing jumps.
+ * What the page grows out of, and shrinks back into, inside a ZoomLink of the same kind: only a place, an empty
+ * see-through view filling its parent, over what it stands for (the Community card's map box). iOS hides the view a page
+ * moved in from while that page is up and as it closes; this way what lies under it (the card's own map) stays on show
+ * the whole time, and the full map dissolves back into it (simulator proof, Nov 30: with the map box itself as the source,
+ * the card was blank while the full map closed, then its map popped in). `alignmentRect`: the part of the opened page
+ * (its own coordinates) that lines up with this place as the zoom starts and the close ends (the full map's middle), so
+ * nothing jumps. Nothing at all with the switch off.
  */
-export function ZoomSource({ kind, alignmentRect, children }: { kind: 'map' | 'clip'; alignmentRect?: Align; children: React.ReactElement }) {
-  if (!linked(kind)) return children;
-  return <Link.AppleZoom alignmentRect={alignmentRect}>{children}</Link.AppleZoom>;
+export function ZoomSourceBox({ kind, alignmentRect }: { kind: 'map' | 'clip'; alignmentRect?: Align }) {
+  if (!linked(kind)) return null;
+  return (
+    <Link.AppleZoom alignmentRect={alignmentRect}>
+      <View pointerEvents="none" collapsable={false} style={StyleSheet.absoluteFill} />
+    </Link.AppleZoom>
+  );
 }
 
 /**
  * The tap that opens a page by moving in, when the pressable itself is what grows (a clip card's picture): ZoomLink and
- * ZoomSource in one, as expo-router documents them (Link, then Link.AppleZoom, then the pressable).
+ * a zoom source in one, as expo-router documents them (Link, then Link.AppleZoom, then the pressable).
  */
 export function ZoomPress({ kind, on, href, open, alignmentRect, children }: { kind: 'map' | 'clip'; on: boolean; href: Href; open: (zoom: boolean) => boolean; alignmentRect?: Align; children: Pressable }) {
   if (!linked(kind)) return React.cloneElement(children, { onPress: () => { open(false); } });
