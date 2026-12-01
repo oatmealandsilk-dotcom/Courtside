@@ -116,17 +116,16 @@ export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
 export const OPEN_TO_HIT_POLISH = 'on' as 'today' | 'on';
 /**
  * 9  The top of Community cut down for the map (Nov 30 ~5:40pm, owner: "Also, we can probably cut some space on the top
- *    to make them map even larger"). Two searches sat at the top: the box under the title ("Search players, courts or
- *    places", which finds players, courts and places right on the page) and the magnifier beside the bell, which opened
- *    the Search page (people, posts, threads and courts, but no places, so it could not stand in for the box).
- *      'on'    no box: the magnifier opens that same search as a layer over the top of the page, the way an iPhone search
- *              sits over what it searches: the box and Cancel right under the title, the keyboard up, the page still in
- *              view under it until you type; then players, courts and places over the whole page. The page under it is
- *              never moved or taken down, so Cancel finds the map, or the activity you had scrolled to, exactly as it was.
- *              And the room under the title 12, not 26, all of it in the header (scrolled, the page is cut 12 under the
- *              title). Every point saved goes to the map's height: Open to hit and the first photo by the bar stay where
- *              they were. The title itself stays at the same height as on every other tab.
- *      'today' the box under the title and the magnifier to the Search page, as before.
+ *    to make them map even larger"; then, of the first try, which took the search box away for the magnifier, ~8:20pm:
+ *    "I actually think the search bar is fine maybe just give some space more to the map").
+ *      'on'    the search box under the title exactly as it was (its look, its place, what it finds; the magnifier still
+ *              opens the Search page), the room around it tightened: under the title 12, not 16 + 10, all of it in the
+ *              header (scrolled, the page is cut 12 under the title; the title's letters about 20 over the box, as an
+ *              iPhone search under a large title), and the map 8 under the box, not 12 (an iPhone search bar's own
+ *              inset; a search's results keep their 12). Every point saved (18) goes to the map's height: Open to hit
+ *              and the first photo by the bar stay where they were. The title itself stays at the same height as on
+ *              every other tab.
+ *      'today' the room as before (16 under the title, 10 over the box, 12 over the map).
  *    Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
  */
 export const TOP_TIGHT = 'on' as 'today' | 'on';
@@ -245,5 +244,5 @@ const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'o
 export const NEAR_YOU_OFF = NEAR === 'off';
 /** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge straight into the first photo. */
 export const OPEN_TO_HIT_CALM = DISCOVER && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
-/** 9 (TOP_TIGHT) 'on': no search box under the title (the magnifier opens it over the page), the title's room under it tightened. */
+/** 9 (TOP_TIGHT) 'on': the room under the title and between the search box and the map tightened, for the map. */
 export const TOP_TIGHT_ON = DISCOVER && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';

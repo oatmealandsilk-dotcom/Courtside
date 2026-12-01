@@ -151,8 +151,8 @@ interface Props {
    */
   scrollEdge?: boolean;
   /**
-   * The room under the title, when a page asks for less than the usual (Community with its search in the magnifier,
-   * headingTweaks TOP_TIGHT: its map close under the title). The title itself stays where it is on every page.
+   * The room under the title, when a page asks for less than the usual (Community, headingTweaks TOP_TIGHT: its search
+   * box and map closer under the title). The title itself stays where it is on every page.
    */
   headerBelow?: number;
 }

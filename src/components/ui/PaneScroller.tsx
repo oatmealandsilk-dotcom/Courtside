@@ -63,8 +63,8 @@ export interface PaneScrollerProps {
   list?: PaneList;
   /**
    * The room above the section's first part (it scrolls away with the content), when a page asks for other than
-   * PANE_TOP (the iPhone's Community with its search in the magnifier, headingTweaks TOP_TIGHT: 0, its room all under
-   * the title instead, so scrolled content is cut that far under the title as on every other page).
+   * PANE_TOP (the iPhone's Community, headingTweaks TOP_TIGHT: 0, its room all under the title instead, so scrolled
+   * content is cut that far under the title as on every other page).
    */
   top?: number;
   children: ReactNode;

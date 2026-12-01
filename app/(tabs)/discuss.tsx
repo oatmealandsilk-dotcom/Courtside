@@ -42,8 +42,6 @@ import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/community
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { Wash } from '@/components/Wash';
-import { PAGE_WASH } from '@/components/ui/pageWash';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
@@ -123,13 +121,16 @@ const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
 const CALM_STRIP_PAD = { top: spacing.md, bottom: spacing.md } as const;
 /**
  * headingTweaks TOP_TIGHT: the room under the title, all of it in the header (scrolled, the page is cut this far under
- * the title, never closer), the map's page starting right under it (HOME_PANE_TOP).
+ * the title, never closer), the page's first part (the search box) starting right under it (HOME_PANE_TOP): 12, not
+ * 16 + 10, the title's letters about 20 over the box, as an iPhone search under a large title.
  */
 const TOP_TIGHT_BELOW = spacing.md;
 /** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
+/** headingTweaks TOP_TIGHT: the search box's room over the map, 8 not HEAD_GAP (an iPhone search bar's own inset). */
+const TOP_TIGHT_MAP_GAP = spacing.sm;
 /** People you may know folding shut on Not now (Fold shuts 50ms quicker than this: 250, Instagram's pace). */
 const PYMK_FOLD_MS = 300;
 /** Not now: by this long after, People you may know has gone whatever its fold said (its row dropped off screen meanwhile). */
@@ -294,16 +295,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   });
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
-  // headingTweaks TOP_TIGHT: no box under the title; the magnifier opens it over the top of the page (searchOpen) until Cancel.
-  const [searchOpen, setSearchOpen] = useState(false);
-  // A search under way: words in the box, or (TOP_TIGHT) the box opened from the magnifier.
-  const searchUp = TOP_TIGHT_ON ? searchOpen : !!search;
-  // The page's own parts laid aside for the results (the map hidden, the activity taken down), as typing in the box under
-  // the title always did. Never with TOP_TIGHT: the search there is a layer over the page (searchLayer), and the page
-  // under it is left exactly as it was, where it was scrolled, so Cancel finds you where you were.
-  const pageAside = !TOP_TIGHT_ON && !!search;
-  // (TOP_TIGHT) Results on show: the layer covers the whole page, which rests meanwhile (no clip plays, nothing marked seen).
-  const resultsUp = TOP_TIGHT_ON && searchOpen && !!search;
   const searchInput = useRef<TextInput | null>(null);
   // At a large phone text size the full example would be cut off in the box: a shorter one then.
   const largeText = useLargeText();
@@ -312,22 +303,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     setSearch('');
     searchInput.current?.blur();
     setSearching(false);
-    setSearchOpen(false);
-    // To the top of the page, never into the pull strip above it (that started a refresh). (TOP_TIGHT: the page under the
-    // layer never moved: it stays where you were.)
-    if (!TOP_TIGHT_ON) playersRef.current?.scrollTo({ y: pageTop, animated: true });
+    // To the top of the page, never into the pull strip above it (that started a refresh).
+    playersRef.current?.scrollTo({ y: pageTop, animated: true });
   };
-  /**
-   * headingTweaks TOP_TIGHT: the magnifier's tap. The box comes in over the top of the page, right under the title, with
-   * the keyboard (it takes the focus as it comes); the page stays where it was under it. Already open: the keyboard back.
-   */
-  const openSearch = () => {
-    if (searchOpen) { searchInput.current?.focus(); return; }
-    setSearchOpen(true);
-  };
-  // (TOP_TIGHT) Where the layer sits on the screen, for the page's wash drawn in it to line up with the one behind the title.
-  const searchLayerRef = useRef<View | null>(null);
-  const [searchLayerY, setSearchLayerY] = useState<number | null>(null);
   const location = useLocationToggle();
   // The check-in zoom (mapGrow): this page is what pushes in toward the map card as it grows into the full map.
   // A picture of it on the phone (taken from this view); in a browser the page itself moves, by a transform only.
@@ -459,7 +437,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // joins the list makes room for itself, and that must never land on the frames right after a swipe.
   // The card carrying the tip waits for that itself (restKey, usePaneRested), so a swipe anywhere
   // never redraws this whole tab. (Off to the side, on Discussions, its card is not in view, so it waits: see useOnScreen.)
-  const hitTipReady = !previewSection && !tourOpen && !searchUp && openSettled;
+  const hitTipReady = !previewSection && !tourOpen && !search && openSettled;
   // With nothing open, name a court only when the nearest one reads as public and is close: never just because it is nearest.
   const promptCourt = nearCourts.nearest && looksPublic(nearCourts.nearest.c.name) && nearCourts.nearest.miles <= 5 ? nearCourts.nearest.c : null;
   // "Near you" is one thing on this tab and on the map: people who shared a
@@ -639,21 +617,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Cancel does), then the sort menu (Discussions' own), then from Discussions to Find Players.
   // Only then does it leave the app. Not for a picture of this tab sliding in.
   useAndroidBack(() => {
-    if (searchUp || searching) { cancelSearch(); return true; }
+    if (search || searching) { cancelSearch(); return true; }
     if (section !== 'players') { setSection('players'); return true; }
     return false;
   }, !previewSection);
   // The simulator's proof (simDriver, demo builds only): "scroll y=400" scrolls Find Players, for pictures below the map;
   // "scroll y=400&animated=1" glides there. Never from a picture of this tab (a second copy would take the command).
   useEffect(() => (previewSection ? undefined : simAction('scroll', (q) => { playersRef.current?.scrollTo({ y: pageTop + (Number(q.y) || 0), animated: q.animated === '1' }); })), [pageTop, previewSection]);
-  // (headingTweaks TOP_TIGHT) "search" taps the magnifier, "search q=ana" then types "ana", "search close=1" taps Cancel.
-  const searchSim = useRef({ open: openSearch, cancel: cancelSearch });
-  searchSim.current = { open: openSearch, cancel: cancelSearch };
-  useEffect(() => (previewSection || !SIM_DRIVER || !TOP_TIGHT_ON ? undefined : simAction('search', (q) => {
-    if (q.close === '1') { searchSim.current.cancel(); return; }
-    searchSim.current.open();
-    if (q.q) setSearch(q.q);
-  })), [previewSection]);
   // The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay', never the website): the map from under the search box down to
   // the screen's foot, under the bottom bar, and Open to hit on its lower part just clear of the bar. While the card asks
   // for a city instead (no map), Open to hit stays in its usual place under it.
@@ -695,7 +665,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
   const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
-  const homeUnderOn = homeUnderWanted && !pageAside;
+  const homeUnderOn = homeUnderWanted && !search;
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
   // one there, all of it exactly as before): its own even room (CALM_STRIP_PAD), no column gap under it, and the first row
@@ -711,15 +681,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     stripKnown: (!stripOn || (homeStripH > 0 && homeRowsH > 0)) && (!headingWanted || headingRoom > 0),
     under: homeUnder,
     short: mapShort,
-    still: pageAside,
-    // (headingTweaks TOP_TIGHT: no box above the map, which is the column's first part, its pane leaving no room above it.)
-    atTop: TOP_TIGHT_ON,
+    still: !!search,
+    // (headingTweaks TOP_TIGHT: the room under the title is the header's, the pane leaving none above the search box.)
     paneTop: HOME_PANE_TOP,
     // (headingTweaks 3B: the map HEADING_PEEK shorter, its least height too, so on every iPhone the first activity's face
     // and name show above the bar on the first screen.)
     ...(DISCOVER ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
   });
-  useEffect(() => { if (HOME_FEED && !homeUnderOn && !pageAside) setHomeUnder(0); }, [homeUnderOn, pageAside]);
+  useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
   // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
   // where the activity starts in the page (`feedTop`, from the column's top).
@@ -740,9 +709,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Never mid-search (the heading and the activity are laid aside, and the results would only scroll): the ask waits until
   // the search is done and the heading is back.
   useEffect(() => {
-    if (!headingWanted || previewSection || searchUp || feedTop <= 0) return undefined;
+    if (!headingWanted || previewSection || search || feedTop <= 0) return undefined;
     return subscribeActivityAsk(() => { takeActivityAsk(); openActivity(false); });
-  }, [headingWanted, previewSection, searchUp, feedTop, openActivity]);
+  }, [headingWanted, previewSection, search, feedTop, openActivity]);
   // A drag that starts on the map never opens the full map, only a tap does (Nov 28's simulator fix, kept): what the
   // finger did on the map, for its card's tap to ask (NearbyMap `tapOk`): when it landed and lifted, and whether it moved
   // past the touch slop or something else took it (the page's scroll, a tab swipe). Read from the touches only, never
@@ -978,7 +947,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // The iPhone's first page (HOME_FEED): the parts that sat under the map, as occasional rows among the activity, each
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
-  const homeSlots: FeedSlot[] = HOME_FEED && !pageAside ? [
+  const homeSlots: FeedSlot[] = HOME_FEED && !search ? [
     ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, node: homeHitsRow() }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
@@ -986,115 +955,48 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     ...(!NEAR_YOU_OFF && (nearPlayers.length || townNear.length) ? [{ key: 'near', after: HOME_SLOT_AFTER.near, node: nearSection() }] : []),
     ...(newPlayers.length ? [{ key: 'new', after: HOME_SLOT_AFTER.new, node: <View>{newSection()}</View> }] : []),
   ] : NO_SLOTS;
-  // The search box with Cancel beside it (Oct 5, owner: "there should be an easier way to exit here"): under the title
-  // as the column's first part, or (headingTweaks TOP_TIGHT) on the layer the magnifier opens over the page.
-  const searchRow = (
-    <View style={styles.searchRow}>
-      <View style={styles.searchWrap}>
-        <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
-        <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} autoFocus={TOP_TIGHT_ON} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
-        {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
-        {search ? (
-          <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={18} color={colors.textFaint} />
-            </Pressable>
-          </Reanimated.View>
-        ) : null}
-      </View>
-      {/* Cancel slides in beside the box as the box narrows, and out again (Oct 22 sweep, item 46: it popped in and the box jumped). */}
-      <SearchCancel shown={searching || searchUp} onPress={cancelSearch} />
-    </View>
-  );
-  // What the box finds: players, then courts, then places (Oct 22 sweep, item 6), or why nothing matched.
-  const searchResults = (
-    <>
-      {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <View style={styles.playersHead}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
-        {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
-      </View> : null}
-      {search ? foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-        <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
-        <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
-          <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>@{user.handle}</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
-      </Pressable>) : null}
-      {/* Courts by name, under the players, once two letters are typed. Courts from further away come a beat
-          later: below the players, they only ever add rows under the one you were about to tap (Oct 22 sweep, item 6). */}
-      <Fold open={!!search && courtMatches.length > 0} appear gap={16}>
-        <View>
-          <View style={styles.playersHead}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Courts</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{`${courtMatches.length} ${courtMatches.length === 1 ? 'match' : 'matches'}`}</Text>
-          </View>
-          {courtMatches.map(({ c, miles }, index) => {
-            const meta = [youAt ? formatMiles(miles) : null, c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
-            return (
-              <Pressable key={c.id} accessibilityRole="link" accessibilityLabel={`${labelOf(c)}${meta ? `, ${meta}` : ''}${LESS_AI_COURTS && surfaceSaid(c.surface, c.count) ? `, ${surfaceSaid(c.surface, c.count)}` : ''}, open the court`} onPress={() => openCourt({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng })} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-                {LESS_AI_COURTS ? null : <View style={styles.courtTile}><CourtGlyph size={20} color={colors.brand} /></View>}
-                <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
-                  <Highlighted text={labelOf(c)} words={searchWords} style={styles.playerName} strong={styles.courtNameMatch} lines={2} wordStart />
-                  {LESS_AI_COURTS ? <SurfaceLine surface={c.surface} rest={meta} style={styles.playerMeta} /> : meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{meta}</Text> : null}
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
-              </Pressable>
-            );
-          })}
-        </View>
-      </Fold>
-      {/* Places by name, last: a city, an address or a park, each opening the map there. The world's answer comes
-          a moment after typing stops, so it only ever unfolds at the end of the list (Oct 22 sweep, item 6). */}
-      <Fold open={!!search.trim() && placeMatches.length > 0} appear gap={16}>
-        <View>
-          <View style={styles.playersHead}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Places</Text>
-            {placeSearch.failed || !LESS_AI ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{placeSearch.failed ? 'Search isn’t working right now' : 'See the courts there on the map'}</Text> : null}
-          </View>
-          {placeMatches.map((p, index) => (
-            <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${p.title}${p.sub ? `, ${p.sub}` : ''}, see its courts on the map`} onPress={() => openPlace(p)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-              {LESS_AI ? null : <View style={styles.placeTile}><Ionicons name={p.kind === 'area' ? 'map-outline' : 'location-outline'} size={20} color={colors.textMuted} /></View>}
-              <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
-                <Highlighted text={p.title} words={searchWords} style={styles.playerName} strong={styles.courtNameMatch} lines={1} wordStart />
-                {p.sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{p.sub}</Text> : null}
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
-            </Pressable>
-          ))}
-        </View>
-      </Fold>
-      {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /> : null}
-    </>
-  );
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
   const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={{ gap: HEAD_GAP }}>
         {/* Cancel beside the box while you search, the way iPhone search boxes do: one tap clears it, puts the keyboard away and brings the map back (Oct 5, owner: "there should be an easier way to exit here"). */}
-        {TOP_TIGHT_ON ? null : searchRow}
+        <View style={styles.searchRow}>
+          <View style={styles.searchWrap}>
+            <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
+            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
+            {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
+            {search ? (
+              <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setSearch('')}>
+                  <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+                </Pressable>
+              </Reanimated.View>
+            ) : null}
+          </View>
+          {/* Cancel slides in beside the box as the box narrows, and out again (Oct 22 sweep, item 46: it popped in and the box jumped). */}
+          <SearchCancel shown={searching || !!search} onPress={cancelSearch} />
+        </View>
         {currentUser ? (pane === 'players'
           // Live while the tab is on show, beside Discussions too, so it is already drawn when it slides in.
           // Kept (hidden, not taken down) while you search, so clearing the search finds it already drawn
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={pageAside ? 'none' : 'auto'} accessibilityElementsHidden={pageAside} importantForAccessibility={pageAside ? 'no-hide-descendants' : 'auto'} style={pageAside ? styles.mapHidden : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !pageAside && !resultsUp} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
-          : pageAside ? null : <View style={styles.mapStandIn} />) : null}
+          : search ? null : <View style={styles.mapStandIn} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
             only when the phone already knows you're standing at one; one tap, nothing shared before it. With Open to hit on
             the iPhone's map (stripOn), it is on that panel instead. */}
         {(() => {
           const under = <>
-            {currentUser && pane === 'players' && !pageAside && !stripOn ? <AtCourtPrompt active={!previewSection || section === 'players'} /> : null}
+            {currentUser && pane === 'players' && !search && !stripOn ? <AtCourtPrompt active={!previewSection || section === 'players'} /> : null}
             {/* Nobody sharing a spot within 30 miles: the way to fill the map,
                 right under it, so its button shows without scrolling (Oct 5: it
                 sat under the bar, below Open to hit). For a teen with no friend
                 on their map yet, the same card as "Bring your friends". */}
             {/* Under the map (whose frame is there at once), the sections arrive in a short, quiet
                 stagger as the opening curtain lifts, the first time only (FirstReveal, Oct 21). */}
-            {!pageAside && early ? <FirstReveal order={0}><EarlyInvite city={MAP_OLD_MIDDLE && cardTown ? cardTown : earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
-            {!pageAside && friendsEarly ? <FirstReveal order={0}><EarlyInvite friends city={myCityName} court={null} leadRef={leadRef} /></FirstReveal> : null}
+            {!search && early ? <FirstReveal order={0}><EarlyInvite city={MAP_OLD_MIDDLE && cardTown ? cardTown : earlyCity} court={inviteCourt} leadRef={leadRef} /></FirstReveal> : null}
+            {!search && friendsEarly ? <FirstReveal order={0}><EarlyInvite friends city={myCityName} court={null} leadRef={leadRef} /></FirstReveal> : null}
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
           // them room above the bar.
@@ -1102,7 +1004,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // Community as one page (DISCOVER): the "Friends' activity" heading under them, the last thing above the bar,
           // then the page's own ground down to the screen's foot (headingFoot), where the activity starts. Never mid-search
           // (the results follow the box).
-          if (headingWanted && !pageAside) {
+          if (headingWanted && !search) {
             return (
               <>
                 {block}
@@ -1130,7 +1032,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           return block;
         })()}
         {/* Open to hit: you first (one tap, never Location; hold to pick until when and how far), then who near you is open. */}
-        {currentUser && !pageAside && showUpToday && !stripOn ? (
+        {currentUser && !search && showUpToday && !stripOn ? (
           // Never folded away by the phone's renderer: with players around, the tutorial's first tip lights this row.
           <FirstReveal order={0}><View ref={early || friendsEarly ? undefined : leadRef} collapsable={false}>
             {/* "Turn on Location" only while it is off: with it on and no spot yet, the row waits for one (the switch would have turned it off). */}
@@ -1153,7 +1055,63 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {/* Hits: someone wants a game, yours first, then near you. Posting one is right here. */}
         {!search && !HOME_FEED ? <FirstReveal order={openHits.length ? 1 : 3}>{hitsSection()}</FirstReveal> : null}
         {HOME_FEED ? null : courtsAt(false)}
-        {TOP_TIGHT_ON ? null : searchResults}
+        {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <View style={styles.playersHead}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
+          {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
+        </View> : null}
+        {search ? foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
+          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
+            <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>@{user.handle}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
+        </Pressable>) : null}
+        {/* Courts by name, under the players, once two letters are typed. Courts from further away come a beat
+            later: below the players, they only ever add rows under the one you were about to tap (Oct 22 sweep, item 6). */}
+        <Fold open={!!search && courtMatches.length > 0} appear gap={16}>
+          <View>
+            <View style={styles.playersHead}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Courts</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{`${courtMatches.length} ${courtMatches.length === 1 ? 'match' : 'matches'}`}</Text>
+            </View>
+            {courtMatches.map(({ c, miles }, index) => {
+              const meta = [youAt ? formatMiles(miles) : null, c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
+              return (
+                <Pressable key={c.id} accessibilityRole="link" accessibilityLabel={`${labelOf(c)}${meta ? `, ${meta}` : ''}${LESS_AI_COURTS && surfaceSaid(c.surface, c.count) ? `, ${surfaceSaid(c.surface, c.count)}` : ''}, open the court`} onPress={() => openCourt({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng })} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
+                  {LESS_AI_COURTS ? null : <View style={styles.courtTile}><CourtGlyph size={20} color={colors.brand} /></View>}
+                  <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
+                    <Highlighted text={labelOf(c)} words={searchWords} style={styles.playerName} strong={styles.courtNameMatch} lines={2} wordStart />
+                    {LESS_AI_COURTS ? <SurfaceLine surface={c.surface} rest={meta} style={styles.playerMeta} /> : meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{meta}</Text> : null}
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </Fold>
+        {/* Places by name, last: a city, an address or a park, each opening the map there. The world's answer comes
+            a moment after typing stops, so it only ever unfolds at the end of the list (Oct 22 sweep, item 6). */}
+        <Fold open={!!search.trim() && placeMatches.length > 0} appear gap={16}>
+          <View>
+            <View style={styles.playersHead}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Places</Text>
+              {placeSearch.failed || !LESS_AI ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{placeSearch.failed ? 'Search isn’t working right now' : 'See the courts there on the map'}</Text> : null}
+            </View>
+            {placeMatches.map((p, index) => (
+              <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${p.title}${p.sub ? `, ${p.sub}` : ''}, see its courts on the map`} onPress={() => openPlace(p)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
+                {LESS_AI ? null : <View style={styles.placeTile}><Ionicons name={p.kind === 'area' ? 'map-outline' : 'location-outline'} size={20} color={colors.textMuted} /></View>}
+                <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
+                  <Highlighted text={p.title} words={searchWords} style={styles.playerName} strong={styles.courtNameMatch} lines={1} wordStart />
+                  {p.sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{p.sub}</Text> : null}
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
+              </Pressable>
+            ))}
+          </View>
+        </Fold>
+        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !HOME_FEED && (nearPlayers.length || townNear.length) ? nearSection() : null}
@@ -1164,29 +1122,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         <DiscussionsSection tab="/discuss" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
       ));
 
-  // headingTweaks TOP_TIGHT: the magnifier's search, a layer over the top of the page (the way an iPhone search sits over
-  // what it searches): the box and Cancel right under the title, the keyboard up, the page still in view under it while
-  // the box is empty; once words are in, the results over the whole page, scrolling on their own. It comes and goes in
-  // place (nothing slides or fades: nothing here holds the glass bar or a blur), and the page under it is never touched,
-  // so Cancel finds the map, or the activity you had scrolled to, exactly where it was. Its ground is the page's, the
-  // page's wash drawn in it where the one behind the title is (searchLayerY), so it joins the header with no seam.
-  const searchLayer = TOP_TIGHT_ON && searchOpen && !previewSection ? (
-    <View
-      ref={searchLayerRef}
-      collapsable={false}
-      accessibilityViewIsModal
-      style={[styles.searchLayer, search ? styles.searchLayerFull : null]}
-      onLayout={() => searchLayerRef.current?.measureInWindow((_x, y) => { const at = Math.round(y); if (at !== searchLayerY) setSearchLayerY(at); })}
-    >
-      {searchLayerY !== null ? <View pointerEvents="none" style={[styles.searchLayerWash, { top: -searchLayerY }]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></View> : null}
-      <View style={styles.searchLayerRow}>{searchRow}</View>
-      {search ? (
-        <ScrollView style={styles.flexOne} contentContainerStyle={styles.searchLayerList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
-          {searchResults}
-        </ScrollView>
-      ) : null}
-    </View>
-  ) : null;
   // On a computer the row and each section's words keep to the page's column; the sections still scroll across the whole window.
   const column = isPhone ? undefined : LAYOUT.soloColumn;
   // The iPhone's first page: one list, the search, the map and Open to hit its head, the friends' activity under them
@@ -1194,7 +1129,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const homePane = HOME_FEED ? (
     <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
       top={HOME_PANE_TOP === PANE_TOP ? undefined : HOME_PANE_TOP}
-      feedOn={!!currentUser && !isGuest && !pageAside && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players' || resultsUp}
+      feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
       leadFlush={calmFoot}
       follow={homeFollow}
       followLeaving={homeFollowLeaving}
@@ -1217,11 +1152,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           {/* Your chats. Pulled out by its padding so the icons sit evenly spaced. */}
           <InboxButton size={27} />
           <Pressable
-            accessibilityRole={TOP_TIGHT_ON ? 'button' : 'link'}
-            accessibilityLabel={TOP_TIGHT_ON ? 'Search players, courts or places' : DISCOVER ? 'Search players' : 'Search discussions and players'}
-            // From Find Players the search opens on players; from Discussions on everything. (headingTweaks TOP_TIGHT: the
-            // page's own search, players, courts and places, in place of the box that sat under the title.)
-            onPress={() => (TOP_TIGHT_ON ? openSearch() : router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search'))}
+            accessibilityRole="link"
+            accessibilityLabel={DISCOVER ? 'Search players' : 'Search discussions and players'}
+            // From Find Players the search opens on players; from Discussions on everything.
+            onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')}
             hitSlop={8}
           >
             <Ionicons name="search" size={23} color={colors.text} />
@@ -1232,7 +1166,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* First, so everything else covers it: where a phone draws Courts near you's little maps, one at a time, while this page is on show (the chat's own way). */}
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
       {/* Community as one page (DISCOVER): the map's page alone, with no row over it (Discussions is Discover's). */}
-      {DISCOVER ? <View style={styles.onePage}>{homePane}{searchLayer}</View> : <>
+      {DISCOVER ? <View style={styles.onePage}>{homePane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1435,14 +1369,6 @@ function FeedHeading({ onPress, onLayout }: { onPress: () => void; onLayout: (e:
 const styleDefinitions = StyleSheet.create({
   // Community as one page (DISCOVER): the map's page under the header, no row.
   onePage: { flex: 1 },
-  flexOne: { flex: 1 },
-  // headingTweaks TOP_TIGHT: the magnifier's search over the top of the page (searchLayer), on the page's own ground; the
-  // whole page once results show. Its row as the box sat under the title, 12 under it and 12 over what follows.
-  searchLayer: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, overflow: 'hidden' },
-  searchLayerFull: { bottom: 0 },
-  searchLayerWash: { position: 'absolute', left: 0, right: 0, height: PAGE_WASH.height },
-  searchLayerRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  searchLayerList: { paddingHorizontal: spacing.lg, gap: HEAD_GAP, paddingBottom: spacing.xxxl * 3 },
   // The "Friends' activity" heading (FeedHeading): plain, left, a small chevron at its end; a finger's height.
   feedHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, paddingBottom: 6 },
   feedHeadingWords: { flex: 1, minWidth: 0, gap: 1 },
@@ -1509,6 +1435,9 @@ const styleDefinitions = StyleSheet.create({
   // web view with it, so clearing the search loaded the map afresh (blank, then popping in, and on the
   // place the page first opened on). There it stays put, laid over nothing, unseen and untouchable.
   mapHidden: Platform.OS === 'web' ? { display: 'none' } : { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
+  // headingTweaks TOP_TIGHT: the map closer under the search box (TOP_TIGHT_MAP_GAP, not the column's HEAD_GAP); the
+  // results of a search keep their usual room under it.
+  mapTight: { marginTop: TOP_TIGHT_MAP_GAP - HEAD_GAP },
   // Open to hit on the iPhone's Community map (MAP_OVERLAY): a panel along the map's foot, 8 in from the screen's edges.
   mapStrip: { position: 'absolute', left: spacing.sm - spacing.lg, right: spacing.sm - spacing.lg, bottom: 0, paddingHorizontal: spacing.lg - spacing.sm, paddingTop: STRIP_TOP },
   mapStripFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
