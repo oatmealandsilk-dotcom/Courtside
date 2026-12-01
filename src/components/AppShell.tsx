@@ -61,6 +61,7 @@ import { ZoomLayer } from '@/components/map/ZoomLayer';
 import { v7Bar } from '@/features/players/zoomV7';
 import { SimDriverHost } from '@/components/SimDriverHost';
 import { SIM_DRIVER } from '@/lib/simDriver';
+import { useSimBanners } from '@/features/topAlert/simBanner';
 import { useDropWebLoader } from '@/lib/webLoader';
 import { TAP_TIMING, listenToRouter, tapDown, tapUp } from '@/features/navigation/tapTiming';
 
@@ -169,6 +170,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The simulator's tap timing (tapTiming, demo builds with EXPO_PUBLIC_SIM_DRIVER only): the router's calls and page changes.
   useEffect(() => (TAP_TIMING ? listenToRouter(rootNavigation as unknown as Parameters<typeof listenToRouter>[0]) : undefined), [rootNavigation]);
   const { currentUserId, currentUser, ready, authResolved, remoteLoaded, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
+  // The simulator harness keeps the message banner away until the Mac asks for one ("banner": features/topAlert/simBanner).
+  const simBanners = useSimBanners();
   // Apple's bottom bar (A, admins first): its icons drawn from the first moment it is known this person has it (NavBar).
   useNavBarPrepare();
   // Crash reports say which screen they happened on.
@@ -571,7 +574,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ) : null}
     {liveBarOn && isPhone ? <LiveBar phone /> : null}
     {/* A new message drops in at the top, over the bar too; never on the pages the app keeps to themselves. */}
-    <MessageBanner enabled={!SIM_DRIVER && !!currentUserId && !hideEverywhere && !onSplash && !detour} />
+    <MessageBanner enabled={(!SIM_DRIVER || simBanners) && !!currentUserId && !hideEverywhere && !onSplash && !detour} />
     {/* "How was the hit?", once, after a hit you played; only for a set-up account, never on the pages the app keeps to themselves. */}
     <HitFollowUp enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "Show your tennis to friends?", once, for a player who never chose who sees the tennis that logs itself: on the same terms. */}

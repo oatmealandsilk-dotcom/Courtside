@@ -3,6 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { SectionPager } from '@/components/SectionPager';
 import { PULL_GAP } from '@/lib/pullRefresh';
+import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -39,7 +40,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
+import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -106,7 +107,8 @@ const HOME_HITS_SHOWN = 2;
  * The iPhone's first page (HOME_FEED): where the parts that sat under the map go among the activity, after this many of
  * its items (People you may know, the follow block, after the 2nd: the gallery's own START_AFTER). Past the feed's end:
  * at its end, in this order, as soon as the posts are in, and kept where first shown as older pages come in under them
- * (useGalleryInPage).
+ * (useGalleryInPage). (headingTweaks 7 'one', live since Nov 30: only their order counts; each takes a place with nothing
+ * else between two pictures, one every SPACE_EVERY pictures.)
  */
 const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as const;
 /** The iPhone's first page (HOME_FEED): Open to hit's room under the map, above and below its rows (8 above, 2 below, as the approved big-map picture). */
@@ -224,7 +226,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const refreshPage = useCallback(() => { void loadPinnedQuestion(); return refreshApp(); }, [loadPinnedQuestion, refreshApp]);
   const refresh = previewSection === undefined && !isDesktopBrowser() ? refreshPage : undefined;
   // The page's top is below 0 by the pull strip on the phone; scrolling to 0 opened the strip and set a refresh going (Oct 4).
-  const pageTop = Platform.OS !== 'web' && refresh ? PULL_GAP : 0;
+  const pageTop = Platform.OS !== 'web' && refresh && !NATIVE_PULL ? PULL_GAP : 0;
   const { isPhone } = useResponsive();
   // The real tab takes each ask as it hears it, so an old one can't come back
   // if the tab is rebuilt later. A picture of the tab sliding in (previewSection)
@@ -1301,8 +1303,9 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
     const t = setTimeout(() => goneRef.current(), FOLLOW_GONE_BY_MS);
     return () => clearTimeout(t);
   }, [leavingNow]);
-  // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush });
+  // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down; 7 'one':
+  // at most one row between two pictures.)
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
