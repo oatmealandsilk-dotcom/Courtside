@@ -50,9 +50,13 @@ import { CourtTimeHost } from '@/components/place/CourtTimeHost';
 import { AlertsWhyHost } from '@/components/AlertsWhyHost';
 import { arrivingHeight } from '@/components/sheetHandOver';
 import { useInstantUpdates } from '@/lib/instantUpdates';
+import { stopMusicOnOpen } from '@/lib/stopMusicOnOpen';
 
 // Any error the app does not catch itself is filed as a crash report.
 installCrashReporting();
+// iPhone: the person's music stops each time the app opens or comes back to the front, as Instagram's does (owner,
+// Nov 30: "Music should stop playing whenever the app is open like Instagram"; src/lib/stopMusicOnOpen.ts).
+stopMusicOnOpen();
 
 /**
  * If a screen breaks, this shows in its place instead of a blank or a red
