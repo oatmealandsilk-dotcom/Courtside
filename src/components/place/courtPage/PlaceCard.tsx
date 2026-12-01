@@ -23,6 +23,7 @@ import { goBack } from '@/lib/goBack';
 import { useArrived } from '@/lib/useArrived';
 import { usePressV2 } from '@/features/navigation/pressV2';
 import { PULL_GAP } from '@/lib/pullRefresh';
+import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
@@ -86,8 +87,8 @@ export function PlaceCard({ view }: { view: CourtView }) {
   const offsetY = useSharedValue(0);
   // Hits at this court, as the section lists them, for its count.
   const hits = useCourtHits(view.here);
-  // The pull's strip above the page on a phone (Screen's own), so "the top" is where the page rests.
-  const strip = Platform.OS !== 'web' && view.onRefresh ? PULL_GAP : 0;
+  // The pull's strip above the page on a phone (Screen's own), so "the top" is where the page rests (none with the phone's own pull, REFRESH_LOOK).
+  const strip = Platform.OS !== 'web' && view.onRefresh && !NATIVE_PULL ? PULL_GAP : 0;
   const top = isPhone ? insets.top : 0;
   const heroH = Math.min(top + (short ? HERO_BODY_SHORT : HERO_BODY), HERO_MAX);
   // The bar turns solid, and the name shows in it, once the sheet's top has gone up under it.
@@ -204,7 +205,9 @@ function PlaceHero({ lat, lng, top, height, name, onOpenMap, offsetY, strip, rou
   const drift = useAnimatedStyle(() => {
     if (Platform.OS === 'web') return {};
     const y = offsetY.value - strip;
-    if (y < 0) return { transform: [{ translateY: y / 2 }, { scale: (height - y) / height }] };
+    // The phone's own pull (REFRESH_LOOK 'new'): its spinner sits behind the page, so the map rides down with the page
+    // and leaves the spinner in sight above it, rather than stretching up over it.
+    if (y < 0) return NATIVE_PULL ? { transform: [{ translateY: 0 }] } : { transform: [{ translateY: y / 2 }, { scale: (height - y) / height }] };
     return { transform: [{ translateY: y * 0.45 }] };
   }, [height, strip]);
   return (

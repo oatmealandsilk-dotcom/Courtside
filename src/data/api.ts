@@ -7,6 +7,7 @@
  */
 
 import { achievements } from './mock/achievements';
+import { SIM_NO_ONE_OPEN } from './mock/simTown';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
 import { answers, questions } from './mock/discussions';
 import { simClips, simLongThread } from '@/lib/simSeed';
@@ -769,7 +770,8 @@ export async function cityPage({ cityId, month, me, users: everyone, posts: all,
   ]);
   const onTop = new Set(top.map((u) => u.id));
   const ringed = new Set(up);
-  const fill = cands.filter((u) => !ringed.has(u.id)).slice(0, Math.max(0, FILL_TO - up.length))
+  // (The simulator's pictures only, SIM_NO_ONE_OPEN: no regulars either, as in a town with no board yet.)
+  const fill = SIM_NO_ONE_OPEN ? [] : cands.filter((u) => !ringed.has(u.id)).slice(0, Math.max(0, FILL_TO - up.length))
     .map((u) => ({ userId: u.id, ...demoPlayWords(u.id), sessions: onTop.has(u.id) ? count(u.id) : null }));
   const clip = (DEMO_CITY_CLIPS[cityId] ?? []).find((k) => {
     const a = byId.get(k.authorId);

@@ -1,7 +1,7 @@
 import type { ID, LastSeen } from '../types';
 import { DEMO_PARK } from './courts';
 import { endOfToday } from '@/features/players/openToHit';
-import { SIM_LIFE, simMoved, simTownOf } from './simTown';
+import { SIM_LIFE, SIM_NO_ONE_OPEN, simMoved, simTownOf } from './simTown';
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 /** When a check-in made `ago` minutes back for `long` minutes ends ("here till 6:30pm", migration 204). */
@@ -24,7 +24,7 @@ const SEEN_CITY = simTownOf('Los Angeles, CA').split(',')[0];
  * for a hit today); Omar at Bellwood, on his own (one friend: a warm court). Everyone
  * else in the demo is a stranger to you, so their spots never reach the
  * phone: they show only through a court they chose (an open hit, a count of
- * who is playing). Never a row for Ella, the teen.
+ * who is playing). Never a row for Ella, the teen. (The simulator's pictures only, SIM_NO_ONE_OPEN: none at all.)
  */
 const DEMO_SEEN: LastSeen[] = [
   { userId: 'u-sam', ...atPark(1, 'Alder Park'), city: SEEN_CITY, seenAt: minutesAgo(12), openUntil: endOfToday(), mutual: true, hereUntil: hereTill(12, 90) },
@@ -35,4 +35,4 @@ const DEMO_SEEN: LastSeen[] = [
 const SIM_SEEN: LastSeen[] | null = SIM_LIFE === 'quiet' ? []
   : SIM_LIFE === 'busy' ? DEMO_SEEN.map((r) => (r.userId === 'u-omar' ? { userId: 'u-omar', ...simMoved(34.0708, -118.2077), place: 'exact' as const, city: SEEN_CITY, seenAt: minutesAgo(9), openUntil: endOfToday(), mutual: true } : r))
     : null;
-export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries((SIM_SEEN ?? DEMO_SEEN).map((r) => [r.userId, r]));
+export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries((SIM_SEEN ?? DEMO_SEEN).filter(() => !SIM_NO_ONE_OPEN).map((r) => [r.userId, r]));

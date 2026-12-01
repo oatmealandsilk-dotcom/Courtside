@@ -39,3 +39,11 @@ export function simMoved(lat: number, lng: number): { lat: number; lng: number }
   if (SIM_SPREAD !== 1) return { lat: town.lat + (lat - DEMO_CITY.lat) * SIM_SPREAD, lng: town.lng + (lng - DEMO_CITY.lng) * SIM_SPREAD };
   return { lat: lat + (town.lat - DEMO_CITY.lat), lng: lng + (town.lng - DEMO_CITY.lng) };
 }
+
+/**
+ * The simulator's pictures only (a demo build bundled with EXPO_PUBLIC_SIM_DRIVER=1 and EXPO_PUBLIC_SIM_NO_ONE_OPEN=1;
+ * nothing at all in a store build, an over-the-air update or the website): nobody in the demo open to hit and no friend
+ * on the map, so Community's Open to hit shows its empty row ("No one's open near you yet") as the owner's phone did in
+ * Raleigh on Nov 30 (headingTweaks OPEN_TO_HIT_POLISH's pictures). Every other build: the demo as always.
+ */
+export const SIM_NO_ONE_OPEN = SIM_DRIVER && process.env.EXPO_PUBLIC_SIM_NO_ONE_OPEN === '1';

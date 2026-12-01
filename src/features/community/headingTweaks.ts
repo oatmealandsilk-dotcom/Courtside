@@ -98,6 +98,40 @@ export const HEADING_TWEAK_FACES = 'D' as FourWay;
 export const HEADING_TWEAK_GAP = 'C' as ThreeWay;
 export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
 
+/**
+ * 8  Open to hit's foot, made calm (Nov 30 ~5:30pm, owner, circling the map's foot and Open to hit on his iPhone in
+ *    Raleigh: "This part looks a little bit rough. Can you fix that?"; then "Run/impeccable through"). What read rough:
+ *    four grounds stacked in about 130pt (the map's grey, Open to hit's white, a 12pt gap under it, the activity's 6pt grey
+ *    band, then a sliver of photo), so the white read as a boxed panel between two greys; Open to hit's room uneven (8
+ *    above its title, about 16 under its names before that gap); and the empty line ("No one's open near you yet") set
+ *    nearly as strong as "I'm free" beside it.
+ *      'on'    one ground from the map's edge straight into the first photo: 12 above the title (16 to its letters), the
+ *              faces 4 under it as before, 12 under them (16 to the photo from their names' letters), then the first
+ *              activity flush, with no grey band above it (the band, the gap and today's 2 made 20: 12 of it is Open to
+ *              hit's own room, the other 4 the map's, and the first photo by the bar stays exactly where it was); the
+ *              empty line at regular weight ("I'm free" the one strong word), the hint under
+ *              it muted as before, both on the face's middle, its room growing with larger text. While "You're early" or
+ *              "Bring your friends" sits under Open to hit, that part of the page is exactly as today.
+ *      'today' as it was.
+ *    Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
+ */
+export const OPEN_TO_HIT_POLISH = 'on' as 'today' | 'on';
+/**
+ * 9  The top of Community cut down for the map (Nov 30 ~5:40pm, owner: "Also, we can probably cut some space on the top
+ *    to make them map even larger"; then, of the first try, which took the search box away for the magnifier, ~8:20pm:
+ *    "I actually think the search bar is fine maybe just give some space more to the map").
+ *      'on'    the search box under the title exactly as it was (its look, its place, what it finds; the magnifier still
+ *              opens the Search page), the room around it tightened: under the title 12, not 16 + 10, all of it in the
+ *              header (scrolled, the page is cut 12 under the title; the title's letters about 20 over the box, as an
+ *              iPhone search under a large title), and the map 8 under the box, not 12 (an iPhone search bar's own
+ *              inset; a search's results keep their 12). Every point saved (18) goes to the map's height: Open to hit
+ *              and the first photo by the bar stay where they were. The title itself stays at the same height as on
+ *              every other tab.
+ *      'today' the room as before (16 under the title, 10 over the box, 12 over the map).
+ *    Going back is setting it to 'today' and shipping an over-the-air update. iPhone Community only (DISCOVER).
+ */
+export const TOP_TIGHT = 'on' as 'today' | 'on';
+
 /** 2B: Open to hit's faces after your own before its "+N more". */
 export const FEWER_FACES = 3;
 /** 3B: how much shorter the map is, so the first activity's face and name show whole above the bar on the first screen. */
@@ -148,9 +182,42 @@ export type NearYouSection = 'today' | 'off';
 export const NEAR_YOU_SECTION = 'off' as NearYouSection;
 
 /**
+ * 7  One thing between photos (Nov 30, owner, of Community's activity: "it should not be too many things between photos
+ *    two things between photos and I feel like that might be a lot too. What do you think?", then of the answer (at most
+ *    one; the sessions without a picture bundled; the extras one at a time, every few photos): "Just do what you think
+ *    looks best"; that morning's aim: "people can see more pictures ... look more like Strava and Hevy ... It's a bunch
+ *    of pictures"):
+ *      'one'   between two activities with a photo or clip there is at most ONE other row:
+ *               - the rows without a picture that would sit together there ("Tomás played today", your own sessions
+ *                 without one, a week's drop-down) are ONE drop-down, in the week drop-down's look: their faces, "Tomás,
+ *                 Nadia and June" over "logged 4 activities this week" ("today", "on Tuesday", "last week", "Nov 9 – 15",
+ *                 "since Nov 23"), a chevron; a tap opens their sessions in place, newest first, five then "Show all".
+ *                 One row on its own stays as it is (a day row, your own row, a week's drop-down);
+ *               - People you may know keeps its 4B spot (after the 2nd row, the rows as drawn, never above the first
+ *                 photo; right under the first row for someone following fewer than FEW_FOLLOWS), and that place counts
+ *                 as taken; Open hits, the courts, the city board and New on CourtSide each take a place where there is
+ *                 nothing between two photos, one every SPACE_EVERY photos (the 4th, 7th, 10th, 13th place) in today's
+ *                 order, never two places in a row; a place holding a drop-down or a row is skipped (the next free one);
+ *               - past the last photo loaded: its rows as ONE drop-down, then, while more pages may come, only the next
+ *                 extra in order (the others wait for a free place a later page brings, so they never pile up between
+ *                 two photos); once the list has ended (or stopped asking), whatever has not found a place, in order.
+ *              Your own sessions logged since the page opened keep their own rows on top (what you just logged is what you
+ *              land on). Where each part sits is kept once you have had it on screen (or scrolled past it), until a pull: a
+ *              later page only adds under, a drop-down you opened stays as you opened it, a row you have seen stays a
+ *              row, and People you may know put away (Not now) leaves its place empty rather than pulling the next one up.
+ *      'today' as before (the drop-downs and rows wherever they fall, the extras after the 5th, 9th, 13th and 21st item).
+ * The iPhone's Community only (DISCOVER): the Feed tab, Discover and the website are exactly as they are.
+ */
+export type PhotoSpacing = 'today' | 'one';
+export const PHOTO_SPACING = 'one' as PhotoSpacing;
+/** 7 'one': the extras' rhythm, one about every this many photos. */
+export const SPACE_EVERY = 3;
+
+/**
  * The picture bundles only: a demo build (no Supabase) can set EXPO_PUBLIC_HEADING_TWEAKS, e.g. "1A,2A,3A,4A",
- * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY" or "today" (every switch 'today'); a switch it does not name keeps its line
- * above. The live app always follows the lines above.
+ * "1B", "2B", "1AB,2B,3B,4A", "1C,2C,3C,4B", "1C,2D,3C,4B", "5TODAY,6TODAY", "7TODAY" or "today" (every switch 'today'); "8today" /
+ * "8on" is OPEN_TO_HIT_POLISH and "9today" / "9on" TOP_TIGHT (so "8today,9today" is Community's first screen before both).
+ * A switch it does not name keeps its line above. The live app always follows the lines above.
  */
 function preview(): Map<string, string> | null {
   if (isSupabaseConfigured) return null;
@@ -158,9 +225,9 @@ function preview(): Map<string, string> | null {
   if (!built) return null;
   const out = new Map<string, string>();
   for (const part of built.split(',')) {
-    const m = part.trim().toUpperCase().match(/^([1-6])(AB|A|B|C|D|OFF|TODAY)$/);
-    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2]);
-    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6']) out.set(k, 'today');
+    const m = part.trim().toUpperCase().match(/^([1-9])(AB|A|B|C|D|OFF|ON|ONE|TODAY)$/);
+    if (m) out.set(m[1], m[2] === 'TODAY' ? 'today' : m[2] === 'OFF' ? 'off' : m[2] === 'ON' ? 'on' : m[2] === 'ONE' ? 'one' : m[2]);
+    else if (part.trim().toLowerCase() === 'today') for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9']) out.set(k, 'today');
   }
   return out;
 }
@@ -209,6 +276,13 @@ export const WEEK_BUNDLE = WEEK === 'B';
 const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
 /** 6 'off': no Near you players among the iPhone Community's activity. */
 export const NEAR_YOU_OFF = NEAR === 'off';
+const SPACING = DISCOVER ? pick<PhotoSpacing>('7', PHOTO_SPACING, ['today', 'one']) : 'today';
+/** 7 'one': at most one row between two photos (the rows without a picture there as one drop-down, the extras spaced out). */
+export const ONE_BETWEEN_PHOTOS = SPACING === 'one';
+/** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge straight into the first photo. */
+export const OPEN_TO_HIT_CALM = DISCOVER && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
+/** 9 (TOP_TIGHT) 'on': the room under the title and between the search box and the map tightened, for the map. */
+export const TOP_TIGHT_ON = DISCOVER && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';
 
 /*
  * The Community map card alive (Nov 30, owner, of the iPhone's Community card: "The preview of the map on the community

@@ -1,12 +1,13 @@
 import { PaneShownContext } from '@/lib/loopShown';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Keyboard, Platform, ScrollView, StyleSheet, Text, View, type FlatList, type ListRenderItem, type ViewToken, type ViewabilityConfig, type ViewabilityConfigCallbackPairs, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Keyboard, Platform, RefreshControl, ScrollView, StyleSheet, Text, View, type FlatList, type ListRenderItem, type ViewToken, type ViewabilityConfig, type ViewabilityConfigCallbackPairs, type ViewStyle } from 'react-native';
 import Reanimated, { type SharedValue, cancelAnimation, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import * as haptics from '@/lib/haptics';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
+import { NATIVE_PULL, REFRESH_NEW } from '@/features/topAlert/topAlertLook';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
 import { isPageDragging, sectionPan, subscribePageDragging } from '@/features/navigation/swipeLock';
 import { KeyboardScrollContext, useKeyboardFollow } from '@/lib/keyboardScroll';
@@ -30,6 +31,8 @@ const COAST = 499;
 const QUIET_MS = 900;
 /** Vertical-only touches in a browser, beneath the scroller, so a sideways swipe stays the pager's (see Screen). */
 const verticalOnlyTouch = WEB ? ({ touchAction: 'pan-y' } as unknown as ViewStyle) : null;
+/** REFRESH_LOOK 'new' in a browser: today's pull, a plain spinner in place of the ring (see topAlertLook). */
+const WEB_PLAIN_PULL = REFRESH_NEW && WEB;
 
 /**
  * One refresh at a time for every section of a page: pulling the second
@@ -61,6 +64,12 @@ export interface PaneScrollerProps {
    * whole life: switching between the two forms would build the content again.
    */
   list?: PaneList;
+  /**
+   * The room above the section's first part (it scrolls away with the content), when a page asks for other than
+   * PANE_TOP (the iPhone's Community, headingTweaks TOP_TIGHT: 0, its room all under the title instead, so scrolled
+   * content is cut that far under the title as on every other page).
+   */
+  top?: number;
   children: ReactNode;
 }
 
@@ -106,7 +115,7 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
  *  - a section not on show only obeys a jump to its top (the tab being left,
  *    or the bar bringing you to the map), never a glide meant for the other.
  */
-export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY, inStrip, column, onViewHeight, list: rows, children }: PaneScrollerProps) {
+export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY, inStrip, column, onViewHeight, list: rows, top, children }: PaneScrollerProps) {
   const styles = useThemedStyles(styleDefinitions);
   const barInset = useBarInset();
   const insets = useSafeAreaInsets();
@@ -118,8 +127,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   // Captured once, so the starting place is set before the first paint rather than scrolled to after.
   const initial = useRef(scrollMemory.get(memoryKey) ?? 0);
   const here = useRef(initial.current);
-  // The strip only exists on the phone, and only while the page can refresh.
-  const strip = !WEB && onRefresh ? PULL_GAP : 0;
+  // The strip only exists on the phone, and only while the page can refresh (and never with the phone's own pull, REFRESH_LOOK).
+  const strip = !WEB && onRefresh && !NATIVE_PULL ? PULL_GAP : 0;
   const restored = useRef(initial.current === 0);
   const [viewH, setViewH] = useState(0);
   // With the keys up an iPhone lets a page scroll past its end, so the stop at the top stands down meanwhile (as Screen).
@@ -236,6 +245,9 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   }, [memoryKey, strip]);
   const rowStyle = useAnimatedStyle(() => ({ opacity: pullRowOpacity(gap.value), transform: [{ translateY: pullRowLift(gap.value) }] }));
   const webDiscStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (gap.value - 8) / 24)), transform: [{ translateY: -40 + 46 * Math.min(1, gap.value / PULL_GAP) }] }));
+  // REFRESH_LOOK 'new' in a browser: the plain spinner is there (and turning) only while the pull is open.
+  const [webPullOpen, setWebPullOpen] = useState(false);
+  useAnimatedReaction(() => WEB_PLAIN_PULL && gap.value > 0.5, (open, was) => { if (open !== was) runOnJS(setWebPullOpen)(open); }, []);
   const finish = useCallback(() => {
     'worklet';
     holding.value = false;
@@ -273,7 +285,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
       const y = event.contentOffset.y;
       scrollY.value = y;
       if (offsetY) offsetY.value = y;
-      if (inStrip) { const inside = strip > 0 && y < strip - 1; if (inStrip.value !== inside) inStrip.value = inside; }
+      // (The phone's own pull, REFRESH_LOOK 'new': pulled down past the top.)
+      if (inStrip) { const inside = NATIVE_PULL ? y < -1 : strip > 0 && y < strip - 1; if (inStrip.value !== inside) inStrip.value = inside; }
       // A browser reports no lift of the finger: where the page is is kept as it scrolls.
       if (WEB) runOnJS(remember)(y);
       // A section swipe has the finger: the few points of up-and-down it carries before this
@@ -352,12 +365,13 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     // The other section's pull already fetching: this one waits on that same fetch.
     const run = (inflight ??= pullFetch(onRefresh).finally(() => { inflight = null; }));
     const ok = (await run) !== false;
-    const left = PULL_MIN_SPIN - (Date.now() - began);
+    // REFRESH_LOOK 'new': it turns exactly as long as the fetch, and no "Updated" note follows.
+    const left = REFRESH_NEW ? 0 : PULL_MIN_SPIN - (Date.now() - began);
     if (left > 0) await new Promise<void>((resolve) => setTimeout(resolve, left));
     busy.current = false;
     if (!WEB) runOnUI(finishRef.current)();
     else gap.value = withSpring(0, PULL_RETURN, (done) => { if (done) disc.rest(); });
-    if (!ok) return;
+    if (!ok || REFRESH_NEW) return;
     updated.setValue(0);
     Animated.sequence([
       Animated.delay(180),
@@ -367,6 +381,22 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     ]).start();
   }, [onRefresh, updated, gap, disc]);
   refreshNowRef.current = refreshNow;
+
+  // The phone's own pull (REFRESH_LOOK 'new'): its spinner turns for exactly as long as the fetch (the other section's
+  // fetch already running: that same one), and a fetch that hangs past a few seconds lets it go (pullFetch).
+  const [nativeSpinning, setNativeSpinning] = useState(false);
+  const refreshWork = useRef(onRefresh);
+  refreshWork.current = onRefresh;
+  const nativeRefresh = useCallback(async () => {
+    const work = refreshWork.current;
+    if (!work || busy.current) return;
+    busy.current = true;
+    setNativeSpinning(true);
+    try { await (inflight ??= pullFetch(work).finally(() => { inflight = null; })); } finally { busy.current = false; setNativeSpinning(false); }
+  }, []);
+  const nativeControl = NATIVE_PULL && onRefresh
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} />
+    : undefined;
 
   // "Top" is just under the strip. The section on show does as Screen does; the other only jumps,
   // and only when asked to jump (its tab being left, the bar bringing you to the map), so a glide
@@ -404,6 +434,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     snapToEnd: false,
     contentOffset: { x: 0, y: strip + initial.current },
     onScroll: onScrollAnimated,
+    refreshControl: nativeControl,
     onContentSizeChange: (_width: number, height: number) => {
       // A box being typed in that grew, or was pushed down: kept clear of the keyboard.
       keyboardContentChanged();
@@ -448,7 +479,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               ListHeaderComponent={
                 <>
                   {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-                  <View style={[styles.body, bodyColumn]}>{children}</View>
+                  <View style={[styles.body, bodyColumn, top !== undefined ? { paddingTop: top } : null]}>{children}</View>
                 </>
               }
               ListFooterComponent={
@@ -473,7 +504,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           {...scrollProps}
         >
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-          <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }]}>
+          <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }, top !== undefined ? { paddingTop: top } : null]}>
             {/* Whether this section is the one on show, for looping animations to rest out of sight (loopShown). */}
             <PaneShownContext.Provider value={active}>{children}</PaneShownContext.Provider>
           </View>
@@ -487,10 +518,11 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         ) : null}
         {onRefresh && WEB ? (
           <Reanimated.View pointerEvents="none" style={[styles.webRefresh, webDiscStyle]}>
-            <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} />
+            {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
+            {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null) : <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} />}
           </Reanimated.View>
         ) : null}
-        {onRefresh ? (
+        {onRefresh && !REFRESH_NEW ? (
           <Animated.View pointerEvents="none" style={[styles.updated, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
             <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>

@@ -3,6 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { SectionPager } from '@/components/SectionPager';
 import { PULL_GAP } from '@/lib/pullRefresh';
+import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -39,9 +40,9 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
-import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, WEEK_BUNDLE } from '@/features/community/headingTweaks';
+import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
-import { galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
@@ -106,13 +107,32 @@ const HOME_HITS_SHOWN = 2;
  * The iPhone's first page (HOME_FEED): where the parts that sat under the map go among the activity, after this many of
  * its items (People you may know, the follow block, after the 2nd: the gallery's own START_AFTER). Past the feed's end:
  * at its end, in this order, as soon as the posts are in, and kept where first shown as older pages come in under them
- * (useGalleryInPage).
+ * (useGalleryInPage). (headingTweaks 7 'one', live since Nov 30: only their order counts; each takes a place with nothing
+ * else between two pictures, one every SPACE_EVERY pictures.)
  */
 const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as const;
 /** The iPhone's first page (HOME_FEED): Open to hit's room under the map, above and below its rows (8 above, 2 below, as the approved big-map picture). */
 const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
+/**
+ * headingTweaks OPEN_TO_HIT_POLISH (with no "Friends' activity" row, HEADING_NONE, and nothing else under Open to hit):
+ * Open to hit's room under the map, 12 above its title (its letters 16 under the map's edge) and 12 under its faces (their
+ * names' letters 16 over the first photo, which comes right under it with no band: useGalleryInPage's leadFlush): even
+ * to the eye. Today's 2 under the faces, the column's 12 under them and the band's 6 made 20; 12 of it is here, the
+ * other 4 the map's (4pt taller), and the first photo by the bar stays exactly where it was.
+ */
+const CALM_STRIP_PAD = { top: spacing.md, bottom: spacing.md } as const;
+/**
+ * headingTweaks TOP_TIGHT: the room under the title, all of it in the header (scrolled, the page is cut this far under
+ * the title, never closer), the page's first part (the search box) starting right under it (HOME_PANE_TOP): 12, not
+ * 16 + 10, the title's letters about 20 over the box, as an iPhone search under a large title.
+ */
+const TOP_TIGHT_BELOW = spacing.md;
+/** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
+const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
+/** headingTweaks TOP_TIGHT: the search box's room over the map, 8 not HEAD_GAP (an iPhone search bar's own inset). */
+const TOP_TIGHT_MAP_GAP = spacing.sm;
 /** People you may know folding shut on Not now (Fold shuts 50ms quicker than this: 250, Instagram's pace). */
 const PYMK_FOLD_MS = 300;
 /** Not now: by this long after, People you may know has gone whatever its fold said (its row dropped off screen meanwhile). */
@@ -206,7 +226,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const refreshPage = useCallback(() => { void loadPinnedQuestion(); return refreshApp(); }, [loadPinnedQuestion, refreshApp]);
   const refresh = previewSection === undefined && !isDesktopBrowser() ? refreshPage : undefined;
   // The page's top is below 0 by the pull strip on the phone; scrolling to 0 opened the strip and set a refresh going (Oct 4).
-  const pageTop = Platform.OS !== 'web' && refresh ? PULL_GAP : 0;
+  const pageTop = Platform.OS !== 'web' && refresh && !NATIVE_PULL ? PULL_GAP : 0;
   const { isPhone } = useResponsive();
   // The real tab takes each ask as it hears it, so an old one can't come back
   // if the tab is rebuilt later. A picture of the tab sliding in (previewSection)
@@ -641,7 +661,22 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // the glass; the map gives up the prompt's room instead (the page below it stays where it was). And no gap above the
   // bar: the heading's own padding is its gap, as in the picture.
   const headingWanted = DISCOVER && !!currentUser && !isGuest;
-  const [headingRoom, setHeadingRoom] = useState(0);
+  // The heading's own height, measured; its room is that and the column's gap above it (none under a calm Open to hit
+  // with nothing between it and the activity, OPEN_TO_HIT_POLISH: that room is Open to hit's own padding there).
+  const [headingH, setHeadingH] = useState(0);
+  // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
+  // early" or "Bring your friends". Gone (and not mid-search): nothing under.
+  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
+  const homeUnderOn = homeUnderWanted && !search;
+  // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
+  // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
+  // one there, all of it exactly as before): its own even room (CALM_STRIP_PAD), no column gap under it, and the first row
+  // flush under it, its band out of sight (leadFlush). The first photo's place by the bar is today's to the point (the
+  // heading's room gives back the band, which the strip's room and the map share: CALM_STRIP_PAD). (Not changed by a
+  // search: the map keeps its size under it.)
+  const calmFoot = OPEN_TO_HIT_CALM && HEADING_NONE && stripOn && !homeUnderWanted;
+  const footGap = calmFoot ? 0 : HEAD_GAP;
+  const headingRoom = headingH > 0 ? headingH + footGap - (calmFoot ? GALLERY.band : 0) : 0;
   const homeMap = useHomeMap(HOME_FEED && !!currentUser, {
     rows: !stripOn ? 0 : DISCOVER ? homeStripH : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
     strip: stripOn ? homeStripH : 0,
@@ -649,13 +684,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     under: homeUnder,
     short: mapShort,
     still: !!search,
+    // (headingTweaks TOP_TIGHT: the room under the title is the header's, the pane leaving none above the search box.)
+    paneTop: HOME_PANE_TOP,
     // (headingTweaks 3B: the map HEADING_PEEK shorter, its least height too, so on every iPhone the first activity's face
     // and name show above the bar on the first screen.)
     ...(DISCOVER ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
   });
-  // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
-  // early" or "Bring your friends". Gone (and not mid-search): nothing under.
-  const homeUnderOn = HOME_FEED && !search && ((!!currentUser && !stripOn) || early || friendsEarly);
   useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
   // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
@@ -672,7 +706,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // page that asked before coming here, activityAsk, jumps there).
   const openActivity = useCallback((animated = true) => {
     const at = feedTopRef.current;
-    if (at > 0) playersRef.current?.scrollTo({ y: pageTop + PANE_TOP + at, animated });
+    if (at > 0) playersRef.current?.scrollTo({ y: pageTop + HOME_PANE_TOP + at, animated });
   }, [pageTop]);
   // Never mid-search (the heading and the activity are laid aside, and the results would only scroll): the ask waits until
   // the search is done and the heading is back.
@@ -754,11 +788,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // over the map, faces and first names, the line beside its title carrying the town ("5 free in Los Angeles":
   // belowMap); "You're at <court>? Light it up" at its top. Its height is measured on its own.
   const homeStrip = HOME_FEED && stripOn && currentUser ? (
-    <View collapsable={false} style={styles.homeStrip} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeStripH) setHomeStripH(h); }}>
+    <View collapsable={false} style={[styles.homeStrip, calmFoot && styles.homeStripCalm]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeStripH) setHomeStripH(h); }}>
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View ref={early || friendsEarly ? undefined : leadRef} collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
         {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
-        <UpToday compact belowMap saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday compact belowMap calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -948,7 +982,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
@@ -983,17 +1017,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
                 {HEADING_NONE ? (
                   <View pointerEvents="none" style={styles.headingUnseen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
                     <FeedHeading
-                      onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                      onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h !== headingH) setHeadingH(h); }}
                       onPress={() => undefined}
                     />
                   </View>
                 ) : (
                   <FeedHeading
-                    onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== headingRoom) setHeadingRoom(room); }}
+                    onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h !== headingH) setHeadingH(h); }}
                     onPress={() => openActivity()}
                   />
                 )}
-                <View pointerEvents="none" style={{ height: headingFoot }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; const at = Math.round(y + height); if (at > 0 && at !== feedTop) setFeedTop(at); }} />
+                <View pointerEvents="none" style={{ height: headingFoot, marginTop: footGap - HEAD_GAP }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; const at = Math.round(y + height); if (at > 0 && at !== feedTop) setFeedTop(at); }} />
               </>
             );
           }
@@ -1096,7 +1130,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // (one page, DISCOVER: with the "Friends' activity" heading between, just above the bar).
   const homePane = HOME_FEED ? (
     <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
+      top={HOME_PANE_TOP === PANE_TOP ? undefined : HOME_PANE_TOP}
       feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
+      leadFlush={calmFoot}
       follow={homeFollow}
       followLeaving={homeFollowLeaving}
       onFollowGone={homeFollowGone}
@@ -1108,6 +1144,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <View ref={growRef} collapsable={false} style={styles.growHost}>
     <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained
       title="Community"
+      // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
+      headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
       right={isGuest ? <GuestSignIn /> :
         // Bell, chats, search: the same order as Profile (bell, chats, then the page's own button), so both pages match.
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
@@ -1226,7 +1264,9 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
+  leadFlush: boolean;
   /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
   followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
@@ -1263,8 +1303,9 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
     const t = setTimeout(() => goneRef.current(), FOLLOW_GONE_BY_MS);
     return () => clearTimeout(t);
   }, [leavingNow]);
-  // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent });
+  // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down; 7 'one':
+  // at most one row between two pictures.)
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving };
@@ -1346,6 +1387,8 @@ const styleDefinitions = StyleSheet.create({
   // hairline above it), a little tighter above and below than over the map, as the approved big-map picture
   // (design/home-map-feed '3': HOME_STRIP_PAD); the activity's band follows it.
   homeStrip: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: HOME_STRIP_PAD.top, paddingBottom: HOME_STRIP_PAD.bottom, backgroundColor: colors.bg },
+  // headingTweaks OPEN_TO_HIT_POLISH: even room above its title and under its faces (CALM_STRIP_PAD).
+  homeStripCalm: { paddingTop: CALM_STRIP_PAD.top, paddingBottom: CALM_STRIP_PAD.bottom },
   // What else sits under them in the head ("You're early"…), held together to be measured.
   homeUnder: { gap: HEAD_GAP },
   // People you may know as the activity's follow block: in the page's margins, its cards' row running to the edges.
@@ -1395,6 +1438,9 @@ const styleDefinitions = StyleSheet.create({
   // web view with it, so clearing the search loaded the map afresh (blank, then popping in, and on the
   // place the page first opened on). There it stays put, laid over nothing, unseen and untouchable.
   mapHidden: Platform.OS === 'web' ? { display: 'none' } : { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
+  // headingTweaks TOP_TIGHT: the map closer under the search box (TOP_TIGHT_MAP_GAP, not the column's HEAD_GAP); the
+  // results of a search keep their usual room under it.
+  mapTight: { marginTop: TOP_TIGHT_MAP_GAP - HEAD_GAP },
   // Open to hit on the iPhone's Community map (MAP_OVERLAY): a panel along the map's foot, 8 in from the screen's edges.
   mapStrip: { position: 'absolute', left: spacing.sm - spacing.lg, right: spacing.sm - spacing.lg, bottom: 0, paddingHorizontal: spacing.lg - spacing.sm, paddingTop: STRIP_TOP },
   mapStripFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
