@@ -220,6 +220,11 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const y = useSharedValue(0);
   /** Only a clock for the flick's exit; it draws nothing. */
   const shown = useSharedValue(0);
+  /**
+   * TOP_ALERT_LOOK 'new' under Reduce Motion: a short crossfade in place, as the iPhone's own banner does then. The new
+   * banner is one solid surface with no glass in or under it, so a fade never shows the page through it.
+   */
+  const fade = useSharedValue(1);
   /** When the banner on show first dropped in, for MAX_MS. */
   const shownAt = useRef(0);
   /** A flick has already sent it on its way, from the gesture itself. */
@@ -243,8 +248,11 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       onScreen.current = true;
       shownAt.current = Date.now();
       // Reduce Motion: simply there, in place (a fade would show the page through the glass).
-      if (reduced) y.value = 0;
-      else {
+      if (reduced) {
+        y.value = 0;
+        if (TOP_ALERT_NEW) { fade.value = 0; fade.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic), reduceMotion: NEVER }); }
+      } else {
+        fade.value = 1;
         y.value = away;
         y.value = TOP_ALERT_NEW ? withTiming(0, EASE_IN_PLACE) : withSpring(0, SPRING);
       }
@@ -275,6 +283,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
     const done = () => { 'worklet'; runOnJS(next)(); };
     // A flick already sent it up at the finger's own speed: its slide is just waited out.
     if (wasFlung) { shown.value = 1; shown.value = withTiming(0, { duration: 160, reduceMotion: NEVER }, done); }
+    else if (reduced && TOP_ALERT_NEW) fade.value = withTiming(0, { duration: 160, reduceMotion: NEVER }, () => { 'worklet'; y.value = away; runOnJS(next)(); });
     else if (reduced) { y.value = away; next(); }
     else y.value = withTiming(away, { duration: 240, easing: Easing.in(Easing.cubic), reduceMotion: NEVER }, done);
   }, [q.leaving]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -304,7 +313,8 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
     })
     .onFinalize(() => { runOnJS(letGo)('finger'); }), [hold, letGo, fling, y, away, reduced]);
 
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  // Opacity only ever moves in the solid 'new' look, and only under Reduce Motion (never on glass, Oct 17).
+  const style = useAnimatedStyle(() => (TOP_ALERT_NEW ? { opacity: fade.value, transform: [{ translateY: y.value }] } : { transform: [{ translateY: y.value }] }));
 
   /** Who, what and how it looks, for one banner. */
   function describe(news: News): { title: string; body: string; count: number; label: string; face: Face; href: string } {

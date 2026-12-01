@@ -4,8 +4,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
  * Nov 30, owner: "I meant the one that pops down from the top like an alert and also when you refresh the screen the
- * thing that pops down is not best". Two switches, both 'today' (the app exactly as it is) until he says yes to the
- * video.
+ * thing that pops down is not best". Then, Nov 30 evening: "The new refresh is good acrually" / "Every page use iphones" /
+ * "Don't need to send stuff it's it's OK save some storage and just ship them". Both switches LIVE as 'new' for everyone
+ * (every page that pulls to refresh), website and iPhone.
  *
  * TOP_ALERT_LOOK: what drops in at the top while the app is open.
  *   'today'  the message banner (components/MessageBanner) a glass card that springs down; the quick notes
@@ -31,13 +32,13 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  * EXPO_PUBLIC_TOP_ALERT_LOOK=new and EXPO_PUBLIC_REFRESH_LOOK=new, or on the demo website add ?topalert=new and
  * ?refresh=new to the address (=today for today's).
  *
- * Rollback: both back to 'today'.
+ * Rollback: either (or both) back to 'today' above, then an update.
  */
 export type TopAlertLook = 'today' | 'new';
 export type RefreshLook = 'today' | 'new';
 
-const TOP_ALERT_LOOK_LIVE: TopAlertLook = 'today';
-const REFRESH_LOOK_LIVE: RefreshLook = 'today';
+const TOP_ALERT_LOOK_LIVE: TopAlertLook = 'new';
+const REFRESH_LOOK_LIVE: RefreshLook = 'new';
 
 type Look = 'today' | 'new';
 

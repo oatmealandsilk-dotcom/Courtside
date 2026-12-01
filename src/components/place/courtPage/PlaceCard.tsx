@@ -205,7 +205,9 @@ function PlaceHero({ lat, lng, top, height, name, onOpenMap, offsetY, strip, rou
   const drift = useAnimatedStyle(() => {
     if (Platform.OS === 'web') return {};
     const y = offsetY.value - strip;
-    if (y < 0) return { transform: [{ translateY: y / 2 }, { scale: (height - y) / height }] };
+    // The phone's own pull (REFRESH_LOOK 'new'): its spinner sits behind the page, so the map rides down with the page
+    // and leaves the spinner in sight above it, rather than stretching up over it.
+    if (y < 0) return NATIVE_PULL ? { transform: [{ translateY: 0 }] } : { transform: [{ translateY: y / 2 }, { scale: (height - y) / height }] };
     return { transform: [{ translateY: y * 0.45 }] };
   }, [height, strip]);
   return (
