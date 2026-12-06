@@ -269,7 +269,9 @@ function dealScoped(data: { posts: Post[]; currentUserId: string | null }, scope
   const { ids, userId, set } = scope;
   const byId = ids ? new Map(data.posts.map((p) => [p.id, p])) : null;
   const mine = ids && byId
-    ? ids.flatMap((id) => { const p = byId.get(id); return p && !p.archived && !p.removed ? [p] : []; })
+    // (The clip reel, `reel`: the ids were picked by the page it was opened from, which kept its own rules, so an
+    // archived clip opened from your archive, or your clip taken down opened from your own page, still plays.)
+    ? ids.flatMap((id) => { const p = byId.get(id); return p && (scope.reel || (!p.archived && !p.removed)) ? [p] : []; })
     : data.posts
       // Archived posts only ever in your own archive's set, opened from the Archive page.
       .filter((p) => (set === 'archived'
@@ -1268,10 +1270,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         // posts to everyone.
         if (post && post.groupId && post.groupId !== scope?.groupId && !scope?.userId && !scope?.ids) return [];
         // Taken down by an admin (migration 108): only on its author's own pages (which its author and admins alone can open), marked.
-        if (post?.removed && !scope?.userId) return [];
+        if (post?.removed && !scope?.userId && !(scope?.reel && post.authorId === currentUserId)) return [];
         // A clip still without its video: only its author sees it (or the one tapped open, so a link never lands on nothing).
         if (post && unfinishedClip(post, currentUserId) && post.id !== scope?.start) return [];
-        return post && !away(post.authorId, post) && (!post.archived || scope?.set === 'archived') ? [{ type: 'post' as const, post: scope?.reel ? asReelClip(post) : post }] : [];
+        return post && !away(post.authorId, post) && (!post.archived || scope?.set === 'archived' || (!!scope?.reel && post.authorId === currentUserId)) ? [{ type: 'post' as const, post: scope?.reel ? asReelClip(post) : post }] : [];
       }
       if (key.startsWith('h:')) {
         // A hit leaves the feed the moment it expires or is put away, and every one while Instants are hidden.

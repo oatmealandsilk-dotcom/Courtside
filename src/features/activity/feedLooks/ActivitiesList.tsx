@@ -36,6 +36,12 @@ import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion'
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
+import { TaggedLine } from '@/components/TaggedLine';
+import { RemovedNote } from '@/features/moderation/RemovedNote';
+import { sessionPeople } from '@/features/activity/sessionTags';
+import { tagsNotInCaption } from '@/features/feed/tags';
+import { shareLabel, sharePost } from '@/features/share/sharePost';
+import * as haptics from '@/lib/haptics';
 import { FEW_FOLLOWS, SPACE_EVERY, WEEK_LEAST, WEEK_MORE_TIMES } from '@/features/community/headingTweaks';
 import { weekStart } from '@/features/records/records';
 import { lastWeekStart, weekRange } from '@/features/recap/recap';
@@ -109,6 +115,13 @@ type CardProps = {
    * numbers and the caption; air between posts, never the grey band; a clip's play mark a bare glyph, never a plate.
    */
   ig?: boolean;
+  /**
+   * A person's posts as a page of their own (features/posts/PostsPage, Dec 1, owner: "Screens like these should be
+   * completely gone from the app and web now"): with `ig`, the card brings back what the old post page could do and
+   * Discover's card leaves out: the share arrow, who liked it (the count, or holding the heart), who was with them,
+   * who is tagged, the #tags the caption does not say, "Edited", and, for something taken down, its notice above.
+   */
+  page?: boolean;
 };
 
 export const GALLERY = {
@@ -216,6 +229,7 @@ const inlineWords = (s: SessionDetail) => inlineStats(s).map((x) => x.text).join
 const openStats = (post: Post) => (post.session && hasSessionStats(post.session) ? () => router.push({ pathname: '/session-stats', params: { kind: 'post', id: post.id } }) : undefined);
 const openComments = (post: Post) => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } });
 const openMenu = (post: Post) => router.push({ pathname: '/post-menu', params: { id: post.id } });
+const openLikes = (post: Post) => router.push({ pathname: '/likes', params: { id: post.id } });
 
 /* ------------------------------------------------------------------ the picture */
 
@@ -334,10 +348,11 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, handle = false }: { post: Post; author: User; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean }) {
+function GalleryHead({ post, author, handle = false, edited = false }: { post: Post; author: User; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
+  /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
-  const when = agoInWords(post.createdAt);
+  const when = `${agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   return (
     <View style={styles.head}>
       {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
@@ -386,7 +401,8 @@ function GalleryStats({ post, inline = false }: { post: Post; inline?: boolean }
 }
 
 /** Like and comment with their counts on the left, save and ••• on the right; nothing else. */
-function GalleryActions({ post, me, pop, children }: { post: Post; me: string | null; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode }) {
+function GalleryActions({ post, me, pop, children, page = false }: { post: Post; me: string | null; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
+  /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { saved: savedItems, actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -395,14 +411,35 @@ function GalleryActions({ post, me, pop, children }: { post: Post; me: string | 
   const saved = savedItems.postIds.includes(post.id);
   return (
     <View style={styles.actions}>
-      <Pressable onPress={() => actions.toggleLike(post.id, !liked)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={likes ? `Like, ${likes}` : 'Like'} accessibilityState={{ selected: liked }}>
-        <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
-        {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text> : null}
-      </Pressable>
+      {page ? (
+        // A tap likes; holding the heart, or a tap on the number, opens who liked it (the old post page's way).
+        <View style={styles.act}>
+          <Pressable onPress={() => actions.toggleLike(post.id, !liked)} onLongPress={() => { haptics.commit(); openLikes(post); }} hitSlop={{ left: 8, right: 4 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike. Hold to see who liked it' : 'Like. Hold to see who liked it'} accessibilityState={{ selected: liked }}>
+            <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
+          </Pressable>
+          {likes ? (
+            <Pressable onPress={() => openLikes(post)} hitSlop={{ left: 4, right: 8 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <Pressable onPress={() => actions.toggleLike(post.id, !liked)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={likes ? `Like, ${likes}` : 'Like'} accessibilityState={{ selected: liked }}>
+          <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
+          {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text> : null}
+        </Pressable>
+      )}
       <Pressable onPress={() => openComments(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={n ? `Comments, ${n}` : 'Comments'}>
         <Ionicons name="chatbubble-outline" size={20} color={colors.text} />
         {n ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(n)}</Text> : null}
       </Pressable>
+      {/* Nobody else can open something taken down, so there is nothing to send (the old post page's rule). */}
+      {page && !post.removed ? (
+        <Pressable onPress={() => sharePost(post, me)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={shareLabel(post, me)}>
+          <Ionicons name="arrow-redo-outline" size={21} color={colors.text} />
+          {post.shares ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(post.shares)}</Text> : null}
+        </Pressable>
+      ) : null}
       {children}
       <Pressable onPress={() => actions.toggleSavePost(post.id)} hitSlop={{ left: 8, right: 8 }} style={[styles.act, styles.save]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
         <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
@@ -623,8 +660,60 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
   return { x: cx - ww / 2, y: cy - hh / 2, width: ww, height: hh };
 }
 
+/**
+ * A person's posts page (`page`): under the caption, as plain lines (no boxes), who was on court with them ("with
+ * @mira", "vs @dev"; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
+ * (a tap searches the tag). Everything the old post page showed under its picture, in the card's quiet type.
+ */
+function PageLines({ post }: { post: Post }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { blockedIds } = useApp();
+  const { opponents, partners } = sessionPeople(post.session, blockedIds);
+  const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
+  const tags = tagsNotInCaption(post.body, post.tags ?? []);
+  const tagged = !!post.taggedUserIds?.some((id) => !blockedIds.includes(id));
+  if (!people && !tags.length && !tagged) return null;
+  return (
+    <View style={styles.pageLines}>
+      {people ? (
+        <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.pageLine}>
+          {`${people.word} `}
+          {people.list.map((w, i) => (
+            <Text key={w.id}>
+              {i ? ', ' : ''}
+              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>@{w.handle}</Text>
+            </Text>
+          ))}
+        </Text>
+      ) : null}
+      {tagged ? <TaggedLine post={post} /> : null}
+      {tags.length ? (
+        <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.pageLine}>
+          {tags.map((tag, i) => (
+            <Text key={tag}>
+              {i ? '  ' : ''}
+              <Text accessibilityRole="link" onPress={() => router.push({ pathname: '/search', params: { q: `#${tag}` } })} style={styles.pageTag}>#{tag}</Text>
+            </Text>
+          ))}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** A person's posts page: something taken down says so above its card (its author also gets "Why? · Ask for a review"). */
+function PageRemoved({ post }: { post: Post }) {
+  const styles = useThemedStyles(styleDefinitions);
+  if (!post.removed) return null;
+  return (
+    <View style={styles.pageRemoved}>
+      <RemovedNote removed={post.removed} item={{ kind: 'post', id: post.id, authorId: post.authorId, clip: post.kind === 'clip' }} align="start" />
+    </View>
+  );
+}
+
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -633,9 +722,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const s = post.session;
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const photos = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls.length : 0;
-  const [page, setPage] = useState(0);
+  const [photoAt, setPage] = useState(0);
   const pageNow = useRef(0);
-  pageNow.current = page;
+  pageNow.current = photoAt;
   // A double tap on a picture likes it (never takes a like away); a single tap opens the photo full screen, once the
   // double-tap window has passed with no second tap (Nov 28, owner: "you should be able to tap into photos too which
   // will show a full screen version on activities"). The demo's drawn court cards have no photo to open.
@@ -730,7 +819,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   if (!media) {
     return (
       <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
-        <GalleryHead post={post} author={author} handle={ig} />
+        {page ? <PageRemoved post={post} /> : null}
+        <GalleryHead post={post} author={author} handle={ig} edited={page} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -738,8 +828,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
             <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.words}>{post.body}</Text>
           </Pressable>
         )}
-        {s ? captionView(1) : null}
-        <GalleryActions post={post} me={me} />
+        {s ? captionView(page ? 2 : 1) : null}
+        {page ? <PageLines post={post} /> : null}
+        <GalleryActions post={post} me={me} page={page} />
       </View>
     );
   }
@@ -785,19 +876,21 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         {nearLine}
         {s ? <GalleryStats post={post} inline /> : null}
         {captionView(2)}
-        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={page} /> : null}</GalleryActions>
+        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
       </View>
     );
   }
   if (ig) {
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush]}>
-        <GalleryHead post={post} author={author} handle />
+        {page ? <PageRemoved post={post} /> : null}
+        <GalleryHead post={post} author={author} handle edited={page} />
         {nearLine}
         {picture}
-        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={page} /> : null}</GalleryActions>
+        <GalleryActions post={post} me={me} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
         {s ? <View style={styles.igStats}><GalleryStats post={post} inline /></View> : null}
         {captionView(2)}
+        {page ? <PageLines post={post} /> : null}
       </View>
     );
   }
@@ -808,7 +901,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
       {s ? <GalleryStats post={post} inline /> : null}
       {picture}
       {captionView(2)}
-      <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={page} /> : null}</GalleryActions>
+      <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
     </View>
   );
 });
@@ -1374,7 +1467,22 @@ interface GalleryFeedArgs {
    * the follow block left out of the rows (`startRow`: the page seats it with its own, useGalleryInPage).
    */
   spaced?: boolean;
+  /** A person's posts page (features/posts/PostsPage): each card as GalleryCard's `page`, and each one looked at counts a view, as the old post page did. */
+  page?: boolean;
+  /**
+   * Where older posts come from, when not the whole app's feed (AppContext loadMorePosts): `more`, whether there are
+   * any; `load`, asks for the next page. A person's posts page has all its posts already (`more` false); a group's
+   * feed asks the group's own pages.
+   */
+  paging?: GalleryPaging;
+  /** The page's own empty note, shown only when it has no posts at all (with none, the gallery's own, about friends). */
+  empty?: GalleryEmpty;
 }
+
+/** Where a gallery's older posts come from, when not the whole app's feed (useGalleryFeed's `paging`). */
+export interface GalleryPaging { more: boolean; load: () => Promise<unknown> }
+/** A gallery page's own empty note (useGalleryFeed's `empty`). */
+export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['name']; title: string; body?: string }
 
 /**
  * What the gallery draws and how it behaves, whichever list holds it (the Feed's own, ActivitiesList, or the Community
@@ -1382,7 +1490,7 @@ interface GalleryFeedArgs {
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { users, currentUserId, followingIds, actions } = app;
@@ -1671,10 +1779,14 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // the list stops asking by itself (stalledRef: the end being reached again, as the footer or the empty note change
   // the list's length, must not start another run) and a plain "Show older posts" row asks on a tap. The run's count
   // starts over only when the list grew, on that tap, or on a pull. The store saying it has no more is the end.
-  const moreRef = useRef(app.feed.more);
-  moreRef.current = app.feed.more;
+  // (`paging`: a page's own source of older posts instead, its `load` kept fresh in a ref.)
+  const pagedMore = paging ? paging.more : app.feed.more;
+  const pagingRef = useRef(paging);
+  pagingRef.current = paging;
+  const moreRef = useRef(pagedMore);
+  moreRef.current = pagedMore;
   const [loading, setLoading] = useState(false);
-  const [ended, setEnded] = useState(!app.feed.more);
+  const [ended, setEnded] = useState(!pagedMore);
   const [stalled, setStalled] = useState(false);
   const stalledRef = useRef(false);
   const asking = useRef(false);
@@ -1703,7 +1815,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     setStalled(false);
     const started = Date.now();
     void (async () => {
-      try { await actions.loadMorePosts(); } catch { /* the next reach of the end asks again */ }
+      try { const own = pagingRef.current; await (own ? own.load() : actions.loadMorePosts()); } catch { /* the next reach of the end asks again */ }
       // Held a beat, so the row never flickers.
       const left = 600 - (Date.now() - started);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
@@ -1729,7 +1841,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     setStalled(true);
   }, [landed]); // eslint-disable-line react-hooks/exhaustive-deps
   // A pull or a new page from elsewhere can bring more back.
-  useEffect(() => { if (app.feed.more) setEnded(false); }, [app.feed.more]);
+  useEffect(() => { if (pagedMore) setEnded(false); else if (paging && !asking.current) setEnded(true); }, [pagedMore]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The end of the list reached: the next page, unless a run of quiet pages stopped it (then the row's tap asks). */
   const onEnd = useCallback(() => { if (!stalledRef.current) loadMore(); }, [loadMore]);
   /** A pull brought the newest again: the run's count starts over. */
@@ -1822,6 +1934,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   meRef.current = currentUserId;
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
+  const pageRef = useRef(page);
+  pageRef.current = page;
   // The rows on screen now (by key), and the ones being looked at since when.
   const onScreen = useRef<string[]>([]);
   const views = useRef(new Map<string, { since: number; glance: ReturnType<typeof setTimeout> | null }>());
@@ -1833,6 +1947,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const r = rowsRef.current.find((x) => x.key === key);
       const shown = !r || r.kind === 'start' ? [] : r.kind === 'rollup' || r.kind === 'week' || r.kind === 'gap' ? r.posts : [r.post];
       for (const p of shown) markSeen(meRef.current, `p:${p.id}`);
+      // (A person's posts page: a view counted, as the old post page counted the page on show.)
+      if (pageRef.current && r?.kind === 'post') actionsRef.current.recordView('post', r.post.id);
     }, GLANCE_MS);
     views.current.set(key, view);
   }, []);
@@ -1950,21 +2066,23 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
         <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} />
+          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} />
         </CardPlayContext.Provider>
       </View>
     );
-  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame]);
+  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
   // (Both kept as they are between unrelated draws, so a list that draws them is not drawn again for nothing.)
   const settled = (ended || stalled) && !loading;
   const anyRows = rows.length > 0;
-  const quiet = useMemo(() => (!fromOthers && settled && !showStart ? (
+  const quiet = useMemo(() => ((empty ? !anyRows && settled : !fromOthers && settled && !showStart) ? (
     // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything ? styles.emptyUnder : null]}>
-      {everything ? (
+      {empty ? (
+        <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
+      ) : everything ? (
         <EmptyState icon="images-outline" title="No posts yet" body="Photos, clips and posts from players show up here." />
       ) : rollup ? (
         <EmptyState
@@ -1980,7 +2098,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything]);
+  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>
@@ -1990,9 +2108,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
           <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}>Show older posts</Text>
           </Pressable>
-        ) : ended && fromOthers ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
+        ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
-  ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers]);
+  ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers, empty]);
   return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
 }
 
@@ -2180,7 +2298,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush = false }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush = false, page = false, paging, empty }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -2227,9 +2345,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
    * straight into the first photo. Whatever that row is, its band (GALLERY.band, at its top) is left out of sight.
    */
   leadFlush?: boolean;
+  /** A person's posts page (useGalleryFeed's `page`, `paging` and `empty`). */
+  page?: boolean;
+  paging?: GalleryPaging;
+  empty?: GalleryEmpty;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -2501,6 +2623,15 @@ const styleDefinitions = StyleSheet.create({
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 28 },
   save: { marginLeft: 'auto' },
   count: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  // A person's posts page (`page`): the heart and its number as two taps side by side, one finger's height.
+  actPart: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  // Who with, who is tagged, the #tags: plain lines under the caption, the card's quiet type, no chips.
+  pageLines: { marginTop: 6, gap: 4 },
+  pageLine: { ...typography.small, lineHeight: 18, color: colors.textMuted },
+  pageLineName: { ...font('600'), color: colors.text },
+  pageTag: { color: colors.brand },
+  // Something taken down: its notice above the card's header, at the words' left edge.
+  pageRemoved: { marginBottom: spacing.sm, alignItems: 'flex-start' },
   dots: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
   dotOn: { backgroundColor: colors.brand },

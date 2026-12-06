@@ -9,6 +9,9 @@ import { useApp } from '@/store/AppContext';
 import { publicRoute } from '@/features/share/publicRoute';
 import { colors } from '@/theme';
 import Home from '../(tabs)/index';
+import { newPostLookOn } from '@/features/posts/newPostLook';
+import { PersonPosts } from '@/features/posts/PersonPostsPage';
+import { isClipPost } from '@/features/posts/personPosts';
 
 /**
  * A post's own address, kept for links, notifications and shares — but there
@@ -16,6 +19,8 @@ import Home from '../(tabs)/index';
  * else, as a page of its author's feed, with comments and buttons in place.
  * An older post the app has not loaded yet is fetched first, so a link never
  * says "gone" about something that is still there.
+ * Since Dec 1 (features/posts/newPostLook): a clip opens the full-screen reel on it (its author's clips round it),
+ * anything else its author's posts page (the gallery's cards) on it; a guest gets the same, drawn right here.
  */
 function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +36,7 @@ function PostDetail() {
   // An archived post is only ever yours to see, and it opens among your archived
   // ones: your feed of live posts leaves it out, and used to open the newest instead.
   const archivedMine = !!post?.archived && post.authorId === currentUserId;
+  const clip = !!post && isClipPost(post);
   if (!post || (post.archived && !archivedMine)) {
     return (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
@@ -40,6 +46,16 @@ function PostDetail() {
   }
   // A guest (guest mode, Oct 17) reads it right here, in the same full-screen feed page,
   // opened on this post: the author's other posts a guest may see follow it.
+  if (newPostLookOn) {
+    if (isGuest) {
+      return clip ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
+          <Home scope={{ ids: [post.id], start: post.id, reel: true }} />
+        </View>
+      ) : <PersonPosts userId={post.authorId} set="own" start={post.id} />;
+    }
+    if (clip) return <Redirect href={archivedMine ? { pathname: '/reel', params: { ids: post.id, start: post.id } } : { pathname: '/reel', params: { start: post.id, of: post.authorId } }} />;
+  }
   if (isGuest) {
     return (
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>

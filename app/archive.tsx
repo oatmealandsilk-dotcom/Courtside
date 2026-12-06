@@ -19,6 +19,7 @@ import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { archivedStories } from '@/features/stories/stories';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { useApp } from '@/store/AppContext';
+import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography, lift } from '@/theme';
 import { corner } from '@/theme/look';
 
@@ -119,7 +120,7 @@ export default function Archive() {
                 accessibilityRole="link"
                 accessibilityLabel={`Open archived ${post.kind}`}
                 // Opens among your archived posts, starting on this one.
-                onPress={() => router.push({ pathname: '/posts/[userId]', params: { userId: post.authorId, post: post.id, set: 'archived' } })}
+                onPress={() => openGridTile(post, post.authorId, 'archived', myPosts)}
                 style={styles.postBody}
               >
                 <View style={styles.postThumb}>

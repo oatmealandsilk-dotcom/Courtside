@@ -23,6 +23,8 @@ import { isOfficial } from '@/features/players/official';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { newPostLookOn } from '@/features/posts/newPostLook';
+import { duration } from '@/lib/format';
 
 /** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
 const PLAIN = noBoxes(13);
@@ -214,6 +216,27 @@ function PostCard({ preview }: { preview: SharePreview }) {
   const where = post.courtName || post.location;
   // The session in the app's own session box (Oct 5, owner: one look): what it was and how long, all a link is given.
   const session = post.session?.minutes ? { focus: post.session.focus ?? '', minutes: post.session.minutes, drills: [], kind: post.session.kind } : null;
+  // Since Dec 1 (features/posts/newPostLook): the gallery card's plain look, no box and no stats card: who, the picture
+  // square cornered at 4:5, what it was and how long as one line, the words, the counts.
+  if (newPostLookOn) {
+    const what = session ? [session.kind === 'match' ? 'Match' : session.kind === 'fitness' ? 'Workout' : session.kind === 'drills' ? 'Drills' : session.focus && session.focus !== 'On court' ? session.focus : 'Practice', duration(session.minutes)].join(' · ') : null;
+    return (
+      <View style={styles.plainPost}>
+        {preview.author ? <Person person={preview.author} line={where ? `at ${where}` : undefined} /> : null}
+        {picture ? (
+          <View style={[styles.plainMedia, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
+            <ExpoImage source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={moving ? 'The clip' : 'The photo'} />
+            {moving ? <View style={styles.plainPlay}><Ionicons name="play" size={22} color={colors.onMedia} /></View> : null}
+          </View>
+        ) : post.mediaLabel ? (
+          <View style={styles.plainMedia}><MediaPlaceholder label={post.mediaLabel} seed={post.id} /></View>
+        ) : null}
+        {what ? <Text style={styles.plainWhat}>{what}</Text> : null}
+        {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
+        <Text style={styles.metaText}>{count(post.likes, 'like')} · {count(post.comments, 'comment')}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.card}>
       {preview.author ? <Person person={preview.author} line={where ? `at ${where}` : undefined} /> : null}
@@ -370,6 +393,11 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.text, lineHeight: 22 },
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   metaText: { ...typography.small, color: colors.textMuted },
+  // A shared post, the gallery card's plain look (newPostLook): no box, the picture square cornered, full width.
+  plainPost: { gap: spacing.md },
+  plainMedia: { width: '100%', overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  plainPlay: { position: 'absolute', top: spacing.md, right: spacing.md, shadowColor: colors.overlay, shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 1 } },
+  plainWhat: { ...font('500'), fontSize: 15, lineHeight: 20, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },

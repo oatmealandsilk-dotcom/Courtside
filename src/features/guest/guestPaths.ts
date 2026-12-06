@@ -13,6 +13,8 @@ const OPEN = new Set([
   // Not '/account' (found in review, Oct 17): with no account it is an empty Account center, so it asks to join.
   '/sign-in', '/onboarding', '/birthday', '/comments',
   '/about', '/help', '/guidelines', '/privacy',
+  // A clip, full screen (Dec 1, features/posts/newPostLook): a clip card a guest reads in a post's page opens here.
+  '/reel',
 ]);
 
 const ASK: [RegExp, string][] = [

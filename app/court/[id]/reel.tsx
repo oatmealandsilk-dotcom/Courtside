@@ -12,18 +12,24 @@ import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors } from '@/theme';
+import { newPostLookOn } from '@/features/posts/newPostLook';
+import { PostsPage } from '@/features/posts/PostsPage';
+import { idsPosts, isClipPost, keepShown } from '@/features/posts/personPosts';
+import { reelIdsFrom } from '@/features/posts/openTile';
 
 /**
  * A court's posts as the same full-screen feed as Home, starting on the one
  * tapped: the same list as the court's grid, in the same order, so the tile
  * you tapped is the page you land on. The order is fixed when it opens, so a
  * like or a page arriving never reshuffles what you are swiping through.
+ * Since Dec 1 (features/posts/newPostLook): a clip opens the full-screen reel of the court's clips, on it; anything
+ * else the posts page (the gallery's cards, PostsPage) titled with the court's name, on it.
  */
 export default function CourtReel() {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
   const params = useLocalSearchParams<{ id: string; name?: string; lat?: string; lng?: string; post?: string }>();
-  const { posts } = useApp();
+  const { posts, users, currentUserId, followingIds, blockedIds, mutedIds } = useApp();
   const parsed = parseCourtParams(params, posts);
   const place = useMemo(() => parsed, [parsed?.id, parsed?.name, parsed?.lat, parsed?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   const { posts: list, status } = useCourtPosts(place);
@@ -43,6 +49,14 @@ export default function CourtReel() {
       </Screen>
     );
   }
+  const startPost = params.post ? posts.find((p) => p.id === params.post) : undefined;
+  if (newPostLookOn && ids.current && (!startPost || !isClipPost(startPost))) {
+    const list = keepShown(idsPosts(posts, ids.current), { users, me: currentUserId, followingIds, blockedIds, mutedIds, start: params.post });
+    return <PostsPage title={place.name || 'Court'} posts={list} start={params.post} />;
+  }
+  if (newPostLookOn && !ids.current) {
+    return <PostsPage title={place.name || 'Court'} posts={[]} ready={false} />;
+  }
   if (!ids.current) {
     return (
       <View style={[StyleSheet.absoluteFill, styles.wait, { backgroundColor: colors.bg }]}>
@@ -52,7 +66,9 @@ export default function CourtReel() {
   }
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
-      <Home scope={{ ids: ids.current, start: params.post }} />
+      {newPostLookOn
+        ? <Home scope={{ ids: reelIdsFrom(idsPosts(posts, ids.current), params.post ?? ''), start: params.post, reel: true }} />
+        : <Home scope={{ ids: ids.current, start: params.post }} />}
     </View>
   );
 }
