@@ -1985,6 +1985,14 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     }
     return null;
   };
+  /** (INSTANT) A post's row is on screen or within AHEAD_ROWS rows of it. */
+  const nearScreen = (postId: string): boolean => {
+    const rs = rowsRef.current;
+    const seen = visibleKeys.current.map((key) => rs.findIndex((r) => r.key === key)).filter((i) => i >= 0);
+    if (!seen.length) return false;
+    const at = rs.findIndex((r) => (r.kind === 'post' || r.kind === 'own') && r.post.id === postId);
+    return at >= Math.min(...seen) - AHEAD_ROWS && at <= Math.max(...seen) + AHEAD_ROWS && at >= 0;
+  };
   const settlePlay = useCallback(() => {
     const was = cardPlay.get();
     const stopRest = () => { if (restTimer.current) { clearTimeout(restTimer.current); restTimer.current = null; } };
@@ -2012,7 +2020,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       }
       const aheadDue = playingFor >= AHEAD_AFTER_MS;
       let ahead: string | null = null;
-      if (want && made(want)) ahead = want;
+      // No main card for a moment (between two, mid-scroll): the card made ahead stays the one ahead while it is still
+      // near the screen (handing that place to the card that was playing let go of the very one coming up).
+      if (!id && was.ahead && nearScreen(was.ahead)) ahead = was.ahead;
+      else if (want && made(want)) ahead = want;
       else if (want && canMake && aheadDue) {
         // A whole player only on a quick link; otherwise just its opening, fetched and let go.
         if (linkState() === 'quick') ahead = want; else primeAhead(want);
