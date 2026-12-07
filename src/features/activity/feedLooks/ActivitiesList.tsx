@@ -525,9 +525,10 @@ export const PLAY_SHOWN = 70;
  * coast is over only after most of a second of creeping by a point). Starting is then only play() on a player that has
  * its first frame. Two card players a list at most: the main one and the one ahead.
  * The one ahead is made only once the main card has played AHEAD_AFTER_MS (never with it, so the two never share the
- * link or the phone's start-up moment), and only on a quick link (a player made ahead may fetch its whole file while it
- * waits); on a slow or not yet measured link only its opening is fetched into the cache (primeClip, about a second, then
- * freed), as the Feed's reels are.
+ * link or the phone's start-up moment); with no main card (none on screen yet: the first clip peeking in, or below the
+ * screen), once the list has been at rest AHEAD_AFTER_MS, so the first clip reached starts at once too; and only on a
+ * quick link (a player made ahead may fetch its whole file while it waits); on a slow or not yet measured link only its
+ * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are.
  */
 const INSTANT = INSTANT_VIDEO === 'on';
 export const PLAY_SETTLE_MS = INSTANT ? 100 : 200;
@@ -538,7 +539,7 @@ const PLAY_REST_SETTLE_MS = 120;
  * reports and a JS-thread hold-up: a late report must never read as still).
  */
 const PLAY_STILL_MS = 250;
-/** (INSTANT) The card ahead waits until the main card has been playing this long. */
+/** (INSTANT) The card ahead waits until the main card has been playing this long (with none, the list at rest this long). */
 const AHEAD_AFTER_MS = 800;
 /** (INSTANT) A coast slower than this (points a second: its last creeping moments) may have a new player made under it. */
 const PLAY_MAKE_SPEED = 150;
@@ -2058,6 +2059,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // "stopped" (the Posts page's FlatList) never tells a flying list from a still finger, so its cards keep the old rule
   // (a new one only at rest). Learned from its first "moving"; until then (at rest) either rule is the same.
   const reports = useRef(true);
+  // (INSTANT) When the list last came to rest (or was first drawn): with no main card, the card ahead waits on this.
+  const restAt = useRef(Date.now());
   /** (INSTANT) rest: not moving; still: a finger holding it still; slow; fast: flying. */
   const motionLevel = (): 'rest' | 'still' | 'slow' | 'fast' => {
     if (!moving.current) return 'rest';
@@ -2104,7 +2107,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     };
     const fromAt = from ? rs.findIndex((r) => (r.kind === 'post' || r.kind === 'own') && r.post.id === from) : -1;
     if (fromAt < 0) {
-      for (let i = first; i <= last; i++) { const id = clipAt(i); if (id) return id; }
+      // No main card: the first clip on screen, else the first coming up below it.
+      for (let i = first; i <= Math.min(rs.length - 1, last + AHEAD_ROWS); i++) { const id = clipAt(i); if (id) return id; }
       return null;
     }
     if (motion.current.down) {
@@ -2141,8 +2145,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const c = candidate.current;
       const id = c === was.id ? c : c && level !== 'fast' && (made(c) || canMake) ? c : null;
       const want = aheadOf(id);
-      // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once; none with no main card).
-      const playingFor = id && shownAt.current.id === id ? Date.now() - shownAt.current.at : -1;
+      // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once); with no main card, once the list
+      // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
+      const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
+        : !was.id && level === 'rest' ? Date.now() - restAt.current : -1;
       if (aheadTimer.current) { clearTimeout(aheadTimer.current); aheadTimer.current = null; }
       if (want && !made(want) && playingFor >= 0 && playingFor < AHEAD_AFTER_MS) {
         aheadTimer.current = setTimeout(() => { aheadTimer.current = null; settlePlay(); }, AHEAD_AFTER_MS - playingFor + 10);
@@ -2219,6 +2225,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       // Every report weighs again (a coast slowing under the fast line starts the card); a finger that then says nothing
       // for PLAY_STILL_MS is holding the list still, weighed again then too.
       if (stillTimer.current) { clearTimeout(stillTimer.current); stillTimer.current = null; }
+      if (!now && moving.current) restAt.current = Date.now();
       moving.current = now;
       if (now) {
         motion.current = { ...(how ?? { speed: 0, down: motion.current.down, finger: true, fast: false }), at: Date.now() };
