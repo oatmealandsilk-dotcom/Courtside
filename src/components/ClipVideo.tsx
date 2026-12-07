@@ -66,7 +66,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   surfaceType?: SurfaceType;
   onFirstFrame?: () => void;
   yieldsToMusic?: boolean;
-}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false, surfaceType, onFirstFrame, yieldsToMusic = false }: {
+  startWhenShown?: boolean;
+}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false, surfaceType, onFirstFrame, yieldsToMusic = false, startWhenShown = false }: {
   uri: string; poster?: string; active?: boolean; muted?: boolean; paused?: boolean; fit?: 'cover' | 'contain';
   trimStart?: number; trimEnd?: number;
   /** The author's playback edits, honoured by the player rather than cut into the file: a rate (1 is normal) and a level (0–1). */
@@ -95,6 +96,12 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
    * than holding a frozen frame. Its next start stops the music again.
    */
   yieldsToMusic?: boolean;
+  /**
+   * A silent card made ahead (features/motion/moveIn's INSTANT_VIDEO): once wanted, it starts as soon as its player has its
+   * first frame and says it can play, rather than waiting for its first seconds to be counted in. (Playing at the first
+   * frame alone, before the player says it can play, held a frozen frame for most of a second: simulator, Dec 1.)
+   */
+  startWhenShown?: boolean;
 }, ref) {
   // Plays only on the screen you are looking at: a page pushed over this one
   // (a profile, a thread, the comments) or a tab slid off screen holds it,
@@ -225,6 +232,11 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   const quickAt = useRef(0);
   // The readiness check, run at once when the clip comes on screen or the app comes back, not at the next tick.
   const checkNow = useRef<() => void>(() => undefined);
+  // Its first frame is drawn (startWhenShown).
+  const framed = useRef(false);
+  const startWhenShownRef = useRef(startWhenShown);
+  startWhenShownRef.current = startWhenShown;
+  useEffect(() => { framed.current = false; }, [player]);
   useEffect(() => {
     readyRef.current = false;
     loadedRef.current = false;
@@ -264,13 +276,19 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // Off screen: ready once its three seconds are in, as before. On screen: sooner, on the quick
       // rule, where it applies. For admins, once ready it stays ready while its player can play
       // (features/feed/quickStart); for everyone else exactly as before.
-      const { loaded, opening, ready } = decideStart({
+      const { loaded, opening, ready: readyByRule } = decideStart({
         probe: probe(), failed, wanted: wantPlay.current, wasReady: readyRef.current,
         on: quickStartOn(), link: linkState(), cached: openingWasIn,
         // Not known to be light yet counts as heavy: the phone names a clip's track only after it can
         // play, and a primed opening is in at once, so an HDR camera file must not slip through first.
         heavy: track.current !== 'light', stalledBefore: stalledEarly(),
       });
+      // A card made ahead (startWhenShown), wanted now: its first frame drawn and its player saying it can play is enough.
+      let shownReady = false;
+      if (!readyByRule && startWhenShownRef.current && wantPlay.current && framed.current) {
+        safely(() => { shownReady = player.status === 'readyToPlay'; });
+      }
+      const ready = readyByRule || shownReady;
       // Its first second is in: from now on a page built for this clip finds its opening on the phone.
       if (opening) noteOpeningCached(uri);
       loadedRef.current = loaded;
@@ -488,7 +506,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     <View style={StyleSheet.absoluteFill}>
       {/* Android draws on a texture unless told otherwise: a "surface" is punched through the
           window, so rounded corners, a crop's zoom and fades would not apply to it (Oct 5). */}
-      <VideoView key={viewKey} player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} surfaceType={surfaceType ?? ANDROID_SURFACE} onFirstFrameRender={() => { onFirstFrame?.(); noteClipFirstFrame(uri); }} />
+      <VideoView key={viewKey} player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} surfaceType={surfaceType ?? ANDROID_SURFACE} onFirstFrameRender={() => { framed.current = true; onFirstFrame?.(); noteClipFirstFrame(uri); if (startWhenShownRef.current && wantPlay.current && !readyRef.current) checkNow.current(); }} />
     </View>
   );
 });
