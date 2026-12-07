@@ -16,10 +16,11 @@ export function reelIdsFrom(list: Pick<Post, 'id' | 'kind' | 'videoUrl'>[], star
 /**
  * A profile's (or Archive's) grid tile. A clip opens the full-screen reel on it, the grid's other clips above and below
  * it, as Instagram's grid does (and as a clip card does everywhere since Nov 28); anything else opens the person's posts
- * page on it (app/posts/[userId]). With NEW_POST_LOOK 'today', every tile opens the old full-screen feed, as before.
+ * page on it (app/posts/[userId]). A clip taken down by an admin opens in the reel only for its author (the reel leaves
+ * it out for anyone else, admins included, and would open on another clip): for anyone else, the posts page, marked. With NEW_POST_LOOK 'today', every tile opens the old full-screen feed, as before.
  */
-export function openGridTile(post: Post, userId: string, set: PostsSet, grid: Post[]) {
-  if (newPostLookOn && isClipPost(post)) {
+export function openGridTile(post: Post, userId: string, set: PostsSet, grid: Post[], me: string | null) {
+  if (newPostLookOn && isClipPost(post) && (!post.removed || post.authorId === me)) {
     router.push({ pathname: '/reel', params: { ids: reelIdsFrom(grid, post.id).join(','), start: post.id } });
     return;
   }

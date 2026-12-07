@@ -120,7 +120,7 @@ export default function Archive() {
                 accessibilityRole="link"
                 accessibilityLabel={`Open archived ${post.kind}`}
                 // Opens among your archived posts, starting on this one.
-                onPress={() => openGridTile(post, post.authorId, 'archived', myPosts)}
+                onPress={() => openGridTile(post, post.authorId, 'archived', myPosts, currentUserId)}
                 style={styles.postBody}
               >
                 <View style={styles.postThumb}>

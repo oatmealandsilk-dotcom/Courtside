@@ -51,7 +51,7 @@ export default function CourtReel() {
   }
   const startPost = params.post ? posts.find((p) => p.id === params.post) : undefined;
   if (newPostLookOn && ids.current && (!startPost || !isClipPost(startPost))) {
-    const list = keepShown(idsPosts(posts, ids.current), { users, me: currentUserId, followingIds, blockedIds, mutedIds, start: params.post });
+    const list = keepShown(idsPosts(posts, ids.current), { users, me: currentUserId, followingIds, blockedIds, mutedIds, start: params.post, fromGrid: true });
     return <PostsPage title={place.name || 'Court'} posts={list} start={params.post} />;
   }
   if (newPostLookOn && !ids.current) {

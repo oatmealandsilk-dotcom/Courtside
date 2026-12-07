@@ -49,11 +49,13 @@ export interface PeopleRules {
   start?: string;
   /** A group's feed: the server already decided whose posts come (migration 74), and posts shared to that group only belong. */
   groupId?: string;
+  /** A court's page, by the ids its grid showed: a group-only post the grid showed stays (the old court page's rule). */
+  fromGrid?: boolean;
 }
 
 /** The people rules every feed keeps, applied to a page's list (Home's feedItems, before Dec 1). */
 export function keepShown(list: Post[], rules: PeopleRules): Post[] {
-  const { users, me, followingIds, blockedIds, mutedIds, person, start, groupId } = rules;
+  const { users, me, followingIds, blockedIds, mutedIds, person, start, groupId, fromGrid } = rules;
   const hidden = new Set([...blockedIds, ...mutedIds.filter((id) => id !== person)]);
   const following = new Set(followingIds);
   // A private account is only in your feeds once they have let you follow (not in a group's feed: the server decides there).
@@ -62,8 +64,9 @@ export function keepShown(list: Post[], rules: PeopleRules): Post[] {
   return list.filter((p) => {
     if (hidden.has(p.authorId)) return false;
     if (unfollowedPrivate.has(p.authorId) && !(p.groupId && p.id === start)) return false;
-    // A post shared to a group only: in that group's feed, or on a person's page when it is the one tapped (personPosts).
-    if (p.groupId && p.groupId !== groupId && !person) return false;
+    // A post shared to a group only: in that group's feed, on a person's page when it is the one tapped (personPosts), or
+    // on a court's page when its grid showed it.
+    if (p.groupId && p.groupId !== groupId && !person && !fromGrid) return false;
     // Taken down by an admin (migration 108): only on its author's own pages.
     if (p.removed && !person) return false;
     // A clip still without its video: only its author sees it (or the one tapped open, so a link never lands on nothing).

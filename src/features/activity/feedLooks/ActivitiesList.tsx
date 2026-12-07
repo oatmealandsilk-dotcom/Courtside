@@ -280,11 +280,20 @@ function Photos({ urls, label, onPage, turnRef }: { urls: string[]; label: strin
 }
 
 /** Instagram's small dots under a carousel: which photo is on show. */
-function Dots({ n, at }: { n: number; at: number }) {
+/** At most this many dots between a posts page's buttons; more photos slide the dots along with the photo (Instagram's way). */
+const INLINE_DOTS = 7;
+
+/**
+ * `inline` (a person's posts page, where the share arrow and its count are in the row too): the dots in the room left
+ * between the buttons and the bookmark, never across the whole row, so on a narrow phone they never sit on a count.
+ */
+function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
+  const shown = inline ? Math.min(n, INLINE_DOTS) : n;
+  const from = inline && n > INLINE_DOTS ? Math.max(0, Math.min(n - INLINE_DOTS, at - Math.floor(INLINE_DOTS / 2))) : 0;
   return (
-    <View pointerEvents="none" style={styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${n}`}>
-      {Array.from({ length: n }, (_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
+    <View pointerEvents="none" style={inline ? styles.dotsInline : styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${n}`}>
+      {Array.from({ length: shown }, (_, i) => <View key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
     </View>
   );
 }
@@ -887,7 +896,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         <GalleryHead post={post} author={author} handle edited={page} />
         {nearLine}
         {picture}
-        <GalleryActions post={post} me={me} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
+        <GalleryActions post={post} me={me} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
         {s ? <View style={styles.igStats}><GalleryStats post={post} inline /></View> : null}
         {captionView(2)}
         {page ? <PageLines post={post} /> : null}
@@ -2633,6 +2642,7 @@ const styleDefinitions = StyleSheet.create({
   // Something taken down: its notice above the card's header, at the words' left edge.
   pageRemoved: { marginBottom: spacing.sm, alignItems: 'flex-start' },
   dots: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  dotsInline: { flex: 1, minWidth: 0, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
   dotOn: { backgroundColor: colors.brand },
 

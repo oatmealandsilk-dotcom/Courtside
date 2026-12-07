@@ -17,10 +17,11 @@ import { isClipPost } from '@/features/posts/personPosts';
  * fetches it or says it is gone, exactly as before.
  * Since Dec 1 (features/posts/newPostLook) a clip opens the full-screen reel,
  * its author's other clips round it (`of`: app/reel.tsx picks them), as a clip
- * card does everywhere; anything else, the author's posts page on it.
+ * card does everywhere; anything else, the author's posts page on it. Something taken down goes by /post/<id>,
+ * which knows whose it is: the reel only for its author (it leaves it out for anyone else, admins included).
  */
-export function openPost(post: (Pick<Post, 'id' | 'authorId' | 'archived'> & Partial<Pick<Post, 'kind' | 'videoUrl'>>) | null | undefined, id: ID = post?.id ?? '') {
-  if (!post || post.archived || isGuestNow()) { router.push(`/post/${id}`); return; }
+export function openPost(post: (Pick<Post, 'id' | 'authorId' | 'archived'> & Partial<Pick<Post, 'kind' | 'videoUrl' | 'removed'>>) | null | undefined, id: ID = post?.id ?? '') {
+  if (!post || post.archived || post.removed || isGuestNow()) { router.push(`/post/${id}`); return; }
   if (newPostLookOn && isClipPost({ kind: post.kind ?? 'note', videoUrl: post.videoUrl })) {
     router.push({ pathname: '/reel', params: { start: post.id, of: post.authorId } });
     return;
