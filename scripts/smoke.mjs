@@ -99,6 +99,12 @@ const LIVE_BACKEND_PATTERNS = ['*supabase.co*', '*supabase.in*', '*courtsidebase
 /** How long to wait for any one thing to show up. GitHub's machines are slower than a Mac. */
 const TIMEOUT = Number(process.env.SMOKE_TIMEOUT_MS) || (process.env.CI ? 30000 : 15000);
 
+/**
+ * The Community map card's name: "Map of courts and open hits" while people on the map are off (src/features/players/mapPeople.ts,
+ * Dec 6, Apple 5.1.2(i)), "Map of courts, open hits and friends up to hit" with them on.
+ */
+const MAP_CARD = /^Map of courts(, open hits and friends up to hit| and open hits)$/;
+
 /** The map draws with the graphics chip; on a machine without one (GitHub's) it is drawn in software, slowly. */
 const MAP_TIMEOUT = TIMEOUT * 2;
 
@@ -1144,7 +1150,7 @@ const STEPS = [
       if (await page.find({ text: 'Show courts near me' }) || await page.find({ text: 'Nobody sees where you are' })) throw new Error('the guest Community screen still shows the row under the map');
       await page.waitFor({ text: 'Open hits' });
       if (await page.find({ text: 'Use my location' })) throw new Error('the guest Community screen still shows a second Use my location button');
-      if (await page.find({ label: 'Map of courts, open hits and friends up to hit', any: true })) throw new Error('a guest sees the players map');
+      if (await page.find({ label: MAP_CARD, any: true })) throw new Error('a guest sees the players map');
       if (await page.find({ label: 'Up to hit', any: true }) || await page.find({ text: 'Up to hit', any: true })) throw new Error('a guest sees Up to hit');
       if (await page.find({ text: 'Open to hit', any: true })) throw new Error('a guest sees who is open to hit');
       await guestShowsOnlyAdults(page);
@@ -1181,7 +1187,7 @@ const STEPS = [
     name: 'community-map',
     title: 'Community: the map card',
     async run(page) {
-      await page.waitFor({ label: 'Map of courts, open hits and friends up to hit' });
+      await page.waitFor({ label: MAP_CARD });
       // Either the map draws (its canvas appears), or the app shows its own
       // "Map didn’t load" card. Never stuck on "Loading map…".
       const { index } = await page.waitForAny([{ css: 'canvas.maplibregl-canvas', any: true }, { text: 'Map didn’t load', any: true }], MAP_TIMEOUT);
@@ -1217,7 +1223,7 @@ const STEPS = [
       await page.tap({ label: 'Search players, courts or places' });
       await page.type('zz');
       await page.tap({ label: 'Cancel search' });
-      await page.waitFor({ label: 'Map of courts, open hits and friends up to hit' });
+      await page.waitFor({ label: MAP_CARD });
       // The card shows its map, its picture or its own "didn't load": never an empty box.
       const shown = await page.eval(`(() => { const c = document.querySelector('canvas.maplibregl-canvas'); return { canvas: !!c, kept: !!(c && c.dataset.smokeKept === '1'), failed: document.body.innerText.includes('Map didn’t load') }; })()`);
       if (!shown.canvas && !shown.failed) throw new Error('after a search, the map card has neither its map nor "Map didn’t load"');

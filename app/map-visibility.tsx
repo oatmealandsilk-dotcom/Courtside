@@ -22,6 +22,7 @@ import { BIRTHDAY_OPENS_IT, ageUnknown } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, font, lift, radius, spacing, typography, withAlpha } from '@/theme';
+import { mapWords } from '@/features/players/mapPeople';
 
 /**
  * "Who can see you on the map?" (migration 189, after Apple's 5.1.2(i)
@@ -474,7 +475,7 @@ function ManageSheet() {
       closeSignal={closeSignal}
       onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
       // A touch smaller than other sheets' titles, so the question stays on one line on a phone.
-      header={<SheetTitle title="Who can see you on the map?" titleSize={21} onClose={close} />}
+      header={<SheetTitle title={mapWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} onClose={close} />}
     >
       <ScrollView
         ref={scroll}
@@ -521,8 +522,8 @@ function ManageSheet() {
  */
 function facts(): string[] {
   return [
-    'You show on the map only when you tap Up to hit. Never on your own.',
-    'Only friends who follow each other with you see your pin. Strangers never see where you are.',
+    mapWords('You show on the map only when you tap Up to hit. Never on your own.', 'Friends see you only when you tap Up to hit. Never on your own.'),
+    mapWords('Only friends who follow each other with you see your pin. Strangers never see where you are.', 'Only friends who follow each other with you see you, in Open to hit. Strangers never see where you are.'),
     'It ends by itself at 10pm (after 2 hours, late in the day). Tap Turn off to hide at once.',
   ];
 }

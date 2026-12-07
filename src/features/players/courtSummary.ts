@@ -101,8 +101,12 @@ export function nowStatus(now: Pick<CourtRightNow, 'status' | 'statusAt'> | unde
  * "who you follow plays here" line, which is from past posts and hits.
  * Nothing when nobody is.
  */
-export function playingLine(now: CourtRightNow | undefined, users: User[]): string | null {
+export function playingLine(now: CourtRightNow | undefined, users: User[], /** No names, a count only (the map's court card with people on the map off, mapPeople). */ anonymous = false): string | null {
   if (!now) return null;
+  if (anonymous) {
+    const n = Math.max(now.playing, now.friendIds.length);
+    return n ? `${n} on court now` : null;
+  }
   const friends = now.friendIds.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
   if (friends.length) {
     const others = Math.max(0, now.playing - friends.length);

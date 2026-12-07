@@ -21,6 +21,7 @@ import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
+import { mapWords } from '@/features/players/mapPeople';
 
 const CHOICES: CourtNow[] = ['free', 'wait', 'full', 'wet', 'locked'];
 const ACCESS: readonly string[] = ['public', 'members', 'pay', 'private'];
@@ -121,7 +122,7 @@ export default function CourtNowSheet() {
     // On: until when, as you chose it.
     : here ? `You’re here${playingHere.till ? ` · ${playingHere.till}` : ''}. Friends who follow you back see your name.`
     : !locationEnabled ? 'Pick how long you’re here. Switching it on turns on Location too.'
-    : seenBy === 'none' ? 'You chose No one on the map, so no one sees you here.'
+    : seenBy === 'none' ? mapWords('You chose No one on the map, so no one sees you here.', 'You chose No one, so no one sees you here.')
       // Since migration 189: names only to friends; anyone else only a count, never a face.
       : 'Pick how long you’re here. Friends who follow you back see your name; others only see a count, once 2 or more are here.';
 

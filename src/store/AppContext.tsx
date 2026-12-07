@@ -148,6 +148,7 @@ import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
+import { mapWords } from '@/features/players/mapPeople';
 
 /** The crash note's step once a post has landed (see addPost). */
 const POST_LANDED_STEP = 'post saved, Home moving it to the top';
@@ -4434,7 +4435,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const got = await remote.checkInOnMap(fix.lat, fix.lng, place.name, ends);
     if ('error' in got) {
       if (pinEarly) { early = true; undoEarly(); }
-      return got.error === 'ask_first' ? 'Say yes to friends seeing you on the map first.'
+      return got.error === 'ask_first' ? mapWords('Say yes to friends seeing you on the map first.', 'Say yes to friends seeing where you play first.')
         : got.error === 'missing' ? 'Up to hit isn’t available yet. Update the app and try again.'
           : 'That didn’t go through. Try again.';
     }

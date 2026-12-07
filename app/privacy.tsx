@@ -15,6 +15,7 @@ import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
+import { mapWords } from '@/features/players/mapPeople';
 
 export default function PrivacyCentre() {
   const styles = useThemedStyles(styleDefinitions);
@@ -78,7 +79,7 @@ export default function PrivacyCentre() {
           </View>
         ) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
-        {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', 'Who can see you on the map', visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
+        {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
         {link('close-circle-outline', 'Blocked', String(blockedIds.length || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedIds.length || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}
@@ -93,7 +94,7 @@ export default function PrivacyCentre() {
           <Ionicons name="people-outline" size={19} color={colors.textMuted} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-            <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or No one on the map, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+            <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
           </View>
         </View>
       </View>

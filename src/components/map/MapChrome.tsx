@@ -79,6 +79,7 @@ import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
 const PLAIN = noBoxes(25);
@@ -677,6 +678,8 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
   if (filter === 'open') return nearTown ? `No one open to hit in ${nearTown} yet` : 'Add your city to see players';
   if (filter !== 'all') return 'Nobody matches that';
   // The map's people are friends who are up to hit, at any age (migration 189; Oct 27 audit wording; Oct 28 "Up to hit").
+  // People on the map off (mapPeople): nobody is ever on it, so nothing says "no friends" as if they could be.
+  if (!mapPeopleOn) return courts.length ? `${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'Tap a court to see what’s on';
   return courts.length ? `No friends up to hit · ${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'No friends up to hit yet';
 }
 
@@ -949,7 +952,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
                   : filter === 'open' ? (nearTown ? `No one open to hit in ${nearTown} yet.` : 'Add your city to your profile to see who is open to hit in your town.')
                   : filter !== 'all' ? 'Nobody matches that.'
                     // The map's people are friends who are up to hit, at any age (migration 189; the pill's own words, emptyLine).
-                    : 'No friends up to hit yet. Tap a court to see what’s played there.'}
+                    : mapWords('No friends up to hit yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
               {/* Following and My level list people, not only who is up to hit: an empty one points to where to find some. */}
               {!query.trim() && (filter === 'following' || (filter === 'level' && nearTown)) ? <Text accessibilityRole="link" onPress={() => { haptics.tap(); router.push('/search'); }} style={styles.findLink}>{'  ·  Find players'}</Text> : null}
             </Text>
@@ -957,7 +960,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
             // Nobody sharing yet: the nearest places to play instead, side by side like the faces, each a tap from its card.
             <View style={styles.emptyCourts}>
               {locked ? <View style={styles.lockBox}><LockNote lock={locked} onUnlock={onUnlock} /></View> : null}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked ? 'The nearest courts:' : 'No friends up to hit yet. The nearest courts:'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked || !mapPeopleOn ? 'The nearest courts:' : 'No friends up to hit yet. The nearest courts:'}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.courtStrip}>
                 {courts.map(({ c, miles }) => (
                   <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.name}, ${formatMiles(miles)}. Show on the map`} onPress={() => { haptics.tap(); onPickCourt?.(c.id); }} style={({ pressed }) => [styles.courtChip, pressed && styles.listPressed]}>
@@ -1385,7 +1388,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
   // The map is friends only, at any age, and only on a check-in (migration 189; Oct 27 audit #8): no yes, no one.
   const ringNote = !saidYes(seenBy)
     ? 'Only you see your ring on the map.'
-    : `Friends who follow you back see your green ring ${till} while you’re up to hit.`;
+    : mapWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1411,7 +1414,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
           {/* Both sentences hold the same place (the longer one keeps the room), so the card never changes height as they hand over. */}
           <View>
             <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, noteOn]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>{ringNote}</Animated.Text>
-            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>Wear a green ring on the map until midnight.</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{mapWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
           </View>
         </View>
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
@@ -1611,11 +1614,12 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
       {showTags ? (
         <View style={styles.courtTags}>
           <AccessTag access={access} bookUrl={bookUrl} />
-          {extras ? <NowTags courtId={court.id} name={court.name} access={access} hereTag={false} /> : null}
+          {extras ? <NowTags courtId={court.id} name={court.name} access={access} hereTag={false} anonymous={!mapPeopleOn} /> : null}
         </View>
       ) : null}
       {extras ? <View style={styles.courtBlock}><CourtFactsLine courtId={court.id} name={court.name} note={false} lines={1} /></View> : null}
-      {extras ? <View style={styles.courtBlock}><RegularsRow court={{ id: court.id, name: court.name, lat: court.lat, lng: court.lng }} closed={closed} /></View> : null}
+      {/* People on the map off (mapPeople): no friends' faces and names on a card that stands over the map; the court's own page keeps them. */}
+      {extras && mapPeopleOn ? <View style={styles.courtBlock}><RegularsRow court={{ id: court.id, name: court.name, lat: court.lat, lng: court.lng }} closed={closed} /></View> : null}
       {here.length && !onlyToday ? (
         <View style={styles.posted}>
           <View style={styles.postedHead}>
@@ -2034,7 +2038,7 @@ function UpToHitTip({ ready, span }: { ready: boolean; span: string }) {
     // Shown once: gone off the card meanwhile (the map opened, another tab) still counts as seen.
     return () => { clearTimeout(t); close.current(); };
   }, [tip.shown]);
-  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you on the map ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
+  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${mapWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
 }
 /**
  * The No one re-ask (noOneReask), in the same place and bubble as Up to hit's tip: "Friends can see you when you tap

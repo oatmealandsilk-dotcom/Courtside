@@ -11,6 +11,7 @@ import { courtAt, lightUpCourtsOn } from '@/features/places/lightUp';
 import type { LatLng } from '@/features/players/positions';
 import { appleLocationFirst, appleWouldAsk, getPosition, locationAllowed, recentPosition } from '@/lib/geo';
 import { useApp } from '@/store/AppContext';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * "I'm playing here", in one tap (Oct 29, owner: "There's not a I'm playing
@@ -48,7 +49,7 @@ export function playingHereWhy(me: User | null | undefined, access: CourtAccess,
   if (access === 'private') return 'Not at someone’s home court';
   if (ageUnknown(me)) return 'Add your birthday (18+) to say you’re playing here';
   if (notKnownAdult(me)) return '“I’m playing here” is for players 18 and over';
-  if (seenBy === 'none') return 'You chose No one on the map, so you can’t show here';
+  if (seenBy === 'none') return mapWords('You chose No one on the map, so you can’t show here', 'You chose No one, so you can’t show here');
   return null;
 }
 
@@ -86,7 +87,7 @@ export function usePlayingHere(courtId: string | null, access: CourtAccess, name
       // No yes yet: "Who can see you on the map?" next, and nothing without a yes (Apple 5.1.2(i), migration 191).
       if (!(await yesFirst(latest.current.mapVisibility, 'court'))) {
         // No one on the map: say so rather than nothing happening (the server would refuse it too, 'hidden').
-        if (latest.current.mapVisibility === 'none') setError('You chose No one on the map. Change it in Settings → Privacy.');
+        if (latest.current.mapVisibility === 'none') setError(mapWords('You chose No one on the map. Change it in Settings → Privacy.', 'You chose No one. Change it in Settings → Privacy.'));
         return false;
       }
     } finally {

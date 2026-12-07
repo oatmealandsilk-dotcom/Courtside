@@ -13,6 +13,7 @@ import type { LatLng } from '@/features/players/positions';
 import { getPosition } from '@/lib/geo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * The courts' own life (migration 60), as one slice of the app's state:
@@ -309,8 +310,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     // A yes to "Who can see you on the map?" first, every time (Apple 5.1.2(i), migration 191): the page
     // that offers the check-in asks (yesFirst) before it gets here; no answer is never taken as a yes.
     // Up to hit at a court (Light up, `at`) reaches here only after that same yes, and is held to it too.
-    if (s.mapVisibility === 'none') return 'You chose No one on the map, so no one sees you here.';
-    if (!saidYes(s.mapVisibility)) return 'Say who can see you on the map first.';
+    if (s.mapVisibility === 'none') return mapWords('You chose No one on the map, so no one sees you here.', 'You chose No one, so no one sees you here.');
+    if (!saidYes(s.mapVisibility)) return mapWords('Say who can see you on the map first.', 'Say who can see where you play first.');
     // A spot from the same tap (Light up) is Location on already, whatever this render last saw.
     if (!at && !s.locationEnabled) return 'Turn on Location first, so players know you’re really here.';
     // When it ends: the server's answer; in the demo, as the server would hold it (30 minutes to 4 hours, else 2).
@@ -330,8 +331,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
             : got.error === 'adults_only' ? '“I’m playing here” is for adults only.'
               : got.error === 'closed_court' ? 'Not at someone’s home court.'
                 : got.error === 'slow_down' ? 'That’s a lot of courts today. Try again tomorrow.'
-                  : got.error === 'hidden' ? 'You chose No one on the map. Change it in Settings → Privacy.'
-                  : got.error === 'ask_first' ? 'Say who can see you on the map first.'
+                  : got.error === 'hidden' ? mapWords('You chose No one on the map. Change it in Settings → Privacy.', 'You chose No one. Change it in Settings → Privacy.')
+                  : got.error === 'ask_first' ? mapWords('Say who can see you on the map first.', 'Say who can see where you play first.')
                   : 'That didn’t go through. Try again.';
       }
       ends = got.until;

@@ -7,6 +7,7 @@ import { isTennisActivity } from '@/features/activity/workouts';
 import { isMapCourtId } from '@/features/places/courtName';
 import { canCheckIn, saidYes } from '@/features/players/mapPrivacy';
 import { localDay } from '@/features/practice/stats';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * A session played live (Oct 6, owner: "click start when they start a
@@ -154,7 +155,7 @@ export function seenLine({ here, seenBy, why, problem, starting = false }: {
     return { line: only, shared: false, note: 'Once it starts, tap Show friends to let friends see you’re here.' };
   }
   if (why === 'location-off') return { line: only, shared: false, note: 'Turn on Location to let friends see you’re here.' };
-  if (why === 'only-me') return { line: only, shared: false, note: 'You chose No one on the map.' };
+  if (why === 'only-me') return { line: only, shared: false, note: mapWords('You chose No one on the map.', 'You chose No one.') };
   if (problem) return { line: only, shared: false, note: problem };
   return { line: only, shared: false };
 }

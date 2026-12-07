@@ -59,6 +59,10 @@ import { useIsFocusedLater, useIsFocusedNow } from '@/lib/useIsFocused';
 import { MOVE_IN_PARAM, ZoomLink, ZoomSourceBox, moveInLinked, useMapZoom } from '@/features/motion/moveIn';
 import { handMapMoveIn, mapMiddle } from '@/features/players/mapMoveIn';
 import { colors, radius, spacing } from '@/theme';
+import { mapWords } from '@/features/players/mapPeople';
+
+/** The map card's name for a screen reader: what it shows (people on the map off, mapPeople: no friends on it). */
+const MAP_CARD_LABEL = mapWords('Map of courts, open hits and friends up to hit', 'Map of courts and open hits');
 
 const HEIGHT = CARD_HEIGHT;
 /** No pins (one list, so a card without the zoom never hands on a new empty one). */
@@ -1373,7 +1377,7 @@ export function NearbyMap(props: NearbyMapProps) {
     const cardPress = (
       <Pressable
         accessibilityRole={failed || onExpand ? 'button' : undefined}
-        accessibilityLabel={failed ? "The map didn't load. Tap to try again" : 'Map of courts, open hits and friends up to hit'}
+        accessibilityLabel={failed ? "The map didn't load. Tap to try again" : MAP_CARD_LABEL}
         onPress={moveCard ? undefined : failed ? () => { setLostFailed(false); canvas.current?.retry(); } : onExpand ? () => { if (!growBusy.current && (!tapOk || tapOk())) onExpand(); } : undefined}
         disabled={!failed && !onExpand}
         onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}

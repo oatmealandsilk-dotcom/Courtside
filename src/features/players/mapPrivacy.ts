@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import type { CourtAccess, MapVisibility, User } from '@/data/types';
 import { isDemo } from '@/features/activity/flags';
 import { notKnownAdult } from '@/features/players/age';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * "Who can see you on the map?" (migration 63; a plain yes or no since
@@ -31,7 +32,7 @@ import { notKnownAdult } from '@/features/players/age';
  */
 export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: string }[] = [
   { value: 'mutuals', label: 'Friends · people you both follow', line: 'Only when you tap Up to hit, till 10pm.' },
-  { value: 'none', label: 'No one', line: 'You never show on the map.' },
+  { value: 'none', label: 'No one', line: mapWords('You never show on the map.', 'No one sees where you are.') },
 ];
 
 /**

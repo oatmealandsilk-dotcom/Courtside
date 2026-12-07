@@ -21,6 +21,7 @@ import { useApp } from '@/store/AppContext';
 import { levelsClose } from '@/lib/badges';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 import { show as showToast } from '@/lib/toast';
 
 export type MapFilter = 'all' | 'following' | 'open' | 'near' | 'level' | 'coaches';
@@ -406,8 +407,10 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     // An answer that failed (or was overtaken) lets the next small pan here ask again.
     void actions.loadLastSeen(area).catch(() => false).then((ok) => { if (!ok && lastArea.current === area) lastArea.current = null; });
   }, [card, actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // People on the map off (mapPeople, Dec 6, Apple 5.1.2(i)): nobody is placed, so no pin, face, "+N", card friend,
+  // tray row by distance or player card is ever made from a spot; lastSeen still feeds Open to hit (a list, not a map).
   const ranked = useMemo<Placed[]>(
-    () => players
+    () => (!mapPeopleOn ? [] : players
       .flatMap((user) => {
         const seen = lastSeen[user.id];
         const at = positionFor(user, seen);
@@ -419,7 +422,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
         return [{ user, at, miles, seenAt: seen?.seenAt, seenCity: seen?.city, rough: isRoughSpot(seen), court, mutual: !!seen?.mutual, ...(court && seen?.hereUntil ? { hereUntil: seen.hereUntil } : {}) }];
       })
       // In the order the distances read: a rough "~1 mi" never after "1.1 mi".
-      .sort((a, b) => spotMilesKey(a.miles, a.rough) - spotMilesKey(b.miles, b.rough) || a.miles - b.miles),
+      .sort((a, b) => spotMilesKey(a.miles, a.rough) - spotMilesKey(b.miles, b.rough) || a.miles - b.miles)),
     [players, home, lastSeen],
   );
   const inTown = useMemo(() => ranked.filter((p) => p.miles <= IN_TOWN_MILES), [ranked]);

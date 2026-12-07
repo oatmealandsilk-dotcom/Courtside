@@ -48,6 +48,7 @@ import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSw
 import { useArrived } from '@/lib/useArrived';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { openPost } from '@/features/navigation/openPost';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -187,7 +188,8 @@ function routeFor(group: Group, hits: HitRequest[]): string {
   if (group.found) return foundHref(group.found.activityIds);
   // The map's alerts open the map: on the player, or on the hit with its card up.
   // (A friend playing at a court opens that court: openFriendCourt, below.)
-  if (group.kind === 'map-friend-hit' || group.kind === 'map-new-player' || group.kind === 'friend-court') return `/map?user=${group.actorIds[0]}`;
+  // People on the map off (mapPeople): nobody is on the map to open it on, so their profile instead.
+  if (group.kind === 'map-friend-hit' || group.kind === 'map-new-player' || group.kind === 'friend-court') return mapPeopleOn ? `/map?user=${group.actorIds[0]}` : `/user/${group.actorIds[0]}`;
   // A hit with no spot to show (Flexible: no court yet, features/hits/flexible) opens its own page instead.
   if (group.kind === 'map-new-hit') {
     const hit = hits.find((h) => h.id === group.targetId);
@@ -426,7 +428,7 @@ export default function Notifications() {
     clearTimeout(hung);
     if (friendCourtTap.current !== tap) return;
     if (spot) showCourtOnMap({ id, name: spot.name ?? name, lat: spot.lat, lng: spot.lng });
-    else router.push(`/map?user=${group.actorIds[0]}`);
+    else router.push(mapPeopleOn ? `/map?user=${group.actorIds[0]}` : `/user/${group.actorIds[0]}`);
     freeAfter(1200);
   };
   // A tag of you, for an alert about one: what it was, from your side, and whether you have answered.

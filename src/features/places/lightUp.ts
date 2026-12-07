@@ -13,6 +13,7 @@ import type { MapModel, Placed } from '@/features/players/mapModel';
 import type { LatLng } from '@/features/players/positions';
 import { courtAt } from '@/features/places/courtReach';
 import { useApp } from '@/store/AppContext';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 
 /*
  * Light up (Oct 27, owner: "what if courts light up when people check in
@@ -268,7 +269,8 @@ export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users
     // Faces: friends the map places here (most recently seen first), then friends only the server names here.
     const seen = (faceAt.get(c.id) ?? []).slice().sort((a, b) => (Date.parse(b.seenAt ?? '') || 0) - (Date.parse(a.seenAt ?? '') || 0)).map((p) => p.user);
     const extra = [...friendIds].filter((id) => !seen.some((u) => u.id === id)).map((id) => byId.get(id)).filter((u): u is User => !!u);
-    out.set(c.id, { level, label, court: c, people, you, friends: [...seen, ...extra], live: false });
+    // People on the map off (mapPeople): no friend's face on the court's corner; they count, as strangers' plain discs do.
+    out.set(c.id, { level, label, court: c, people, you, friends: mapPeopleOn ? [...seen, ...extra] : [], live: false });
     score.set(c.id, level * 1000 + people * 10 + times.length);
   }
   // The liveliest few move; the rest stay still (LIVE_MAX).

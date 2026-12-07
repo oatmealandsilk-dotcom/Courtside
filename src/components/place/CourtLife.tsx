@@ -57,13 +57,13 @@ export function AccessTag({ access, bookUrl }: { access: CourtAccess; bookUrl?: 
  * The icons stay one quiet colour: each answer has its own shape and word,
  * and no one status colour reads the same in every theme.
  */
-export function NowTags({ courtId, name, access, hereTag = true }: { courtId: string; name: string; access: CourtAccess; /** "You're here · Hide"; off on the map's court card, whose "You're playing here · Leave" says it (PlayingHereRow). */ hereTag?: boolean }) {
+export function NowTags({ courtId, name, access, hereTag = true, anonymous = false }: { courtId: string; name: string; access: CourtAccess; /** "You're here · Hide"; off on the map's court card, whose "You're playing here · Leave" says it (PlayingHereRow). */ hereTag?: boolean; /** Who is on court as a count only, never a name (the map's court card with people on the map off, mapPeople). */ anonymous?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { courtNow, users, actions } = useApp();
   if (access === 'private') return null;
   const now = courtNow[courtId];
   const standing = nowStatus(now);
-  const playing = playingLine(now, users);
+  const playing = playingLine(now, users, anonymous);
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={standing ? `Right now: ${standing.line}. Update it` : 'How is it right now? Tell players'} hitSlop={4} onPress={() => openCourtNow({ id: courtId, name, access })} style={({ pressed }) => [styles.tag, pressed && styles.pressed]}>

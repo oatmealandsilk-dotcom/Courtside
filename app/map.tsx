@@ -16,6 +16,7 @@ import { endGrow, takeGrowPlan } from '@/features/players/mapGrow';
 import { takeMapMoveIn } from '@/features/players/mapMoveIn';
 import { MOVE_IN_PARAM, MoveInEdge, useMoveInPhase } from '@/features/motion/moveIn';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 
 /** The community map as the whole page: tiles edge to edge, the controls laid over them. */
 export default function MapScreen() {
@@ -67,6 +68,10 @@ export default function MapScreen() {
   const ownHref = useMemo(() => ({ pathname: '/map' as const, params: { court: params.court, lat: params.lat, lng: params.lng, name: params.name } }), [params.court, params.lat, params.lng, params.name]);
   useCourtOpen('map', focusCourt, focusCourt ? ownHref : null);
   const back = () => goBack(focusCourt ? '/' : '/discuss?section=players');
+  // People on the map off (mapPeople, Apple 5.1.2(i)): a phone alert about a friend (/map?user=…&lat=…&lng=…, from the
+  // database) opens their profile, never the map aimed at where they are.
+  const personAlert = !mapPeopleOn && !!params.user;
+  useEffect(() => { if (personAlert && params.user) router.replace(`/user/${params.user}`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The map's first pins wait while "Who can see you on the map?" is up, so their wave is seen, not
   // played behind the sheet. Until it is known whether the map's rules are on the database (a
   // moment, at most 2.5 s) they wait too.
@@ -77,7 +82,7 @@ export default function MapScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: grown ? colors.bgElevated : 'transparent' }}>
       <MoveInEdge />
-      {currentUser ? (
+      {personAlert ? null : currentUser ? (
         <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} moveSwipe={moveSwipe} />
       ) : (
         <EmptyState inset title="Log in to see who is around" />

@@ -24,6 +24,7 @@ import * as haptics from '@/lib/haptics';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { mapWords, mapPeopleOn } from '@/features/players/mapPeople';
 
 const FACE = 52;
 /** Every face's slot, yours included, so the faces sit on one even rhythm (yours used to be wider). Wide enough for "Free today" and its dot. */
@@ -227,7 +228,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         const leads = !!onCheckIn && !(await appleWouldAsk());
         showToast({
           title: 'You’re open to hit',
-          body: 'Friends see it on the map once you tap Up to hit.',
+          body: mapWords('Friends see it on the map once you tap Up to hit.', 'Tap Up to hit so friends see you’re nearby.'),
           icon: 'navigate-outline',
           ...(leads && onCheckIn ? { action: { label: 'Up to hit', onPress: onCheckIn } } : {}),
         });
@@ -282,7 +283,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
           const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
           return (
             <Animated.View key={p.user.id} entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)}>
-              <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, free today in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, open to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. Show on the map`} onPress={() => (p.town ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
+              <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, free today in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, open to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
                 <OpenRing open size={face} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
                 {/* How far, then until when ("till 8pm"): two short lines, so neither is cut off. */}

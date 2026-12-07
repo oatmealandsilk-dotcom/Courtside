@@ -14,6 +14,7 @@ import { learned } from '@/features/tips/tips';
 import { afterLanding, swoopAsks, swoopFinding, swoopFound } from '@/features/players/checkInZoom';
 import type { LatLng } from '@/features/players/positions';
 import { appleLocationFirst, locationAllowed } from '@/lib/geo';
+import { mapWords } from '@/features/players/mapPeople';
 
 /**
  * Location on this phone (Settings, "Use my location"): where you are, for
@@ -250,7 +251,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
         const span = litSpan();
         showToast({
           title: litLine(span),
-          body: court ? `${court} shows you’re here too.` : 'Friends who follow you back can see you on the map.',
+          body: court ? `${court} shows you’re here too.` : mapWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you in Open to hit.'),
           // The one-line look's words, should he pick it (theme/look TOAST_LOOK): "Up to hit till 10pm · friends can see you".
           line: court ? `Up to hit ${span} · ${court} shows you too` : `Up to hit ${span} · friends can see you`,
           about: 'up-to-hit',

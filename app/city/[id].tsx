@@ -38,6 +38,10 @@ import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { openPost } from '@/features/navigation/openPost';
+import { mapWords } from '@/features/players/mapPeople';
+
+/** A city's "See … on the map" line: what that map shows (people on the map off, mapPeople: courts and open hits only). */
+const SEE_ON_MAP = mapWords('See its courts and who is up to hit on the map.', 'See its courts and open hits on the map.');
 
 /** No boxes (features/noBoxes): the foot's ask as plain words at the left, the way one ink button. */
 const PLAIN = noBoxes(32);
@@ -292,14 +296,14 @@ export default function CityPage() {
       {/* 6. Yours: help it climb. Another: the way there. */}
       {PLAIN ? (
         <View style={styles.plainFooter}>
-          <PlainNote style={{ paddingHorizontal: 0, paddingVertical: 0 }} title={mine ? `Help ${name} climb` : `Visiting ${name}?`} body={mine ? 'Every session a player from here logs counts.' : 'See its courts and who is up to hit on the map.'}
+          <PlainNote style={{ paddingHorizontal: 0, paddingVertical: 0 }} title={mine ? `Help ${name} climb` : `Visiting ${name}?`} body={mine ? 'Every session a player from here logs counts.' : SEE_ON_MAP}
             action={mine ? { label: 'Invite a hitting partner', onPress: () => router.push('/invite') } : { label: `See ${name} on the map`, onPress: () => seeOnMap(city) }} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.plainFine]}>Players are listed by the city on their profile, never where they are.</Text>
         </View>
       ) : (
       <View style={styles.footer}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footHead}>{mine ? `Help ${name} climb` : `Visiting ${name}?`}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footBody}>{mine ? 'Every session a player from here logs counts.' : 'See its courts and who is up to hit on the map.'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footBody}>{mine ? 'Every session a player from here logs counts.' : SEE_ON_MAP}</Text>
         <View style={styles.footButton}>
           {mine
             ? <Button label="Invite a hitting partner" variant="secondary" onPress={() => router.push('/invite')} full />
@@ -364,7 +368,7 @@ function ZeroCityPage({ city, month }: { city: ZeroCity; month: string }) {
           </View>
           <View style={styles.footer}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footHead}>Visiting {cityLabel(city)}?</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footBody}>See its courts and who is up to hit on the map.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footBody}>{SEE_ON_MAP}</Text>
             <View style={styles.footButton}>
               <Button label={`See ${cityLabel(city)} on the map`} variant="secondary" onPress={() => seeOnMap(city)} full />
             </View>

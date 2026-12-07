@@ -17,6 +17,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { appleWouldAsk } from '@/lib/geo';
+import { mapWords } from '@/features/players/mapPeople';
 
 /** The quick picks for "Open until", "Pick a time" for any other, and "keep": the time your ring has now, when it is none of the others. */
 type Until = 'keep' | 'two-hours' | 'six' | 'nine' | 'midnight' | 'time';
@@ -131,7 +132,7 @@ export default function OpenToHitSheet() {
       const leads = !(await appleWouldAsk());
       showToast({
         title: 'You’re open to hit',
-        body: 'Friends see it on the map once you tap Up to hit.',
+        body: mapWords('Friends see it on the map once you tap Up to hit.', 'Tap Up to hit so friends see you’re nearby.'),
         icon: 'navigate-outline',
         ...(leads ? { action: { label: 'Up to hit', onPress: checkIn.press } } : {}),
       });

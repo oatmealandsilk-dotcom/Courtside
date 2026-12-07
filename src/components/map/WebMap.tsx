@@ -53,6 +53,10 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { cardHint, hasCardShot, hashText, peekCardShot, peekPlaceShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
 import { forced } from '@/features/noBoxes/demoForce';
+import { mapWords } from '@/features/players/mapPeople';
+
+/** The map card's name for a screen reader: what it shows (people on the map off, mapPeople: no friends on it). */
+const MAP_CARD_LABEL = mapWords('Map of courts, open hits and friends up to hit', 'Map of courts and open hits');
 
 // The court pictures in chats (CourtMapThumb) fetch their drawing through
 // this file too. With two separate files each fetching the map engine, the
@@ -872,7 +876,7 @@ export function NearbyMap(props: NearbyMapProps) {
         {!cardShown ? (
           <Pressable
             accessibilityRole={failed || onExpand ? 'button' : undefined}
-            accessibilityLabel={failed ? "The map didn't load. Tap to try again" : 'Map of courts, open hits and friends up to hit'}
+            accessibilityLabel={failed ? "The map didn't load. Tap to try again" : MAP_CARD_LABEL}
             onPress={failed ? load.restart : openTap}
             disabled={!failed && !onExpand}
             style={StyleSheet.absoluteFill}
@@ -883,7 +887,7 @@ export function NearbyMap(props: NearbyMapProps) {
           {/* The picture over all of the map until the copy inside the map itself (under the pins) has loaded. */}
           {photo && !photoGone && !photoInMap ? <img src={photo} alt="" onLoad={() => { takePhoto.current(); }} onError={() => setPhoto(null)} style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' }} /> : null}
           {/* A still card: the tap goes to the full map, not to the tiles. */}
-          <Pressable accessibilityRole={onExpand ? 'button' : undefined} accessibilityLabel="Map of courts, open hits and friends up to hit" onPress={openTap} disabled={!onExpand} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityRole={onExpand ? 'button' : undefined} accessibilityLabel={MAP_CARD_LABEL} onPress={openTap} disabled={!onExpand} style={StyleSheet.absoluteFill} />
           <GrowAwayContext.Provider value={growsHere}>
             <PreviewOverlay cityName={cityName} count={onCardCount} placeCount={model.cardCourts.length} hitCount={hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length} weather={weather} checkIn={onToggleLocation ? checkIn : undefined} lock={lock} inviting={invitingShown.current} uthTip={uthTip} reask={reask} chip={fullCard} />
             <CardCredit />

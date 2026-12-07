@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * Just-in-time tips (Oct 4, owner): a small bubble the first time someone
@@ -42,7 +43,7 @@ export const TIP_WORDS: Record<TipKey, string> = {
   'feed-windows': 'Hold here or the Feed tab to see all your feeds.',
   // The Up to hit pill on the Find Players card, once, for someone who has never tapped it (upToHitTip; Oct 28, owner:
   // "give them a tip at some point to click the button"). The card says how long ("till 10pm", late on "for 2 hours").
-  'up-to-hit': 'Tap Up to hit · friends see you on the map till 10pm.',
+  'up-to-hit': mapWords('Tap Up to hit · friends see you on the map till 10pm.', 'Tap Up to hit · friends see you in Open to hit till 10pm.'),
   // For someone on No one (or who tapped Not now), later, with Turn on and Not now (noOneReask; Oct 28, owner:
   // "as I use it more and trust it I will want to share if prompted"). It may come again, so it is never "done".
   'no-one-reask': 'Friends can see you when you tap Up to hit · only people you both follow, till 10pm.',

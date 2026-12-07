@@ -14,6 +14,7 @@ import { colors, lift, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { mapWords } from '@/features/players/mapPeople';
 
 /*
  * People you may know (owner, Oct 28, picking B1 of the mutuals mocks: "I
@@ -191,13 +192,13 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" numberOfLines={1} style={[styles.title, styles.flex]}>People you may know</Text>
             {notNow}
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sub}>Follow each other to see each other on the map</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sub}>{mapWords('Follow each other to see each other on the map', 'Follow each other to see each other in Open to hit')}</Text>
         </View>
       ) : (
         <View style={styles.head}>
           <View style={styles.headWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.title}>People you may know</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub}>Follow each other to see each other on the map and the leaderboard</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub}>{mapWords('Follow each other to see each other on the map and the leaderboard', 'Follow each other to see each other in Open to hit and the leaderboard')}</Text>
           </View>
           {notNow}
         </View>
