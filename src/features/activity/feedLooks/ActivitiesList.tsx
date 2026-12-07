@@ -2054,6 +2054,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const motion = useRef<PaneMotion & { at: number }>({ speed: 0, down: true, finger: false, fast: false, at: 0 });
   const stillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibleKeys = useRef<string[]>([]);
+  // (INSTANT) Whether the list says how it moves (PaneScroller with `motionReports`): a list that only says "moving" and
+  // "stopped" (the Posts page's FlatList) never tells a flying list from a still finger, so its cards keep the old rule
+  // (a new one only at rest). Learned from its first "moving"; until then (at rest) either rule is the same.
+  const reports = useRef(true);
   /** (INSTANT) rest: not moving; still: a finger holding it still; slow; fast: flying. */
   const motionLevel = (): 'rest' | 'still' | 'slow' | 'fast' => {
     if (!moving.current) return 'rest';
@@ -2126,7 +2130,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // frame, its player kept, until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
     const underReel = reelCovers(was.id) || reelCovers(was.ahead);
     if (!autoplayRef.current) { stopRest(); next = { id: null, live: false, ahead: null }; }
-    else if (lookingRef.current && !underReel && INSTANT) {
+    else if (lookingRef.current && !underReel && INSTANT && reports.current) {
       stopRest();
       const level = motionLevel();
           // A new player is made only with the list at rest, held still, or in a coast's last creep; never flying, never under a
@@ -2210,7 +2214,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   useEffect(() => onReelOpenChange(settlePlay), [settlePlay]);
   const onMoving = useCallback((now: boolean, how?: PaneMotion) => {
     if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; }
-    if (INSTANT && autoplayRef.current) {
+    if (now) reports.current = !!how;
+    if (INSTANT && autoplayRef.current && reports.current) {
       // Every report weighs again (a coast slowing under the fast line starts the card); a finger that then says nothing
       // for PLAY_STILL_MS is holding the list still, weighed again then too.
       if (stillTimer.current) { clearTimeout(stillTimer.current); stillTimer.current = null; }
