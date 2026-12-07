@@ -12,6 +12,9 @@ import { MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/mo
 import { cropLayer } from '@/lib/crop';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useApp } from '@/store/AppContext';
+import { keepShown, personPosts } from '@/features/posts/personPosts';
+import { reelIdsFrom } from '@/features/posts/openTile';
 import { colors } from '@/theme';
 
 /** The card's picture leaves this long after the reel's own player can show the clip and has a frame on screen. */
@@ -31,7 +34,8 @@ const BRIDGE_OUT = FadeOut.duration(120);
 export default function ClipReel() {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
-  const params = useLocalSearchParams<{ ids?: string; start?: string; [MOVE_IN_PARAM]?: string }>();
+  const params = useLocalSearchParams<{ ids?: string; start?: string; of?: string; [MOVE_IN_PARAM]?: string }>();
+  const app = useApp();
   const moved = params[MOVE_IN_PARAM] === '1';
   const ids = useRef<string[] | null>(null);
   const bridge = useRef<ReelBridge | null>(null);
@@ -40,7 +44,11 @@ export default function ClipReel() {
     // with what the card showed (the bridge, below).
     const list = (params.ids ?? '').split(',').filter(Boolean);
     const handed = takeReelIds(params.start);
-    ids.current = handed?.ids ?? (list.length ? list : params.start ? [params.start] : []);
+    // (`of`, openPost since Dec 1: a clip opened from a notification, Saved, Search, a chat: its author's clips round it.)
+    const theirs = !handed && !list.length && params.of && params.start
+      ? reelIdsFrom(keepShown(personPosts(app.posts, app.currentUserId, params.of, 'own', params.start), { users: app.users, me: app.currentUserId, followingIds: app.followingIds, blockedIds: app.blockedIds, mutedIds: app.mutedIds, person: params.of, start: params.start }), params.start)
+      : [];
+    ids.current = handed?.ids ?? (list.length ? list : theirs.length ? theirs : params.start ? [params.start] : []);
     bridge.current = moved && Platform.OS === 'ios' ? handed?.bridge ?? null : null;
   }
   // Moved in (Apple's zoom from the card): only a swipe from the left edge shrinks it back, so paging the clips up and

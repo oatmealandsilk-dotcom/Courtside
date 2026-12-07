@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { goBack, goHome } from '@/lib/goBack';
@@ -9,6 +9,10 @@ import { useApp } from '@/store/AppContext';
 import { publicRoute } from '@/features/share/publicRoute';
 import { colors } from '@/theme';
 import Home from '../(tabs)/index';
+import { newPostLookOn } from '@/features/posts/newPostLook';
+import { PersonPosts } from '@/features/posts/PersonPostsPage';
+import { isClipPost, keepShown, personPosts } from '@/features/posts/personPosts';
+import { reelIdsFrom } from '@/features/posts/openTile';
 
 /**
  * A post's own address, kept for links, notifications and shares — but there
@@ -16,11 +20,18 @@ import Home from '../(tabs)/index';
  * else, as a page of its author's feed, with comments and buttons in place.
  * An older post the app has not loaded yet is fetched first, so a link never
  * says "gone" about something that is still there.
+ * Since Dec 1 (features/posts/newPostLook): a clip opens the full-screen reel on it (its author's clips round it),
+ * anything else its author's posts page (the gallery's cards) on it, both drawn right here (a push tap, compose, the
+ * admin pages push this address: a swap to another page after the slide began slid an empty page in first). Something
+ * taken down opens in the reel only for its author (the reel leaves it out for anyone else, admins included, and would
+ * land on another clip): for anyone else it opens on the posts page, its notice on it.
  */
 function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { posts, ready, actions, currentUserId, isGuest } = useApp();
+  const { posts, users, ready, actions, currentUserId, followingIds, blockedIds, mutedIds, isGuest } = useApp();
   const post = posts.find((p) => p.id === id);
+  // The reel's clips, fixed once (a like or a page arriving never reshuffles them): reel.tsx's `of` rule.
+  const reelIds = useRef<{ id: string; ids: string[] } | null>(null);
   const [looked, setLooked] = useState(false);
 
   useEffect(() => {
@@ -31,6 +42,7 @@ function PostDetail() {
   // An archived post is only ever yours to see, and it opens among your archived
   // ones: your feed of live posts leaves it out, and used to open the newest instead.
   const archivedMine = !!post?.archived && post.authorId === currentUserId;
+  const clip = !!post && isClipPost(post) && (!post.removed || post.authorId === currentUserId);
   if (!post || (post.archived && !archivedMine)) {
     return (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
@@ -40,6 +52,29 @@ function PostDetail() {
   }
   // A guest (guest mode, Oct 17) reads it right here, in the same full-screen feed page,
   // opened on this post: the author's other posts a guest may see follow it.
+  if (newPostLookOn) {
+    if (isGuest && clip) {
+      return (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
+          <Home scope={{ ids: [post.id], start: post.id, reel: true }} />
+        </View>
+      );
+    }
+    if (clip) {
+      if (reelIds.current?.id !== post.id) {
+        reelIds.current = {
+          id: post.id,
+          ids: archivedMine ? [post.id] : reelIdsFrom(keepShown(personPosts(posts, currentUserId, post.authorId, 'own', post.id), { users, me: currentUserId, followingIds, blockedIds, mutedIds, person: post.authorId, start: post.id }), post.id),
+        };
+      }
+      return (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
+          <Home scope={{ ids: reelIds.current.ids, start: post.id, reel: true }} />
+        </View>
+      );
+    }
+    return <PersonPosts userId={post.authorId} set={archivedMine ? 'archived' : 'own'} start={post.id} />;
+  }
   if (isGuest) {
     return (
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
