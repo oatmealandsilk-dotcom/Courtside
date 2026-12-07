@@ -91,10 +91,13 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
   /**
    * Told when a finger takes the list (true) and when it comes to rest (false: the finger up with no coast, or the coast
    * over): the clip card that plays by itself starts only at rest, never mid-scroll (its player's first moments hold the
-   * phone). Given or not for the list's whole life. While it moves it is told again every MOTION_EVERY_MS with how
-   * (PaneMotion: speed, way, finger or coast); a lift that will coast says so at once, never rest in between.
+   * phone). Given or not for the list's whole life. With `motionReports`, while it moves it is told again every
+   * MOTION_EVERY_MS with how (PaneMotion: speed, way, finger or coast), and a lift that will coast says so at once, never
+   * rest in between; without, only the finger and the coast's start and end, as before Dec 1.
    */
   onMoving?: (moving: boolean, motion?: PaneMotion) => void;
+  /** `onMoving` is told how the list moves as it moves (may change; only those who use it pay for it: admins' autoplay). */
+  motionReports?: boolean;
 }
 
 /**
@@ -105,7 +108,7 @@ export interface PaneList<T = any> { // eslint-disable-line @typescript-eslint/n
 export interface PaneMotion {
   /** Points a second, smoothed over the last few frames. */
   speed: number;
-  /** Moving towards the end of the list (down the page). */
+  /** Moving towards the end of the list (down the page): its way since it last turned by more than MOTION_TURN points. */
   down: boolean;
   /** A finger is on the list (false: a coast). */
   finger: boolean;
@@ -117,6 +120,8 @@ const MOTION_EVERY_MS = 90;
 /** Faster than this (points a second) is a fling; it counts as slow again under MOTION_SLOW. */
 const MOTION_FAST = 900;
 const MOTION_SLOW = 700;
+/** A way taken only once the list has gone back this far from its furthest point (a finger's recoil of a point or two is not a turn). */
+const MOTION_TURN = 12;
 
 /**
  * One section's own vertical page, for a tab whose sections slide side by
@@ -301,6 +306,10 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const movingFn = useRef(rows?.onMoving);
   movingFn.current = rows?.onMoving;
   const tellsMoving = !!rows?.onMoving;
+  // Only a list whose page asks for them (the admins' autoplay) is told how it moves as it moves.
+  const reports = useSharedValue(!!rows?.motionReports);
+  const reportsWanted = !!rows?.motionReports;
+  useEffect(() => { reports.value = reportsWanted; }, [reports, reportsWanted]);
   const tellMoving = useCallback((moving: boolean, motion?: PaneMotion) => { movingFn.current?.(moving, motion); }, []);
   // Its speed and way (PaneMotion), measured on the phone's own thread as it scrolls.
   const coasting = useSharedValue(false);
@@ -308,20 +317,24 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const mT = useSharedValue(0);
   const mSpeed = useSharedValue(0);
   const mDown = useSharedValue(true);
+  // The furthest point the list has gone the way it goes (its way turns only MOTION_TURN back from it).
+  const mExt = useSharedValue(0);
   const mFast = useSharedValue(false);
   const mTold = useSharedValue(0);
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
       scrollY.value = y;
-      if (tellsMoving && (dragging.value || coasting.value)) {
+      if (tellsMoving && reports.value && (dragging.value || coasting.value)) {
         const t = Date.now();
         const dt = t - mT.value;
         if (mT.value > 0 && mY.value >= -0.5 && dt > 0) {
           const v = (Math.abs(y - mY.value) * 1000) / Math.max(dt, 4);
           mSpeed.value = mSpeed.value * 0.5 + v * 0.5;
         }
-        if (Math.abs(y - mY.value) > 0.25) mDown.value = y > mY.value;
+        if (mDown.value) { if (y > mExt.value) mExt.value = y; else if (mExt.value - y > MOTION_TURN) { mDown.value = false; mExt.value = y; } }
+        else if (y < mExt.value) mExt.value = y;
+        else if (y - mExt.value > MOTION_TURN) { mDown.value = true; mExt.value = y; }
         mY.value = y;
         mT.value = t;
         const fast = mFast.value ? mSpeed.value > MOTION_SLOW : mSpeed.value > MOTION_FAST;
@@ -369,8 +382,10 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     onBeginDrag: () => {
       dragging.value = true;
       coasting.value = false;
-      if (tellsMoving) {
+      if (tellsMoving && !reports.value) runOnJS(tellMoving)(true);
+      else if (tellsMoving) {
         mY.value = scrollY.value;
+        mExt.value = scrollY.value;
         mT.value = Date.now();
         mSpeed.value = 0;
         mFast.value = false;
@@ -391,7 +406,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
       // At rest unless it coasts on (a coast's start says moving again at once, and its end says rest). On an iPhone the
       // lift already says whether it coasts (where it will come to rest) and how fast: said now, so the moment between
       // the lift and the coast's start never reads as rest.
-      if (tellsMoving) {
+      if (tellsMoving && !reports.value) runOnJS(tellMoving)(false);
+      else if (tellsMoving) {
         const to = event.targetContentOffset?.y;
         if (IOS && to !== undefined && Math.abs(to - y) > 0.5) {
           coasting.value = true;
@@ -400,6 +416,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           mFast.value = mSpeed.value > MOTION_FAST;
           mTold.value = Date.now();
           mDown.value = to > y;
+          mExt.value = y;
           runOnJS(tellMoving)(true, { speed: mSpeed.value, down: to > y, finger: false, fast: mFast.value });
         } else runOnJS(tellMoving)(false);
       }
@@ -419,6 +436,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     },
     onMomentumBegin: () => {
       if (!tellsMoving) return;
+      if (!reports.value) { runOnJS(tellMoving)(true); return; }
       coasting.value = true;
       mTold.value = Date.now();
       runOnJS(tellMoving)(true, { speed: mSpeed.value, down: mDown.value, finger: false, fast: mFast.value });

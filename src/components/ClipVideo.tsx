@@ -319,9 +319,19 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   // actually changes, and a clip that is not meant to be playing right now
   // (still loading, paused, off screen, or the app is away) is stopped again
   // at once. The next play keeps the new speed.
+  // A player that has not started yet is given its speed only as it starts (begin, `applySpeed`): even a moment's
+  // "play" from a speed set on a waiting player (a card made ahead, a page fetched ahead) could stop the person's
+  // music ('doNotMix') for a clip that never plays.
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const applySpeed = () => safely(() => {
+    const rate = speedRef.current ?? 1;
+    if (player.playbackRate !== rate) player.playbackRate = rate;
+  });
   useEffect(() => {
     safely(() => {
       player.preservesPitch = true;
+      if (!started.current) return;
       const rate = speed ?? 1;
       if (player.playbackRate === rate) return;
       player.playbackRate = rate;
@@ -380,6 +390,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       playFromHere.current = false;
       quickFrom.current = 0;
       forgetLeft(uri);
+      applySpeed();
       safely(() => player.play());
       noteClipPlaying(uri, player);
       return;
@@ -393,6 +404,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     quickAt.current = target;
     // Only a real move is a seek; the first play of a clip sitting at its start is a plain play.
     safely(() => { if (Math.abs(player.currentTime - target) > 0.05) player.currentTime = target; });
+    applySpeed();
     safely(() => player.play());
     noteClipPlaying(uri, player);
   };
