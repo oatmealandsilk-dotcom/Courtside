@@ -44,6 +44,16 @@ export const MAP_ZOOM: Reach = 'off';
 export const CLIP_ZOOM: Reach = 'admins';
 /** The main clip card on screen plays by itself (Discover's Posts, Community's activity), muted, looping. */
 export const FEED_AUTOPLAY: Reach = 'admins';
+/**
+ * How the card that plays by itself (FEED_AUTOPLAY) starts (Dec 1, owner: "videos should play immediatly, no pause"):
+ *  - 'on': the next clip card's player is made ahead, paused and silent under its cover, while the list is at rest or
+ *    slowing, so the card that becomes the main one only has to be told to play; and it is told as soon as it has been
+ *    mostly on screen a moment (PLAY_SETTLE_MS) with the list not flying (a slow drag, a finger held still, a coast
+ *    slowing down), rather than after the list has fully stopped. Never a new player while the list flies.
+ *  - 'today': as before Dec 1 (a card's player is made only once the list is fully at rest).
+ * Rollback: 'today' and an over-the-air update. ActivitiesList reads it.
+ */
+export const INSTANT_VIDEO: 'today' | 'on' = 'on';
 
 type Key = 'map' | 'clip' | 'autoplay';
 const asReach = (v: string | undefined): Reach | undefined => (v === 'off' || v === 'admins' || v === 'everyone' ? v : undefined);

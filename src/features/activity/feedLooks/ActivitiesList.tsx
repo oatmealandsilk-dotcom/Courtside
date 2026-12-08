@@ -1,6 +1,6 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from 'react-native';
-import Reanimated, { Easing as REasing, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
@@ -48,7 +48,12 @@ import { lastWeekStart, weekRange } from '@/features/recap/recap';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
-import { MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
+import { INSTANT_VIDEO, MOVE_IN_PARAM, ZoomPress, useClipZoom, useFeedAutoplay } from '@/features/motion/moveIn';
+import type { PaneMotion } from '@/components/ui/PaneScroller';
+import { linkState } from '@/lib/netSpeed';
+import { primeClip } from '@/features/feed/clipPrimer';
+import { PRIME_LIMITS } from '@/features/feed/preloadMore';
+import { noteOpeningCached } from '@/features/feed/quickStart';
 import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
@@ -508,27 +513,61 @@ const OWN_NOTE = 'Not in friends’ feeds';
  * its cover never does. One at a time: of the cards at least PLAY_SHOWN% on screen for PLAY_SETTLE_MS (a card flown
  * past never starts), the topmost clip. It holds still at once when the list is not the one in front (another section
  * or tab, a page over it, the tutorial, the app away) and its player is let go after PLAY_REST_MS of that; it goes at
- * once when it stops being the main card. Nothing off screen loads. Each clip is one full file (about 5 MB): a card
+ * once when it stops being the main card. Nothing off screen loads ('today'; with INSTANT_VIDEO 'on', the next clip card's player is made ahead too, see below). Each clip is one full file (about 5 MB): a card
  * that starts may fetch all of it.
  */
 export const PLAY_SHOWN = 70;
-export const PLAY_SETTLE_MS = 200;
-/** ...and the list at rest this long (the finger up, no coast) before a new one starts. */
+/*
+ * INSTANT_VIDEO 'on' (Dec 1, owner: "videos should play immediatly, no pause"): the next clip card's player is made ahead
+ * (CardPlayState's `ahead`: paused, silent, under its cover), only while the list is at rest, held still under a finger,
+ * or coasting slowly, never while it flies; and the card that becomes the main one starts as soon as it has been
+ * PLAY_SHOWN% on screen for PLAY_SETTLE_MS with the list not flying, rather than once it has fully stopped (iOS says a
+ * coast is over only after most of a second of creeping by a point). Starting is then only play() on a player that has
+ * its first frame. Two card players a list at most: the main one and the one ahead.
+ * The one ahead is made only once the main card has played AHEAD_AFTER_MS (never with it, so the two never share the
+ * link or the phone's start-up moment); with no main card (none on screen yet: the first clip peeking in, or below the
+ * screen), once the list has been at rest AHEAD_AFTER_MS, so the first clip reached starts at once too; and only on a
+ * quick link (a player made ahead may fetch its whole file while it waits); on a slow or not yet measured link only its
+ * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are.
+ */
+const INSTANT = INSTANT_VIDEO === 'on';
+export const PLAY_SETTLE_MS = INSTANT ? 100 : 200;
+/** ...and the list at rest this long (the finger up, no coast) before a new one starts ('today'). */
 const PLAY_REST_SETTLE_MS = 120;
+/**
+ * (INSTANT) A finger on the list that has said nothing for this long is holding it still (over twice its MOTION_EVERY_MS
+ * reports and a JS-thread hold-up: a late report must never read as still).
+ */
+const PLAY_STILL_MS = 250;
+/** (INSTANT) The card ahead waits until the main card has been playing this long (with none, the list at rest this long). */
+const AHEAD_AFTER_MS = 800;
+/** (INSTANT) A coast slower than this (points a second: its last creeping moments) may have a new player made under it. */
+const PLAY_MAKE_SPEED = 150;
+/** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
+const AHEAD_ROWS = 2;
 const PLAY_REST_MS = 2000;
 /** The card's own cover leaving once its clip's first frame is in (the reel's poster's fade). */
 const CARD_COVER_OUT = FadeOut.duration(160);
+/** ...and back over a card made ahead once the reel that grew out of it has gone (ReelBack's dissolve). */
+const CARD_COVER_BACK = FadeIn.duration(200);
 
-type CardPlayState = { id: string | null; live: boolean };
-/** One list's playing card: which (null: none) and whether it plays now or is held still. */
-interface CardPlay { get: () => CardPlayState; set: (next: CardPlayState) => void; subscribe: (fn: () => void) => () => void }
+type CardPlayState = { id: string | null; live: boolean; ahead: string | null };
+/** One list's playing card: which (null: none), whether it plays now or is held still, and the card made ahead (INSTANT). */
+interface CardPlay {
+  get: () => CardPlayState; set: (next: CardPlayState) => void; subscribe: (fn: () => void) => () => void;
+  /** (INSTANT) The playing card's picture is up (its cover gone): the list may make the one ahead a moment later. */
+  shown: (id: string) => void; onShown: (fn: ((id: string) => void) | null) => void;
+}
 function createCardPlay(): CardPlay {
-  let state: CardPlayState = { id: null, live: false };
+  let state: CardPlayState = { id: null, live: false, ahead: null };
   const subs = new Set<() => void>();
+  let shownFn: ((id: string) => void) | null = null;
   return {
+    shown: (id) => shownFn?.(id),
+    onShown: (fn) => { shownFn = fn; },
     get: () => state,
     set: (next) => {
-      if (next.id === state.id && next.live === state.live) return;
+      if (next.id === state.id && next.live === state.live && next.ahead === state.ahead) return;
       state = next;
       subs.forEach((fn) => fn());
     },
@@ -537,13 +576,14 @@ function createCardPlay(): CardPlay {
 }
 const CardPlayContext = createContext<CardPlay | null>(null);
 const noSubscribe = () => () => undefined;
-/** This card's player: 0 none, 1 held still, 2 playing. Only the card whose answer changed is drawn again. */
-function useCardPlay(postId: string): 0 | 1 | 2 {
+/** This card's player: 0 none, 1 held still, 2 playing, 3 made ahead (INSTANT). Only the card whose answer changed is drawn again. */
+type CardPlayNow = 0 | 1 | 2 | 3;
+function useCardPlay(postId: string): CardPlayNow {
   const play = useContext(CardPlayContext);
-  const read = (): 0 | 1 | 2 => {
-    if (!play) return 0;
+  const read = (): CardPlayNow => {
+    if (!play || !postId) return 0;
     const now = play.get();
-    return now.id === postId ? (now.live ? 2 : 1) : 0;
+    return now.id === postId ? (now.live ? 2 : 1) : now.ahead === postId ? 3 : 0;
   };
   return useSyncExternalStore(play ? play.subscribe : noSubscribe, read, read);
 }
@@ -554,7 +594,7 @@ function useCardPlay(postId: string): 0 | 1 | 2 {
  * does: ClipVideo) and playing on beside it if they start it again over the card (`yieldsToMusic`), as the card frames it
  * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
  */
-const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(function CardClip({ post, live }, ref) {
+const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?: boolean }>(function CardClip({ post, live, ahead = false }, ref) {
   const [ready, setReady] = useState(false);
   // Held under the reel it grew into (moving in): the frame that reel's clip stops on as it closes is this card's too, so
   // the reel shrinks back into the very picture it shows, and the card plays on from there once the reel has gone.
@@ -583,7 +623,15 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
       if (p && from !== p && Math.abs(p.currentTime - time) > 0.05) p.currentTime = time;
     } catch { /* let go */ }
   }), [post.id, post.videoUrl]);
-  useEffect(() => { if (live) setBackFrom(null); }, [live]);
+  // Playing again; or, a card made ahead (tapped while it was not the playing one, still not it after Back), the reel gone
+  // from over it: its cover again (dissolving in), before the reel's player is let go (RELEASE_LATER_MS), as ReelBack does.
+  const [backGone, setBackGone] = useState(false);
+  useEffect(() => {
+    if (!backFrom || !(live || (ahead && !underReel))) return;
+    setBackFrom(null);
+    if (!live) setBackGone(true);
+  }, [live, ahead, underReel, backFrom]);
+  useEffect(() => { if (live) setBackGone(false); }, [live]);
   const [framed, setFramed] = useState(false);
   // A player that never says its first frame is in: the cover goes a moment after it can play.
   const [late, setLate] = useState(false);
@@ -593,16 +641,20 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean }>(func
     return () => clearTimeout(t);
   }, [ready]);
   const cover = post.thumbnailUrl ?? post.imageUrl;
-  const shown = ready && (framed || late);
+  // Made ahead (INSTANT): its cover stays over its first frame until it plays (or a reel grown out of it is up).
+  const hidden = ahead && !underReel && !backFrom;
+  const shown = ready && (framed || late) && !hidden;
+  const play = useContext(CardPlayContext);
+  useEffect(() => { if (shown && live) play?.shown(post.id); }, [shown, live, play, post.id]);
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} onReady={setReady} onFirstFrame={() => setFramed(true)} />
       {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
           player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
       <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
       {!shown && cover ? (
-        <Reanimated.View exiting={CARD_COVER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Reanimated.View entering={backGone ? CARD_COVER_BACK : undefined} exiting={CARD_COVER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
           <ExpoImage source={{ uri: cover }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} accessible={false} />
         </Reanimated.View>
       ) : null}
@@ -854,7 +906,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
             <Media post={post} stand={stand} bare={ig} onAspect={zoom ? setAspect : undefined} />
-            {play ? <CardClip ref={clipRef} post={post} live={play === 2} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
+            {play ? <CardClip ref={clipRef} post={post} live={play === 2} ahead={play === 3} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
           </Pressable>
         </ZoomPress>
       ) : (
@@ -1999,38 +2051,152 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // (simulator proof, Nov 30: a fifth of a second as a card started mid-drag). Stopping one never waits.
   const moving = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // (INSTANT) How the list moves (PaneScroller's PaneMotion), when it last said, and the rows with any of them on screen.
+  const motion = useRef<PaneMotion & { at: number }>({ speed: 0, down: true, finger: false, fast: false, at: 0 });
+  const stillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visibleKeys = useRef<string[]>([]);
+  // (INSTANT) Whether the list says how it moves (PaneScroller with `motionReports`): a list that only says "moving" and
+  // "stopped" (the Posts page's FlatList) never tells a flying list from a still finger, so its cards keep the old rule
+  // (a new one only at rest). Learned from its first "moving"; until then (at rest) either rule is the same.
+  const reports = useRef(true);
+  // (INSTANT) When the list last came to rest (or was first drawn): with no main card, the card ahead waits on this.
+  const restAt = useRef(Date.now());
+  /** (INSTANT) rest: not moving; still: a finger holding it still; slow; fast: flying. */
+  const motionLevel = (): 'rest' | 'still' | 'slow' | 'fast' => {
+    if (!moving.current) return 'rest';
+    // Flying is never still, however late the next report is (the JS thread held up as rows mount); a coast never is.
+    if (motion.current.fast) return 'fast';
+    if (motion.current.finger && Date.now() - motion.current.at > PLAY_STILL_MS) return 'still';
+    return 'slow';
+  };
+  // (INSTANT) When the playing card's picture came up, the timer for the card ahead, and the opening being fetched.
+  const shownAt = useRef<{ id: string | null; at: number }>({ id: null, at: 0 });
+  const aheadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const priming = useRef<{ id: string; stop: () => void } | null>(null);
+  const primed = useRef(new Set<string>());
+  /** (INSTANT) Fetches just the opening of a clip card's file into the player's cache (a slow or unmeasured link). */
+  const primeAhead = (postId: string) => {
+    if (priming.current?.id === postId || primed.current.has(postId)) return;
+    priming.current?.stop();
+    const r = rowsRef.current.find((x) => x.kind === 'post' && x.post.id === postId);
+    const uri = r && r.kind === 'post' ? r.post.videoUrl : undefined;
+    if (!r || r.kind !== 'post' || !uri) { priming.current = null; return; }
+    primed.current.add(postId);
+    if (SIM_DRIVER) simLog(`[card] prime ${postId} ${linkState()}`);
+    const job = { id: postId, stop: () => undefined as void };
+    priming.current = job;
+    job.stop = primeClip(uri, r.post.trimStart ?? 0, PRIME_LIMITS, (ok) => {
+      if (ok) noteOpeningCached(uri); else primed.current.delete(postId);
+      if (priming.current === job) priming.current = null;
+    });
+  };
+  /**
+   * (INSTANT) The clip card to make ahead: the next clip past `from` the way the list is going (the first clip on screen,
+   * with no main card), on screen or within AHEAD_ROWS rows of it.
+   */
+  const aheadOf = (from: string | null): string | null => {
+    const rs = rowsRef.current;
+    const at = (key: string) => rs.findIndex((r) => r.key === key);
+    const seen = visibleKeys.current.map(at).filter((i) => i >= 0);
+    if (!seen.length) return null;
+    const first = Math.min(...seen);
+    const last = Math.max(...seen);
+    const clipAt = (i: number): string | null => {
+      const r = rs[i];
+      return r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl && r.post.id !== from ? r.post.id : null;
+    };
+    const fromAt = from ? rs.findIndex((r) => (r.kind === 'post' || r.kind === 'own') && r.post.id === from) : -1;
+    if (fromAt < 0) {
+      // No main card: the first clip on screen, else the first coming up below it.
+      for (let i = first; i <= Math.min(rs.length - 1, last + AHEAD_ROWS); i++) { const id = clipAt(i); if (id) return id; }
+      return null;
+    }
+    if (motion.current.down) {
+      for (let i = fromAt + 1; i <= Math.min(rs.length - 1, last + AHEAD_ROWS); i++) { const id = clipAt(i); if (id) return id; }
+    } else {
+      for (let i = fromAt - 1; i >= Math.max(0, first - AHEAD_ROWS); i--) { const id = clipAt(i); if (id) return id; }
+    }
+    return null;
+  };
+  /** (INSTANT) A post's row is on screen or within AHEAD_ROWS rows of it. */
+  const nearScreen = (postId: string): boolean => {
+    const rs = rowsRef.current;
+    const seen = visibleKeys.current.map((key) => rs.findIndex((r) => r.key === key)).filter((i) => i >= 0);
+    if (!seen.length) return false;
+    const at = rs.findIndex((r) => (r.kind === 'post' || r.kind === 'own') && r.post.id === postId);
+    return at >= Math.min(...seen) - AHEAD_ROWS && at <= Math.max(...seen) + AHEAD_ROWS && at >= 0;
+  };
   const settlePlay = useCallback(() => {
     const was = cardPlay.get();
     const stopRest = () => { if (restTimer.current) { clearTimeout(restTimer.current); restTimer.current = null; } };
     let next: CardPlayState;
-    // A reel moved in out of the card playing here is up (reelHandOver): the card is held on its frame, its player kept,
-    // until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
-    const underReel = reelCovers(was.id);
-    if (!autoplayRef.current) { stopRest(); next = { id: null, live: false }; }
+    // A reel moved in out of the card playing here (or the one made ahead) is up (reelHandOver): the card is held on its
+    // frame, its player kept, until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
+    const underReel = reelCovers(was.id) || reelCovers(was.ahead);
+    if (!autoplayRef.current) { stopRest(); next = { id: null, live: false, ahead: null }; }
+    else if (lookingRef.current && !underReel && INSTANT && reports.current) {
+      stopRest();
+      const level = motionLevel();
+          // A new player is made only with the list at rest, held still, or in a coast's last creep; never flying, never under a
+      // moving finger (a player's first moments hold the phone: simulator, Nov 30). Starting one already made is only
+      // play(), so it may happen under a slow finger too (the reel pager does the same).
+      const canMake = level === 'rest' || level === 'still' || (level === 'slow' && !motion.current.finger && motion.current.speed < PLAY_MAKE_SPEED);
+      const made = (x: string | null) => !!x && (x === was.id || x === was.ahead);
+      const c = candidate.current;
+      const id = c === was.id ? c : c && level !== 'fast' && (made(c) || canMake) ? c : null;
+      const want = aheadOf(id);
+      // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once); with no main card, once the list
+      // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
+      const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
+        : !was.id && level === 'rest' ? Date.now() - restAt.current : -1;
+      if (aheadTimer.current) { clearTimeout(aheadTimer.current); aheadTimer.current = null; }
+      if (want && !made(want) && playingFor >= 0 && playingFor < AHEAD_AFTER_MS) {
+        aheadTimer.current = setTimeout(() => { aheadTimer.current = null; settlePlay(); }, AHEAD_AFTER_MS - playingFor + 10);
+      }
+      const aheadDue = playingFor >= AHEAD_AFTER_MS;
+      let ahead: string | null = null;
+      // No main card for a moment (between two, mid-scroll): the card made ahead stays the one ahead while it is still
+      // near the screen (handing that place to the card that was playing let go of the very one coming up).
+      if (!id && was.ahead && nearScreen(was.ahead)) ahead = was.ahead;
+      else if (want && made(want)) ahead = want;
+      else if (want && canMake && aheadDue) {
+        // A whole player only on a quick link; otherwise just its opening, fetched and let go.
+        if (linkState() === 'quick') ahead = want; else primeAhead(want);
+      }
+      // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
+      else if (!canMake && was.ahead && was.ahead !== id) ahead = was.ahead;
+      next = { id, live: !!id, ahead: ahead === id ? null : ahead };
+    }
     else if (lookingRef.current && !underReel) {
       stopRest();
       // Moving: the card playing goes on (or stops, no longer the main one); a new one waits for rest.
       const id = moving.current && candidate.current !== was.id ? null : candidate.current;
-      next = { id, live: !!id };
+      next = { id, live: !!id, ahead: null };
     }
-    else if (lookingRef.current) { stopRest(); next = { id: was.id, live: false }; }
+    else if (lookingRef.current) { stopRest(); next = { id: was.id, live: false, ahead: was.ahead }; }
     else {
-      next = { id: was.id, live: false };
-      if (was.id && !restTimer.current) {
+      next = { id: was.id, live: false, ahead: was.ahead };
+      if ((was.id || was.ahead) && !restTimer.current) {
         restTimer.current = setTimeout(() => {
           restTimer.current = null;
-          if (lookingRef.current || reelCovers(cardPlay.get().id)) return;
-          if (SIM_DRIVER && cardPlay.get().id) simLog(`[card] stop ${cardPlay.get().id} rest`);
-          cardPlay.set({ id: null, live: false });
+          const now = cardPlay.get();
+          if (lookingRef.current || reelCovers(now.id) || reelCovers(now.ahead)) return;
+          if (SIM_DRIVER && now.id) simLog(`[card] stop ${now.id} rest`);
+          if (SIM_DRIVER && now.ahead) simLog(`[card] unmade ${now.ahead} rest`);
+          cardPlay.set({ id: null, live: false, ahead: null });
         }, PLAY_REST_MS);
       }
     }
     if (SIM_DRIVER && (next.id !== was.id || next.live !== was.live)) {
       if (was.id && was.id !== next.id) simLog(`[card] stop ${was.id} ${next.id ? 'next' : 'off'}`);
-      if (next.id) simLog(`[card] ${next.live ? 'playing' : 'held'} ${next.id}`);
+      if (next.id) simLog(`[card] ${next.live ? 'playing' : 'held'} ${next.id}${next.id === was.ahead ? ' made-ahead' : ''} ${motionLevel()}`);
+    }
+    if (SIM_DRIVER && next.ahead !== was.ahead) {
+      if (next.ahead) simLog(`[card] ahead ${next.ahead} ${motionLevel()}`);
+      else if (was.ahead && was.ahead !== next.id) simLog(`[card] unmade ${was.ahead}`);
     }
     cardPlay.set(next);
-  }, [cardPlay]);
+  }, [cardPlay]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The keys of the rows PLAY_SHOWN% on screen for PLAY_SETTLE_MS, top first (the list's second viewability pair). */
   const onPlayable = useCallback((keys: string[]) => {
     const now = rowsRef.current;
@@ -2043,13 +2209,46 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     settlePlay();
   }, [settlePlay]);
   useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
+  useEffect(() => {
+    cardPlay.onShown((id) => {
+      if (shownAt.current.id === id) return;
+      shownAt.current = { id, at: Date.now() };
+      settlePlay();
+    });
+    return () => cardPlay.onShown(null);
+  }, [cardPlay, settlePlay]);
   useEffect(() => onReelOpenChange(settlePlay), [settlePlay]);
-  const onMoving = useCallback((now: boolean) => {
+  const onMoving = useCallback((now: boolean, how?: PaneMotion) => {
     if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; }
+    if (now) reports.current = !!how;
+    if (INSTANT && autoplayRef.current && reports.current) {
+      // Every report weighs again (a coast slowing under the fast line starts the card); a finger that then says nothing
+      // for PLAY_STILL_MS is holding the list still, weighed again then too.
+      if (stillTimer.current) { clearTimeout(stillTimer.current); stillTimer.current = null; }
+      if (!now && moving.current) restAt.current = Date.now();
+      moving.current = now;
+      if (now) {
+        motion.current = { ...(how ?? { speed: 0, down: motion.current.down, finger: true, fast: false }), at: Date.now() };
+        stillTimer.current = setTimeout(() => { stillTimer.current = null; settlePlay(); }, PLAY_STILL_MS + 10);
+      }
+      settlePlay();
+      return;
+    }
     if (now) { moving.current = true; return; }
     settleTimer.current = setTimeout(() => { settleTimer.current = null; moving.current = false; settlePlay(); }, PLAY_REST_SETTLE_MS);
   }, [settlePlay]);
-  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
+  /** (INSTANT) The rows with any part on screen (the list's third viewability pair): where the card made ahead may be. */
+  const onVisible = useCallback((keys: string[]) => {
+    visibleKeys.current = keys;
+    // (Autoplay off: nothing to weigh; the pair stays only because FlatList takes its pairs once.)
+    if (autoplayRef.current) settlePlay();
+  }, [settlePlay]);
+  useEffect(() => () => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    if (stillTimer.current) clearTimeout(stillTimer.current);
+    if (aheadTimer.current) clearTimeout(aheadTimer.current);
+    priming.current?.stop();
+  }, []);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
 
   const renderRow = useCallback((r: Row) => {
@@ -2120,7 +2319,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers, empty]);
-  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, quiet, end, cardW };
+  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, quiet, end, cardW, autoplay };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -2360,7 +2559,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   empty?: GalleryEmpty;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, quiet, end, cardW } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -2498,6 +2697,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // both forms at once: the page hands the list `viewabilityPairs` (with the first pair in it) when there are some.
   const playableRef = useRef(onPlayable);
   playableRef.current = onPlayable;
+  const visibleRef = useRef(onVisible);
+  visibleRef.current = onVisible;
   const viewabilityPairs = useRef(Platform.OS === 'ios' ? [
     { viewabilityConfig, onViewableItemsChanged },
     {
@@ -2506,6 +2707,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         playableRef.current(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' ? [t.item.key] : [])));
       },
     },
+    // (INSTANT) A third: every row with any of it on screen, for the card whose player is made ahead.
+    ...(INSTANT ? [{
+      viewabilityConfig: { itemVisiblePercentThreshold: 1 },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
+        visibleRef.current(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' ? [t.item.key] : [])));
+      },
+    }] : []),
   ] : undefined).current;
   // The simulator proof harness only (simDriver: a demo build bundled with EXPO_PUBLIC_SIM_DRIVER; nothing at all
   // elsewhere): "homeclip" opens the first clip in this feed as a tap on it would, to check the reel and the way back.
@@ -2566,7 +2774,9 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   }, [data, head, sim, oneBetween]);
   // The list's finger and coast (PaneScroller's onMoving), on an iPhone: the card that plays by itself starts only at rest.
   const onMoving = Platform.OS === 'ios' ? onMovingFeed : undefined;
-  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, onMoving, reopen, viewerNode };
+  // How it moves as it moves (INSTANT), only for those whose cards play by themselves (everyone else: as before Dec 1).
+  const motionReports = Platform.OS === 'ios' && INSTANT && autoplay;
+  return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, onMoving, motionReports, reopen, viewerNode };
 }
 
 const styleDefinitions = StyleSheet.create({
