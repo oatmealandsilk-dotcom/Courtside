@@ -9,6 +9,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
+import { mapWords } from '@/features/players/mapPeople';
 
 /**
  * The small pieces the birthday page and the "Are you 13 or older?" step
@@ -154,7 +155,7 @@ export function ProtectionsCard() {
   const rows = [
     'Your account starts private',
     'Only people you follow can message you',
-    'On the map, only friends who follow you back see you',
+    mapWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are'),
   ];
   return (
     <View style={styles.card}>
@@ -235,7 +236,7 @@ export function NoBirthdayBlock({ rule = true }: { rule?: boolean }) {
     <PlainBlock
       rule={rule}
       label="Without a birthday"
-      lines={['Your account starts private', 'Only people you follow can message you', 'On the map, only friends who follow you back see you']}
+      lines={['Your account starts private', 'Only people you follow can message you', mapWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are')]}
       foot="Add it anytime in Settings → Account center."
     />
   );

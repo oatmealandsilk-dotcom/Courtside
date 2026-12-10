@@ -63,7 +63,9 @@ export default function MapScreen() {
     [params.court, params.name, lat, lng, spotKnown],
   );
   const [focusPlace] = useState(() => (params.place && !focusCourt ? takeHandedPlace() : null));
-  const focusSpot = useMemo(() => (!focusCourt && !focusPlace && spotKnown ? { lat, lng } : null), [focusCourt, focusPlace, spotKnown, lat, lng]);
+  // People on the map off (mapPeople): a bare spot only ever came from an alert about a person ("A friend new to
+  // CourtSide checked in", /map?lat=…&lng=…), so the map never aims at it; it opens on your town.
+  const focusSpot = useMemo(() => (mapPeopleOn && !focusCourt && !focusPlace && spotKnown ? { lat, lng } : null), [focusCourt, focusPlace, spotKnown, lat, lng]);
   // A court page's map button, or See all on this court's card, comes back here rather than stacking another copy.
   const ownHref = useMemo(() => ({ pathname: '/map' as const, params: { court: params.court, lat: params.lat, lng: params.lng, name: params.name } }), [params.court, params.lat, params.lng, params.name]);
   useCourtOpen('map', focusCourt, focusCourt ? ownHref : null);

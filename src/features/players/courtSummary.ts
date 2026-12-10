@@ -104,8 +104,8 @@ export function nowStatus(now: Pick<CourtRightNow, 'status' | 'statusAt'> | unde
 export function playingLine(now: CourtRightNow | undefined, users: User[], /** No names, a count only (the map's court card with people on the map off, mapPeople). */ anonymous = false): string | null {
   if (!now) return null;
   if (anonymous) {
-    const n = Math.max(now.playing, now.friendIds.length);
-    return n ? `${n} on court now` : null;
+    // The server's count only (2 or more adults, else 0): friends by name never add one, so a "1" never points at one friend.
+    return now.playing >= 2 ? `${now.playing} on court now` : null;
   }
   const friends = now.friendIds.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
   if (friends.length) {

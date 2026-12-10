@@ -21,7 +21,7 @@ import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
-import { mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 
 const CHOICES: CourtNow[] = ['free', 'wait', 'full', 'wet', 'locked'];
 const ACCESS: readonly string[] = ['public', 'members', 'pay', 'private'];
@@ -107,7 +107,8 @@ export default function CourtNowSheet() {
   useEffect(() => { if (courtId && currentUserId) void actions.loadCourtInfo([courtId]); }, [courtId, currentUserId, actions]);
   const now = courtId ? courtNow[courtId] : undefined;
   const standing = nowStatus(now);
-  const playing = playingLine(now, users);
+  // People on the map off (mapPeople): a count, no names, as the map's court card says it.
+  const playing = playingLine(now, users, !mapPeopleOn);
   // Who may play: the facts' answer once loaded, else what the card that opened this knew.
   const said = courtId ? courtFacts[courtId]?.access : undefined;
   const access: CourtAccess = said && said !== 'unknown' ? said : ACCESS.includes(params.access ?? '') ? (params.access as CourtAccess) : 'unknown';
@@ -120,11 +121,12 @@ export default function CourtNowSheet() {
   const hereWhy = playingHere.why && !here ? playingHere.why : null;
   const hereNote = hereWhy ? `${hereWhy}.`
     // On: until when, as you chose it.
-    : here ? `You’re here${playingHere.till ? ` · ${playingHere.till}` : ''}. Friends who follow you back see your name.`
+    : here ? `You’re here${playingHere.till ? ` · ${playingHere.till}` : ''}. ${mapWords('Friends who follow you back see your name.', 'Friends who follow you back get an alert.')}`
     : !locationEnabled ? 'Pick how long you’re here. Switching it on turns on Location too.'
     : seenBy === 'none' ? mapWords('You chose No one on the map, so no one sees you here.', 'You chose No one, so no one sees you here.')
       // Since migration 189: names only to friends; anyone else only a count, never a face.
-      : 'Pick how long you’re here. Friends who follow you back see your name; others only see a count, once 2 or more are here.';
+      : mapWords('Pick how long you’re here. Friends who follow you back see your name; others only see a count, once 2 or more are here.',
+        'Pick how long you’re here. Friends who follow you back get an alert; the court shows only a count, once 2 or more are here.');
 
   /** Saves the answer, with where you are when known (`at`); `why`: what to say if it does not light the court. */
   const send = async (status: CourtNow, at: LatLng | undefined, why: Missed) => {

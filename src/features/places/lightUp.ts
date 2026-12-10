@@ -249,7 +249,9 @@ export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users
     const friendIds = new Set<ID>(row?.friendIds ?? []);
     if (me) friendIds.delete(me);
     const placed = placedAt.get(c.id) ?? new Set<ID>();
-    const others = Math.max(row?.playing ?? 0, new Set<ID>([...friendIds, ...placed]).size);
+    // People on the map off (mapPeople): only the server's anonymous count (2 or more adults, never fewer), the rule
+    // strangers already follow, so a lone disc or "1 here" can never point at one particular friend.
+    const others = mapPeopleOn ? Math.max(row?.playing ?? 0, new Set<ID>([...friendIds, ...placed]).size) : row?.playing ?? 0;
     const you = !!row?.youHere || playingAt === c.id;
     const people = others + (you ? 1 : 0);
     const times = (hitsAt.get(c.id) ?? []).sort();

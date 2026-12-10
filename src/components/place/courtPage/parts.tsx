@@ -12,6 +12,7 @@ import { BrandWash } from '@/components/ui';
 import type { CourtAccess, CourtNow } from '@/data/types';
 import { playHere } from '@/features/players/courtLink';
 import { NOW_ICON, nowAgo, nowStatus, playingLine } from '@/features/players/courtSummary';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, pageIsDark, spacing, typography } from '@/theme';
@@ -217,7 +218,8 @@ export function useCourtNow(courtId: string | undefined, access: CourtAccess) {
   const { courtNow, users } = useApp();
   const now = courtId && access !== 'private' ? courtNow[courtId] : undefined;
   const standing = nowStatus(now);
-  const playing = playingLine(now, users);
+  // People on the map off (mapPeople): a count, no names, as the map's court card says it (this page opens on a map of the court).
+  const playing = playingLine(now, users, !mapPeopleOn);
   const said = !!standing;
   const title = standing ? `${NOW_WORD[standing.status]} · ${nowAgo(now!.statusAt!)}` : playing ?? 'How is it right now?';
   const sub = standing ? playing : playing ? 'How is it? Tell players' : 'Free, a wait, wet or full: tell players';

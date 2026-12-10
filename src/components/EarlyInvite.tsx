@@ -19,6 +19,7 @@ import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { mapWords } from '@/features/players/mapPeople';
 
 /** No boxes (features/noBoxes): plain words on the page, no tinted card, no wash, no icon tile. */
 const PLAIN = noBoxes(23);
@@ -67,7 +68,7 @@ export function EarlyInvite({ city, court, friends = false, leadRef }: { city: s
         {PLAIN ? null : <View style={styles.tile}><Ionicons name={friends ? 'people' : 'paper-plane'} size={20} color={colors.brand} /></View>}
         <View style={styles.headWords}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, PLAIN && styles.plainTitle]}>{friends ? FRIENDS_TITLE : city ? `You’re early in ${city}` : 'You’re early here'}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.body, PLAIN && styles.plainBody]}>{friends ? FRIENDS_LINE : 'The map fills up with the people you already play with. Send them your link.'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.body, PLAIN && styles.plainBody]}>{friends ? FRIENDS_LINE : mapWords('The map fills up with the people you already play with. Send them your link.', 'CourtSide fills up with the people you already play with. Send them your link.')}</Text>
         </View>
       </View>
       {/* The feature card's shape: one primary pill, one quiet link under it. */}

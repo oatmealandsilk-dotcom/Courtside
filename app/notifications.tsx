@@ -420,6 +420,9 @@ export default function Notifications() {
     // Taps work again after a while, but only if no later tap (or a visit away and back) has taken over.
     const freeAfter = (ms: number) => setTimeout(() => { if (friendCourtTap.current === tap) friendCourtBusy.current = false; }, ms);
     const id = group.targetId;
+    // People on the map off (mapPeople, Apple 5.1.2(i)): a friend playing somewhere opens their profile, never the map on
+    // the court they are at (a named friend + that court's glow would place them on the map).
+    if (!mapPeopleOn) { router.push(`/user/${group.actorIds[0]}`); freeAfter(1200); return; }
     const name = group.preview?.trim() || 'Tennis courts';
     const known = followedCourts?.find((x) => x.courtId === id) ?? courtRings.find((x) => x.courtId === id);
     if (known) { showCourtOnMap({ id, name: known.name ?? name, lat: known.lat, lng: known.lng }); freeAfter(1200); return; }

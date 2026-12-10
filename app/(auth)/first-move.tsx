@@ -52,6 +52,7 @@ import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { mapWords } from '@/features/players/mapPeople';
 
 /** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
 const PLAIN = noBoxes(22);
@@ -298,7 +299,7 @@ export default function FirstMove() {
   };
 
   // Context only: the list under it says what to do.
-  const line = !adult ? 'Your map shows only your friends.'
+  const line = !adult ? mapWords('Your map shows only your friends.', 'Only your friends see where you are.')
     : empty && cityName ? `CourtSide is new in ${cityName}.`
       : 'Follow anyone you know. Their clips and hits fill your feed and map.';
 
