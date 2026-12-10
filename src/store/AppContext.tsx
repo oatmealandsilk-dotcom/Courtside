@@ -4466,7 +4466,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(me)) return;
     spotGen.current += 1;
     if (!(await remote.checkOutOfMap().catch(() => false))) {
-      showToast({ title: 'Couldn’t turn it off yet', body: 'Friends may still see your pin. Try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: 'Couldn’t turn it off yet', body: mapWords('Friends may still see your pin. Try again.', 'Friends may still see you’re up to hit. Try again.'), icon: 'cloud-offline-outline' });
       return;
     }
     void loadLastSeen();

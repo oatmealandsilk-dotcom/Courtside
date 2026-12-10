@@ -1207,7 +1207,7 @@ export function WhereCard({ locating, onLocation }: { locating?: boolean; onLoca
     <View style={[styles.sheet, { paddingTop: spacing.lg }]}>
       <View style={[styles.personWords, { paddingHorizontal: spacing.lg }]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole={PLAIN ? 'header' : undefined} style={[styles.personName, PLAIN && styles.plainWhereTitle]}>Where do you play?</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, PLAIN && styles.plainWhereBody]}>{appleNext ? 'Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.' : 'Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, PLAIN && styles.plainWhereBody]}>{appleNext ? mapWords('Turn on location, and the map shows the courts near you, and your friends when they’re up to hit.', 'Turn on location, and the map shows the courts near you and the open hits at them.') : mapWords('Turn on location or add your city, and the map shows the courts near you, and your friends when they’re up to hit.', 'Turn on location or add your city, and the map shows the courts near you and the open hits at them.')}</Text>
       </View>
       {PLAIN ? (
         // Before Apple's own question its one button still says Continue, with nothing beside it (Apple 5.1.1(iv)).
@@ -1501,7 +1501,8 @@ function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles: number }) {
 function TodayClip({ post, author, mine, onOpen }: { post: Post; author?: User; mine: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
-  const who = mine ? 'You' : author ? `@${author.handle}` : '';
+  // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
+  const who = mine ? 'You' : author && mapPeopleOn ? `@${author.handle}` : '';
   const when = relativeTime(post.createdAt);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Played here today: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
@@ -1565,15 +1566,18 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
   const onlyToday = !!todays && here.length === 1 && !more;
   // Open hits here, the same ones the court's page lists: one beside the clips, two without them.
   const allHits = useCourtHits(place);
-  // As Community's boxes (COURT_CARD_HIT_BOXES): every one of them, in a row that swipes.
-  const hits = COURT_CARD_HIT_BOXES ? allHits : allHits.slice(0, strip.length ? 1 : 2);
+  // As Community's boxes (COURT_CARD_HIT_BOXES): every one of them, in a row that swipes. Not with people on the map off
+  // (mapPeople): the boxes are HitCards, with the poster's face and name, so the plain rows instead.
+  const boxes = COURT_CARD_HIT_BOXES && mapPeopleOn;
+  const hits = boxes ? allHits : allHits.slice(0, strip.length ? 1 : 2);
   // With the boxes' row showing, a sideways swipe moves the row, never the card (useDragToClose).
-  const pull = useDragToClose(onClose, COURT_CARD_HIT_BOXES && hits.length > 1);
+  const pull = useDragToClose(onClose, boxes && hits.length > 1);
   // The ones the card has no room for (COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
   const moreHits = COURT_CARD_MORE_HITS ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
     const left = Math.max(0, h.spots - joinedCount(h));
-    const who = h.authorId === currentUserId ? 'You' : users.find((u) => u.id === h.authorId)?.name.split(' ')[0];
+    // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
+    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
     return [hitShort(h.startsAt), FORMAT_LABEL[h.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
@@ -1638,7 +1642,8 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
           </ScrollView> : null}
         </View>
       ) : null}
-      {hits.length && COURT_CARD_HIT_BOXES ? <CourtHitBoxes hits={hits} miles={miles} /> : hits.length ? (
+      {/* People on the map off (mapPeople): the plain rows, with no poster's face or name (the boxes are HitCards, which show them). */}
+      {hits.length && boxes ? <CourtHitBoxes hits={hits} miles={miles} /> : hits.length ? (
         <View style={styles.hitRows}>
           {hits.map((h) => (
             <Pressable key={h.id} accessibilityRole="link" accessibilityLabel={`Open hit: ${hitLine(h)}`} onPress={() => router.push(`/hit-request/${h.id}`)} style={({ pressed }) => [styles.hitRow, pressed && styles.postedPressed]}>
@@ -1763,6 +1768,26 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
   );
 }
 
+/**
+ * People on the map off (mapPeople): a hit tapped on the map as the court card's plain row (its time, format and spots
+ * left, never whose it is: only "You" for your own); a tap opens the hit's own page, where its poster and I'm in are.
+ */
+function AnonymousHitRow({ hit }: { hit: HitRequest }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUserId } = useApp();
+  const left = Math.max(0, hit.spots - joinedCount(hit));
+  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  return (
+    <View style={styles.hitRows}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${words}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.hitRow, pressed && styles.postedPressed]}>
+        <View style={styles.hitTile}><HitGlyph size={18} color={colors.brand} /></View>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitText} numberOfLines={1}>{words}</Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
+      </Pressable>
+    </View>
+  );
+}
+
 /** An open hit, picked on the map: its card, the same one Find Players shows, with how far it is. */
 export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: number; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -1777,7 +1802,7 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
           <Ionicons name="close" size={18} color={colors.textMuted} />
         </Pressable>
       </View>
-      <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View>
+      {mapPeopleOn ? <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View> : <AnonymousHitRow hit={hit} />}
     </Animated.View>
     </GestureDetector>
   );
