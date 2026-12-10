@@ -875,8 +875,11 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   // A session post's description under its title, never the title again (Dec 9, owner); any other post's caption.
   const caption = postWords(post).description.replace(/\s+/g, ' ');
   const nearLine = near ? <View style={styles.near}><NearYouTag user={author} /></View> : null;
-  const captionView = (lines: number) => caption ? (
-    <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={styles.caption}>
+  // A session's description sits right under its title and numbers, one block (Dec 9, owner: "the title and description
+  // i feel should be on the same place"): the numbers' own small gap, three lines at most (the comments hold all of
+  // it). Any other post's caption stays where it was, two lines.
+  const captionView = (lines = s ? 3 : 2) => caption ? (
+    <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={s ? styles.description : styles.caption}>
       <Text numberOfLines={lines} maxFontSizeMultiplier={TextScale.BODY} style={styles.captionText}>{caption}</Text>
     </Pressable>
   ) : null;
@@ -893,7 +896,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
             <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.words}>{post.body}</Text>
           </Pressable>
         )}
-        {s ? captionView(page ? 2 : 1) : null}
+        {s ? captionView() : null}
         {page ? <PageLines post={post} /> : null}
         <GalleryActions post={post} me={me} page={page} />
       </View>
@@ -940,7 +943,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} /></View>
         {nearLine}
         {s ? <GalleryStats post={post} inline /> : null}
-        {captionView(2)}
+        {captionView()}
         <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
       </View>
     );
@@ -954,7 +957,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         {picture}
         <GalleryActions post={post} me={me} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
         {s ? <View style={styles.igStats}><GalleryStats post={post} inline /></View> : null}
-        {captionView(2)}
+        {captionView()}
         {page ? <PageLines post={post} /> : null}
       </View>
     );
@@ -964,8 +967,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
       <GalleryHead post={post} author={author} />
       {nearLine}
       {s ? <GalleryStats post={post} inline /> : null}
+      {s ? captionView() : null}
       {picture}
-      {captionView(2)}
+      {s ? null : captionView()}
       <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
     </View>
   );
@@ -2861,6 +2865,8 @@ const styleDefinitions = StyleSheet.create({
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },
   caption: { marginTop: GALLERY.lineGap },
+  // A session's description: part of the title's block, the numbers' gap under them (the picture's 16 sets the block apart).
+  description: { marginTop: GALLERY.statsGap },
   captionText: { ...typography.body, fontSize: 14, lineHeight: 20, color: colors.text },
   actions: { minHeight: GALLERY.actions, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, position: 'relative', marginTop: 2 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 28 },
