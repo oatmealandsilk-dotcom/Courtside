@@ -80,7 +80,7 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
     const tools = (
       <>
         <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Your clip. Edit it' : 'Your photo. Edit it'} onPress={onEdit} style={StyleSheet.absoluteFill} />
-        <View style={styles.tools} pointerEvents="box-none">
+        <View style={[styles.tools, media.kind === 'video' ? styles.toolsLeft : styles.toolsRight]} pointerEvents="box-none">
           <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Trim or edit the clip' : 'Edit the photo'} hitSlop={8} onPress={onEdit} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
             <Ionicons name="cut-outline" size={15} color={colors.onMedia} />
           </Pressable>
@@ -261,8 +261,10 @@ const styleDefinitions = StyleSheet.create({
   // The preview runs to the page's edges, as the card does in Community.
   bleed: { marginHorizontal: -spacing.lg },
   errorBled: { marginHorizontal: spacing.lg },
-  // The editor and the ×, together in the picture's bottom corner (a clip's play mark has the top one).
-  tools: { position: 'absolute', bottom: spacing.md, right: spacing.md, flexDirection: 'row', gap: spacing.sm },
+  // The editor and the ×, together in the picture's top corner (a clip's, the left one: its play mark has the right).
+  tools: { position: 'absolute', top: spacing.md, flexDirection: 'row', gap: spacing.sm },
+  toolsRight: { right: spacing.md },
+  toolsLeft: { left: spacing.md },
   tool: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 26, paddingHorizontal: 16 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
