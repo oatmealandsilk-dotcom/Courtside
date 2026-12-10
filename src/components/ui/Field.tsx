@@ -56,6 +56,8 @@ interface Props {
   compact?: boolean;
   /** No box at all: the words on the page, beside an avatar (a session's caption). */
   bare?: boolean;
+  /** With `bare`: the words a little larger and semibold (a session post's title). */
+  strong?: boolean;
   /** A quiet filled box with no outline, for a field sitting inside a card's grouped list (a settings page). */
   well?: boolean;
   /** One row of an inset list, its label drawn beside it by the caller (sign-up's Name and Town): no box, 48pt, 15/500. */
@@ -104,6 +106,7 @@ export function Field({
   edged = false,
   compact = false,
   bare = false,
+  strong = false,
   well = false,
   row = false,
   autoComplete,
@@ -202,6 +205,7 @@ export function Field({
           compact && styles.compact,
           flush && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
           bare && styles.bare,
+          bare && strong && styles.strong,
           row && styles.row,
         ]}
       />
@@ -230,6 +234,7 @@ const styleDefinitions = StyleSheet.create({
   },
   inputFocused: { borderColor: colors.borderStrong },
   bare: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 6, fontSize: 16, lineHeight: 22 },
+  strong: { ...font('600'), fontSize: 17, lineHeight: 23 },
   hint: { ...typography.small, color: colors.textFaint },
   row: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 0, height: 48, fontSize: 15, ...font('500') },
   // A fixed height and no top/bottom padding: iPhone then centres the words and the grey example

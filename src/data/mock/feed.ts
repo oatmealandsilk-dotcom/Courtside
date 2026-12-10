@@ -190,7 +190,8 @@ const allPosts: Post[] = [
     authorId: 'u-tomas',
     kind: 'note',
     createdAt: isoDaysAgo(1, 1),
-    body: 'Closed it out under the lights. Second set was a fight.',
+    // Left as the title the composer gave it, as many older posts were (the owner's Dec 9 example): its card shows it once.
+    body: 'Evening match',
     imageUrl: DUSK_COURT,
     mediaLabel: 'Court at dusk',
     session: { focus: 'Match · Won', minutes: 88, drills: [], activityId: 'act-tomas-2', source: 'whoop', kind: 'match', won: true, day: dayAgo(1), sets: [[6, 3], [7, 5]], maxHr: 168, avgHr: 139 },

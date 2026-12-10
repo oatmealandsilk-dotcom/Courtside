@@ -21,7 +21,8 @@ import { TextScale } from '@/theme/textScale';
 import { useBarInset } from '@/features/navigation/barInset';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
-import { hasSessionStats, resultWord, scoreLine, sessionTitle, whatWord } from '@/features/activity/format';
+import { hasSessionStats, resultWord, scoreLine, whatWord } from '@/features/activity/format';
+import { postHeadline, postWords } from '@/features/activity/postTitle';
 import { localDay } from '@/features/practice/stats';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
@@ -127,6 +128,8 @@ type CardProps = {
    * who is tagged, the #tags the caption does not say, "Edited", and, for something taken down, its notice above.
    */
   page?: boolean;
+  /** The New post page's preview (GalleryCardPreview): where the picture sits in the card, for its tools over it. */
+  onPictureLayout?: (frame: { y: number; h: number }) => void;
 };
 
 export const GALLERY = {
@@ -188,8 +191,8 @@ const isClip = (p: Post) => p.kind === 'clip' || !!p.videoUrl;
 /** Where it was, never for a teen's post (teen rules). */
 const placeOf = (post: Post, author: User) => (author.ageGroup === 'teen' ? '' : post.court?.name ?? post.location ?? '');
 
-/** "Evening match", from when it was posted and what it was. */
-const titleOf = (post: Post, s: SessionDetail) => sessionTitle(whatWord(s), { day: s.day ?? localDay(post.createdAt), startHour: new Date(post.createdAt).getHours() });
+/** The title a session post's card leads with: the one its player gave it, else "Evening match" (postTitle). */
+const titleOf = (post: Post, _s: SessionDetail) => postWords(post).title ?? '';
 /** A session post's title as its card shows it ("Afternoon practice"); null for any other post. (Community's "Friends' activity" heading.) */
 export const galleryTitleOf = (post: Post): string | null => (post.session ? titleOf(post, post.session) : null);
 
@@ -393,7 +396,7 @@ function GalleryStats({ post, inline = false }: { post: Post; inline?: boolean }
   const title = titleOf(post, s);
   return (
     <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={styles.block}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
+      <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
       {inline ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
           {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
@@ -774,7 +777,7 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const liked = !!me && post.likedBy.includes(me);
@@ -869,7 +872,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   };
   const [reelBack, setReelBack] = useState(false);
   const reelBackGone = useCallback(() => setReelBack(false), []);
-  const caption = post.body?.trim().replace(/\s+/g, ' ') ?? '';
+  // A session post's description under its title, never the title again (Dec 9, owner); any other post's caption.
+  const caption = postWords(post).description.replace(/\s+/g, ' ');
   const nearLine = near ? <View style={styles.near}><NearYouTag user={author} /></View> : null;
   const captionView = (lines: number) => caption ? (
     <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={styles.caption}>
@@ -901,7 +905,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
   const frame = pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, frame, computer && styles.photoCentred]}>
+    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, frame, computer && styles.photoCentred]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
@@ -966,6 +970,26 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
     </View>
   );
 });
+
+/**
+ * The New post page's preview (Dec 9, owner: "This page needs to be updated for newer ui"): the post exactly as
+ * Community's card will show it, at the page's full width, title and description as typed. Nothing on it answers a
+ * tap (it is not posted yet) but `tools`, laid over the picture (the editor and the ×).
+ */
+export function GalleryCardPreview({ post, author, width, tools }: { post: Post; author: User; width: number; tools?: React.ReactNode }) {
+  const [frame, setFrame] = useState<{ y: number; h: number } | null>(null);
+  const computer = width >= GALLERY.phoneUnder;
+  return (
+    <View>
+      <View pointerEvents="none" accessible accessibilityLabel={`Preview of your post. ${[postHeadline(post), postWords(post).title ? postWords(post).description : ''].filter(Boolean).join('. ')}`}>
+        <GalleryCard post={post} author={author} me={null} onOpenClip={noPreviewTap} onTapClip={noPreviewClip} onOpenPhoto={noPreviewTap} width={computer ? GALLERY.column : width} computer={computer} flush onPictureLayout={setFrame} />
+      </View>
+      {tools && frame ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: frame.y, height: frame.h }}>{tools}</View> : null}
+    </View>
+  );
+}
+const noPreviewTap = () => undefined;
+const noPreviewClip = () => false;
 
 /* ------------------------------------------------------------------ who played ('gallery-rollup') */
 
@@ -1813,7 +1837,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const viewerNode = viewer ? (() => {
     const urls = photoUrls(viewer.post);
     const author = usersById.get(viewer.post.authorId);
-    const caption = viewer.post.body?.trim().replace(/\s+/g, ' ');
+    const caption = postHeadline(viewer.post)?.replace(/\s+/g, ' ');
     return (
       <PhotoViewer
         photos={urls.map((path) => ({ path, w: 4, h: 5 }))}

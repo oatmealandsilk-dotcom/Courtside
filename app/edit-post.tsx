@@ -12,6 +12,7 @@ import { HealthShareRow } from '@/components/session/HealthShareRow';
 import type { DetectedActivity, TaggedCourt } from '@/data/types';
 import { availableShare, chosenShare, choiceFromTicks, loggedNumbers, postShare, sameShare, type HealthChoice } from '@/features/activity/healthShare';
 import { POST_MAX } from '@/features/feed/limits';
+import { TITLE_MAX, autoTitleOf, editsAsTitle, postWords, titledBody } from '@/features/activity/postTitle';
 import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
@@ -41,7 +42,10 @@ export default function EditPost() {
   const question = isQuestion ? questions.find((q) => q.id === id) : undefined;
   const mine = (post?.authorId ?? question?.authorId) === currentUserId;
 
-  const [body, setBody] = useState(post?.body ?? question?.body ?? '');
+  // A session post made with a title (Dec 9): its title and its description, each in its own box (postTitle).
+  const titled = !!post && editsAsTitle(post);
+  const [body, setBody] = useState((post && titled ? postWords(post).description : post?.body) ?? question?.body ?? '');
+  const [postTitle, setPostTitle] = useState(post && titled ? postWords(post).title ?? '' : '');
   const [title, setTitle] = useState(question?.title ?? '');
   const [tagged, setTagged] = useState<string[]>(post?.taggedUserIds ?? []);
   const [location, setLocation] = useState(post?.location ?? '');
@@ -62,7 +66,8 @@ export default function EditPost() {
   const [filled, setFilled] = useState(!!(post || question));
   useEffect(() => {
     if (filled || !(post || question)) return;
-    setBody(post?.body ?? question?.body ?? '');
+    setBody((post && editsAsTitle(post) ? postWords(post).description : post?.body) ?? question?.body ?? '');
+    setPostTitle(post && editsAsTitle(post) ? postWords(post).title ?? '' : '');
     setTitle(question?.title ?? '');
     setTagged(post?.taggedUserIds ?? []);
     setLocation(post?.location ?? '');
@@ -122,12 +127,16 @@ export default function EditPost() {
   // Never on a group post or one with a session's stats: those are never featured.
   const featurable = !!post && canBeFeatured(post);
 
+  // What the post's words become: a titled post's title on the first line, its description under it.
+  const postBody = post?.session && titled ? titledBody(postTitle, body, autoTitleOf(post, post.session)) : body.trim();
+  // ...and what they are now, read the same way, so opening it never counts as a change.
+  const startBody = post?.session && titled ? (({ title: t, description: d }) => titledBody(t ?? '', d, autoTitleOf(post, post.session!)))(postWords(post)) : (post?.body ?? '').trim();
   // Something anyone would see changed (or a switch on it): until then Save stays asleep, and nothing is marked "Edited".
   const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const dirty = question
     ? title.trim() !== question.title.trim() || body.trim() !== (question.body ?? '').trim()
     : !!post && (
-      body.trim() !== (post.body ?? '').trim()
+      postBody !== startBody
       || !sameList(tagged, post.taggedUserIds ?? [])
       || location.trim() !== (post.location ?? '').trim()
       || (courtOk && (court?.id ?? null) !== (post.court?.id ?? null))
@@ -142,14 +151,14 @@ export default function EditPost() {
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
-    void actions.wordsRefused(isQuestion ? [title, body] : [body, location]).then((refused) => {
+    void actions.wordsRefused(isQuestion ? [title, body] : [postBody, location]).then((refused) => {
       setChecking(false);
       if (refused) {
         haptics.reject();
         showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      if (post) actions.editPost(post.id, { body: body.trim(), taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
+      if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
       if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
       setCloseSignal((n) => n + 1);
     });
@@ -185,7 +194,14 @@ export default function EditPost() {
           </>
         ) : (
           <>
-            <Field label="Caption" labelRight={placeOk ? <LocationLink value={location} court={!!court && courtOk} onPress={() => pickPlace(location)} onClear={() => { setLocation(''); setCourt(null); }} /> : undefined} value={body} onChangeText={setBody} multiline minHeight={80} mentions maxLength={POST_MAX} />
+            {titled && post?.session ? (
+              <>
+                <Field label="Title" labelRight={placeOk ? <LocationLink value={location} court={!!court && courtOk} onPress={() => pickPlace(location)} onClear={() => { setLocation(''); setCourt(null); }} /> : undefined} value={postTitle} onChangeText={(t) => setPostTitle(t.replace(/\n/g, ' '))} placeholder={autoTitleOf(post, post.session)} maxLength={TITLE_MAX} />
+                <Field label="Description" value={body} onChangeText={setBody} placeholder="Add a description (optional)" multiline minHeight={80} mentions maxLength={POST_MAX - TITLE_MAX - 1} />
+              </>
+            ) : (
+              <Field label="Caption" labelRight={placeOk ? <LocationLink value={location} court={!!court && courtOk} onPress={() => pickPlace(location)} onClear={() => { setLocation(''); setCourt(null); }} /> : undefined} value={body} onChangeText={setBody} multiline minHeight={80} mentions maxLength={POST_MAX} />
+            )}
             <TagPlayers tagged={tagged} onChange={setTagged} />
             {numbers && available.length ? <HealthShareRow activity={numbers} choice={healthShown} onChoice={setHealth} /> : null}
             {/* The composer's switch, word for word: the Terms ("When CourtSide features your post") and the privacy policy quote it. */}

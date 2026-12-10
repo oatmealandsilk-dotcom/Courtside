@@ -9,13 +9,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { PreparingRing } from '@/components/PreparingRing';
-import type { ID, SessionDetail } from '@/data/types';
+import type { ID, Post, SessionDetail, User } from '@/data/types';
+import { GalleryCardPreview } from '@/features/activity/feedLooks/ActivitiesList';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { buttonShape, colors, font, lift, spacing, withAlpha } from '@/theme';
 import { SessionCard, type CardPerson } from './SessionCard';
 import { CountUp } from './CountUp';
 import { DrawnTick } from './DrawnTick';
-import { PostPreview, type PreviewMedia } from './PostPreview';
+
+export type PreviewMedia = { kind: 'photo' | 'video'; uri?: string; thumbnailUrl?: string; label: string };
 import { corner } from '@/theme/look';
 
 /** The composer's card: the feed's 358-wide card at about two thirds. */
@@ -39,11 +41,12 @@ export function useLogSizes() {
 /**
  * The top of the composer opened from a session ("Log it"). With no photo or
  * clip yet: the session's card (what a post with only the stats looks like)
- * with Photo and Clip beside it. Once one is picked (owner, Oct 3): a
- * preview of the post as the feed will show it (PostPreview), the picture
- * large with the session's stats strip and the caption under it, changing as
- * you write. While the session is still on its way (opened cold from an
- * alert), a waiting card stands in, and the tiles wait.
+ * with Photo and Clip beside it. Once one is picked: the post exactly as
+ * Community's card will show it (Dec 9, owner: "This page needs to be updated
+ * for newer ui"), edge to edge, its title and description changing as you
+ * write, the editor and the × over the picture. While the session is still on
+ * its way (opened cold from an alert), a waiting card stands in, and the
+ * tiles wait.
  */
 export function LogComposerTop({ session, people, hidden, waiting, media, preparing, prepDone, onPhoto, onClip, onEdit, onRemove, error, preview, replay = 0 }: {
   session: SessionDetail | null;
@@ -58,8 +61,8 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
   onEdit: () => void;
   onRemove: () => void;
   error?: string;
-  /** What the preview needs besides the picture and the stats. */
-  preview: Omit<React.ComponentProps<typeof PostPreview>, 'media' | 'session' | 'hidden' | 'onEdit' | 'onRemove'>;
+  /** The post as it will go up (with a picture), and who posts it. */
+  preview: { post: Post | null; author?: User };
   /** Changed once saved: the card's numbers count up again, the moment it is logged (Oct 7). */
   replay?: number;
 }) {
@@ -68,12 +71,29 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
   // The card counts up once, a moment after the composer opens.
   const [play, setPlay] = useState(false);
   useEffect(() => { if (session && !play) setPlay(true); }, [!!session]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The preview's width: the page's, edge to edge.
+  const [rowW, setRowW] = useState(0);
 
   if (media) {
+    const what = media.kind === 'video' ? 'clip' : 'photo';
+    // The picture's tools: a tap on it opens the editor, as do the scissors; the × takes it off.
+    const tools = (
+      <>
+        <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Your clip. Edit it' : 'Your photo. Edit it'} onPress={onEdit} style={StyleSheet.absoluteFill} />
+        <View style={[styles.tools, media.kind === 'video' ? styles.toolsLeft : styles.toolsRight]} pointerEvents="box-none">
+          <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Trim or edit the clip' : 'Edit the photo'} hitSlop={8} onPress={onEdit} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+            <Ionicons name="cut-outline" size={15} color={colors.onMedia} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove the ${what}`} hitSlop={8} onPress={onRemove} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+            <Ionicons name="close" size={16} color={colors.onMedia} />
+          </Pressable>
+        </View>
+      </>
+    );
     return (
-      <View>
-        <PostPreview media={media} session={session} hidden={hidden} people={people} onEdit={onEdit} onRemove={onRemove} {...preview} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.bleed} onLayout={(e) => setRowW(Math.round(e.nativeEvent.layout.width))}>
+        {preview.post && preview.author && rowW ? <GalleryCardPreview post={preview.post} author={preview.author} width={rowW} tools={tools} /> : null}
+        {error ? <Text style={[styles.error, styles.errorBled]}>{error}</Text> : null}
       </View>
     );
   }
@@ -238,6 +258,14 @@ const styleDefinitions = StyleSheet.create({
   off: { opacity: 0.45 },
   pressed: { opacity: PRESS_DIM },
   error: { ...font('500'), fontSize: 13, color: colors.danger, marginTop: spacing.sm },
+  // The preview runs to the page's edges, as the card does in Community.
+  bleed: { marginHorizontal: -spacing.lg },
+  errorBled: { marginHorizontal: spacing.lg },
+  // The editor and the ×, together in the picture's top corner (a clip's, the left one: its play mark has the right).
+  tools: { position: 'absolute', top: spacing.md, flexDirection: 'row', gap: spacing.sm },
+  toolsRight: { right: spacing.md },
+  toolsLeft: { left: spacing.md },
+  tool: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 26, paddingHorizontal: 16 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
   dockRow: { flexDirection: 'row', gap: 10 },
