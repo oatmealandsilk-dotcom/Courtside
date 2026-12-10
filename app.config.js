@@ -92,7 +92,7 @@ module.exports = {
         // Purpose-string changes like these reach phones only with the next App Store build.
         NSCameraUsageDescription: 'CourtSide uses the camera to take photos and videos you post and photos you send in chats.',
         NSPhotoLibraryUsageDescription: 'CourtSide uses your photo library to choose clips and photos to post or send in chats.',
-        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show courts near you, and when you tap Up to hit, to show friends who follow you back where you are until 10pm.',
+        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
         // Saving a chat photo to your camera roll from the share sheet (from build 11).
         NSPhotoLibraryAddUsageDescription: 'CourtSide saves the photos and videos you choose to your library.',
       },
