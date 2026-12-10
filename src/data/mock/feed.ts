@@ -177,7 +177,8 @@ const allPosts: Post[] = [
     authorId: 'u-june',
     kind: 'note',
     createdAt: isoDaysAgo(0, 3),
-    body: 'Serve basket before work. Toss finally behaving.',
+    // Left as the title the composer gave it, as many older posts were (the owner's Dec 9 example): its card shows it once.
+    body: 'Morning practice',
     imageUrl: MORNING_COURT,
     mediaLabel: 'Morning court',
     session: { focus: 'Practice', minutes: 55, drills: [], activityId: 'act-june-2', source: 'apple-watch', kind: 'practice', day: dayAgo(0), maxHr: 151, avgHr: 128 },

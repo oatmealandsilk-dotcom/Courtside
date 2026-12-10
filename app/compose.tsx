@@ -49,6 +49,7 @@ import { keptAvgHr, keptKcal, readManualStats, wholeNumber, type ManualRead } fr
 import { ManualStats } from '@/components/session/ManualStats';
 import { useHealthChoice } from '@/features/activity/useHealthChoice';
 import type { CardPerson } from '@/components/session/SessionCard';
+import { TITLE_MAX, titledBody } from '@/features/activity/postTitle';
 import { KIND_LABEL, activityDay, activityHour, fromWho, loggedLabel, sessionOnly, sessionTitle } from '@/features/activity/format';
 import { isTennisActivity, workoutName } from '@/features/activity/workouts';
 import { canTagKind } from '@/features/activity/sessionTags';
@@ -60,7 +61,7 @@ import { flybyAfter } from '@/features/flyby/flyby';
 import { isMapCourtId } from '@/features/places/courtName';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
-import type { ID, PracticeSession, SessionDetail, SessionPlayer, SessionTagStatus } from '@/data/types';
+import type { ID, Post, PracticeSession, SessionDetail, SessionPlayer, SessionTagStatus } from '@/data/types';
 import { useApp } from '@/store/AppContext';
 import { courtRows, fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { labelOf } from '@/features/places/courtName';
@@ -431,6 +432,11 @@ function Compose() {
   // What the edit step decided: where a clip starts and stops, how fast and how loud it plays, and its crop.
   const [edit, setEdit] = useState<Pick<EditedMedia, 'trimStart' | 'trimEnd' | 'muted' | 'volume' | 'speed' | 'crop' | 'coverAt'>>({});
   const [body, setBody] = useState(entering ? `#${challenge.tag} ` : '');
+  // A session post's title (Dec 9, owner: "Let's do a title and then an optional decoration"): null until it is
+  // changed, so it follows what the session was ("Morning practice", "Morning match"); `body` is then its description.
+  const [titleText, setTitleText] = useState<string | null>(null);
+  // When the preview says it was posted ("now"), fixed so the card does not change under you.
+  const [previewAt] = useState(() => new Date().toISOString());
   const inChallenge = mode === 'clip' && new RegExp(`#${challenge.tag}\\b`, 'i').test(body);
   const [minutes, setMinutes] = useState('');
   // The minutes box shows "90 min" at rest and just the number while typing.
@@ -697,6 +703,22 @@ function Compose() {
   const shownWhat = shownWorkout ? workoutName(shownWorkout) : KIND_LABEL[shownKind];
   const logHint = logDay ? shownWhat : '';
   const logCaption = logDay ? sessionTitle(shownWhat, { day: logDay, startHour: logHour }) : '';
+  const logTitle = titleText ?? logCaption;
+  // What the post goes up with: the title on the first line, the description (if any) under it (postTitle).
+  const logBody = titledBody(logTitle, body, logCaption);
+  // The post as it will go up, for the preview: Community's card draws exactly this.
+  const previewPost: Post | null = logMode && media && currentUserId ? {
+    id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' ? 'clip' : 'note', createdAt: previewAt, body: logBody,
+    orientation, trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
+    imageUrl: media.kind === 'photo' ? media.uri : undefined,
+    videoUrl: media.kind === 'video' ? media.uri : undefined,
+    thumbnailUrl: media.thumbnailUrl ?? (media.kind === 'photo' ? media.uri : undefined),
+    mediaLabel: media.label,
+    location: (adult && location.trim()) || undefined,
+    court: adult && location.trim() && court ? court : undefined,
+    session: cardSession ?? undefined,
+    likedBy: [], commentIds: [], tags: [],
+  } : null;
   const logInput = () => ({
     kind,
     won: pickedWon,
@@ -868,7 +890,7 @@ function Compose() {
       for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
     }).catch(() => undefined);
   };
-  const added = !!body.trim() || !!media;
+  const added = !!body.trim() || titleText !== null || !!media;
   // One of Save privately and Post session at a time, held from the first tap
   // (the `busy` state is a frame behind a quick second tap).
   const acting = useRef(false);
@@ -1022,7 +1044,7 @@ function Compose() {
     sent.current = true;
     // Words CourtSide refuses (migration 117) are said here, before a photo or
     // clip starts going up, and the draft stays as it is.
-    void actions.wordsRefused([body, location]).then((refused) => {
+    void actions.wordsRefused([body, logMode ? logTitle : '', location]).then((refused) => {
       if (!refused) { submitNow(); return; }
       sent.current = false;
       haptics.reject();
@@ -1058,7 +1080,8 @@ function Compose() {
         kind: openedClip ? 'clip' : 'note',
         orientation,
         trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
-        body: body.trim() || (stats ? pickCaption(opened) : ''),
+        // With the session's stats on it, the post's title is the session's and the caption its description (postTitle).
+        body: stats ? titledBody(pickCaption(opened), body, pickCaption(opened)) : body.trim(),
         tags: Array.from(new Set((body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(tag=>tag.slice(1).toLowerCase()))),
         taggedUserIds: postTags,
         location: (adult && location.trim()) || undefined,
@@ -1178,8 +1201,8 @@ function Compose() {
         kind: openedClip ? 'clip' : 'note',
         orientation,
         trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
-        body: body.trim() || logCaption,
-        tags: Array.from(new Set((body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase()))),
+        body: logBody,
+        tags: Array.from(new Set((logBody.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase()))),
         taggedUserIds: postTags,
         location: (adult && location.trim()) || undefined,
         court: adult && location.trim() && court ? court : undefined,
@@ -1562,14 +1585,18 @@ function Compose() {
                 onEdit={() => setStage('edit')}
                 onRemove={() => { setMedia(null); setPicked(null); setEdit({}); }}
                 error={pickError}
-                // With a photo or clip, the top is the post as the feed will show it, caption and all.
-                preview={{ orientation, edit, author: currentUser ?? undefined, caption: body.trim() || logCaption, captionIsDefault: !body.trim(), location: location.trim() || undefined }}
+                // With a photo or clip, the top is the post exactly as Community's card will show it, title and all.
+                preview={{ post: previewPost, author: currentUser ?? undefined }}
               />
             </View>
-            <View style={styles.logCaption}>
-              {currentUser ? <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={30} style={styles.logAvatar} /> : null}
-              <View style={styles.flex}>
-                <Field bare accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={`${logHint} — how did it go?`} multiline minHeight={44} mentions maxLength={POST_MAX} />
+            {/* The title, filled in and yours to change, then an optional description: plain lines, no boxes (Dec 9). */}
+            <View style={styles.logWords}>
+              <View style={styles.logWordRow}>
+                <Text style={styles.logWordLabel}>Title</Text>
+                <Field bare strong accessibilityLabel="Title" value={logTitle} onChangeText={(t) => setTitleText(t.replace(/\n/g, ' '))} placeholder={logCaption || `${logHint} title`} maxLength={TITLE_MAX} />
+              </View>
+              <View style={[styles.logWordRow, styles.logWordLast]}>
+                <Field bare accessibilityLabel="Description" value={body} onChangeText={setBody} placeholder="Add a description (optional)" multiline minHeight={44} mentions maxLength={POST_MAX - TITLE_MAX - 1} />
               </View>
             </View>
             {autoOpen ? (
@@ -1991,8 +2018,11 @@ const styleDefinitions = StyleSheet.create({
   // "Log it": the card and its tiles, the caption beside your picture, the chips, the rows.
   logTop: { marginTop: spacing.sm },
   goneNote: { ...typography.smallStrong, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.md },
-  logCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginTop: spacing.xl, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  logAvatar: { marginTop: 6 },
+  // The title and the description: two plain lines on hairlines, the title's small label over it.
+  logWords: { marginTop: spacing.lg },
+  logWordRow: { paddingBottom: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  logWordLast: { paddingTop: spacing.xs },
+  logWordLabel: { ...font('500'), fontSize: 12, lineHeight: 16, color: colors.textMuted, marginTop: spacing.sm },
   flex: { flex: 1 },
   logChips: { gap: spacing.md, marginTop: spacing.lg },
   scoreBox: { marginTop: spacing.md },
