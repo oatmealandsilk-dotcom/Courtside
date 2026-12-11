@@ -70,12 +70,19 @@ const FEED_HOME = NEW_FEED ? 'Posts' : 'For you';
 async function pickFeedSection(page, label, timeout) {
   if (!NEW_FEED) { await page.tap({ label }, timeout); return; }
   const on = () => page.eval(`!!document.querySelector('[role="tab"][aria-label="${label}"][aria-selected="true"]')`);
+  let taps = 0;
   for (let i = 0; i < 4; i++) {
-    if (!(await on())) await page.tap({ label }, timeout);
+    if (!(await on())) { await page.tap({ label }, timeout); taps += 1; }
     await sleep(700);
-    if (await on()) return;
+    if (await on()) {
+      // A person taps once: a word that needed more than one tap is written down with the result (and on GitHub's
+      // summary), so a section row that stops taking a single tap shows up rather than hiding behind the retries.
+      if (taps > 1) page.warnings.push(`the Feed's "${label}" took ${taps} taps to stay on show (a person taps once)`);
+      log(`Feed section ${label}: ${taps} tap${taps === 1 ? '' : 's'}`);
+      return;
+    }
   }
-  throw new Error(`the Feed's ${label} would not stay on show`);
+  throw new Error(`the Feed's ${label} would not stay on show (${taps} taps)`);
 }
 /** The Activities list's scroller: the new Feed's section (found by the mark at its head), or the old Feed's own list (its label). */
 const ACTIVITIES_SCROLLER = NEW_FEED

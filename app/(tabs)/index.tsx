@@ -835,14 +835,16 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     setActive(0);
     setVisit((v) => v + 1);
   }, []);
-  useEffect(() => subscribeReveal((id) => {
-    if (scope) return;
+  // Only the Feed's own Home listens: a scoped one (a post's or a player's page, a reel) never acts on it, and on the
+  // website, where the Feed tab is built only once opened, a listener that ignores the ask would take it from the
+  // Feed that is about to be built (an ask nobody listens for is kept for the first that does).
+  useEffect(() => (scope ? undefined : subscribeReveal((id) => {
     const data = latest.current;
     // A post shared to a group never goes into For you (the row switches to its group instead).
     if (data.posts.some((p) => p.id === id && p.groupId)) return;
     const key = data.posts.some((p) => p.id === id) ? `p:${id}` : data.stories.some((st) => st.id === id) ? `h:${id}` : null;
     offStage(() => { if (key) liftToTop(key); else rerank(); });
-  }), [scope, rerank, liftToTop]); // eslint-disable-line react-hooks/exhaustive-deps
+  })), [scope, rerank, liftToTop]); // eslint-disable-line react-hooks/exhaustive-deps
   // For you's first deal waits (briefly) to know what you have already seen: the "Loading" page meanwhile, not "quiet".
   const [awaitingSeen, setAwaitingSeen] = useState(false);
   const dealOnce = useCallback(() => {
