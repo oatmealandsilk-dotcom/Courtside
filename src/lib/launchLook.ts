@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import { iosBuild } from '@/lib/splashLook';
 
 /*
  * The launch screen in the look the player picked (Nov 2, owner: "if someone selects night, then the
@@ -144,12 +145,23 @@ export function confirmLaunchLook() {
 }
 
 /**
+ * The last iPhone build whose module's whiteRoot paints every window in the scene white, UIKit's own
+ * see-through UITextEffectsWindow over the app included: on an iPad (and an iPhone with a keyboard
+ * attached) that window is there from launch, and the whole app sat behind a blank white screen (build 30,
+ * App Review, Dec 10). From build 31 the module paints only the app's own window (LaunchLook.swift).
+ */
+export const LAST_WHITE_ROOT_COVERS_APP_BUILD = 30;
+
+/**
  * The root behind the app back to white once the app is up (iPhone builds after 29, whose root is the
  * launch screen's dark green for the launch). Through the module, never expo-system-ui, which would save
  * white and paint it at every later launch, under the green launch screen. Missing (older builds): nothing.
+ * Build 30 never calls it (LAST_WHITE_ROOT_COVERS_APP_BUILD): its root stays the launch's green under the
+ * app's own pages, which cover it, rather than risk a white screen over the whole app.
  */
 export function whiteRootAfterLaunch() {
   try {
+    if (iosBuild() <= LAST_WHITE_ROOT_COVERS_APP_BUILD) return;
     native?.whiteRoot?.();
   } catch {
     // Not in this build: the root keeps its launch colour, under the app's own pages.
