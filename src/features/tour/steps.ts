@@ -1,5 +1,6 @@
 import type { PageStop } from '@/features/navigation/pageSlide';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import type { MapLead } from './mapLead';
 import { mapWords } from '@/features/players/mapPeople';
 
@@ -131,7 +132,7 @@ export const TOUR_STEPS: TourStep[] = [
     // On to the Feed, with the + lit in the bar: the same on every page. (DISCOVER: Discover's Posts, in the Feed's place.)
     key: 'create',
     target: { phone: { id: 'create', shape: 'circle' }, wide: { id: 'create', shape: 'row' } },
-    page: DISCOVER ? POSTS : FEED,
+    page: DISCOVER_FEED ? POSTS : FEED,
     phone: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
     wide: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
   },

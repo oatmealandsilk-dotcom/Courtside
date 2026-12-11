@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { mapWords } from '@/features/players/mapPeople';
 
 /*
@@ -142,7 +143,7 @@ const REPEAT_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(['no-one-reask']);
  * Tips for a place this phone no longer has (communityMapLook's DISCOVER: Discover in the Feed's place, so neither the
  * Feed's windows nor its Activities): never counted for Settings → Tips, which would otherwise never read as Off.
  */
-const GONE_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(DISCOVER ? ['feed-windows', 'activities'] : []);
+const GONE_TIPS: ReadonlySet<TipKey> = new Set<TipKey>(DISCOVER_FEED ? ['feed-windows', 'activities'] : []);
 const BASE_TIPS = ALL_TIPS.filter((k) => !LATE_TIPS.has(k) && !REPEAT_TIPS.has(k) && !GONE_TIPS.has(k));
 const baseAllDone = () => BASE_TIPS.every((k) => done.has(k));
 /** This tip will not show: Tips are off, it is done, or it came later than everything they had learned. */

@@ -35,7 +35,8 @@ const placeOf = (stop: PageStop) => SWIPE_STOPS.findIndex((s) => s.pathname === 
 
 /** The stop a tab is showing now: the section it last reported, or its first. */
 export function stopFor(pathname: string): PageStop {
-  const first = SWIPE_STOPS.find((s) => s.pathname === pathname)?.section ?? '';
+  // (The Feed as Discover opens on Posts, whichever of its sections comes first on the strip.)
+  const first = pathname === '/' && SWIPE_STOPS.some((s) => s.pathname === '/' && s.section === 'posts') ? 'posts' : SWIPE_STOPS.find((s) => s.pathname === pathname)?.section ?? '';
   return { pathname, section: shownSection(pathname) ?? first };
 }
 

@@ -1,4 +1,5 @@
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { goToTab, type TabPath } from './startTab';
 import { requestSection } from './swipeOrder';
 
@@ -24,7 +25,7 @@ export function openDiscussions(instant = false) {
   goToTab(DISCUSSIONS_TAB, instant);
 }
 
-/** Discover's Posts, asked for before Discover slides into view (the bar, a post just made). Nothing without Discover. */
+/** Discover's Posts, asked for before Discover slides into view (the bar, a post just made). Nothing without Discover (the iPhone's, or the website's Feed: DISCOVER_FEED). */
 export function askDiscoverPosts(options?: { background?: boolean }) {
-  if (DISCOVER) requestSection('/', 'posts', options);
+  if (DISCOVER_FEED) requestSection('/', 'posts', options);
 }

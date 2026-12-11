@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -8,7 +8,7 @@ import { ChallengePage } from '@/components/ChallengePage';
 import { PostsSkeleton } from '@/components/Skeleton';
 import { TipPage } from '@/components/TipPage';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
-import { pictureHeight, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { GALLERY, pictureHeight, pictureSize, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { challengeFor } from '@/features/challenge/weekly';
 import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
 import { sessionOnly } from '@/features/activity/format';
@@ -16,6 +16,7 @@ import { askActivity } from '@/features/community/activityAsk';
 import { demotedPosts } from '@/features/feed/demoted';
 import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
 import { rankFeed } from '@/features/feed/rankFeed';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { loadSeen, seenOnPhone } from '@/features/feed/seenPosts';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
@@ -63,12 +64,22 @@ const HELD_DEAL_MS = 600;
 const TIP_AFTER = 3;
 const CHALLENGE_AFTER = 6;
 
+/**
+ * The order Posts was last dealt in, and for whom: a picture of the tab in a browser (WEB_DISCOVER: what slides in under
+ * a finger) draws it exactly so, never a second deal that would change under the reader as the real tab takes over.
+ */
+let lastDealt: { user: string | null; ids: string[] } | null = null;
+
 /** For you's own rule for what it may deal (the Feed's `forYou`), less the people rules (useDiscoverPosts). */
 export const forDiscover = (p: Post) => reachable(p) && !p.groupId && !p.removed && !p.archived && !sessionOnly(p);
 
 /** The posts Posts shows, in its order: dealt once (and again on a pull, the fresh load, a return after a while), as For you is. */
-function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post[]; ready: boolean } {
-  const { ready, posts, users, comments, followingIds, followEdges, blockedIds, blockedMeIds, mutedIds, currentUserId } = useApp();
+function useDiscoverPosts(deal: number, lifted: readonly string[], picture = false): { list: Post[]; ready: boolean } {
+  const { ready: appReady, posts, users, comments, followingIds, followEdges, blockedIds, blockedMeIds, mutedIds, currentUserId, isGuest, guestLoaded } = useApp();
+  // A guest's Posts (the website's guest mode, Oct 17) is dealt once guest mode's posts are in, not from the empty list before them.
+  const ready = appReady && (!isGuest || guestLoaded);
+  // A picture of the tab: the order last dealt, when there is one for this account (the deal below is not needed then).
+  const [kept] = useState(() => (picture && lastDealt && lastDealt.user === currentUserId ? lastDealt.ids : null));
   const shown = useMemo(() => {
     const follows = new Set(followingIds);
     const hidden = new Set([...blockedIds, ...blockedMeIds, ...mutedIds]);
@@ -80,21 +91,21 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
   // the server at most SEEN_WAIT_MS. Until the first is dealt, Posts shows nothing rather than an order about to change.
   const [dealtAt, setDealtAt] = useState<{ n: number; user: string | null } | null>(null);
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!ready || kept) return undefined;
     let live = true;
     const me = currentUserId;
     void Promise.all([loadSeen(me), Promise.race([loadFeedScores({ userId: me, force: deal > 0 }), new Promise((resolve) => setTimeout(resolve, SEEN_WAIT_MS))])])
       .then(() => { if (live) setDealtAt((was) => ({ n: (was?.n ?? 0) + 1, user: me })); });
     return () => { live = false; };
-  }, [ready, deal, currentUserId]);
+  }, [ready, deal, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Dealt once (and again on a pull), as For you is: a like or a page arriving never reshuffles what is on screen.
   // (rankFeed puts people you follow first: closeness +6, and +3 when they follow you back, so friends' photos are
   // lifted here too. What you have seen, this visit or before, on this phone or another, goes below what you have not:
   // seenOnPhone, which the gallery marks as rows are looked at, and the server's scores.) Keyed on the deal only, on purpose.
-  const order = useMemo(() => (ready && dealtAt && dealtAt.user === currentUserId
+  const order = useMemo(() => (kept ?? (ready && dealtAt && dealtAt.user === currentUserId
     ? rankFeed(shown, [], comments, currentUserId, [], { followingIds, followEdges, users, seen: new Set(), seenOnPhone: seenOnPhone(currentUserId), scores: feedScores(), demoted: demotedPosts() })
       .flatMap((i) => (i.type === 'post' ? [i.post.id] : []))
-    : null), [ready, dealtAt, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+    : null)), [ready, dealtAt, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const byId = new Map(shown.map((p) => [p.id, p]));
     const dealt = order ?? [];
@@ -109,6 +120,8 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
     const up = new Set(top.map((p) => p.id));
     return [...top, ...[...mineLater, ...dealt.flatMap((id) => byId.get(id) ?? []), ...theirsLater].filter((p) => !up.has(p.id))];
   }, [shown, order, lifted, currentUserId]);
+  // The order on show, kept for a picture of the tab (the website's only: the iPhone draws no picture of Posts).
+  useEffect(() => { if (WEB_DISCOVER && !picture && order) lastDealt = { user: currentUserId, ids: list.map((p) => p.id) }; }, [picture, order, list, currentUserId]);
   return { list, ready: order !== null };
 }
 
@@ -117,15 +130,20 @@ function useDiscoverPosts(deal: number, lifted: readonly string[]): { list: Post
  * a group, one quiet "Your groups" row at its top that opens their groups (Nov 28, owner: "maybe take out groups for
  * now": groups are not in Discover's row). `preview`: a picture of the tab (a thread's swipe back): nothing in it.
  */
-export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<PaneScrollerProps, 'list' | 'children'> & { paused: boolean; preview: boolean }) {
+export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...pane }: Omit<PaneScrollerProps, 'list' | 'children'> & { paused: boolean; preview: boolean;
+  /**
+   * A picture of the tab in a browser (WEB_DISCOVER: the Feed sliding in under a finger, or the tutorial's slide): the
+   * cards as last dealt, drawn but never alive (no reveal, no redeal, no pull, no viewer).
+   */
+  picture?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const { feedGroups, posts, currentUserId, actions, snapshotShown, remoteLoaded } = app;
   // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
-  useEffect(() => { if (currentUserId && !preview) void actions.loadFeedGroups(); }, [currentUserId, preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups(); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
   const [deal, setDeal] = useState(0);
   const [lifted, setLifted] = useState<string[]>([]);
-  const { list, ready } = useDiscoverPosts(deal, lifted);
+  const { list, ready } = useDiscoverPosts(deal, lifted, picture);
   const { width: screenW } = useWindowDimensions();
   // For you's tip ask and this week's challenge, which the Feed dealt at fixed places (the tip after its third post, the
   // challenge after its sixth: its seventh page, counting the tip) and which Discover, in the Feed's place on the iPhone,
@@ -133,13 +151,14 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   // as For you's filled the screen, and edge to edge under the band (the row's own padding given back). The challenge
   // page is the iPhone's only way to /challenge. Never in an empty feed (as For you).
   const challenge = useMemo(() => challengeFor(), []);
-  const pageH = pictureHeight(screenW);
+  // (On a computer, the website's: as tall as a card's picture there, in the gallery's column.)
+  const pageH = Platform.OS === 'web' && screenW >= GALLERY.phoneUnder ? pictureSize(GALLERY.column, true).height : pictureHeight(screenW);
   const { submitTip } = actions;
   const forYouPages = useMemo<FeedSlot[]>(() => [
     { key: 'tip', after: TIP_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><TipPage onSubmit={submitTip} /></View> },
     { key: 'challenge', after: CHALLENGE_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><ChallengePage challenge={challenge} /></View> },
   ], [styles, pageH, submitTip, challenge]);
-  const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
+  const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview || picture, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);
   // Opened on the saved copy from last time (the app shows it at once, the server's fresh posts a moment later): when
@@ -162,7 +181,7 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
     return () => clearTimeout(t);
   }, []));
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (!preview && snapshotShown && !remoteLoaded && ready) dealtFromCopy.current = true; }, [preview, snapshotShown, remoteLoaded, ready]);
+  useEffect(() => { if (!preview && !picture && snapshotShown && !remoteLoaded && ready) dealtFromCopy.current = true; }, [preview, picture, snapshotShown, remoteLoaded, ready]);
   useEffect(() => {
     if (!remoteLoaded || !dealtFromCopy.current) return;
     dealtFromCopy.current = false;
@@ -178,7 +197,7 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   latest.current = app;
   const awaySince = useRef<number | null>(null);
   useEffect(() => {
-    if (preview) return undefined;
+    if (preview || picture) return undefined;
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') { if (awaySince.current === null) awaySince.current = Date.now(); return; }
       const since = awaySince.current;
@@ -203,12 +222,13 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
       })();
     });
     return () => sub.remove();
-  }, [preview, reopen, scrollRef, whenShown]);
+  }, [preview, picture, reopen, scrollRef, whenShown]);
   // "Posted — tap to see it" (the posting strip, which has already brought Discover up): your post at the very top and
   // Posts taken there. Kept until the post is on this phone; one that Posts never shows goes where it does show: a
-  // group's to that group's feed, a session without a photo to Community's activity (the page scrolled to it).
+  // group's to that group's feed, a session without a photo to Community's activity (the page scrolled to it), on the
+  // website to the Feed's own Activities.
   const [reveal, setReveal] = useState<string | null>(null);
-  useEffect(() => (preview ? undefined : subscribeReveal((id) => { requestSection('/', 'posts'); setReveal(id); })), [preview]);
+  useEffect(() => (preview || picture ? undefined : subscribeReveal((id) => { requestSection('/', 'posts'); setReveal(id); })), [preview, picture]);
   useEffect(() => {
     if (!reveal) return;
     const post = posts.find((p) => p.id === reveal);
@@ -220,9 +240,10 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
       return;
     }
     if (post.groupId) { openGroupFeed(post.groupId); return; }
+    if (post.authorId === currentUserId && WEB_DISCOVER) { requestSection('/', 'activities'); requestScrollToTop('/'); return; }
     if (post.authorId === currentUserId) { askActivity(); goToTab('/discuss'); }
   }, [reveal, posts, currentUserId]);
-  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };
+  const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: picture ? undefined : feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };
   const openGroups = useCallback(() => router.push('/groups'), []);
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.
   // Read out as the row shows them: the first three by name, then how many more.
@@ -241,7 +262,7 @@ export function DiscoverPosts({ paused, preview, onRefresh, ...pane }: Omit<Pane
   // While the first deal waits (up to SEEN_WAIT_MS, or the app's first load), the cards in outline rather than a blank
   // page under the row, as Discussions shows its threads in outline (QuestionListSkeleton).
   const head = groupsRow || (!ready && !preview) ? <View>{groupsRow}{!ready && !preview ? <PostsSkeleton width={screenW} /> : null}</View> : <View />;
-  return <><PaneScroller {...pane} onRefresh={pull} list={rows}>{head}</PaneScroller>{feed.viewerNode}</>;
+  return <><PaneScroller {...pane} onRefresh={picture ? undefined : pull} list={rows}>{head}</PaneScroller>{picture ? null : feed.viewerNode}</>;
 }
 
 const styleDefinitions = StyleSheet.create({

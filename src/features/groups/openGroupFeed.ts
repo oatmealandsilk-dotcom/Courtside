@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { goHome } from '@/lib/goBack';
 
 /*
@@ -17,7 +18,8 @@ let pending: string | null = null;
 const listeners = new Set<(groupId: string) => void>();
 
 export function openGroupFeed(groupId: string, { onTop = false }: { onTop?: boolean } = {}) {
-  if (DISCOVER) {
+  // (The website's Feed as Discover too, DISCOVER_FEED: no group words in its row, so a group's feed is its own page.)
+  if (DISCOVER_FEED) {
     const open = () => router.push({ pathname: '/group-feed', params: { id: groupId } });
     if (onTop) { open(); return; }
     goHome();

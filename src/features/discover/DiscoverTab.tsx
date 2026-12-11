@@ -1,25 +1,31 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Reanimated, { interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Reanimated, { interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
 import { PaneScroller } from '@/components/ui/PaneScroller';
+import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
 import { DiscussionsSection } from '@/features/community/DiscussionsSection';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
+import { GuestSignIn } from '@/features/guest/GuestSignIn';
+import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On } from '@/features/navigation/pressV2';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { simAction } from '@/lib/simDriver';
 import { useSimTrace } from '@/lib/simTrace';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { DiscoverPosts } from './DiscoverPosts';
+import { WebActivities } from './WebActivities';
 
 /*
  * The bottom bar's second tab on the iPhone (communityMapLook's APP_LAYOUT 'discover', Nov 28, owner: "Discover tab and
@@ -35,35 +41,68 @@ import { DiscoverPosts } from './DiscoverPosts';
  * for Community on '/discuss'.
  */
 
-/** The two sections, left to right. Anything that is not Discussions means Posts, the first. */
-type Section = 'posts' | 'discussions';
-const asSection = (value: string): Section => (value === 'discussions' ? 'discussions' : 'posts');
+/*
+ * The website's Feed tab is this page too (features/feed/webNewFeed's WEB_DISCOVER, Dec 6, owner: "Website should look
+ * like new feed"), with the website's Activities kept as a section of its own in front: "Activities | Posts |
+ * Discussions" (a guest, with no friends to show: "Posts | Discussions"). In a phone-width browser each section is a
+ * stop of the swipe strip (swipeOrder), as Community's two are there; on a computer the row and Discussions keep to the
+ * page's column, the cards to the gallery's.
+ */
+
+/** The sections, left to right. Anything that is not one of them means Posts. */
+type Section = 'activities' | 'posts' | 'discussions';
+const PHONE_SECTIONS: readonly Section[] = ['posts', 'discussions'];
+const WEB_SECTIONS: readonly Section[] = ['activities', 'posts', 'discussions'];
+const WORDS: Record<Section, string> = { activities: 'Activities', posts: 'Posts', discussions: 'Discussions' };
+
+/** One word of the row, its colour following the line: on at its own place, off a place either side. */
+function SectionWord({ value, index, count, base, progress, style }: { value: Section; index: number; count: number; base: SharedValue<number>; progress: SharedValue<number>; style: object }) {
+  const textOn = colors.text;
+  const textOff = colors.textMuted;
+  const word = useAnimatedStyle(() => {
+    const at = Math.max(0, Math.min(count - 1, base.value + progress.value));
+    return { color: interpolateColor(at, [index - 1, index, index + 1], [textOff, textOn, textOff]) };
+  });
+  return <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[style, word]}>{WORDS[value]}</Reanimated.Text>;
+}
 
 function Discover({ previewSection }: { previewSection?: string } = {}) {
   useSimTrace(previewSection ? 'DiscoverPreview' : 'Discover');
   const styles = useThemedStyles(styleDefinitions);
-  const { actions } = useApp();
+  const { actions, isGuest } = useApp();
+  const { isPhone, width: screenW } = useResponsive();
+  // The website's Feed (WEB_DISCOVER): Activities first, for someone signed in.
+  const sections = WEB_DISCOVER && !isGuest ? WEB_SECTIONS : PHONE_SECTIONS;
+  const asSection = (value: string): Section => (sections.includes(value as Section) ? value as Section : 'posts');
   // The section lives here, as Community's did: other pages ask for one before navigating (requestSection on '/').
   const [localSection, setLocalSection] = useState<Section>(() => asSection((!previewSection && askedSection('/')) || 'posts'));
-  const section = previewSection ? asSection(previewSection) : localSection;
+  const section = previewSection ? asSection(previewSection) : asSection(localSection);
   // A section asked for out of sight whose redraw is still on its way: the row and the line are already on it.
   const comingSection = useRef<Section | null>(null);
   if (comingSection.current === localSection) comingSection.current = null;
   const setSection = (value: string) => { comingSection.current = null; setLocalSection(asSection(value)); };
+  // In a phone-width browser a tapped section plays the swipe's own slide, as Community's does there.
   const tapSection = (value: Section) => {
     if (value === (comingSection.current ?? section)) return;
+    if (WEB_DISCOVER && isPhone && !previewSection) { slidePagesTo('/', { pathname: '/', section: value }); return; }
     setSection(value);
   };
   const postsRef = useRef<ScrollView | null>(null);
   const threadsRef = useRef<ScrollView | null>(null);
+  const actsRef = useRef<ScrollView | null>(null);
   const postsY = useSharedValue(0);
   const threadsY = useSharedValue(0);
+  const actsY = useSharedValue(0);
   // Whether each section sits in its pull strip (a pull held open): no section swipe starts then.
   const postsStrip = useSharedValue(false);
   const threadsStrip = useSharedValue(false);
-  const shownIndex = useSharedValue(section === 'posts' ? 0 : 1);
+  const actsStrip = useSharedValue(false);
+  const sectionIndex = Math.max(0, sections.indexOf(section));
+  const postsAt = sections.indexOf('posts');
+  const threadsAt = sections.indexOf('discussions');
+  const shownIndex = useSharedValue(sectionIndex);
   const swipeBlocked = useSharedValue(false);
-  useAnimatedReaction(() => (shownIndex.value === 0 ? postsStrip.value : threadsStrip.value), (held) => { swipeBlocked.value = held; });
+  useAnimatedReaction(() => (shownIndex.value === postsAt ? postsStrip.value : shownIndex.value === threadsAt ? threadsStrip.value : actsStrip.value), (held) => { swipeBlocked.value = held; });
   // Pull down on either section to refresh (never in a picture of this tab): the posts and the threads, and the
   // Question of the week, as Community's pull did.
   const { loadPinnedQuestion, refresh: refreshApp } = actions;
@@ -81,8 +120,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       // the page shows, never gliding across after Discover has slid in.
       const outOfSight = !previewSection && !onShowNow();
       if (outOfSight) {
-        jumpLine.current?.(next === 'posts' ? 0 : 1);
-        jumpPages.current?.(next === 'posts' ? 0 : 1);
+        jumpLine.current?.(Math.max(0, sections.indexOf(next)));
+        jumpPages.current?.(Math.max(0, sections.indexOf(next)));
       }
       // Out of sight, as background work, so a tap goes first (with the quicker press feel only, as Community's).
       if ((background || outOfSight) && pressV2On()) {
@@ -95,25 +134,19 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     });
     if (!previewSection) { const late = takeAskedSection('/'); if (late) setLocalSection(asSection(late)); }
     return off;
-  }, [previewSection]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [previewSection, sections]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!previewSection) reportSection('/', section);
-  useEffect(() => { shownIndex.value = section === 'posts' ? 0 : 1; }, [section, shownIndex]);
-  // The underline under Posts / Discussions follows the finger; the two words take their colour from where it is.
-  const sectionIndex = section === 'posts' ? 0 : 1;
-  const [tabWidth, setTabWidth] = useState(0);
-  const underline = useTabUnderline(sectionIndex, 2, tabWidth);
+  useEffect(() => { shownIndex.value = sectionIndex; }, [sectionIndex, shownIndex]);
+  // The underline under the words follows the finger; each word takes its colour from where it is (SectionWord).
+  const [rowWidth, setRowWidth] = useState(0);
+  const tabWidth = rowWidth / sections.length;
+  const underline = useTabUnderline(sectionIndex, sections.length, tabWidth);
   jumpLine.current = underline.jump;
   const { base: lineBase, progress: lineProgress } = underline;
-  const textOn = colors.text;
-  const textOff = colors.textMuted;
-  const postsWord = useAnimatedStyle(() => {
-    const at = Math.max(0, Math.min(1, lineBase.value + lineProgress.value));
-    return { color: interpolateColor(at, [0, 1], [textOn, textOff]) };
-  });
-  const threadsWord = useAnimatedStyle(() => {
-    const at = Math.max(0, Math.min(1, lineBase.value + lineProgress.value));
-    return { color: interpolateColor(at, [0, 1], [textOff, textOn]) };
-  });
+  // On a computer (the website's Feed) the row and Discussions keep to the page's column, as Community's do.
+  const column = WEB_DISCOVER && !isPhone ? LAYOUT.soloColumn : undefined;
+  // Posts' own head ("Your groups") keeps to the cards' column there, so it lines up with the cards under it.
+  const cardColumn = WEB_DISCOVER && screenW >= GALLERY.phoneUnder ? GALLERY.column : undefined;
   // Android's Back: from Discussions to Posts, then as usual.
   useAndroidBack(() => {
     if (section !== 'posts') { setSection('posts'); return true; }
@@ -121,24 +154,42 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   }, !previewSection);
   // The simulator's proof (demo builds only): "dsection to=discussions" or "to=posts", as a tap on the row would.
   useEffect(() => (previewSection ? undefined : simAction('dsection', (q) => { comingSection.current = null; setLocalSection(q.to === 'discussions' ? 'discussions' : 'posts'); })), [previewSection]);
+  const sectionPanes: Record<Section, React.ReactNode> = {
+    // A picture of the tab (a thread's swipe back shows Discussions): Posts is never in sight there, so it is an empty
+    // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
+    // tab is what slides in under a finger (or the tutorial's slide): there Posts is drawn as it was last dealt (`picture`).
+    posts: previewSection && !WEB_DISCOVER ? <View key="posts" style={styles.standIn} />
+      : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} column={cardColumn} paused={!!previewSection || section !== 'posts'} preview={false} picture={!!previewSection} />,
+    discussions: (
+      <PaneScroller key="discussions" memoryKey="discover:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh} column={column}>
+        <DiscussionsSection tab="/" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
+      </PaneScroller>
+    ),
+    activities: <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
+  };
   return (
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
-      title="Discover"
+      // (The website's Feed keeps its own name, the one its side menu and bar give it.)
+      title={WEB_DISCOVER ? 'Feed' : 'Discover'}
       right={
+        // A guest on the website: one quiet way in, as on Community.
+        isGuest && WEB_DISCOVER ? <GuestSignIn /> :
         // The search alone: the bell and the chats stay on Community, the page the app opens on.
         // A finger's 44 around the 23 glyph (it has no neighbour here to crowd).
-        <Pressable accessibilityRole="link" accessibilityLabel={section === 'posts' ? 'Search' : 'Search discussions'} onPress={() => router.push('/search')} hitSlop={11}>
+        <Pressable accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={() => router.push('/search')} hitSlop={11}>
           <Ionicons name="search" size={23} color={colors.text} />
         </Pressable>
       }
     >
       {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other. */}
-      <View style={styles.sectionsColumn}>
+      <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
         {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
-        <View accessibilityRole="tablist" style={styles.sections} onLayout={(e) => { setTabWidth(e.nativeEvent.layout.width / 2); }}>
-          {(['posts', 'discussions'] as const).map((value) => (
-            <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
-              <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[styles.sectionWord, value === 'posts' ? postsWord : threadsWord]}>{value === 'posts' ? 'Posts' : 'Discussions'}</Reanimated.Text>
+        <View accessibilityRole="tablist" style={styles.sections} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
+          {sections.map((value, i) => (
+            // (On the website its word is its label too, as the Feed's top row's words were: what the auto-tester taps; and
+            // the browser is told which one is on show, which accessibilityState alone does not reach there.)
+            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? WORDS[value] : undefined} aria-selected={WEB_DISCOVER ? section === value : undefined} accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
+              <SectionWord value={value} index={i} count={sections.length} base={lineBase} progress={lineProgress} style={styles.sectionWord} />
             </Pressable>
           ))}
           {tabWidth > 0 && <Reanimated.View pointerEvents="none" style={[styles.sectionUnderline, { width: tabWidth }, underline.style]} />}
@@ -150,15 +201,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         fill
         keepMounted
         index={sectionIndex}
-        panes={[
-          // A picture of the tab (a thread's swipe back shows Discussions): Posts is never in sight there, so it is an empty
-          // page, never a second ranking of every post run in the middle of the thread opening.
-          previewSection ? <View key="posts" style={styles.standIn} />
-            : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} paused={section !== 'posts'} preview={false} />,
-          <PaneScroller key="discussions" memoryKey="discover:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh}>
-            <DiscussionsSection tab="/" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
-          </PaneScroller>,
-        ]}
+        panes={sections.map((value) => sectionPanes[value])}
         progress={underline.progress}
         jumpRef={previewSection ? undefined : jumpPages}
         depth={1}
@@ -167,7 +210,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         // A pull held open on the section on show: the page stays put until it lets go.
         blocked={swipeBlocked}
         slideChannel={previewSection ? undefined : '/'}
-        onIndex={(i) => setSection(i === 0 ? 'posts' : 'discussions')}
+        onIndex={(i) => setSection(sections[i] ?? 'posts')}
       />
     </Screen>
   );
@@ -185,3 +228,6 @@ const styleDefinitions = StyleSheet.create({
 
 /** Discover, as a tab of the phone's tab row (TabsPager puts it in the Feed's place), or a picture of it (a thread's swipe back). */
 export const DiscoverTab = asTabRoute<{ previewSection?: string }>(Discover, '/');
+
+/** Discover itself, for the website's Feed tab (WEB_DISCOVER), which is already a tab route (app/(tabs)/index). */
+export const DiscoverPage = Discover;

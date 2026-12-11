@@ -49,6 +49,8 @@ import { Heart } from '@/components/Heart';
 import { MediaPostPage } from '@/components/MediaPostPage';
 import { VerticalPager, type VerticalPagerHandle } from '@/components/VerticalPager';
 import { subscribeReveal, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
+import { DiscoverPage } from '@/features/discover/DiscoverTab';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { LikeButton } from '@/components/LikeButton';
 import { RailSave, RailTap } from '@/components/RailButton';
 import { RailGlyph } from '@/components/RailGlyph';
@@ -2857,6 +2859,9 @@ const FEED_VIEW_AFTER_MS = 450;
 function FeedTab({ scope, previewSection }: { previewSection?: string; scope?: FeedScope } = {}) {
   useSimTrace('Feed');
   if (scope) return <Home scope={scope} previewSection={previewSection} />;
+  // The website's Feed as the iPhone's Discover, with its Activities in front (features/feed/webNewFeed, Dec 6, owner:
+  // "Website should look like new feed"): no For you pages, no group words in a top row, no Feed windows.
+  if (WEB_DISCOVER) return <DiscoverPage previewSection={previewSection} />;
   return <GroupedFeed />;
 }
 

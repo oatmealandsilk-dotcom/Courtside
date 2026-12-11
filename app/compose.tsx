@@ -75,6 +75,8 @@ import { challengeFor } from '@/features/challenge/weekly';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
+import { requestSection } from '@/features/navigation/swipeOrder';
 import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
@@ -123,6 +125,8 @@ const landOnFeed = () => { askDiscoverPosts(); if (router.canDismiss()) goHome()
  */
 const landAfterPost = (post: Parameters<typeof sessionOnly>[0]) => {
   if (DISCOVER && sessionOnly(post)) { askActivity(); goToTab('/discuss'); return; }
+  // (The website's Feed as Discover, WEB_DISCOVER: such a session is in the Feed's own Activities.)
+  if (WEB_DISCOVER && sessionOnly(post)) { requestSection('/', 'activities'); if (router.canDismiss()) goHome(); else router.replace('/(tabs)'); return; }
   landOnFeed();
 };
 /**

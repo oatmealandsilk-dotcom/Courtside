@@ -47,6 +47,40 @@ if (!['now', 'gallery', 'gallery-rollup'].includes(ACTIVITIES_LOOK)) {
   process.exit(2);
 }
 const ACTIVITIES_GALLERY = ACTIVITIES_LOOK === 'gallery' || ACTIVITIES_LOOK === 'gallery-rollup';
+// Which Feed the website ships with (WEB_NEW_FEED in src/features/feed/webNewFeed.ts; Dec 6, owner: "Website should look
+// like new feed"): 'on', the Feed is the iPhone's Discover with Activities in front ("Activities | Posts | Discussions",
+// the gallery's cards, "Your groups" at the top of Posts); 'today', For you's pages with the groups in its top row.
+const WEB_FEED = /WEB_NEW_FEED: 'today' \| 'on' = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/feed/webNewFeed.ts'), 'utf8'))?.[1];
+if (!['today', 'on'].includes(WEB_FEED)) {
+  console.error(`smoke: cannot read WEB_NEW_FEED in src/features/feed/webNewFeed.ts (got ${WEB_FEED})`);
+  process.exit(2);
+}
+const NEW_FEED = WEB_FEED === 'on';
+/** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
+const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
+/** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
+const FEED_COMMENTS = NEW_FEED ? /^Comments(, \d+)?$/ : 'Clip comments';
+/** The Feed's own first section, where the steps after Activities go back to. */
+const FEED_HOME = NEW_FEED ? 'Posts' : 'For you';
+/**
+ * One of the Feed's sections by its word in the row ("Activities", "Posts"). On the new Feed a tapped word slides the
+ * pages across as a swipe does, and a tap that lands while the last slide is still under way can be taken over by it:
+ * so the word is tapped until its section is the one on show and stays so. The old Feed's words switch at once.
+ */
+async function pickFeedSection(page, label, timeout) {
+  if (!NEW_FEED) { await page.tap({ label }, timeout); return; }
+  const on = () => page.eval(`!!document.querySelector('[role="tab"][aria-label="${label}"][aria-selected="true"]')`);
+  for (let i = 0; i < 4; i++) {
+    if (!(await on())) await page.tap({ label }, timeout);
+    await sleep(700);
+    if (await on()) return;
+  }
+  throw new Error(`the Feed's ${label} would not stay on show`);
+}
+/** The Activities list's scroller: the new Feed's section (found by the mark at its head), or the old Feed's own list (its label). */
+const ACTIVITIES_SCROLLER = NEW_FEED
+  ? `(() => { let el = [...document.querySelectorAll('[data-testid="activities-head"]')].find((x) => x.getBoundingClientRect().width > 0); while (el && !(el.scrollHeight > el.clientHeight + 20)) el = el.parentElement; return el; })()`
+  : `[...document.querySelectorAll('[aria-label="Activities"]')].find((el) => el.scrollHeight > el.clientHeight + 20)`;
 
 // ---------------------------------------------------------------------------
 // Options
@@ -1035,18 +1069,20 @@ const STEPS = [
     async run(page) {
       await page.goto('/');
       await page.waitFor({ label: 'CourtSide for iPhone' }, 45000);
-      await page.waitFor({ label: /^Like( clip|\. Hold to see who liked it)$/ }, 45000);
+      await page.waitFor({ label: FEED_LIKE }, 45000);
       await guestShowsOnlyAdults(page);
+      // The new Feed: a guest's has Posts and Discussions (no friends, so no Activities), and Log in at its top.
+      if (NEW_FEED && await page.find({ label: 'Activities' })) throw new Error('a guest’s Feed shows Activities');
     },
     // The tester is an Android phone: the strip says the iPhone app is there and Android is coming,
     // with no "Get the app" button (that is for iPhones and iPads only, Oct 22 sweep item 50).
-    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }],
+    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Log in' }] : [])],
   },
   {
     name: 'guest-like',
     title: 'Guest mode: a like asks to join',
     async run(page) {
-      await page.tap({ label: /^Like( clip|\. Hold to see who liked it)$/ });
+      await page.tap({ label: FEED_LIKE });
       // The plain letter (Nov 28, owner: "i think d is solid"): the clip's author first, then the ask.
       await page.waitFor({ text: ASK_WORDS.like });
       await page.waitFor({ text: ASK_WORDS.likeLine });
@@ -1071,7 +1107,7 @@ const STEPS = [
       if (JOIN_LOOK !== 'plain') return;
       // "We'll bring you straight back here" is true: either button remembers the clip's own page (the Feed
       // keeps no clip in its address), which the app opens once they are in (useShareLanding).
-      await page.tap({ label: /^Like( clip|\. Hold to see who liked it)$/ });
+      await page.tap({ label: FEED_LIKE });
       await page.waitFor({ text: ASK_WORDS.like });
       await page.tap({ label: 'Log in' });
       await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Log in to open the sign-in page');
@@ -1080,7 +1116,7 @@ const STEPS = [
       // Back to the Feed as a guest, with nothing waiting, for the steps after this one.
       await page.call(() => { localStorage.removeItem('courtside-share-target'); });
       await page.goto('/');
-      await page.waitFor({ label: /^Like( clip|\. Hold to see who liked it)$/ }, 45000);
+      await page.waitFor({ label: FEED_LIKE }, 45000);
     },
   },
   // The plain letter over a clip's comments (review, Nov 28). Only while it is the look: X's prompt, rolled back, is as it was.
@@ -1088,7 +1124,7 @@ const STEPS = [
     name: 'guest-comments-ask',
     title: 'Guest mode: a comment asks to join over the comments, and Esc closes only the ask',
     async run(page) {
-      await page.tap({ label: 'Clip comments' });
+      await page.tap({ label: FEED_COMMENTS });
       await page.waitFor({ text: /^Comments( · \d+)?$/ });
       await page.tap({ label: /^Add a comment/ });
       await page.waitFor({ text: /^\S+ posted this\. Join to comment\.$/ });
@@ -1109,7 +1145,7 @@ const STEPS = [
       if (!/^\/post\/[^/?#]+$/.test(back ?? '')) throw new Error(`Log in from the comments did not remember the clip's own page (remembered ${back ?? 'nothing'})`);
       await page.call(() => { localStorage.removeItem('courtside-share-target'); });
       await page.goto('/');
-      await page.waitFor({ label: /^Like( clip|\. Hold to see who liked it)$/ }, 45000);
+      await page.waitFor({ label: FEED_LIKE }, 45000);
     },
   }] : []),
   {
@@ -1389,26 +1425,37 @@ const STEPS = [
     title: 'Feed tab',
     async run(page) {
       await page.tap({ label: 'Feed' });
+      if (NEW_FEED) {
+        // The new Feed (Dec 6): the gallery's cards, never For you's pages (their blurred sides and boxed stats), and
+        // no group words in a top row: the groups are "Your groups" at the top of Posts, as on the iPhone.
+        await page.waitFor({ label: FEED_COMMENTS }, 20000);
+        if (await page.find({ label: 'For you' }) || await page.find({ label: 'Clip comments' })) throw new Error('the website’s Feed still shows For you’s pages');
+        if (await page.find({ label: /^Find or start a group/ })) throw new Error('the website’s Feed still has the groups’ top row');
+      }
     },
-    // The demo is in 2 groups: the top row's "+" (Find groups) must still be on screen (Oct 7).
-    expect: [{ label: 'Clip comments' }, { label: 'For you' }, { label: /^Find or start a group/ }],
+    // The demo is in 2 groups: the top row's "+" (Find groups) must still be on screen (Oct 7); on the new Feed, the
+    // "Your groups" row at the top of Posts.
+    expect: NEW_FEED
+      ? [{ label: 'Activities' }, { label: 'Posts' }, { label: 'Discussions' }, { label: FEED_COMMENTS }, { label: /^Your groups: / }]
+      : [{ label: 'Clip comments' }, { label: 'For you' }, { label: /^Find or start a group/ }],
   },
   {
     // Oct 22 (owner: "You should be able to invite to a group too, also ppl should get notification
     // for that"): the demo's invites wait at the top of the Groups sheet (the Feed's "+"), with Join / Not now.
     name: 'group-invites-sheet',
     title: 'Groups sheet: invites first',
+    // (The new Feed: "Your groups" at the top of Posts opens Groups, invites first, as on the iPhone.)
     async run(page) {
-      await page.tap({ label: /^Find or start a group, 2 invites/ });
+      await page.tap(NEW_FEED ? { label: /^Your groups: / } : { label: /^Find or start a group, 2 invites/ });
     },
     expect: [{ text: 'Invites' }, { label: 'Join Silver Lake sunrise' }, { label: 'Not now, Silver Lake sunrise' }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ label: 'Not now, Silver Lake sunrise' }); },
+    after: async (page) => { await page.tap({ label: NEW_FEED ? 'Go back' : 'Close' }); await page.gone({ label: 'Not now, Silver Lake sunrise' }); },
   },
   {
     name: 'clip-comments',
     title: 'A clip’s comments',
     async run(page) {
-      await page.tap({ label: 'Clip comments' });
+      await page.tap({ label: FEED_COMMENTS });
       // Post one: it settles into the list (Oct 26: a short rise and fade, no coloured flash).
       await page.tap({ label: /^Add a comment/ });
       await page.type('Smoke test: nice rally');
@@ -1428,11 +1475,11 @@ const STEPS = [
     name: 'activities-gallery',
     title: 'Activities: sessions only, a clip full screen and back to the same spot, a photo full screen',
     async run(page) {
-      await page.tap({ label: 'Activities' });
+      await pickFeedSection(page, 'Activities');
       await page.waitFor({ label: /^June's photo/ }, 20000);
       // Scrolled well down first, so a list that started over (back at the top) cannot pass for one that stayed.
       // The list itself (its aria-label; the tab button shares the name but does not scroll).
-      const scrollerOf = `[...document.querySelectorAll('[aria-label="Activities"]')].find((el) => el.scrollHeight > el.clientHeight + 20)`;
+      const scrollerOf = ACTIVITIES_SCROLLER;
       const picked = await page.waitUntil(() => page.eval(`(() => {
         const list = ${scrollerOf};
         if (!list) return false;
@@ -1492,7 +1539,7 @@ const STEPS = [
     },
     expect: [{ label: /^June's photo/ }, { label: 'Save this post', any: true }],
     // Scrolled back up the top row comes back in (it rides away with a scroll down), then For you again for the steps after.
-    after: async (page) => { await page.reveal({ label: /^June's photo/ }); await page.tap({ label: 'For you' }, 20000); await page.waitFor({ label: 'Clip comments' }); },
+    after: async (page) => { await page.reveal({ label: /^June's photo/ }); await pickFeedSection(page, FEED_HOME, 20000); await page.waitFor({ label: FEED_COMMENTS }); },
   }] : []),
   // Only for 'gallery-rollup' (Nov 28, owner: "Gallaty+ friends played"): the demo's friends with a session and no
   // photo (Tomás and Nadia, a few hours ago) are one "who played" row for their day; a tap opens their sessions in
@@ -1502,7 +1549,7 @@ const STEPS = [
     name: 'activities-friends-played',
     title: 'Activities: the friends-played row opens in place, a session in it opens its stats, the row closes',
     async run(page) {
-      await page.tap({ label: 'Activities' });
+      await pickFeedSection(page, 'Activities');
       await page.waitFor({ label: /^June's photo/ }, 20000);
       await page.reveal({ testId: 'who-played' }, 20000);
       const { label } = await page.waitFor({ testId: 'who-played' });
@@ -1533,8 +1580,8 @@ const STEPS = [
       await page.waitFor({ label: `${page.whoPlayed}, show sessions` });
       await page.gone({ testId: 'who-item' }, 10000);
       await page.reveal({ label: /^June's photo/ });
-      await page.tap({ label: 'For you' }, 20000);
-      await page.waitFor({ label: 'Clip comments' });
+      await pickFeedSection(page, FEED_HOME, 20000);
+      await page.waitFor({ label: FEED_COMMENTS });
     },
   }] : []),
   {
@@ -1567,7 +1614,11 @@ const STEPS = [
       if (await page.find({ label: /^Add a comment/ })) throw new Error('the old post page (its "Add a comment" line) still opens from the grid');
       if (await page.find({ label: /^Session stats/ })) throw new Error('the old post page (its boxed stats card) still opens from the grid');
       const turned = await page.call(() => {
-        const dots = [...document.querySelectorAll('[aria-label="Photo 1 of 3"]')].find((el) => el.getBoundingClientRect().height > 0);
+        // The one on screen: the Feed's Posts (built, out of sight under this page) has the same carousel card.
+        const dots = [...document.querySelectorAll('[aria-label="Photo 1 of 3"]')].find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && (el.checkVisibility?.({ visibilityProperty: true }) ?? true);
+        });
         let card = dots?.parentElement ?? null;
         for (let up = 0; card && up < 8; up += 1, card = card.parentElement) {
           const strip = [...card.querySelectorAll('div')].find((el) => el.scrollWidth > el.clientWidth + 10 && /(auto|scroll)/.test(getComputedStyle(el).overflowX));
@@ -1975,7 +2026,7 @@ const STEPS = [
     },
     expect: [{ text: 'Share your session' }, { text: 'Posted. Add it to your story?' }, { label: 'Done' }, { label: 'Share to Instagram Stories' }],
     // Back on the feed (looked for even under a note along the top, such as "How was the hit at …?").
-    after: async (page) => { await page.tap({ label: 'Done' }); await page.gone({ text: 'Share your session' }); await page.waitFor({ label: 'For you', any: true }); },
+    after: async (page) => { await page.tap({ label: 'Done' }); await page.gone({ text: 'Share your session' }); await page.waitFor({ label: FEED_HOME, any: true }); },
   },
   {
     // Oct 22: an invite to a group arrives as a notification ("Mira invited you to Silver Lake sunrise");
@@ -1990,10 +2041,14 @@ const STEPS = [
       await page.gone({ label: 'Join Silver Lake sunrise' });
       await page.tap({ label: 'Go back' });
       await page.tap({ label: 'Feed' });
-      // Its tab is in the top row (scrolled out of sight to the right, past the other two groups).
-      await page.waitUntil(() => page.eval(`!!document.querySelector('[aria-label="Silver Lake sunrise, group feed"]')`), 15000, 'the Silver Lake sunrise tab in the Feed’s top row');
+      // Its tab is in the top row (scrolled out of sight to the right, past the other two groups); on the new Feed, its
+      // name in "Your groups" at the top of Posts.
+      if (NEW_FEED) {
+        await pickFeedSection(page, 'Posts');
+        await page.waitUntil(() => page.eval(`!![...document.querySelectorAll('[aria-label^="Your groups: "]')].some((el) => el.getAttribute('aria-label').includes('Silver Lake sunrise'))`), 15000, 'Silver Lake sunrise in Your groups at the top of Posts');
+      } else await page.waitUntil(() => page.eval(`!!document.querySelector('[aria-label="Silver Lake sunrise, group feed"]')`), 15000, 'the Silver Lake sunrise tab in the Feed’s top row');
     },
-    expect: [{ label: 'For you', any: true }],
+    expect: [{ label: FEED_HOME, any: true }],
   },
   {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
@@ -2117,7 +2172,7 @@ const STEPS = [
       }
       await page.waitFor({ text: 'Find Players' }, 45000);
       await page.tap({ label: 'Feed' });
-      await page.tap({ label: 'Activities' }, 20000);
+      await pickFeedSection(page, 'Activities', 20000);
       // The gallery (Nov 28) opens on pictures: the card sits after the first two items, so it is scrolled to.
       await page.reveal({ label: /^Connect your watch\./ }, 30000);
       // Honest about who sees it: one tap never chooses (migration 193 review).

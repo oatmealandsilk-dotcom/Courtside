@@ -38,6 +38,7 @@ import { useSwipeFollow } from '@/features/feed/swipeFollow';
 import { HOLD_MS, holdFeedTab, requestFeedWindows, useFeedWindowsOn } from '@/features/feed/feedWindows';
 import { FeedHold } from '@/features/feed/FeedHold';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { InkButton } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -139,7 +140,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const activeRoute: string | undefined = state.routes[state.index]?.name;
   // The Feed's windows (features/feed/feedWindows): a hold on the Feed tab, only while on the Feed itself. (Never with
   // Discover in the Feed's place, DISCOVER: no windows, and Apple's bar's press and slide works on every tab.)
-  const onFeedHold = useFeedWindowsOn() && activeRoute === 'index' && feedUnder && !DISCOVER ? holdFeed : undefined;
+  const onFeedHold = useFeedWindowsOn() && activeRoute === 'index' && feedUnder && !DISCOVER_FEED ? holdFeed : undefined;
   // The swipe followed (features/feed/swipeFollow, admins first): the bar's look follows a finger's swipe on the Feed.
   const swipeFollow = useSwipeFollow();
   // The lens under the lit tab (features/navigation/barLens, admins first).

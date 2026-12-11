@@ -20,6 +20,7 @@ import { RECORD_ICON } from '@/features/records/records';
 import { useBelowBanner } from '@/features/messages/bannerSpace';
 import { requestScrollToTop, revealPost } from '@/features/navigation/scrollToTop';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { closed, onWithdraw, useToast, type ToastClosed, type ToastMessage } from '@/lib/toast';
@@ -225,7 +226,7 @@ export function Toast() {
     // (goHome, never '/': that is also the splash screen's address.)
     // (Discover in the Feed's place, DISCOVER: its Posts, where a post just made sits first; a post Posts never shows, a
     // group's or a session without a photo, where it does show: revealPost, as the posting strip and the alert do.)
-    if (toast.href === '/' && DISCOVER && toast.reveal) { goHome(); revealPost(toast.reveal); }
+    if (toast.href === '/' && DISCOVER_FEED && toast.reveal) { goHome(); revealPost(toast.reveal); }
     else if (toast.href === '/') { askDiscoverPosts(); goHome(); requestScrollToTop('/'); }
     else router.push(toast.href as never);
   };

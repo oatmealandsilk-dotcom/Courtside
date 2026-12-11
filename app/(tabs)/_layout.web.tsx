@@ -21,6 +21,7 @@ import { useCurtainDown } from '@/features/feed/warmup';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { nearbyMapSettled } from '@/components/NearbyMap';
 import { colors } from '@/theme';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -75,6 +76,8 @@ function TabsLayoutBody() {
   // be further along than the next stop (the Feed to the map), the way the
   // phone's tab row glides straight to a far tab.
   const slide = useRef<((direction: 1 | -1) => boolean) | null>(null);
+  // Signed out (guest mode): read by the swipe's destination below.
+  const guestRef = useRef(false);
   const asked = useRef<PageSlide | null>(null);
   useEffect(() => listenForSlides(TABS_SLIDE, (wanted) => {
     asked.current = wanted;
@@ -85,7 +88,11 @@ function TabsLayoutBody() {
   const destination = (direction: 1 | -1) => {
     const wanted = asked.current;
     if (wanted && wanted.direction === direction) return wanted.to;
-    return swipeDestination(pathname, pathname === "/discuss" || pathname === "/profile" ? shownSection(pathname) ?? params.section : params.section, direction);
+    // (The Feed has sections of its own when it is Discover, WEB_DISCOVER: Activities, Posts, Discussions; a guest's has
+    // no Activities, so a swipe that would land there goes on past it.)
+    const next = swipeDestination(pathname, pathname === "/discuss" || pathname === "/profile" || (WEB_DISCOVER && pathname === "/") ? shownSection(pathname) ?? params.section : params.section, direction);
+    if (WEB_DISCOVER && guestRef.current && next?.pathname === '/' && next.section === 'activities') return direction === 1 ? { pathname: '/', section: 'posts' } : swipeDestination('/', 'activities', -1);
+    return next;
   };
   const swipe = (direction: 1 | -1) => {
     const next = destination(direction);
@@ -125,6 +132,7 @@ function TabsLayoutBody() {
     if (i >= 0) lensLand(i);
   };
   const { ready, currentUserId, remoteLoaded, snapshotShown, isGuest } = useApp();
+  guestRef.current = isGuest;
   // Whether "Want this to log itself next time?" may follow a session logged by hand (afterLogConnect).
   useAfterLogConnectWatch();
   const { isPhone } = useResponsive();
@@ -202,7 +210,8 @@ function TabsLayoutBody() {
       // Home slid in under a finger is a picture of the feed, not the feed:
       // its clip shows its cover and starts only once you have arrived (a
       // second, live copy played with sound before you got there).
-      if (next.pathname === '/') return <TabFocus active={false}><Home/></TabFocus>;
+      // (The Feed as Discover, WEB_DISCOVER: a picture of the section it lands on.)
+      if (next.pathname === '/') return <TabFocus active={false}>{WEB_DISCOVER ? <Home previewSection={next.section || 'posts'}/> : <Home/>}</TabFocus>;
       if (next.pathname === '/discuss') return <Discuss previewSection={next.section}/>;
       if (next.pathname === '/coaches') return <Coaches/>;
       return <Profile previewSection={next.section}/>;

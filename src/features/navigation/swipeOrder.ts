@@ -1,4 +1,5 @@
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
 
 /**
  * Every page a sideways swipe stops at, left to right: Community's two
@@ -18,6 +19,16 @@ const PROFILE_STOPS = [
  */
 export const SWIPE_STOPS: readonly { pathname: string; section: string }[] = DISCOVER ? [
   { pathname: '/discuss', section: 'players' },
+  { pathname: '/', section: 'posts' },
+  { pathname: '/', section: 'discussions' },
+  { pathname: '/coaches', section: '' },
+  ...PROFILE_STOPS,
+] : WEB_DISCOVER ? [
+  // The website with its Feed as Discover (features/feed/webNewFeed): Community's two, then the Feed's three (a guest's
+  // Feed has no Activities: a swipe that would land there lands on its Posts).
+  { pathname: '/discuss', section: 'players' },
+  { pathname: '/discuss', section: 'discussions' },
+  { pathname: '/', section: 'activities' },
   { pathname: '/', section: 'posts' },
   { pathname: '/', section: 'discussions' },
   { pathname: '/coaches', section: '' },
