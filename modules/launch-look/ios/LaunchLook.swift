@@ -372,14 +372,31 @@ final class LaunchLook: NSObject {
 
   // MARK: The root behind the app
 
-  /// The app's windows and their root views white again once the app is up (LaunchLookModule.whiteRoot); nothing saved.
+  /// The app's own window and its root view white again once the app is up (LaunchLookModule.whiteRoot); nothing saved.
+  ///
+  /// Only the window the app made (the app delegate's, or the scene delegate's: Expo's ExpoAppSceneDelegate
+  /// since Oct 29), never every window in the scene. UIKit keeps windows of its own there too, above the
+  /// app's: UITextEffectsWindow (the keyboard's and text menus' layer) is see-through and covers the whole
+  /// screen. On an iPad (and an iPhone with a keyboard attached) it already exists at launch, and painting
+  /// it and its root view white hid the entire app behind a blank white screen (build 30, App Review on an
+  /// iPad Air, Dec 10). A plain UIWindow is the fallback, for an app delegate or scene delegate that keeps none.
   static func whiteRoot() {
     dispatchPrecondition(condition: .onQueue(.main))
     var windows: [UIWindow] = []
     if let window = UIApplication.shared.delegate?.window ?? nil { windows.append(window) }
+    var scenes: [UIWindowScene] = []
     for scene in UIApplication.shared.connectedScenes {
-      if let scene = scene as? UIWindowScene {
-        for window in scene.windows where !windows.contains(window) { windows.append(window) }
+      guard let scene = scene as? UIWindowScene else { continue }
+      scenes.append(scene)
+      if let window = (scene.delegate as? UIWindowSceneDelegate)?.window ?? nil, !windows.contains(window) {
+        windows.append(window)
+      }
+    }
+    if windows.isEmpty {
+      for scene in scenes {
+        for window in scene.windows where type(of: window) == UIWindow.self && !windows.contains(window) {
+          windows.append(window)
+        }
       }
     }
     for window in windows {
