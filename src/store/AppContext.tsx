@@ -35,7 +35,7 @@ import { comingBack } from '@/store/comingBack';
 import { Doing, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
+import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
@@ -3647,7 +3647,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // again", or the saved copy stays up), never a new account, and never a half-empty load opened as
           // real: one that ran signed out would read your blocks and mutes as none and could save that back
           // (found in review, Oct 20). The reload on the next token refresh picks it up.
-          if (attempt >= 3) throw e;
+          // Given up for want of an answer (lib/supabase's 30 seconds): two tries of those are a minute on the bare logo,
+          // so "Try again" comes then rather than after four.
+          if (attempt >= (gaveUpWaiting(e) ? 1 : 3)) throw e;
           await new Promise((r) => setTimeout(r, 700 * 2 ** attempt));
         }
       }

@@ -15,7 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { isAuthRetryableFetchError, type Session as AuthSession, type User as AuthUser } from '@supabase/supabase-js';
-import { ANDROID_OAUTH_KEY, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
+import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
 import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
@@ -1275,6 +1275,18 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return { data: out, error: null };
 }
 
+/**
+ * Something the opening load can do without, asked by calling one of the database's functions, which the limit on reads
+ * leaves alone (lib/supabase): with no answer by then it counts as not read, rather than holding up everything else.
+ */
+function inTime<T>(ask: PromiseLike<T | undefined>): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(undefined), READ_LIMIT_MS);
+    const done = (got: T | undefined) => { clearTimeout(t); resolve(got); };
+    ask.then(done, () => done(undefined));
+  });
+}
+
 /** The open-hits list: the first this many by start time, anywhere. */
 const HITS_CAP = 100;
 /**
@@ -1327,7 +1339,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     .limit(MESSAGE_PAGE, { referencedTable: 'messages' });
   const chatsLoad = (async () => {
     const now = await chatList(MEMBERS_NOW);
-    if (!now.error) return now;
+    // (No answer at all says nothing about what the database has: asking again in older words would only wait as long again.)
+    if (!now.error || now.status === 0) return now;
     const before141 = await chatList(MEMBERS_BEFORE_141);
     return before141.error ? chatList(MEMBERS_BEFORE_54) : before141;
   })();
@@ -1340,10 +1353,10 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   // gives undefined, and search works as it always has. Only the standard
   // app does this: their profile row still reaches you (see useFindable).
   const blockedMeLoad = missingThisSession.has('blocked_me') ? Promise.resolve(undefined)
-    : db.rpc('blocked_me').then(({ data, error }) => {
+    : inTime(db.rpc('blocked_me').then(({ data, error }) => {
       if (error && missingFunction(error)) missingThisSession.add('blocked_me');
       return error || !Array.isArray(data) ? undefined : blockedMeIdsOf(data);
-    }, () => undefined);
+    }, () => undefined));
   // Your own town position, the only one the app uses (map, distances):
   // my_city_at() (migration 118); on a database without it, your own row.
   // Undefined when it could not be read: then the app goes by the town's name.
@@ -1358,8 +1371,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   };
   // Tournament plans you may see (migration 123): yours, and those of people
   // you follow who follow you back.
-  const plansLoad = fetchPlans();
-  const cityLoad = (async (): Promise<CityAt | undefined> => {
+  const plansLoad = inTime(fetchPlans());
+  const cityLoad = inTime((async (): Promise<CityAt | undefined> => {
     if (missingThisSession.has('my_city_at')) return ownRow();
     try {
       const { data, error } = await db.rpc('my_city_at');
@@ -1371,7 +1384,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     } catch {
       return undefined;
     }
-  })();
+  })());
   // Streaks of 3 days or more that may still be running (migration 134), for
   // the flame beside names: only the number and its last day ever come.
   const streaksLoad = fetchStreaks();
@@ -1459,7 +1472,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const listed = toConversations(me, convRows, messageRows, toMutes(prefRows.error ? [] : prefRows.data), heldMessages);
   const dm = heldMessages.size ? { ...listed, messages: listed.messages.map((m) => (heldMessages.has(m.id) && m.senderId !== me ? { ...m, hiddenByWords: true } : m)) } : listed;
   if (requests.error) console.warn('[remote] follow requests table missing; run the pending migrations', requests.error.message);
-  const stories = storiesTry.error ? await storiesPlain() : storiesTry;
+  const stories = storiesTry.error && storiesTry.status !== 0 ? await storiesPlain() : storiesTry;
   if (storiesTry.error) console.warn('[remote] hit likes/comments tables missing; run the pending migrations', storiesTry.error.message);
   for (const result of [profiles, posts, stories, follows]) if (result.error) throw result.error;
   await commentHolds;
