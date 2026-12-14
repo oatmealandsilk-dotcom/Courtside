@@ -67,7 +67,8 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
   const healthKnown = !!healthIsReal || isDemo(user.id);
 
   const settled = count === WEEKS_SHOWN;
-  const numbers = settled && !waiting ? lineNumbers(user) : [];
+  // For someone new, from their first match on.
+  const numbers = (settled || user.stats.matchesPlayed > 0) && !waiting ? lineNumbers(user) : [];
   // A tag to answer or a session to log from before these weeks, which no dot on the calendar can say.
   const { usersById } = days;
   const older = useMemo(() => olderWords(waitingBefore(things, shown[0]), today, (id) => firstName(usersById.get(id)?.name ?? '')), [things, shown, today, usersById]);
@@ -83,7 +84,8 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
           title={daysTitle(counts)}
           parts={waiting ? [] : keyParts(counts, count, lastOnCourt(things), today)}
           tones={tones}
-          onSeeAll={settled || counts.days > 1 ? go('/your-days') : undefined}
+          // There as soon as anything is on your log or waits for you: it is the way to Your sessions.
+          onSeeAll={settled || things.size ? go('/your-days') : undefined}
         />
       </View>
       <WeekLetters />
