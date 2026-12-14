@@ -14,21 +14,23 @@ import { firstOf, oneWord } from './words';
 
 const FACE = 72;
 const APART = 20;
-/** A first name may run a little past its face on both sides before it is cut. */
+/** A first name may run a little past its face on both sides before it is cut: each coach's place is this much wider than the face. */
 const SPILL = 8;
+const WIDE = FACE + SPILL * 2;
 
 export interface CoachFace { coach: Coach; user: User | undefined }
 
 const keyOf = (f: CoachFace) => f.coach.id;
-const place = (_: unknown, index: number) => ({ length: FACE + APART, offset: spacing.lg + (FACE + APART) * index, index });
+const place = (_: unknown, index: number) => ({ length: FACE + APART, offset: spacing.lg - SPILL + (FACE + APART) * index, index });
 const hold = () => lockPageSwipe(true);
 const letGo = () => lockPageSwipe(false);
 
 /**
  * The coaches as faces, first thing on the page: who, and the one thing they are for. Slides sideways from the page's
  * edge when they do not all fit (a finger on it never turns the tab), and only the faces near the screen are drawn.
+ * `below`: there is a row over them.
  */
-export const Faces = React.memo(function Faces({ faces }: { faces: CoachFace[] }) {
+export const Faces = React.memo(function Faces({ faces, below }: { faces: CoachFace[]; below: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   // Taken away under a finger (signed out): the page swipe is not left locked.
   useEffect(() => letGo, []);
@@ -48,7 +50,7 @@ export const Faces = React.memo(function Faces({ faces }: { faces: CoachFace[] }
       onTouchCancel={letGo}
       showsHorizontalScrollIndicator={false}
       style={styles.rail}
-      contentContainerStyle={styles.row}
+      contentContainerStyle={below ? styles.rowBelow : styles.row}
     />
   );
 });
@@ -73,9 +75,10 @@ const Face = React.memo(function Face({ coach, user }: CoachFace) {
 
 const styleDefinitions = StyleSheet.create({
   rail: { flexGrow: 0, marginHorizontal: -spacing.lg },
-  row: { paddingTop: spacing.sm, paddingLeft: spacing.lg },
-  face: { width: FACE, marginRight: APART },
+  row: { paddingTop: spacing.sm, paddingLeft: spacing.lg - SPILL },
+  rowBelow: { paddingTop: 20, paddingLeft: spacing.lg - SPILL },
+  face: { width: WIDE, marginRight: APART - SPILL * 2, alignItems: 'center' },
   pressed: { opacity: PRESS_DIM },
-  name: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text, textAlign: 'center', marginTop: 6, marginHorizontal: -SPILL },
-  word: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginHorizontal: -SPILL },
+  name: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text, textAlign: 'center', marginTop: 6, maxWidth: WIDE },
+  word: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', maxWidth: WIDE },
 });

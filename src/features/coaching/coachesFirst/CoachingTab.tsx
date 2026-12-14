@@ -81,7 +81,7 @@ export function CoachingTab() {
       {waiting ? <Places /> : (
         <>
           {top}
-          {faces.length ? <Faces faces={faces} /> : null}
+          {faces.length ? <Faces faces={faces} below={!!top} /> : null}
           <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />
           {aiCoachOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
