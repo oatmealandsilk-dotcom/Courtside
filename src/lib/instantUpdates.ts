@@ -24,7 +24,13 @@ const QUIET_AFTER_POST_MS = 2 * 60_000;
  * the Google sheet was open threw away a new player's sign-in, and they had
  * to start again from the welcome page (Oct 1).
  */
-const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log', '/first-move', '/compose', '/ask', '/hit', '/edit-post', '/edit-profile', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/comments', '/session-stats', '/who-played', '/health-share', '/ask-coach', '/coach-apply', '/pick-location', '/tennis-sheet', '/edit-gear'];
+const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log', '/first-move', '/compose', '/ask', '/hit', '/edit-post', '/edit-profile', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/comments', '/session-stats', '/who-played', '/health-share', '/ask-coach', '/coach-apply', '/pick-location', '/tennis-sheet', '/edit-gear', '/coach-studio', '/ai-coach', '/review-request', '/take-down', '/group-form', '/hidden-words'];
+/**
+ * The same for pages with whose or which in their address: a chat, a thread or a coach's question being answered, an
+ * answer to a booking, a review of a coach, a comment on a hit. (A coach typed half an answer, left to look at a video,
+ * and came back to a restarted app with it gone; Dec 14 sweep.)
+ */
+const BUSY_UNDER = ['/messages/', '/question/', '/coach-question/', '/coach-request/', '/coach/', '/hits/'];
 
 /**
  * Whether a restart now would throw something away: a post or Instant still
@@ -35,7 +41,7 @@ const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log
  */
 function busy(): boolean {
   const page = crashScreen();
-  return anyUploading() || waitingToRetry() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || page.startsWith('/messages/');
+  return anyUploading() || waitingToRetry() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || BUSY_UNDER.some((under) => page.startsWith(under));
 }
 
 /**
