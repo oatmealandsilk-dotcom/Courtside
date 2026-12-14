@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Field, Screen } from '@/components/ui';
-import { goBack } from '@/lib/goBack';
+import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
@@ -24,14 +24,20 @@ export default function EditGear() {
     const g = currentUser.profile.gear;
     setRacket(g?.racket ?? ''); setStrings(g?.strings ?? ''); setTension(g?.tension ?? ''); setShoes(g?.shoes ?? '');
   }, [currentUser]);
+  const tidy = (v: string) => v.trim().slice(0, 80) || undefined;
+  // Typed and not saved: going back asks first (AskBeforeLeaving), except as Save itself goes back.
+  const leaving = useRef(false);
+  const unsaved = !!currentUser && filled.current && ([[racket, gear?.racket], [strings, gear?.strings], [tension, gear?.tension], [shoes, gear?.shoes]] as const)
+    .some(([now, was]) => (tidy(now) ?? '') !== (tidy(was ?? '') ?? ''));
   const save = () => {
-    const tidy = (v: string) => v.trim().slice(0, 80) || undefined;
+    leaving.current = true;
     actions.updateProfile({ gear: { racket: tidy(racket), strings: tidy(strings), tension: tidy(tension), shoes: tidy(shoes) } });
     goBack('/profile-details');
   };
   return (
     <Screen title="Gear bag" compactTitle onBack={() => goBack('/profile-details')}>
       <View style={styles.body}>
+        {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
         <Text style={styles.lead}>Shows on your Tennis profile. Fill in what you like; blanks stay hidden.</Text>
         <Field label="Racket" value={racket} onChangeText={setRacket} autoCapitalize="words" />
         <View style={styles.pair}>

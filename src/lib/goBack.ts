@@ -1,4 +1,8 @@
+import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
+import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
+import { usePreventRemove } from 'expo-router/build/react-navigation/core/usePreventRemove';
+import { useScopedConfirm } from '@/lib/confirm';
 import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
 
 /**
@@ -153,4 +157,37 @@ export function goBack(fallback: Href = HOME) {
   if (router.canGoBack()) router.back();
   // '/' is the splash screen's address too (see HOME): Home is meant.
   else router.replace(fallback === '/' ? HOME : fallback);
+}
+
+/**
+ * "Discard changes?" before an edit page with something typed and not saved goes away, whichever way it is left: its back
+ * arrow, the iPhone's edge swipe, Android's or the browser's Back, a tap on a tab. Keep editing (or a tap outside) leaves
+ * everything as it was; Discard carries on to wherever that tap was going.
+ *
+ * Drawn only while there is something to lose (`{unsaved ? <AskBeforeLeaving … /> : null}`), never with the page: telling the
+ * stack of pages about it redraws the stack, which a page sliding in must not wait for. `saved` is set true just before the
+ * page saves and goes back, so leaving after Save asks nothing.
+ */
+export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
+  const navigation = useNavigation();
+  const ask = useScopedConfirm();
+  usePreventRemove(true, ({ data }) => {
+    if (saved.current) { navigation.dispatch(data.action); return; }
+    // The browser has already moved its address back when it asks: put it forward again, so the address is this page's
+    // while the question is up and if the answer is Keep editing.
+    const browserBack = Platform.OS === 'web' && data.action.type === 'RESET';
+    if (browserBack) window.history.go(1);
+    ask({
+      title: 'Discard changes?',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      destructive: true,
+      onConfirm: () => {
+        saved.current = true;
+        if (browserBack) goBack();
+        else navigation.dispatch(data.action);
+      },
+    });
+  });
+  return null;
 }
