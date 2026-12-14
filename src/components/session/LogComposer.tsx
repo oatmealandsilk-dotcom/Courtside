@@ -12,7 +12,7 @@ import { PreparingRing } from '@/components/PreparingRing';
 import type { ID, Post, SessionDetail, User } from '@/data/types';
 import { GalleryCardPreview } from '@/features/activity/feedLooks/ActivitiesList';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { buttonShape, colors, font, lift, spacing, withAlpha } from '@/theme';
+import { TextScale, buttonShape, colors, font, lift, spacing, withAlpha } from '@/theme';
 import { SessionCard, type CardPerson } from './SessionCard';
 import { CountUp } from './CountUp';
 import { DrawnTick } from './DrawnTick';
@@ -48,7 +48,7 @@ export function useLogSizes() {
  * its way (opened cold from an alert), a waiting card stands in, and the
  * tiles wait.
  */
-export function LogComposerTop({ session, people, hidden, waiting, media, preparing, prepDone, onPhoto, onClip, onEdit, onRemove, error, preview, replay = 0 }: {
+export function LogComposerTop({ session, people, hidden, waiting, media, preparing, prepDone, onPhoto, onClip, onEdit, onRemove, onAddMore, adding = false, error, preview, replay = 0 }: {
   session: SessionDetail | null;
   people?: CardPerson[];
   hidden: ID[];
@@ -60,6 +60,10 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
   onClip: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  /** A photo that can have more beside it (Dec 14): "Add more photos" in the picture's other corner. Left out, there is none. */
+  onAddMore?: () => void;
+  /** The photos just picked are still being got ready: the app's ring turns in place of its +. */
+  adding?: boolean;
   error?: string;
   /** The post as it will go up (with a picture), and who posts it. */
   preview: { post: Post | null; author?: User };
@@ -88,6 +92,16 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
             <Ionicons name="close" size={16} color={colors.onMedia} />
           </Pressable>
         </View>
+        {onAddMore && media.kind === 'photo' ? (
+          <View style={[styles.tools, styles.toolsLeft]} pointerEvents="box-none">
+            <Pressable accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={onAddMore} style={({ pressed }) => [styles.toolRoom, pressed && styles.pressed]}>
+              <View style={[styles.tool, styles.toolWords]}>
+                {adding ? <PreparingRing size={17} /> : <Ionicons name="add" size={17} color={colors.onMedia} />}
+                <Text style={styles.toolText} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Add more photos</Text>
+              </View>
+            </Pressable>
+          </View>
+        ) : null}
       </>
     );
     return (
@@ -266,6 +280,10 @@ const styleDefinitions = StyleSheet.create({
   toolsRight: { right: spacing.md },
   toolsLeft: { left: spacing.md },
   tool: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
+  // The one with words ("Add more photos"): the same dark glass, as long as its words, inside a finger's 44.
+  toolRoom: { padding: 6, margin: -6 },
+  toolWords: { width: 'auto', flexDirection: 'row', gap: 4, paddingLeft: 9, paddingRight: 13 },
+  toolText: { ...font('600'), fontSize: 13, color: colors.onMedia },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 26, paddingHorizontal: 16 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
   dockRow: { flexDirection: 'row', gap: 10 },

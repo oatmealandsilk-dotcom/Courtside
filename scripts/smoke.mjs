@@ -56,6 +56,13 @@ if (!['today', 'on'].includes(WEB_FEED)) {
   process.exit(2);
 }
 const NEW_FEED = WEB_FEED === 'on';
+// Several photos on a session's post too, with "Add more photos" from the first one on (SEVERAL_PHOTOS_EVERYWHERE in
+// src/features/compose/carousel.ts; Dec 14): the step that makes such a post runs only while it is on.
+const SEVERAL_PHOTOS = /SEVERAL_PHOTOS_EVERYWHERE: boolean = (true|false)/.exec(fs.readFileSync(path.join(ROOT, 'src/features/compose/carousel.ts'), 'utf8'))?.[1];
+if (!SEVERAL_PHOTOS) {
+  console.error('smoke: cannot read SEVERAL_PHOTOS_EVERYWHERE in src/features/compose/carousel.ts');
+  process.exit(2);
+}
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -715,6 +722,21 @@ class Page {
     log('tap', describe(spec), `@${Math.round(at.x)},${Math.round(at.y)}`);
     await this.tapAt(at.x, at.y);
     return at;
+  }
+  /** Picks these files in the file box that `open` brings up, as a person would (Chrome hands the box to the tester instead of showing it). */
+  async chooseFiles(files, open) {
+    let box = null;
+    const stop = this.cdp.on(({ sessionId, method, params }) => { if (sessionId === this.sessionId && method === 'Page.fileChooserOpened') box = params; });
+    await this.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    try {
+      await open();
+      await this.waitUntil(() => box, TIMEOUT, 'the file box to open');
+      log('choose', files.length, 'file(s)');
+      await this.send('DOM.setFileInputFiles', { files, backendNodeId: box.backendNodeId });
+    } finally {
+      stop();
+      await this.send('Page.setInterceptFileChooserDialog', { enabled: false });
+    }
   }
   /** A press held down (a long-press), for the menus that open on a hold. */
   async hold(spec, ms = 900, timeout) {
@@ -2057,6 +2079,40 @@ const STEPS = [
     },
     expect: [{ label: FEED_HOME, any: true }],
   },
+  // Dec 14 (owner: "you should be able to post multiple photos like Instagram carousel"): a watch's session posted with
+  // two photos, the second added with the "Add more photos" that comes with the first, and both there to swipe in
+  // Activities. The photos are two pictures of the app itself, taken on the spot (the repo carries no image files).
+  // After the group's invite above, since it adds a post (and its "Your post is live" over that invite); the next step starts afresh.
+  ...(SEVERAL_PHOTOS === 'true' && ACTIVITIES_GALLERY ? [{
+    name: 'session-two-photos',
+    title: 'Post a session with two photos, one added after the other',
+    async run(page) {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'courtside-smoke-photos-'));
+      try {
+        const [first, second] = ['first.png', 'second.png'].map((name) => path.join(folder, name));
+        await page.screenshot(first);
+        await page.tap({ label: 'Profile' });
+        await page.tap({ label: /tennis profile\./ });
+        await page.reveal({ label: 'See all your sessions' });
+        await page.screenshot(second);
+        await page.tap({ label: 'See all your sessions' });
+        await page.reveal({ label: /^Log it: / });
+        await page.tap({ label: /^Log it: / });
+        await page.tap({ label: 'Add a photo' });
+        await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
+        await page.tap({ text: 'Next' });
+        await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
+        await page.waitFor({ text: '2 photos · swipes like a carousel' });
+        await page.tap({ css: '[aria-label="Post session"]:not([aria-disabled="true"])' });
+        await page.tap({ label: 'Done' });
+        await page.gone({ text: 'Share your session' });
+      } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+      await pickFeedSection(page, 'Activities');
+    },
+    expect: [{ label: 'Photo 1 of 2', any: true }, { label: /^Alex's photo, .+, 2 photos/ }],
+  }] : []),
   {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
     // take away"): setup's second page asks "How did you find CourtSide?" as one optional row of

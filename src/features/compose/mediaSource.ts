@@ -64,10 +64,11 @@ export async function fromSource(source: MediaSource, selection: 'video' | 'phot
 }
 
 /**
- * The same as fromSource, for a plain post that can be a carousel (Oct 15):
- * the library allows up to `limit` at once, the camera still takes one. The
- * answer is always a list, in the order picked. Only "Create a post" uses
- * this; clips, session logs and challenge entries keep fromSource.
+ * The same as fromSource, for a post that can be a carousel (Oct 15): the
+ * library allows up to `limit` at once, the camera still takes one. The
+ * answer is always a list, in the order picked. "Create a post" uses this
+ * and, since Dec 14 (SEVERAL_PHOTOS_EVERYWHERE), a session's post; clips and
+ * challenge entries keep fromSource.
  */
 export async function fromSourceMany(source: Exclude<MediaSource, 'trim'>, selection: 'photo' | 'all', limit: number): Promise<PickedMedia[] | null> {
   if (source !== 'library') {

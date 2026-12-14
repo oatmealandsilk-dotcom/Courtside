@@ -926,7 +926,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
           onAccessibilityAction={onPictureAction}
           style={StyleSheet.absoluteFill}
         >
-          <Media post={post} stand={stand} onPage={photos ? setPage : undefined} turnRef={photos ? turnRef : undefined} />
+          {/* (The New post page's preview is never swiped: there the cover stays one still picture, so it does not blink as photos are added.) */}
+          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} turnRef={photos ? turnRef : undefined} />
           <Bloom token={bloom} />
         </Pressable>
       )}

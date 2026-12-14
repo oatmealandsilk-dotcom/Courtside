@@ -14,7 +14,7 @@ import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, runOnJS, use
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
-import { CAROUSEL_MAX } from '@/features/compose/carousel';
+import { CAROUSEL_MAX, SEVERAL_PHOTOS_EVERYWHERE } from '@/features/compose/carousel';
 import { CarouselStrip } from '@/components/CarouselStrip';
 import { MediaEditor, type EditedMedia } from '@/components/MediaEditor';
 import { takePendingShot } from '@/features/compose/pendingShot';
@@ -428,10 +428,13 @@ function Compose() {
   const [picked, setPicked] = useState<PickedMedia | null>(null);
   // A carousel (Oct 15, owner: "select multiple photos, just posts though"):
   // the photos after the cover, in order. `media` and `picked` stay the cover,
-  // so with one photo nothing here is any different from before. Only a plain
-  // "Create a post" ever fills it; never a clip, a session's post, a
-  // challenge entry, a story or an Instant.
+  // so with one photo nothing here is any different from before. A plain post
+  // fills it and, since Dec 14 (SEVERAL_PHOTOS_EVERYWHERE), a session's post
+  // too; never a clip, a challenge entry, a story or an Instant.
   const [album, setAlbum] = useState<PickedMedia[]>([]);
+  // What goes up with the post: every photo in order, the cover first (it is still imageUrl and the thumbnail). Left out with one.
+  const photoList = mode === 'post' && media?.kind === 'photo' && media.uri && album.length
+    ? [media.uri, ...album.map((a) => a.uri).filter((u): u is string => !!u)] : undefined;
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
   // What the edit step decided: where a clip starts and stops, how fast and how loud it plays, and its crop.
   const [edit, setEdit] = useState<Pick<EditedMedia, 'trimStart' | 'trimEnd' | 'muted' | 'volume' | 'speed' | 'crop' | 'coverAt'>>({});
@@ -715,6 +718,7 @@ function Compose() {
     id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' ? 'clip' : 'note', createdAt: previewAt, body: logBody,
     orientation, trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
     imageUrl: media.kind === 'photo' ? media.uri : undefined,
+    imageUrls: photoList,
     videoUrl: media.kind === 'video' ? media.uri : undefined,
     thumbnailUrl: media.thumbnailUrl ?? (media.kind === 'photo' ? media.uri : undefined),
     mediaLabel: media.label,
@@ -997,7 +1001,7 @@ function Compose() {
     if (!added) { void runJustLog(); return; }
     confirm({
       title: 'Save privately?',
-      message: media?.kind === 'video' ? 'Your caption and clip won’t be posted.' : media ? 'Your caption and photo won’t be posted.' : 'Your caption won’t be posted.',
+      message: media?.kind === 'video' ? 'Your caption and clip won’t be posted.' : media ? `Your caption and ${photoList ? 'photos' : 'photo'} won’t be posted.` : 'Your caption won’t be posted.',
       confirmLabel: 'Save',
       onConfirm: () => { void runJustLog(); },
     });
@@ -1093,6 +1097,7 @@ function Compose() {
         featureOk: stats || groupPost ? false : featureOk ? undefined : false,
         groupId: shareTo ?? undefined,
         imageUrl: media?.kind === 'photo' ? media.uri : undefined,
+        imageUrls: photoList,
         videoUrl: media?.kind === 'video' ? media.uri : undefined,
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
@@ -1130,9 +1135,7 @@ function Compose() {
       featureOk: stats || groupPost ? false : featureOk ? undefined : false,
       groupId: shareTo ?? undefined,
       imageUrl: media?.kind === 'photo' ? media.uri : undefined,
-      // A carousel's photos in order, the cover first; the cover is still imageUrl and the thumbnail.
-      imageUrls: mode === 'post' && media?.kind === 'photo' && media.uri && album.length
-        ? [media.uri, ...album.map((a) => a.uri).filter((u): u is string => !!u)] : undefined,
+      imageUrls: photoList,
       videoUrl: media?.kind === 'video' ? media.uri : undefined,
       mediaLabel: media?.label,
       thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
@@ -1212,6 +1215,7 @@ function Compose() {
         court: adult && location.trim() && court ? court : undefined,
         featureOk: false,
         imageUrl: media?.kind === 'photo' ? media.uri : undefined,
+        imageUrls: photoList,
         videoUrl: media?.kind === 'video' ? media.uri : undefined,
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
@@ -1276,10 +1280,10 @@ function Compose() {
   // challenge opens the library by itself would otherwise ask for a second.
   const picking = useRef(false);
   /**
-   * Several picked at once for a plain post: one is today's post, photo or
-   * video. Several are a carousel of their photos, the first the cover; a
-   * video among them is left out and said so (a video stays a post of its
-   * own, as on Instagram).
+   * Several picked at once for a post (a plain one or a session's): one is
+   * today's post, photo or video. Several are a carousel of their photos, the
+   * first the cover; a video among them is left out and said so (a video stays
+   * a post of its own, as on Instagram).
    */
   const pickMany = (list: PickedMedia[]) => {
     if (list.length === 1) { pick(list[0]); return; }
@@ -1293,7 +1297,8 @@ function Compose() {
     if (index === 0) {
       const [next, ...rest] = album;
       if (!next) return;
-      setMedia(next);
+      // Its own copy, so the editor knows it as one already chosen: Back there keeps it (a fresh pick's Back drops it).
+      setMedia({ ...next });
       setPicked(next);
       setOrientation(next.orientation ?? 'portrait');
       setEdit({});
@@ -1302,10 +1307,16 @@ function Compose() {
     }
     setAlbum((was) => was.filter((_, k) => k !== index - 1));
   };
-  // Its +: straight to your photos (photos only) for as many as are left of the ten.
+  // Its +: straight to your photos (photos only) for as many as are left of the ten. On a phone, one library at a
+  // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); a
+  // browser's file box holds the page by itself and converts nothing.
+  const [adding, setAdding] = useState(false);
   const addPhotos = () => {
     const room = CAROUSEL_MAX - 1 - album.length;
-    if (room <= 0) return;
+    const phone = Platform.OS !== 'web';
+    if (room <= 0 || (phone && picking.current)) return;
+    if (phone) picking.current = true;
+    const hold = phone ? setTimeout(() => setAdding(true), 600) : null;
     pickPostMedia(room, { photosOnly: true })
       .then((list) => {
         const photos = (list ?? []).filter((m) => m.kind === 'photo' && !!m.uri);
@@ -1313,12 +1324,18 @@ function Compose() {
         photos.forEach(addToBank);
         setAlbum((was) => [...was, ...photos].slice(0, CAROUSEL_MAX - 1));
       })
-      .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }));
+      .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
+      .finally(() => {
+        if (!hold) return;
+        clearTimeout(hold);
+        picking.current = false;
+        setAdding(false);
+      });
   };
   // Where from first: "Take photo", "Record video" or "Choose from library" (see askMediaSource).
   // `many` is only ever set by "Create a post" (and its own way back to the
-  // library), never read from `mode`, which is set in the same tap and so
-  // not yet changed when this runs.
+  // library) and, since Dec 14, by a session's post; never read from `mode`,
+  // which is set in the same tap and so not yet changed when this runs.
   const openDevice = (selection: 'video' | 'photo' | 'all', many = false) => askMediaSource(selection, (source) => { void fetchMedia(selection, source, many); });
   const fetchMedia = async (selection: 'video' | 'photo' | 'all', source: MediaSource = 'library', many = false) => {
     if (picking.current) return;
@@ -1470,7 +1487,7 @@ function Compose() {
     const editBack = () => {
       // A session's photo is optional: back drops a fresh pick and returns to the post. Back from
       // "Trim or edit" on one already chosen (returning) keeps it as it was.
-      if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); } setStage('form'); return; }
+      if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); setAlbum([]); } setStage('form'); return; }
       if (params.mode === 'story') { setStage('library'); return; }
       setStage('choose');
       // Picking again starts the carousel again too.
@@ -1574,6 +1591,10 @@ function Compose() {
             // The dock has Post session; while the keyboard hides the dock, Post is up here.
             right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || !!busy || !!ticked} /> : undefined}
           >
+            {/* Several photos: each one small and in order, over the post as it will show (whose picture runs on past the foot of the screen). */}
+            {photoList && media ? (
+              <View style={styles.logPhotos}><CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} /></View>
+            ) : null}
             <View style={styles.logTop}>
               <LogComposerTop
                 session={cardSession}
@@ -1584,10 +1605,13 @@ function Compose() {
                 replay={ticked ? 1 : 0}
                 preparing={preparing}
                 prepDone={prepDone}
-                onPhoto={() => { void openDevice('photo'); }}
+                onPhoto={() => { void openDevice('photo', SEVERAL_PHOTOS_EVERYWHERE); }}
                 onClip={() => { void openDevice('video'); }}
                 onEdit={() => setStage('edit')}
-                onRemove={() => { setMedia(null); setPicked(null); setEdit({}); }}
+                // With more photos, taking out the one on show makes the next the cover; alone, the session's card is back.
+                onRemove={() => { if (album.length) { removePhoto(0); return; } setMedia(null); setPicked(null); setEdit({}); }}
+                onAddMore={SEVERAL_PHOTOS_EVERYWHERE && !album.length ? addPhotos : undefined}
+                adding={adding}
                 error={pickError}
                 // With a photo or clip, the top is the post exactly as Community's card will show it, title and all.
                 preview={{ post: previewPost, author: currentUser ?? undefined }}
@@ -1805,7 +1829,7 @@ function Compose() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={withStats ? 'Add a photo or video (optional)' : 'Add a photo or video'}
-                    onPress={() => { void openDevice('all'); }}
+                    onPress={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }}
                     style={({ pressed }) => [styles.addMedia, pressed && { opacity: PRESS_DIM }]}
                   >
                     {preparing ? <PreparingRing size={22} done={prepDone} /> : <Ionicons name="images-outline" size={22} color={colors.textMuted} />}
@@ -1851,9 +1875,9 @@ function Compose() {
                       <Field bare accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)} — how did it go?` : 'Write a caption…'} multiline minHeight={Math.max(64, thumb.height)} mentions maxLength={POST_MAX} />
                     </View>
                   </View>
-                  {/* A carousel's photos in order, under the caption: ✕ to take one out, + for more. */}
-                  {mode === 'post' && !opened && media?.kind === 'photo' && album.length ? (
-                    <CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} />
+                  {/* A carousel's photos in order, under the caption: ✕ to take one out, + for more. With one photo, just the +, "Add more photos". */}
+                  {mode === 'post' && media?.kind === 'photo' && (SEVERAL_PHOTOS_EVERYWHERE || album.length) ? (
+                    <CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} />
                   ) : null}
                   </>
                 ) : (
@@ -2021,6 +2045,7 @@ const styleDefinitions = StyleSheet.create({
   addMediaError: { marginTop: spacing.sm },
   // "Log it": the card and its tiles, the caption beside your picture, the chips, the rows.
   logTop: { marginTop: spacing.sm },
+  logPhotos: { marginBottom: spacing.sm },
   goneNote: { ...typography.smallStrong, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.md },
   // The title and the description: two plain lines on hairlines, the title's small label over it.
   logWords: { marginTop: spacing.lg },

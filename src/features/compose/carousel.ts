@@ -8,6 +8,15 @@ import type { Post } from '@/data/types';
 export const CAROUSEL_MAX = 10;
 
 /**
+ * Several photos wherever a photo post is made (owner, Dec 14: "you should be
+ * able to post multiple photos like Instagram carousel"): a plain post and
+ * every kind of session post, with "Add more photos" there from the first
+ * photo on. `false` is how it was before that: only "Create a post" could hold
+ * several, and only when they were all picked at once.
+ */
+export const SEVERAL_PHOTOS_EVERYWHERE: boolean = true;
+
+/**
  * Every photo of a post, in order, cover first. A single-photo post is a
  * list of one, so a screen can draw either the same way.
  */
