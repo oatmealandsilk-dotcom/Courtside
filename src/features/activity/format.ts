@@ -77,6 +77,12 @@ export function activityWhen(a: Pick<DetectedActivity, 'startedAt' | 'endedAt'>,
   return `${label}${sep}${range}`;
 }
 
+/** "Today, 6:12 pm": only when it started, beside a length its player set (sessionLength.ts), which the recording's end no longer fits. */
+export function activityStart(a: Pick<DetectedActivity, 'startedAt'>, now = new Date()): string {
+  const from = clock(new Date(a.startedAt));
+  return `${dayWords(localDay(a.startedAt), now)}, ${from.time}${from.mark ? ` ${from.mark}` : ''}`;
+}
+
 /** Which label a session's numbers carry: an Apple Watch only when the workout says it was saved by one. */
 export function statsSourceOf(a: Pick<DetectedActivity, 'source' | 'device'>): StatsSource {
   if (a.source === 'whoop' || a.source === 'fitbit' || a.source === 'oura' || a.source === 'polar') return a.source;

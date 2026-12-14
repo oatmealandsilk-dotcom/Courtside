@@ -54,6 +54,7 @@ import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLo
 import { FOLD_OVER, allTennis as allTennisFound, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
 import { mergePast, readOneWithHeartRate, readPastHealth, type PastWorkout } from '@/features/activity/pastWorkouts';
 import { loadHealthChoice, loggedNumbers, postShare, reshare, sameShare, shareWithZones } from '@/features/activity/healthShare';
+import { canSetLength, statsWithLength, withLength } from '@/features/activity/sessionLength';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
 import { duration } from '@/lib/format';
@@ -1266,6 +1267,13 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * health data"). Not added to your sessions list. Null once it has gone.
    */
   fetchActivity: (id: ID) => Promise<DetectedActivity | null>;
+  /**
+   * What your post of one of your sessions says: the post held here, or read
+   * from the server for one too old to be (the session's Edit page). Not
+   * added to your posts, so an old one never turns up in the feed for it.
+   * Null when there is none.
+   */
+  sessionPostStats: (sessionId: ID) => Promise<SessionDetail | null>;
   /**
    * Looks for new tennis sessions and (Oct 5) other workouts (Apple Health
    * on this phone, WHOOP on the server) when the app opens, while it is open
@@ -5509,6 +5517,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       } else if (guess && !copy) {
         setState((prev) => ({ ...prev, sessions: prev.sessions.filter((x) => x.id !== guess.id || guess.id === tag.mirroredSessionId) }));
+      } else if (guess && copy && guess.minutes !== copy.minutes) {
+        // The length of their session was put right since you first said yes (migration 220): your copy, and your post of it, say the new one too.
+        setState((prev) => ({
+          ...prev,
+          sessions: prev.sessions.map((x) => (x.id === copy.id ? copy : x)),
+          posts: prev.posts.map((p) => (p.authorId === me && p.session?.sessionId === copy.id ? { ...p, session: { ...p.session, minutes: copy.minutes } } : p)),
+        }));
       }
     } catch (e) {
       undo(guess?.id);
@@ -5619,30 +5634,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!had || !/^\d{4}-\d{2}-\d{2}$/.test(time.day)) return;
     if (had.day === time.day && had.minutes === minutes) return;
     const before = stateRef.current;
+    // One that logged itself remembers how long its tracker's own recording is, and its posts leave the recording's
+    // numbers out while the length is shorter (sessionLength.ts; the server does the same, migration 220).
+    const loggedItself = canSetLength(had);
+    const tracker = loggedItself && had.activityId ? before.detectedActivities.find((a) => a.id === had.activityId && a.userId === me) : undefined;
+    const timed = (x: PracticeSession) => withLength({ ...x, day: time.day }, minutes, tracker?.minutes);
+    const carries = (p: Post) => p.authorId === me && !!p.session
+      && (p.session.sessionId === sessionId || (loggedItself && !!had.activityId && p.session.activityId === had.activityId));
     // Who said yes is asked again (migration 62): what they accepted has changed. Their names come off your posts meanwhile.
     const reasked = new Set(before.sessionTags.filter((t) => t.sessionId === sessionId && t.taggerId === me && t.status === 'accepted').map((t) => t.taggedId));
     haptics.commit();
     setState((prev) => ({
       ...prev,
-      sessions: prev.sessions.map((x) => (x.id === sessionId ? { ...x, day: time.day, minutes } : x)),
+      sessions: prev.sessions.map((x) => (x.id === sessionId ? timed(x) : x)),
       // Your posts carrying it say the new day and length straight away (the server does the same, migration 65).
       posts: prev.posts.map((p) => {
-        if (p.authorId !== me || !p.session || p.session.sessionId !== sessionId) return p;
+        if (!p.session || !carries(p)) return p;
         const kept = p.session.with?.filter((w) => !reasked.has(w.id));
         const { with: _with, ...rest } = p.session;
-        return { ...p, session: { ...rest, day: time.day, minutes, ...(kept?.length ? { with: kept } : {}) } };
+        const session: SessionDetail = { ...rest, day: time.day, minutes, ...(kept?.length ? { with: kept } : {}) };
+        return { ...p, session: loggedItself ? statsWithLength(session, timed(had), tracker) : session };
       }),
       sessionTags: prev.sessionTags.map((t) => (t.sessionId === sessionId && t.taggerId === me
         ? { ...t, day: time.day, minutes, ...(t.status === 'accepted' ? { status: 'pending' as const, respondedAt: undefined } : {}) }
         : t)),
     }));
     if (!live(me, sessionId)) return;
-    try { await remote.updateSessionTime(sessionId, time.day, minutes); } catch (e) {
+    // (A load already on its way never puts the old length back: sinceLoad.ts.)
+    try { await doing.current.follow(`time:${sessionId}`, remote.updateSessionTime(sessionId, time.day, minutes)); } catch (e) {
       // Only this session, its posts and its tags go back: anything else changed meanwhile stays.
       setState((prev) => ({
         ...prev,
         sessions: prev.sessions.map((x) => (x.id === sessionId ? had : x)),
-        posts: prev.posts.map((p) => before.posts.find((b) => b.id === p.id && p.session?.sessionId === sessionId) ?? p),
+        posts: prev.posts.map((p) => (carries(p) ? before.posts.find((b) => b.id === p.id) ?? p : p)),
         sessionTags: prev.sessionTags.map((t) => (t.sessionId === sessionId ? before.sessionTags.find((b) => b.id === t.id) ?? t : t)),
       }));
       throw e;
@@ -6431,7 +6455,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     haptics.commit();
     if (!live(me)) {
       // The demo: each one logged as practice here, as the server would.
-      const made = waiting.map((a, i): PracticeSession => ({ id: `${nextId('s')}-${i}`, userId: me, day: activityDay(a), minutes: a.minutes, kind: 'practice', activityId: a.id, autoLogged: true, createdAt: new Date().toISOString() }));
+      const made = waiting.map((a, i): PracticeSession => ({ id: `${nextId('s')}-${i}`, userId: me, day: activityDay(a), minutes: a.minutes, kind: 'practice', activityId: a.id, autoLogged: true, trackerMinutes: null, createdAt: new Date().toISOString() }));
       setState((prev) => ({
         ...prev,
         sessions: [...made, ...prev.sessions],
@@ -10686,6 +10710,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchActivity(me!, id).catch(() => null);
   }, []);
 
+  const sessionPostStats = useCallback(async (sessionId: ID): Promise<SessionDetail | null> => {
+    const me = stateRef.current.currentUserId;
+    const held = stateRef.current.posts.find((p) => p.authorId === me && p.session?.sessionId === sessionId)?.session;
+    if (held || !live(me, sessionId)) return held ?? null;
+    return remote.fetchSessionPostStats(me!, sessionId).catch(() => null);
+  }, []);
+
   const dismissActivity = useCallback((id: ID) => {
     const before = stateRef.current;
     const me = before.currentUserId;
@@ -11077,6 +11108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       syncHealth,
       refreshActivities,
       fetchActivity,
+      sessionPostStats,
       checkForActivities,
       dismissActivity,
       pastWorkouts,
@@ -11337,6 +11369,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       syncHealth,
       refreshActivities,
       fetchActivity,
+      sessionPostStats,
       checkForActivities,
       dismissActivity,
       pastWorkouts,
