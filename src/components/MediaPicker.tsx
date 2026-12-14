@@ -27,6 +27,8 @@ export interface PickedMedia {
   thumbnailUrl?: string;
   /** Read from the file's own dimensions when the picker can tell. */
   orientation?: 'portrait' | 'landscape';
+  /** How long a video runs, when the phone says (a browser puts it in the label). */
+  seconds?: number;
 }
 export interface MediaPickerProps {
   compact?: boolean;
@@ -108,6 +110,7 @@ export async function pickFromDevice(selection: 'video' | 'photo' | 'all', optio
       kind: isVideo ? 'video' : 'photo',
       thumbnailUrl: isVideo ? undefined : asset.uri,
       orientation: asset.width && asset.height && asset.width > asset.height ? 'landscape' : 'portrait',
+      ...(isVideo && asset.duration ? { seconds: asset.duration / 1000 } : null),
     };
   } catch (err) {
     throw new Error(explainPickError(err));
@@ -371,6 +374,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
         // falls back to the placeholder until one is chosen below.
         thumbnailUrl: isVideo ? undefined : asset.uri,
         orientation: asset.width && asset.height && asset.width > asset.height ? 'landscape' : 'portrait',
+        ...(isVideo && asset.duration ? { seconds: asset.duration / 1000 } : null),
       });
     } catch (err) {
       // iOS's 3164 (a video it could not hand over) is what full access fixes; name the fix
