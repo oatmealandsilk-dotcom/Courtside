@@ -5,7 +5,7 @@ import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBelowBanner } from '@/features/messages/bannerSpace';
@@ -18,6 +18,19 @@ import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
+ * Pages where something is being made, with Next, Share or Save along the top. A post waiting for its Try again stays up
+ * until it is dealt with, and there it would sit right on those buttons: it steps aside, and is back once the page closes.
+ */
+const MAKING = new Set(['/compose', '/edit-post', '/ask', '/log-session', '/new-session', '/start-session', '/live-session', '/hit-request/new', '/messages/new', '/edit-profile']);
+/** Follows the page only while a post is waiting, so the strip is not drawn again at every page the rest of the time. */
+function StepsAside({ onChange }: { onChange: (aside: boolean) => void }) {
+  const aside = MAKING.has(usePathname());
+  useEffect(() => { onChange(aside); }, [aside, onChange]);
+  useEffect(() => () => onChange(false), [onChange]);
+  return null;
+}
+
+/**
  * Instagram's posting strip: slides in across the top while a post goes up,
  * a small picture of it on the left, the percentage on the right and a thin
  * line filling underneath. Turns into a tick when it lands, then lifts away.
@@ -27,12 +40,17 @@ export function UploadBar() {
   const insets = useSafeAreaInsets();
   const jobs = useUploads();
   const actions = useActions();
-  // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows.
-  const job = jobs.filter((j) => !j.aside || j.state === 'failed').pop();
+  const [making, setMaking] = useState(false);
+  const waiting = jobs.some((j) => j.state === 'failed' && !!j.retry);
+  // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows, one
+  // waiting to be tried again as soon as no page has something being made on it.
+  const job = jobs.filter((j) => (j.state === 'failed' ? !(making && j.retry) : !j.aside)).pop();
   // The strip stays mounted for the exit animation after the job is gone.
   const [shown, setShown] = useState<UploadJob | null>(null);
   // The strip's place, kept on the animation thread so a swipe never waits on the busy JS thread.
   const slide = useSharedValue(-110);
+  // Clear of the top of the screen: further up for one with Try again hanging under it.
+  const upFor = (j?: UploadJob | null) => (j?.retry ? -(insets.top + 130) : -110);
   // A message banner on the same strip: the posting strip sits just under it, never hidden behind it.
   const below = useBelowBanner(spacing.xs);
   const underBanner = useSharedValue(below);
@@ -54,13 +72,14 @@ export function UploadBar() {
     setAway(awayRef.current);
     if (now?.state === 'failed' && now.retry) cancelUpload(now.id);
   };
+  const up = upFor(shown);
   const swipe = Gesture.Pan()
     .activeOffsetY(-6)
     .failOffsetX([-14, 14])
     .onUpdate((e) => { if (e.translationY < 0) slide.value = e.translationY; })
     .onEnd((e) => {
       if (e.translationY < -24 || e.velocityY < -500) {
-        slide.value = withTiming(-110, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
+        slide.value = withTiming(up, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
       } else {
         slide.value = withTiming(0, { duration: 220, easing: REasing.out(REasing.cubic) });
       }
@@ -81,12 +100,12 @@ export function UploadBar() {
       if (!shown || away) { setAway(null); }
       // Going up again (or the next post, over one that failed and is still waiting): counted from the start.
       else if (shown.state === 'failed' && job.state === 'uploading') { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); }
-      if (!shown || away) { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); slide.value = withTiming(0, { duration: 340, easing: REasing.out(REasing.cubic) }); }
+      if (!shown || away) { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); slide.value = upFor(job); slide.value = withTiming(0, { duration: 340, easing: REasing.out(REasing.cubic) }); }
       setShown(job);
       target.current = job.state === 'uploading' ? job.fraction : 1;
       if (job.state !== 'uploading') Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 3 }).start();
     } else if (shown) {
-      slide.value = withTiming(-110, { duration: 240, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(hide)(); });
+      slide.value = withTiming(upFor(shown), { duration: 240, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(hide)(); });
     }
   }, [job, shown, slide, fill, pop, away, awayKey]);
   // The number eases toward the latest report and keeps creeping a touch
@@ -112,7 +131,8 @@ export function UploadBar() {
     return () => clearInterval(tick);
   }, [shown, fill]);
 
-  if (!shown || (job && awayKey === away)) return null;
+  const watch = waiting ? <StepsAside onChange={setMaking} /> : null;
+  if (!shown || (job && awayKey === away)) return <>{watch}</>;
   const pct = Math.round(displayed * 100);
   const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : `Posting… ${pct}%`;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
@@ -121,6 +141,8 @@ export function UploadBar() {
   const retryOffer = shown.state === 'failed' && !!shown.retry;
   const trim = () => { cancelUpload(shown.id); router.push('/compose?trim=1'); };
   return (
+    <>
+    {watch}
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
       <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? (DISCOVER_FEED ? 'See your post' : 'See it at the top of your feed') : title} disabled={shown.state !== 'done'} onPress={() => { goHome(); revealPost(shown.id); }} style={styles.card}>
@@ -158,6 +180,7 @@ export function UploadBar() {
       ) : null}
     </Reanimated.View>
     </GestureDetector>
+    </>
   );
 }
 
