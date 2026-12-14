@@ -347,7 +347,7 @@ export default function CoachDetail() {
       {isOwner ? (
         <Collapse open={addingResult}>
         <View style={styles.form}>
-          <Field label="Player (first name or handle)" value={result.client} onChangeText={(v) => setResult((r) => ({ ...r, client: v }))} autoCapitalize="words" />
+          <Field label="Player (first name or username)" value={result.client} onChangeText={(v) => setResult((r) => ({ ...r, client: v }))} autoCapitalize="words" />
           <Field label="What you worked on" value={result.focus} onChangeText={(v) => setResult((r) => ({ ...r, focus: v }))} />
           <View style={styles.pair}>
             <View style={{ flex: 1 }}><Field label="Before" value={result.before} onChangeText={(v) => setResult((r) => ({ ...r, before: v }))} /></View>

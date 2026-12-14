@@ -484,8 +484,8 @@ export default function Search() {
           </Pressable>
         ) : null}
         {nothing ? (findingFriend
-          ? <EmptyState icon="person-add-outline" title="Find a friend" body="Type their name or @handle." />
-          : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @handle, a clip by #tag, a thread or a court.'} />
+          ? <EmptyState icon="person-add-outline" title="Find a friend" body="Type their name or @username." />
+          : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
         ) : null}
         {undo ? (
           <View style={styles.head}>
@@ -551,7 +551,7 @@ export default function Search() {
       <EmptyState
         icon="search-outline"
         title={noneTitle(which)}
-        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.' : 'Check the spelling, or try a name, an @handle, a #tag or a court.'}
+        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.' : 'Check the spelling, or try a name, an @username, a #tag or a court.'}
       />
     )
   );
@@ -593,7 +593,7 @@ export default function Search() {
           {suggested.map((sg, i) => <PersonRow key={sg.user.id} user={sg.user} reason={suggestionReason(sg.user, sg.reason)} first={i === 0} onPress={() => openPerson(sg.user)} onFollowed={noteFollowed} />)}
         </>
       ) : (
-        <EmptyState icon="at-outline" title="Find a player" body="Type their @handle." />
+        <EmptyState icon="at-outline" title="Find a player" body="Type their @username." />
       )}
     </ScrollView>
   );
@@ -656,7 +656,7 @@ export default function Search() {
             onFocus={() => { focusedAt.current = offset.current; }}
             onBlur={() => { focusedAt.current = null; }}
             onKeyPress={(e) => { if (e.nativeEvent.key === 'Escape' && term) empty(); }}
-            {...(findingFriend ? { placeholder: 'Name or @handle', accessibilityLabel: 'Find a friend by name or @handle' } : {})}
+            {...(findingFriend ? { placeholder: 'Name or @username', accessibilityLabel: 'Find a friend by name or @username' } : {})}
             style={styles.field}
           />
         </View>

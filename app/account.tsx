@@ -192,7 +192,7 @@ export default function AccountCentre() {
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
       <View style={styles.card}>
         {row('person-outline', 'Name, bio and city', undefined, () => router.push('/edit-profile'), false, 0)}
-        {row('at-outline', 'Handle', `@${currentUser?.handle ?? ''}`, () => router.push('/change-handle'), false, 1)}
+        {row('at-outline', 'Username', `@${currentUser?.handle ?? ''}`, () => router.push('/change-handle'), false, 1)}
         {row('mail-outline', 'Email', info?.email ? (info.emailConfirmed ? info.email : 'Not confirmed') : undefined, isSupabaseConfigured ? () => { setEmail(info?.email ?? ''); openSheet('email'); } : undefined, false, 2)}
         {/* The birthday is optional (Oct 17, Apple 5.1.1(v)): skipped, it can be added here later.
             Once given it is kept and cannot be changed (set_birth_date keeps the first date). */}

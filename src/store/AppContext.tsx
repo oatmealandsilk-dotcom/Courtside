@@ -4617,7 +4617,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The demo keeps the same rules the database does.
       if (!/^[a-z0-9_]{3,24}$/.test(wanted)) throw new Error('Use 3 to 24 letters, numbers or underscores.');
       const since = self.handleChangedAt ? Date.now() - Date.parse(self.handleChangedAt) : Infinity;
-      if (since < 30 * 86400000) throw new Error('You can change your handle once every 30 days.');
+      if (since < 30 * 86400000) throw new Error('You can change your username once every 30 days.');
       if (stateRef.current.users.some((u) => u.id !== me && u.handle.toLowerCase() === wanted)) throw new Error(`@${wanted} is taken.`);
     }
     const saved = live(me) ? await remote.changeHandle(wanted) : wanted;

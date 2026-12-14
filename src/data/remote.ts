@@ -2972,7 +2972,7 @@ export const remote = {
     const { data, error } = await need().rpc('change_handle', { p_handle: handle });
     if (error) {
       if (/change_handle|function .* does not exist|schema cache/i.test(error.message)) {
-        throw new Error('Changing handles is not open yet. Try again soon.');
+        throw new Error('Changing usernames is not open yet. Try again soon.');
       }
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       throw new Error(error.message);

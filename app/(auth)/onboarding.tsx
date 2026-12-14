@@ -307,8 +307,8 @@ function OnboardingSteps() {
   };
 
   const INVITE_ERRORS: Record<Exclude<InviteCodeResult['error'], undefined>, string> = {
-    'not-found': 'No player with that handle. Check the spelling.',
-    self: "That's you. Enter the handle of whoever invited you.",
+    'not-found': 'No player with that username. Check the spelling.',
+    self: "That's you. Enter the username of whoever invited you.",
     already: 'Someone is already saved as your inviter.',
     'too-late': 'Codes can only be added on the day you join.',
     offline: 'Could not check that code. Try again.',
@@ -336,7 +336,7 @@ function OnboardingSteps() {
     }
     // A friend's waitlist link whose owner has no CourtSide account to credit yet.
     setInviteNote(r.error === 'not-found' && isWaitlistCode(code)
-      ? "That's a waitlist link we can't match to a player yet. Type your friend's @handle instead, or clear this box."
+      ? "That's a waitlist link we can't match to a player yet. Type your friend's @username instead, or clear this box."
       : INVITE_ERRORS[r.error]);
     return false;
   };
@@ -673,7 +673,7 @@ function OnboardingSteps() {
             <Field
               inputRef={inviteInput}
               label="Invited by"
-              placeholder="Their @handle or link"
+              placeholder="Their @username or link"
               value={inviteCode}
               onChangeText={(t) => { setInviteCode(t); setInviteNote(undefined); }}
               autoCapitalize="none"
@@ -847,7 +847,7 @@ function OnboardingSteps() {
               ) : asksInviter && inviter?.canSet ? (
                 <Field
                   label="Invited by?"
-                  placeholder="Their @handle (or paste their link)"
+                  placeholder="Their @username (or paste their link)"
                   value={inviteCode}
                   onChangeText={(t) => { setInviteCode(t); setInviteNote(undefined); }}
                   autoCapitalize="none"
