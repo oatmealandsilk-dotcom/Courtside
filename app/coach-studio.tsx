@@ -402,7 +402,7 @@ export default function CoachStudio() {
                 </Pressable>
               );
             })}
-            {coach.services.length ? null : <Text style={[styles.muted, styles.emptyRow]}>Nothing yet. Most coaches start with one video review and one written answer.</Text>}
+            {coach.services.length ? null : <Text style={[styles.muted, styles.emptyRow]}>Nothing yet.</Text>}
             {draft && !editing ? <View style={styles.line}>{editor}</View> : null}
             {draft ? null : (
               <Pressable accessibilityRole="button" onPress={() => setDraft(blank())} style={({ pressed }) => [styles.add, styles.line, pressed && styles.rowPressed]}>
