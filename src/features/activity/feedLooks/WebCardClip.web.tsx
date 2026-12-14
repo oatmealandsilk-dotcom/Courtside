@@ -14,9 +14,10 @@ const NEAR_S = 0.05;
  * to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting on its first
  * frame, unseen), and takes it away once it is neither (ActivitiesList's chooser); it is emptied then, or it would go on
  * downloading. It starts from the first kept frame, so it never jumps from the still; held still by its list (a page over
- * it, another section: neither of the two), it stays on the frame it stands on and carries on from there.
+ * it, another section: neither of the two), it stays on the frame it stands on and carries on from there. One the browser
+ * cannot load (its file gone, a format it has no player for) says so (`onFailed`): the list passes it over.
  */
-export function WebCardClip({ post, live, ahead, onShown }: { post: Post; live: boolean; ahead: boolean; onShown: () => void }) {
+export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const uri = post.videoUrl;
   const from = post.trimStart ?? 0;
@@ -31,6 +32,8 @@ export function WebCardClip({ post, live, ahead, onShown }: { post: Post; live: 
   const up = drawn && played;
   const told = useRef(onShown);
   told.current = onShown;
+  const toldFailed = useRef(onFailed);
+  toldFailed.current = onFailed;
   useEffect(() => { if (up && live) told.current(); }, [up, live]);
   /** Sent back to its first kept frame, to be drawn again. */
   const again = useRef<(() => void) | null>(null);
@@ -71,6 +74,8 @@ export function WebCardClip({ post, live, ahead, onShown }: { post: Post; live: 
     const onPlay = () => { cancelAnimationFrame(watch); if (to !== undefined) watch = requestAnimationFrame(turn); look(); };
     const onPause = () => cancelAnimationFrame(watch);
     const onEnded = () => { el.currentTime = from; if (liveNow.current) el.play().catch(() => undefined); };
+    const onError = () => { if (el.error) toldFailed.current(); };
+    el.addEventListener('error', onError);
     el.addEventListener('loadedmetadata', place);
     el.addEventListener('canplay', loaded, { once: true });
     (['loadeddata', 'seeked', 'playing'] as const).forEach((name) => el.addEventListener(name, look));
@@ -80,12 +85,15 @@ export function WebCardClip({ post, live, ahead, onShown }: { post: Post; live: 
     el.addEventListener('ended', onEnded);
     place();
     look();
+    // (It may have failed before this was listening.)
+    onError();
     again.current = () => { over = false; el.currentTime = from; look(); };
     return () => {
       again.current = null;
       over = true;
       cancelAnimationFrame(watch);
       if (watching) el.cancelVideoFrameCallback?.(watching);
+      el.removeEventListener('error', onError);
       el.removeEventListener('loadedmetadata', place);
       el.removeEventListener('canplay', loaded);
       (['loadeddata', 'seeked', 'playing'] as const).forEach((name) => el.removeEventListener(name, look));

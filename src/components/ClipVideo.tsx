@@ -151,8 +151,11 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // muted clip leave the music on): said here so the rule never rests on an unwritten default. Our own sound is as
     // before (heard with the phone on silent too); Android as it was.
     if (Platform.OS === 'ios') { try { p.audioMixingMode = 'doNotMix'; } catch { /* an older player: its default, the same */ } }
+    // A card's trimmed clip waits at its kept start from the outset (expo-video keeps the move till the clip is set): sent
+    // there only once it can play (below), a quick link drew the part its author cut off first (review, Dec 14).
+    if (card && trimStart > 0.05) { try { p.currentTime = trimStart; } catch { /* sent there below */ } }
     return p;
-  }, [uri]);
+  }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
   // Whether this clip's opening was on the phone before this player asked for it (primed ahead,
   // or fetched by an earlier page this session): read once, as the player is made, so its own
   // fetch never counts (features/feed/quickStart).
@@ -185,7 +188,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // page above yours went away): its spot is kept, so the player built in
     // its place carries on from there rather than starting over.
     if (started.current || playFromHere.current) { try { if (!cardRef.current) noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); } catch { /* already freed */ } }
-    try { player.muted = true; player.pause(); } catch { /* already freed */ }
+    // (Muted only if it is not: saying it again sets the phone's sound up anew, under a voice note just begun.)
+    try { if (!player.muted) player.muted = true; player.pause(); } catch { /* already freed */ }
     // A moved-in reel shrinking back (features/feed/reelHandOver): its picture keeps this player's last frame until it has
     // landed, so the player is let go a moment later rather than leaving a blank page to shrink. Silent and still already.
     const free = () => { try { player.release(); } catch { /* already freed */ } };

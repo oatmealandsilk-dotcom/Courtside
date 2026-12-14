@@ -50,7 +50,7 @@ import { lastWeekStart, weekRange } from '@/features/recap/recap';
 import { ClipVideo, type ClipVideoHandle } from '@/components/ClipVideo';
 import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
-import { INSTANT_VIDEO, MOVE_IN_PARAM, ZoomPress, useClipZoom } from '@/features/motion/moveIn';
+import { INSTANT_VIDEO, MOVE_IN_PARAM, ZOOM_CAPABLE, ZoomPress, useClipZoom } from '@/features/motion/moveIn';
 import { useClipsPlay } from '@/features/feed/clipsPlay';
 import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 import { startPicture } from '@/features/feed/startPicture';
@@ -592,6 +592,8 @@ interface CardPlay {
   get: () => CardPlayState; set: (next: CardPlayState) => void; subscribe: (fn: () => void) => () => void;
   /** (INSTANT) The playing card's picture is up (its cover gone): the list may make the one ahead a moment later. */
   shown: (id: string) => void; onShown: (fn: ((id: string) => void) | null) => void;
+  /** A clip whose player could not load it: its card has its play mark back until it does play (`shown`). */
+  failed: (id: string) => void; hasFailed: (id: string) => boolean; onFailed: (fn: ((id: string) => void) | null) => void;
   /** A browser's: each clip card hands its picture over to be watched (cardWatch.web). */
   watch: CardWatch | null;
 }
@@ -599,9 +601,14 @@ function createCardPlay(watch: CardWatch | null): CardPlay {
   let state: CardPlayState = NO_CARD;
   const subs = new Set<() => void>();
   let shownFn: ((id: string) => void) | null = null;
+  let failedFn: ((id: string) => void) | null = null;
+  const broken = new Set<string>();
   return {
-    shown: (id) => shownFn?.(id),
+    shown: (id) => { if (broken.delete(id)) subs.forEach((fn) => fn()); shownFn?.(id); },
     onShown: (fn) => { shownFn = fn; },
+    failed: (id) => { if (!broken.has(id)) { broken.add(id); subs.forEach((fn) => fn()); } failedFn?.(id); },
+    hasFailed: (id) => broken.has(id),
+    onFailed: (fn) => { failedFn = fn; },
     watch,
     get: () => state,
     set: (next) => {
@@ -625,15 +632,25 @@ function useCardPlay(postId: string): CardPlayNow {
   };
   return useSyncExternalStore(play ? play.subscribe : noSubscribe, read, read);
 }
+/** Whether this card's clip could not be loaded the last time it was tried. */
+function useCardFailed(postId: string): boolean {
+  const play = useContext(CardPlayContext);
+  const read = () => !!play && !!postId && play.hasFailed(postId);
+  return useSyncExternalStore(play ? play.subscribe : noSubscribe, read, read);
+}
 
 /**
  * The clip playing in its card: the app's own phone player (ClipVideo: one plays at a time, it holds still under a page
  * or another tab or with the app away), silent, looping, stopping the person's music as it plays (as every clip of ours
  * does: ClipVideo) and playing on beside it if they start it again over the card (`yieldsToMusic`), as the card frames it
  * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
+ * `zooms`: its reel may grow out of it and shrink back into it here (Apple's zoom), so it keeps a view for that.
  */
-const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?: boolean }>(function CardClip({ post, live, ahead = false }, ref) {
+const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?: boolean; zooms?: boolean }>(function CardClip({ post, live, ahead = false, zooms = false }, ref) {
+  // Once ready, always (as the reel: ClipPlayback): a wait for more of it, or a loop's jump back, must never put the
+  // first frame back over a clip that has moved.
   const [ready, setReady] = useState(false);
+  const noteReady = useCallback((ok: boolean) => setReady((was) => was || ok), []);
   const play = useContext(CardPlayContext);
   // Held under the reel it grew into (moving in): the frame that reel's clip stops on as it closes is this card's too, so
   // the reel shrinks back into the very picture it shows, and the card plays on from there once the reel has gone.
@@ -666,11 +683,12 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   }), [post.id, post.videoUrl]);
   // Playing again; or, a card made ahead (tapped while it was not the playing one, still not it after Back), the reel gone
   // from over it: its cover again (dissolving in), before the reel's player is let go (RELEASE_LATER_MS), as ReelBack does.
+  // (One held, its turn over: its own player, on that same frame by now, rather than a view of a player about to go.)
   const [backGone, setBackGone] = useState(false);
   useEffect(() => {
-    if (!backFrom || !(live || (ahead && !underReel))) return;
+    if (!backFrom || (!live && underReel)) return;
     setBackFrom(null);
-    if (!live) setBackGone(true);
+    if (!live && ahead) setBackGone(true);
   }, [live, ahead, underReel, backFrom]);
   useEffect(() => { if (live) setBackGone(false); }, [live]);
   const [framed, setFramed] = useState(false);
@@ -689,6 +707,7 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
       broke.current = true;
       // Nothing of this one to wait for: the card after it may be made ahead all the same.
       if (liveNow.current) play?.shown(post.id);
+      play?.failed(post.id);
     }, 400);
     return () => clearTimeout(t);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -715,10 +734,11 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} card={POST_VIDEOS_ON} onReady={setReady} onFirstFrame={() => setFramed(true)} />
-      {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
-          player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
-      <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+      <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} card={POST_VIDEOS_ON} onReady={noteReady} onFirstFrame={() => setFramed(true)} />
+      {/* Where the reel grows out of the card: always there while the card has a player (empty, see-through, until Back from
+          its reel hands it that reel's player): a view put in as the reel shrinks back stops Apple's shrink (simulator,
+          Nov 30). Everyone else's card has the one video view. */}
+      {zooms ? <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} /> : null}
       {!shown && cover ? (
         <Reanimated.View entering={backGone ? CARD_COVER_BACK : undefined} exiting={CARD_COVER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
           <ExpoImage source={{ uri: cover }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} accessible={false} />
@@ -915,7 +935,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // Whether it plays by itself here at all (in a list that chooses one, with a clip to play): then it has no play mark.
   const cardPlay = useContext(CardPlayContext);
   const clipsPlay = useClipsPlay();
-  const plays = POST_VIDEOS_ON && clipsPlay && !!cardPlay && !!post.videoUrl;
+  const failed = useCardFailed(clip ? post.id : '');
+  const plays = POST_VIDEOS_ON && clipsPlay && !!cardPlay && !!post.videoUrl && !failed;
   // A browser: its picture handed to the list's watcher while it is on the page.
   const watched = clip && !!post.videoUrl ? cardPlay?.watch : undefined;
   useEffect(() => (watched && frameRef.current ? watched(post.id, frameRef.current) : undefined), [watched, post.id]);
@@ -991,8 +1012,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
             <Media post={post} stand={stand} bare={ig} plays={plays} onAspect={zoom ? setAspect : undefined} />
-            {play && WEB ? <WebCardClip post={post} live={play === 2} ahead={play === 3} onShown={() => cardPlay?.shown(post.id)} />
-              : play ? <CardClip ref={clipRef} post={post} live={play === 2} ahead={play === 3} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
+            {play && WEB ? <WebCardClip post={post} live={play === 2} ahead={play === 3} onShown={() => cardPlay?.shown(post.id)} onFailed={() => cardPlay?.failed(post.id)} />
+              : play ? <CardClip ref={clipRef} post={post} live={play === 2} ahead={play === 3} zooms={zoom && ZOOM_CAPABLE} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
           </Pressable>
         </ZoomPress>
       ) : (
@@ -2162,6 +2183,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   });
   const cardPlay = useMemo(() => createCardPlay(watch), [watch]);
   const candidate = useRef<string | null>(null);
+  const playableKeys = useRef<string[]>([]);
+  // A browser's clips that could not be loaded: passed over, so the next one on screen plays instead. Tried again once off
+  // screen and back, with this list back in front, or the browser back online. (A phone's card tries again by itself.)
+  const passOver = useRef(new Set<string>());
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A finger on the list, or the list coasting (PaneScroller's onMoving): a new card never starts then, only once it is at
   // rest (PLAY_REST_SETTLE_MS later): a player's first moments hold the phone, and the scroll under the finger stuttered
@@ -2235,7 +2260,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const last = Math.max(...seen);
     const clipAt = (i: number): string | null => {
       const r = rs[i];
-      return r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl && r.post.id !== from ? r.post.id : null;
+      return r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl && r.post.id !== from && !passOver.current.has(r.post.id) ? r.post.id : null;
     };
     const fromAt = from ? rs.findIndex((r) => (r.kind === 'post' || r.kind === 'own') && r.post.id === from) : -1;
     if (fromAt < 0) {
@@ -2279,7 +2304,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const id = c === was.id ? c : c && level !== 'fast' && (made(c) || canMake) ? c : null;
       // The card that was playing, its turn over but part of it still on screen: held on its frame till it has gone.
       const last = was.id && was.id !== id ? was.id : was.kept;
-      const kept = POST_VIDEOS_ON && last && last !== id && (WEB ? visibleKeys : keepable).current.includes(last) ? last : null;
+      const kept = POST_VIDEOS_ON && last && last !== id && !passOver.current.has(last) && (WEB ? visibleKeys : keepable).current.includes(last) ? last : null;
       const want = aheadOf(id ?? kept);
       // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once); with no main card, once the list
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
@@ -2293,7 +2318,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       let ahead: string | null = null;
       // No main card for a moment (between two, mid-scroll): the card made ahead stays the one ahead while it is still
       // near the screen (handing that place to the card that was playing let go of the very one coming up).
-      if (!id && was.ahead && nearScreen(was.ahead)) ahead = was.ahead;
+      const wasAhead = was.ahead && !passOver.current.has(was.ahead) ? was.ahead : null;
+      if (!id && wasAhead && nearScreen(wasAhead)) ahead = wasAhead;
       else if (want && made(want)) ahead = want;
       else if (want && canMake && aheadDue) {
         // A whole player only on a quick link; otherwise just its opening, fetched and let go. (The list's first post, about
@@ -2304,7 +2330,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         if (!(id && kept) && (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
       }
       // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
-      else if (!canMake && was.ahead && was.ahead !== id) ahead = was.ahead;
+      else if (!canMake && wasAhead && wasAhead !== id) ahead = wasAhead;
       next = { id, live: !!id, ahead: ahead === id || ahead === kept || (id && kept) ? null : ahead, kept };
       // Its own player fetches it from here on: never both at once.
       const fetching = priming.current;
@@ -2342,16 +2368,25 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [cardPlay]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The keys of the rows PLAY_SHOWN% on screen for PLAY_SETTLE_MS, top first (the list's second viewability pair). */
   const onPlayable = useCallback((keys: string[]) => {
+    playableKeys.current = keys;
     const now = rowsRef.current;
     let id: string | null = null;
     for (const key of keys) {
       const r = now.find((x) => x.key === key);
-      if (r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl) { id = r.post.id; break; }
+      if (r && r.kind === 'post' && isClip(r.post) && r.post.videoUrl && !passOver.current.has(r.post.id)) { id = r.post.id; break; }
     }
     candidate.current = id;
     settlePlay();
   }, [settlePlay]);
   useEffect(() => { settlePlay(); }, [looking, autoplay, settlePlay]);
+  useEffect(() => {
+    if (!WEB) return undefined;
+    cardPlay.onFailed((id) => { if (passOver.current.has(id)) return; passOver.current.add(id); onPlayable(playableKeys.current); });
+    const again = () => { if (!passOver.current.size) return; passOver.current.clear(); onPlayable(playableKeys.current); };
+    if (looking) again();
+    window.addEventListener('online', again);
+    return () => { cardPlay.onFailed(null); window.removeEventListener('online', again); };
+  }, [cardPlay, looking, onPlayable]);
   // The posts in: the list's first clip is got ready at once, so it moves as soon as it is seen (Dec 14). One not on show
   // yet fetches only its opening, a moment later.
   const firstClip = useMemo(() => {
@@ -2395,6 +2430,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, [settlePlay]);
   /** (INSTANT) The rows with any part on screen (the list's third viewability pair): where the card made ahead may be. */
   const onVisible = useCallback((keys: string[]) => {
+    if (passOver.current.size) for (const key of visibleKeys.current) if (!keys.includes(key)) passOver.current.delete(key);
     visibleKeys.current = keys;
     // (Autoplay off: nothing to weigh; the pair stays only because FlatList takes its pairs once.)
     if (autoplayRef.current) settlePlay();

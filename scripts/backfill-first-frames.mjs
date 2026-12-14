@@ -90,7 +90,7 @@ function look(post) {
 }
 
 const headers = { apikey: key, authorization: `Bearer ${key}` };
-/** The still onto the shelf, then the post to it; only while the post is as it was when compared. */
+/** The still onto the shelf, then the post to it; only while the post is as it was when compared. One no post took comes down again. */
 async function send(post, path, address) {
   const up = await fetch(`${url}/storage/v1/object/media/${path}`, {
     method: 'POST', headers: { ...headers, 'content-type': 'image/jpeg', 'cache-control': 'max-age=31536000', 'x-upsert': 'true' }, body: readFileSync(join(here, `${post.id}.jpg`)),
@@ -101,7 +101,11 @@ async function send(post, path, address) {
     method: 'PATCH', headers: { ...headers, 'content-type': 'application/json', prefer: 'return=representation' }, body: JSON.stringify({ first_frame_url: address }),
   });
   if (!set.ok) throw new Error(`the post was not changed: ${set.status} ${(await set.text()).slice(0, 200)}`);
-  return (await set.json()).length > 0;
+  if ((await set.json()).length > 0) return true;
+  // (Unless the post has it after all: another run of this got there first.)
+  const now = await fetch(`${url}/rest/v1/posts?id=eq.${post.id}&select=first_frame_url`, { headers });
+  if (now.ok && (await now.json())[0]?.first_frame_url !== address) await fetch(`${url}/storage/v1/object/media/${path}`, { method: 'DELETE', headers });
+  return false;
 }
 
 const count = { same: 0, differs: 0, sent: 0, skipped: 0, failed: 0 };
