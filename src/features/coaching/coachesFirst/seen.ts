@@ -36,10 +36,19 @@ function load(me: ID) {
   if (isDemo(me)) { state.set(me, null); emit(); return; }
   loading.add(me);
   void AsyncStorage.getItem(keyOf(me))
-    .then((raw) => { state.set(me, raw ? (JSON.parse(raw) as Opened) : null); })
-    .catch(() => { state.set(me, null); })
-    .finally(() => { loading.delete(me); emit(); });
+    .then((raw) => (raw ? (JSON.parse(raw) as Opened) : null), () => null)
+    .catch(() => null)
+    .then((kept) => {
+      loading.delete(me);
+      const before = early.get(me);
+      // A question opened while the phone was still reading (an alert tapped with the app closed) is added to what it had.
+      if (kept && before) keep(me, withLater(kept, before));
+      else { state.set(me, kept); emit(); }
+    });
 }
+
+/** Both lists in one; a question in each keeps the later time. */
+const withLater = (a: Opened, b: Opened): Opened => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([id, at]) => [id, Math.max(at, a[id] ?? 0)])) });
 
 function keep(me: ID, opened: Opened) {
   // Older than an answer stays new: it decides nothing any more.
