@@ -48,13 +48,13 @@ type Section = 'page' | 'services' | 'payouts';
 type SaveState = 'clean' | 'dirty' | 'saving' | 'done';
 
 /**
- * Edits not saved yet, kept while the app is open when a tab tapped on the bar (or an alert) closes the studio:
- * the page is gone before a question could be asked, so they are there when it opens again. This coach's only.
+ * Edits not saved yet, kept while the app is open when the studio goes without asking (a tab tapped on the bar, a
+ * browser's own Back): they are there when it opens again. This coach's only.
  */
 interface Unsaved { headline: string; credentials: string; specialties: CoachSpecialty[]; years: string; reply: number; draft: Draft | null; draftFrom: string }
 let unsaved: (Unsaved & { who: ID }) | null = null;
-/** The ways back a person takes on purpose: the arrow and Android's Back, the iPhone's swipe, the browser's Back. */
-const BACK_ACTIONS = ['GO_BACK', 'POP', 'RESET'];
+/** The ways back that can be asked about: the arrow and Android's Back, and the iPhone's swipe. */
+const BACK_ACTIONS = ['GO_BACK', 'POP'];
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Credentials as saved: one per line, blank lines dropped, eight at most. */
@@ -159,26 +159,24 @@ export default function CoachStudio() {
     || pagePatch.yearsCoaching !== yearsNumber(String(coach.yearsCoaching))
     || reply !== coach.responseTimeHours
   );
-  // Leaving with any of that unsaved asks first, as a group's page does; a tab tapped on the bar has moved on
-  // already, so then it is kept instead (see Unsaved).
+  // Leaving with any of that unsaved asks first, as a group's page does. A tab tapped on the bar is let through (the
+  // bar has moved on already), and a browser's own Back cannot be stopped: then the edits are kept (see Unsaved).
   const draftTouched = !!draft && JSON.stringify(draft) !== draftFrom.current;
+  const leaving = useRef<Unsaved & { who: ID } | null>(null);
+  leaving.current = currentUserId && (dirty || draftTouched) ? { who: currentUserId, headline, credentials, specialties, years, reply, draft: draftTouched ? draft : null, draftFrom: draftFrom.current } : null;
+  const discarded = useRef(false);
+  useEffect(() => () => { if (leaving.current && !discarded.current) unsaved = leaving.current; }, []);
   const ask = useScopedConfirm();
   const navigation = useNavigation();
   usePreventRemove(dirty || draftTouched, ({ data }) => {
     const leave = () => navigation.dispatch(data.action);
-    if (!BACK_ACTIONS.includes(data.action.type)) {
-      if (currentUserId) unsaved = { who: currentUserId, headline, credentials, specialties, years, reply, draft: draftTouched ? draft : null, draftFrom: draftFrom.current };
-      setTimeout(leave, 0);
-      return;
-    }
-    // The browser has already stepped back: it steps forward again, so its address is this page's while it is asked.
-    if (Platform.OS === 'web' && data.action.type === 'RESET') window.history.forward();
+    if (!BACK_ACTIONS.includes(data.action.type)) { setTimeout(leave, 0); return; }
     ask({
       title: 'Discard your changes?',
       message: dirty ? 'Your changes to your page won’t be saved.' : 'Your service won’t be saved.',
       confirmLabel: 'Discard',
       destructive: true,
-      onConfirm: leave,
+      onConfirm: () => { discarded.current = true; leave(); },
     });
   });
 
