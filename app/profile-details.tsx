@@ -209,7 +209,7 @@ function ActivityTab({ user }: { user: User }) {
     <View style={styles.tabBody}>
       {year ? (
         <Box>
-          <Row first lead={LESS_AI ? undefined : <Tile><Ionicons name="sparkles-outline" size={18} color={colors.brand} /></Tile>} title={`Your ${year} in tennis`} chevron accessibilityRole="link" onPress={() => router.push('/wrapped')} />
+          <Row first lead={LESS_AI ? undefined : <Tile><Ionicons name="calendar-outline" size={18} color={colors.brand} /></Tile>} title={`Your ${year} in tennis`} chevron accessibilityRole="link" onPress={() => router.push('/wrapped')} />
         </Box>
       ) : null}
       <ThisWeek user={user} />
