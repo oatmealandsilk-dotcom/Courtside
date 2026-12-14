@@ -8,6 +8,6 @@
  *
  * The switch is this one line.
  */
-export const STORY_FULL: 'off' | 'on' = 'on';
+export const STORY_FULL: 'off' | 'on' = 'off';
 
 export const storyFullOn = (STORY_FULL as string) === 'on';
