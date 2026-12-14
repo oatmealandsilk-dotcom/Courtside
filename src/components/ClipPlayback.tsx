@@ -310,7 +310,7 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
         style={StyleSheet.absoluteFill}
       >
         <View pointerEvents="none" style={styles.centre}>
-          {failed ? <View style={styles.failedPill}><Text style={styles.failedText}>This video didn’t load · Tap to try again</Text></View> : null}
+          {failed ? <View style={styles.failedPill}><Text style={styles.failedText}>This video didn’t load</Text></View> : null}
           <Pop on={paused && !failed}>
             <View style={styles.playBadge}><Ionicons name="play" size={30} color="white" /></View>
           </Pop>
