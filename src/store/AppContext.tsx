@@ -7453,8 +7453,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(me) || !feed.more || !feed.cursor) return Promise.resolve([]);
     const cursor = feed.cursor;
     const run = (async () => {
-      const got = await remote.fetchMorePosts(cursor);
-      if (!got) { setState((prev) => ({ ...prev, feed: { ...prev.feed, more: false } })); return []; }
+      const got = await remote.fetchMorePosts(cursor).catch(() => null);
+      // Not read (the signal went for a moment): there may well be more, so the list is not at its end, and the next ask is
+      // for this same page. It used to be taken for the end: "You're all caught up", with older posts never shown.
+      if (!got || stateRef.current.currentUserId !== me) return [];
       const known = new Set(stateRef.current.posts.map((p) => p.id));
       const fresh = got.posts.filter((p) => !known.has(p.id));
       setState((prev) => ({
