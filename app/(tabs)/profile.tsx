@@ -281,7 +281,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    </View>
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
-     ? <ProfileTabRow look={PROFILE_TABS_LOOK} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} />
+     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} />
      : <View style={styles.tabs} onLayout={e => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>{TABS.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:selected===t}} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, selected===t ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{LABEL[t]}<Text style={[styles.tabCount, selected===t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text></Pressable>)}
      {tabWidth > 0 && (live
        ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} />
