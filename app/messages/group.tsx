@@ -70,6 +70,19 @@ export default function ChatDetails() {
   const addOnly = add === '1' && !!conversation && isGroupChat(conversation);
   const [title, setTitle] = useState(conversation?.title ?? '');
   useEffect(() => { setTitle(conversation?.title ?? ''); }, [conversation?.title]);
+  // A name typed and then left with Back or the swipe, the keyboard still up: on a phone the box goes with the page
+  // and never says it was left, so the page itself saves it on the way out. Only a name typed here, in a group still
+  // yours; one already saved (Done, or a tap elsewhere) is the same name by then, and saving that again does nothing.
+  const unsaved = useRef<{ chatId: string; title: string; rename: typeof actions.renameGroup } | null>(null);
+  const typedTitle = useRef(false);
+  unsaved.current = typedTitle.current && currentUserId && conversation && isGroupChat(conversation) && (conversation.title ?? '') !== title.trim()
+    ? { chatId: conversation.id, title, rename: actions.renameGroup } : null;
+  useEffect(() => () => {
+    const left = unsaved.current;
+    unsaved.current = null;
+    // Signed out in the same moment: nobody to save it for.
+    if (left) try { left.rename(left.chatId, left.title); } catch { /* Nothing to keep. */ }
+  }, []);
   const [query, setQuery] = useState('');
   // People ticked to add, added together with one tap.
   const [picks, setPicks] = useState<string[]>([]);
@@ -480,7 +493,7 @@ export default function ChatDetails() {
           <TextBox maxFontSizeMultiplier={TextScale.TITLE}
             ref={nameBox}
             value={title}
-            onChangeText={(v) => setTitle(v.slice(0, 60))}
+            onChangeText={(v) => { typedTitle.current = true; setTitle(v.slice(0, 60)); }}
             onBlur={saveTitle}
             onSubmitEditing={saveTitle}
             placeholder={groupName({ ...conversation, title: undefined }, users, currentUserId)}
