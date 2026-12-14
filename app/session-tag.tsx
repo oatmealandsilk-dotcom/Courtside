@@ -18,8 +18,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
-import { brandBoxShadow } from '@/theme/fillMode';
+import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
 
@@ -246,7 +245,7 @@ export default function SessionTagSheet() {
                   onPress={() => { void answer(true); }}
                   style={({ pressed }) => [styles.answer, styles.accept, pressed && styles.pressed, !!busy && busy !== 'accept' && styles.off]}
                 >
-                  {busy === 'accept' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <><BrandWash /><Text style={[styles.secondText, styles.acceptText]}>Accept</Text></>}
+                  {busy === 'accept' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <><BrandWash radius={buttonShape.radius} curve /><Text style={[styles.secondText, styles.acceptText]}>Accept</Text></>}
                 </Pressable>
               </View>
             </>
@@ -274,13 +273,13 @@ const styleDefinitions = StyleSheet.create({
   inLogText: { ...typography.smallStrong, color: colors.textMuted },
   error: { ...typography.small, color: colors.danger },
   answers: { flexDirection: 'row', gap: spacing.sm },
-  answer: { flex: 1, flexDirection: 'row', gap: 8, height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  answer: { flex: 1, flexDirection: 'row', gap: 8, height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   decline: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
   // Accept: the sheet's Save button, filled with the court's colour.
-  accept: { backgroundColor: colors.brand, boxShadow: brandBoxShadow },
+  accept: { backgroundColor: colors.brand },
   acceptText: { color: colors.brandInk },
   // The quieter button: Save's size and shape, outlined rather than filled (the log sheet's "Save and post").
-  second: { flexDirection: 'row', gap: 10, height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
+  second: { flexDirection: 'row', gap: 10, height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
   secondText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
   danger: { color: colors.danger },
   off: { opacity: 0.5 },

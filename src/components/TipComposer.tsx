@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -16,7 +16,7 @@ const MAX = 500;
  * up once there is something to send: a shade off the page, no outline.
  * Tips use it (the feed's tip page and the board), and so does the AI coach.
  */
-export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'Your tip', accessibilityLabel = 'Your tip', maxLength = MAX, line = false }: {
+export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'Your tip', accessibilityLabel = 'Your tip', maxLength = MAX, line = false, waiting = false, onText }: {
   onSubmit: (body: string) => Promise<void> | void;
   onSent?: () => void;
   /** Text to start with (a suggestion tapped above it). */
@@ -31,6 +31,10 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
    * hairline that grows with the words, and a round Send arrow at its end instead of the Send pill under it.
    */
   line?: boolean;
+  /** The last words sent are still being answered (the AI coach): Send waits, typing does not. */
+  waiting?: boolean;
+  /** What is in the box, as it changes. */
+  onText?: (text: string) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -39,7 +43,8 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const text = body.trim();
-  const ready = !!text && !busy;
+  const ready = !!text && !busy && !waiting;
+  useEffect(() => { onText?.(body); }, [body, onText]);
   const send = async () => {
     if (!ready) return;
     setBusy(true);

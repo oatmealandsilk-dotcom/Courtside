@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type NativeSyntheticEvent } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -39,8 +39,8 @@ import { DISCOVER } from '@/features/community/communityMapLook';
  * exactly the bar's size at the bottom of the screen. A tab tapped on it tells the app (onTab), as today's bar
  * does; the tab the app is on (a swipe, a link, Back) is told to it, and it moves its lens there itself.
  *
- * Kept from today's bar: the five places in the same order, the words, our own icons (drawn into pictures for
- * it, Apple's symbols if that does not answer in time), the lit tab in the court's colour, Profile's count, our solid
+ * Kept from today's bar: the five places in the same order, the words, our own icons (small pictures that come with the
+ * app, BAR_PICTURES), the lit tab in the court's colour, Profile's count, our solid
  * round + on top of the middle place (Apple's bar has no round button: its middle place is a tab that never opens,
  * under our +), dark glass over a clip on the Feed, the rise on a fresh open, the tuck as you scroll down (the
  * whole bar moves 6 points; the words stay), the Create box's veil, the tutorial's targets, the Feed tab's hold
@@ -71,6 +71,25 @@ const IOS_MAJOR = Platform.OS === 'ios' ? parseInt(String(Platform.Version), 10)
 
 /** Each tab's icon for Apple's bar, as it rests and as it is lit. */
 export type NativeIcons = Readonly<Record<string, { icon: PlatformIconIOS; selected: PlatformIconIOS }>>;
+
+/**
+ * Our icons as ready-made pictures (Dec 14: drawn as the app opened, they were late on a busy phone, and Apple's symbols
+ * took their place for the whole run). They are the very pictures the iPhone drew for itself (Ionicons at
+ * NATIVE_BAR.icon, 25 points, black on clear; 75 x 77 at 3x, 50 x 52 at 2x; every run of the Simulator drew them to the
+ * same pixels), so nothing looks different; the 1x is only for their size. They travel with the app and with an
+ * over-the-air update. A tab given another icon, or another size, needs its pictures made again; with none here
+ * (the Feed's play mark, if DISCOVER is ever turned off) the drawing below stands in, as before, then Apple's symbols.
+ */
+const BAR_PICTURES: Partial<Record<LookItem['icon'], ImageSourcePropType>> = {
+  'people-outline': require('../../assets/bar/people-outline.png'),
+  people: require('../../assets/bar/people.png'),
+  'compass-outline': require('../../assets/bar/compass-outline.png'),
+  compass: require('../../assets/bar/compass.png'),
+  'clipboard-outline': require('../../assets/bar/clipboard-outline.png'),
+  clipboard: require('../../assets/bar/clipboard.png'),
+  'person-outline': require('../../assets/bar/person-outline.png'),
+  person: require('../../assets/bar/person.png'),
+};
 
 /**
  * The longest our icons may take to be drawn into pictures, from the moment they are first asked for (Nov 28): on the
@@ -112,7 +131,7 @@ function symbolIcons(items: readonly LookItem[]): NativeIcons {
  * curtain lifting, or no curtain at all): Apple's symbols. The same object settleNativeBarIcons then fixes for the run.
  */
 export function nativeBarSymbols(items: readonly LookItem[]): NativeIcons {
-  return iconsMade ?? symbolIcons(items);
+  return iconsMade ?? shippedIcons(items) ?? symbolIcons(items);
 }
 
 /**
@@ -130,7 +149,25 @@ export function settleNativeBarIcons(items: readonly LookItem[], why: string) {
  */
 const SIM_ICON_HANG = SIM_DRIVER && process.env.EXPO_PUBLIC_SIM_ICON_HANG === '1';
 
-/** Our eight icons drawn into pictures (a "template": only their shape counts, Apple's bar tints them as its own). */
+/** A picture as the bar takes it: a "template" (only its shape counts, Apple's bar tints it as its own). */
+const template = (picture: ImageSourcePropType): PlatformIconIOS => ({ type: 'templateSource', templateSource: picture });
+
+/** The tabs' icons from the pictures that come with the app, there from the first moment; null when one has none. Made once, so every draw is handed the same. */
+let shippedMade: NativeIcons | null = null;
+function shippedIcons(items: readonly LookItem[]): NativeIcons | null {
+  if (shippedMade || SIM_ICON_HANG) return shippedMade;
+  const out: Record<string, { icon: PlatformIconIOS; selected: PlatformIconIOS }> = {};
+  for (const it of items) {
+    const rest = BAR_PICTURES[it.icon];
+    const lit = BAR_PICTURES[it.activeIcon];
+    if (!rest || !lit) return null;
+    out[it.route] = { icon: template(rest), selected: template(lit) };
+  }
+  shippedMade = out;
+  return out;
+}
+
+/** Our eight icons drawn into pictures on the phone: only when one has no picture in the app (BAR_PICTURES). */
 async function drawIcons(items: readonly LookItem[]): Promise<NativeIcons> {
   if (SIM_ICON_HANG) return new Promise<NativeIcons>(() => undefined);
   const pairs = await Promise.all(items.map(async (it) => {
@@ -139,22 +176,22 @@ async function drawIcons(items: readonly LookItem[]): Promise<NativeIcons> {
       Ionicons.getImageSource(it.activeIcon, NATIVE_BAR.icon, '#000000'),
     ]);
     if (!rest || !lit) throw new Error('no icon picture');
-    return [it.route, {
-      icon: { type: 'templateSource', templateSource: rest } as PlatformIconIOS,
-      selected: { type: 'templateSource', templateSource: lit } as PlatformIconIOS,
-    }] as const;
+    return [it.route, { icon: template(rest), selected: template(lit) }] as const;
   }));
   return Object.fromEntries(pairs) as NativeIcons;
 }
 
 /**
- * Our own icons (Ionicons, as today's bar) for Apple's bar, asked for once, as early as it is known this person has A
+ * Our own icons (Ionicons, as today's bar) for Apple's bar: the pictures in the app, at once (BAR_PICTURES). The rest of
+ * this is for a tab whose icon has none: drawn on the phone, asked for once, as early as it is known this person has A
  * (AppShell's usePrepareAppleBar: during the splash, long before the bar comes up). A drawing that fails is tried once
  * more; one that has not answered within ICON_WAIT_MS gives way to Apple's symbols.
  */
 export function prepareNativeBarIcons(items: readonly LookItem[]) {
   if (iconsAsked || iconsMade) return;
   iconsAsked = true;
+  const shipped = shippedIcons(items);
+  if (shipped) { settleIcons(shipped, 'shipped with the app'); return; }
   const started = Date.now();
   const limit = setTimeout(() => settleIcons(symbolIcons(items), `symbols (no answer in ${ICON_WAIT_MS} ms)`), ICON_WAIT_MS);
   const attempt = (tries: number): Promise<void> => drawIcons(items).then(
@@ -170,7 +207,8 @@ export function prepareNativeBarIcons(items: readonly LookItem[]) {
 }
 
 /**
- * The icons for Apple's bar: null until decided (and always with `on` false). Asks for them if nobody has yet. A bar that
+ * The icons for Apple's bar: ours from the first draw (the pictures in the app); for a tab whose icon has no picture,
+ * null until decided (and always with `on` false). Asks for them if nobody has yet. A bar that
  * has not come up yet waits for them only while the splash's curtain holds it below the screen's edge anyway (NavBar);
  * as it comes up without them, it takes Apple's symbols (settleNativeBarIcons). So it never shows without icons, is
  * never late, and never swaps them.
@@ -178,7 +216,7 @@ export function prepareNativeBarIcons(items: readonly LookItem[]) {
 export function useNativeBarIcons(on: boolean, items: readonly LookItem[]): NativeIcons | null {
   const made = useSyncExternalStore(subscribeIcons, readIcons, readIcons);
   useEffect(() => { if (on) prepareNativeBarIcons(items); }, [on, items]);
-  return on ? made : null;
+  return on ? made ?? shippedIcons(items) : null;
 }
 
 /** A tab route the bar has a place for, or null (a page that belongs to no tab). */
@@ -277,6 +315,12 @@ export const NativeBar = React.memo(function NativeBar({
   if (wanted && !picked.current && wanted !== request.selectedScreenKey) {
     setRequest({ selectedScreenKey: wanted, baseProvenance: provenance.current });
   }
+  // A tap the app did not follow (Edit profile asks "Discard changes?", and Keep editing stays): the address never changes, so
+  // nothing above would run again. Past the wait, the bar is told to show the app's own tab once more.
+  const wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
+  const unfollowed = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (unfollowed.current) clearTimeout(unfollowed.current); }, []);
   const onHold = useCallback(() => { simLog('[bar] feed hold'); holdFeedTab(); }, []);
   const now = useRef({ onTab, onCreate });
   now.current = { onTab, onCreate };
@@ -287,6 +331,14 @@ export const NativeBar = React.memo(function NativeBar({
     // Only a finger on the bar opens a tab; the bar following the app is the app's own doing.
     if (actionOrigin !== 'user') return;
     picked.current = { key, at: Date.now() };
+    if (unfollowed.current) clearTimeout(unfollowed.current);
+    unfollowed.current = setTimeout(() => {
+      unfollowed.current = null;
+      const tab = wantedNow.current;
+      if (picked.current?.key !== key || !tab || tab === key) return;
+      picked.current = null;
+      setRequest({ selectedScreenKey: tab, baseProvenance: provenance.current });
+    }, PICK_WAIT_MS);
     // A tap on the tab already on show too: back to the top, as today.
     now.current.onTab(key);
   }, []);

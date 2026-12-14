@@ -31,6 +31,8 @@ type Tab = { key: string; label: string; count: number };
 type Props = {
   look: Exclude<ProfileTabsLook, 'now'>;
   tabs: readonly Tab[];
+  /** The posts are still coming, or could not be read: a 0 is not known yet, so it is left blank. A number already here stays. */
+  waiting?: boolean;
   selected: string;
   onPress: (key: string) => void;
   /** One tab's width, as measured by the row (0 until it is laid out). */
@@ -42,28 +44,29 @@ type Props = {
 
 const SHORT_LINE = 28;
 
-export function ProfileTabRow({ look, tabs, selected, onPress, tabWidth, onTabWidth, underlineStyle }: Props) {
+export function ProfileTabRow({ look, tabs, waiting = false, selected, onPress, tabWidth, onTabWidth, underlineStyle }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   const index = Math.max(0, tabs.findIndex((t) => t.key === selected));
   // The marker rides in a box one tab wide, moved by the same glide as today's line.
   const place = underlineStyle ? [{ width: tabWidth }, underlineStyle] : [{ width: tabWidth, left: index * tabWidth }];
   const measure = (w: number) => onTabWidth(w / tabs.length);
 
+  const unknown = (t: Tab) => waiting && !t.count;
   const words = (t: Tab, on: boolean) => {
     if (look === 'B') {
       return <View style={styles.stack}>
         <Text {...oneLine(TextScale.TITLE)} style={[typography.body, on ? styles.wordOn : styles.wordOff]}>{t.label}</Text>
-        <Text {...oneLine(TextScale.CHROME)} style={styles.countUnder}>{compactNumber(t.count)}</Text>
+        <Text {...oneLine(TextScale.CHROME)} style={styles.countUnder}>{unknown(t) ? ' ' : compactNumber(t.count)}</Text>
       </View>;
     }
     return <Text {...oneLine(TextScale.TITLE)} style={[look === 'C' ? styles.segWord : typography.body, on ? styles.wordOn : styles.wordOff]}>
-      {t.label}<Text style={[styles.countBeside, on && styles.countBesideOn]}>{'  '}{compactNumber(t.count)}</Text>
+      {t.label}<Text style={[styles.countBeside, on && styles.countBesideOn]}>{'  '}{unknown(t) ? '' : compactNumber(t.count)}</Text>
     </Text>;
   };
 
   const buttons = tabs.map((t) => {
     const on = t.key === selected;
-    return <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t.label}, ${t.count}`} onPress={() => onPress(t.key)} style={look === 'A' ? styles.tabA : look === 'B' ? styles.tabB : styles.tabC}>
+    return <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={unknown(t) ? t.label : `${t.label}, ${t.count}`} onPress={() => onPress(t.key)} style={look === 'A' ? styles.tabA : look === 'B' ? styles.tabB : styles.tabC}>
       {words(t, on)}
     </Pressable>;
   });

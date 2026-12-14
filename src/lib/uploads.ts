@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { File } from 'expo-file-system';
 
 /**
  * What is on its way up right now, for the strip across the top of the
@@ -20,6 +21,12 @@ export interface UploadJob {
   state: 'uploading' | 'done' | 'failed';
   /** Why it failed, in plain words. */
   reason?: string;
+  /**
+   * Failed, and kept on this phone as it was shared (its photos, words, tags and session): the strip waits on Feed and
+   * your profile (UploadBar) with "Try again" (the store's retryPost sends the same post, under the same id) until that is
+   * tapped or it is closed.
+   */
+  retry?: boolean;
   /** The post's hashtags, so the weekly challenge can say "your entry is posting" before it lands. */
   tags?: string[];
   /**
@@ -52,8 +59,31 @@ let lastStartedAt = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const stopTimer = (id: string) => {
+  const old = timers.get(id);
+  if (old) clearTimeout(old);
+  timers.delete(id);
+};
+
+/**
+ * Posts with nothing to upload (words only, a session with no photo): on no strip, but their save is still a trip to the
+ * server, so "Posted" waits for it too (whenLanded, useUploadState). 'failed' stays, so a page open on it can say so.
+ */
+const saves = new Map<string, 'saving' | 'saved' | 'failed'>();
+export function startSaving(id: string) {
+  saves.set(id, 'saving');
+  emit();
+}
+/** Call it once, whichever way the save ended. */
+export function endSaving(id: string, ok: boolean) {
+  if (saves.get(id) !== 'saving') return;
+  saves.set(id, ok ? 'saved' : 'failed');
+  emit();
+}
 
 export function startUpload(id: string, label: string, thumb?: string, tags?: string[]) {
+  stopTimer(id);
+  saves.delete(id);
   jobs = [...jobs.filter((j) => j.id !== id), { id, label, thumb, fraction: 0, state: 'uploading', tags }];
   lastStartedAt = Date.now();
   emit();
@@ -82,16 +112,45 @@ export function setUploadProgress(id: string, fraction: number) {
   progressFrame = setTimeout(() => { progressFrame = null; emit(); }, 16);
 }
 
-/** Marks the job finished; it leaves the strip on its own a moment later. */
-export function finishUpload(id: string, ok = true, reason?: string) {
-  jobs = jobs.map((j) => (j.id === id ? { ...j, fraction: ok ? 1 : j.fraction, state: ok ? 'done' : 'failed', reason } : j));
+/** Marks the job finished; it leaves the strip on its own a moment later. One that can be tried again (`retry`) stays until it is, or is closed. */
+export function finishUpload(id: string, ok = true, reason?: string, retry = false) {
+  const waits = !ok && retry;
+  jobs = jobs.map((j) => (j.id === id ? { ...j, fraction: ok ? 1 : j.fraction, state: ok ? 'done' : 'failed', reason, retry: waits || undefined } : j));
   // The quiet after a post (no tour, no update restart) counts from when it lands too, not only from Share.
   lastStartedAt = Date.now();
   emit();
-  const old = timers.get(id);
-  if (old) clearTimeout(old);
+  stopTimer(id);
+  if (waits) return;
   // One offering the trim stays long enough to read it and tap.
   timers.set(id, setTimeout(() => { jobs = jobs.filter((j) => j.id !== id); timers.delete(id); emit(); }, ok ? 4500 : offersTrim(reason) ? 12000 : 6000));
+}
+
+/** A post with nothing to upload that did not save, kept to try again: on the strip like any other that failed. */
+export function showFailed(id: string, label: string, reason: string, tags?: string[]) {
+  stopTimer(id);
+  jobs = [...jobs.filter((j) => j.id !== id), { id, label, fraction: 0, state: 'failed', reason, retry: true, tags }];
+  emit();
+}
+
+/** A failed post is waiting on the strip to be tried again. It lives only in this run of the app, so no update restarts it meanwhile. */
+export function waitingToRetry(id?: string): boolean {
+  return jobs.some((j) => j.state === 'failed' && !!j.retry && (!id || j.id === id));
+}
+
+/**
+ * Whether these files from this phone can still be read: one the phone has cleared away cannot be sent again. Anything
+ * that cannot be told counts as there (the send itself then says).
+ */
+export async function filesStillHere(uris: (string | undefined)[]): Promise<boolean> {
+  for (const uri of uris) {
+    if (!uri) continue;
+    if (Platform.OS === 'web') {
+      if (uri.startsWith('blob:') && !(await fetch(uri).then((r) => r.ok, () => false))) return false;
+    } else if (uri.startsWith('file:')) {
+      try { if (!new File(uri).exists) return false; } catch { /* cannot be told */ }
+    }
+  }
+  return true;
 }
 
 /**
@@ -100,9 +159,7 @@ export function finishUpload(id: string, ok = true, reason?: string) {
  * never points at a thing that no longer exists.
  */
 export function cancelUpload(id: string) {
-  const old = timers.get(id);
-  if (old) clearTimeout(old);
-  timers.delete(id);
+  stopTimer(id);
   jobs = jobs.filter((j) => j.id !== id);
   emit();
 }
@@ -159,7 +216,7 @@ export function quietUploading(): boolean {
 
 /** True while anything is still on its way up. The app never restarts itself for an update then. */
 export function anyUploading(): boolean {
-  return jobs.some((j) => j.state === 'uploading');
+  return jobs.some((j) => j.state === 'uploading') || [...saves.values()].includes('saving');
 }
 /** The same, for something drawn: it redraws only when the answer changes, not on every percent. */
 export function useAnyUploading(): boolean {
@@ -178,32 +235,41 @@ export function useTagPosting(tag: string): boolean {
   return useSyncExternalStore(subscribe, get, get);
 }
 
+/** Where a post is at: its save, for one with nothing to upload, else its place on the strip. */
+function standing(id: string | undefined): UploadJob['state'] | undefined {
+  if (!id) return undefined;
+  const save = saves.get(id);
+  if (save === 'saving') return 'uploading';
+  return jobs.find((j) => j.id === id)?.state ?? (save === 'failed' ? 'failed' : undefined);
+}
+
 /**
  * How one post's upload stands: going up, landed or failed, or undefined
  * when nothing of it is on the list (never was, or gone from it since).
  * Redraws only when that changes, never on every percent.
  */
 export function useUploadState(id: string | undefined): UploadJob['state'] | undefined {
-  const get = () => (id ? jobs.find((j) => j.id === id)?.state : undefined);
+  const get = () => standing(id);
   return useSyncExternalStore(subscribe, get, get);
 }
 
 /**
  * Runs `fn` once the post with this id has landed: straight away if nothing
- * of it is going up (words only, or it has landed already), else when its
- * upload is done. A failed or cancelled upload never calls it, so nothing
- * says "Posted" about a post that did not go up.
+ * of it is going up (it has landed already), else when its upload, or its
+ * save, is done. A failed or cancelled upload never calls it, so nothing says
+ * "Posted" about a post that did not go up; one kept to try again does, once
+ * that lands.
  */
 export function whenLanded(id: string | undefined, fn: () => void): void {
-  const job = () => jobs.find((j) => j.id === id);
-  const now = job();
-  if (!now || now.state === 'done') { fn(); return; }
-  if (now.state === 'failed') return;
+  const saved = () => !!id && saves.get(id) === 'saved';
+  const now = standing(id);
+  if (!now || now === 'done') { fn(); return; }
+  if (now === 'failed' && !waitingToRetry(id)) return;
   const off = subscribe(() => {
-    const j = job();
-    if (j?.state === 'uploading') return;
+    const at = standing(id);
+    if (at === 'uploading' || (at === 'failed' && waitingToRetry(id))) return;
     off();
-    if (j?.state === 'done') fn();
+    if (at === 'done' || (!at && saved())) fn();
   });
 }
 

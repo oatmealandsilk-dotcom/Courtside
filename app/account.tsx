@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { BrandMark } from '@/components/BrandMark';
@@ -12,6 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, Field, Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { shareOutside } from '@/lib/shareOutside';
+import { show as showToast } from '@/lib/toast';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { formatDate } from '@/lib/format';
@@ -61,13 +62,25 @@ export default function AccountCentre() {
   const [confirmWord, setConfirmWord] = useState('');
 
   useEffect(() => {
-    actions.accountInfo().then(setInfo).catch(() => setInfo(null));
-  }, [actions]);
-
-
+    let current = true;
+    const land = (next: Awaited<ReturnType<typeof actions.accountInfo>>) => { if (current) setInfo(next); };
+    // The login saved on this phone shows at once, then the server's answer lands on top; with no signal the saved one stays.
+    actions.accountInfo(land).then(land).catch(() => undefined);
+    return () => { current = false; };
+  }, [actions, currentUser?.id]);
 
   const say = (text: string) => { setNotice(text); setError(''); setTimeout(() => setNotice(''), 3000); };
+  // What went wrong shows in the pop-up it happened in. With none open (Log out everywhere, Link Google), or that one
+  // closed since, it is a toast: kept, it turned up later inside the next pop-up opened.
+  const sheetNow = useRef(sheet);
+  sheetNow.current = sheet;
+  const fail = (words: string, from: Sheet = null) => {
+    if (from && sheetNow.current === from) setError(words);
+    else showToast({ title: words, icon: 'alert-circle-outline', long: true });
+  };
+  const openSheet = (next: Sheet) => { setError(''); setSheet(next); };
   const run = async (work: () => Promise<void>, done: string) => {
+    const from = sheet;
     setBusy(true);
     setError('');
     try {
@@ -75,7 +88,7 @@ export default function AccountCentre() {
       setSheet(null);
       say(done);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      fail(err instanceof Error ? err.message : 'Something went wrong.', from);
     } finally {
       setBusy(false);
     }
@@ -96,7 +109,7 @@ export default function AccountCentre() {
       if (next) setInfo(next);
       say(next?.providers.includes('google') ? 'Google linked.' : 'Google was not linked.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      fail(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -104,6 +117,8 @@ export default function AccountCentre() {
 
   const hasGoogle = info?.providers.includes('google') ?? false;
   const hasEmail = info?.providers.includes('email') ?? false;
+  // Not even a saved login to go by: the rows are named plainly, never guessed. (The demo has no login at all.)
+  const known = !!info || !isSupabaseConfigured;
   // On an iPhone, deleting an account made with Apple asks Apple to confirm once more (so CourtSide leaves the Apple ID too).
   const appleConfirm = Platform.OS === 'ios' && (info?.providers.includes('apple') ?? false);
 
@@ -131,7 +146,7 @@ export default function AccountCentre() {
         file.write(data);
         await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'My CourtSide data' });
       } catch {
-        setError('Your data could not be prepared. Try again in a moment.');
+        fail('Your data could not be prepared. Try again in a moment.');
       }
       return;
     }
@@ -178,7 +193,7 @@ export default function AccountCentre() {
       <View style={styles.card}>
         {row('person-outline', 'Name, bio and city', undefined, () => router.push('/edit-profile'), false, 0)}
         {row('at-outline', 'Handle', `@${currentUser?.handle ?? ''}`, () => router.push('/change-handle'), false, 1)}
-        {row('mail-outline', 'Email', info?.email ? (info.emailConfirmed ? info.email : 'Not confirmed') : undefined, isSupabaseConfigured ? () => { setEmail(info?.email ?? ''); setSheet('email'); } : undefined, false, 2)}
+        {row('mail-outline', 'Email', info?.email ? (info.emailConfirmed ? info.email : 'Not confirmed') : undefined, isSupabaseConfigured ? () => { setEmail(info?.email ?? ''); openSheet('email'); } : undefined, false, 2)}
         {/* The birthday is optional (Oct 17, Apple 5.1.1(v)): skipped, it can be added here later.
             Once given it is kept and cannot be changed (set_birth_date keeps the first date). */}
         {row('gift-outline', 'Birthday', currentUser?.ageGroup ? 'Added, private' : 'Optional · Add', !currentUser?.ageGroup ? () => router.push('/birthday?from=settings') : undefined, false, 3)}
@@ -186,10 +201,10 @@ export default function AccountCentre() {
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
       <View style={styles.card}>
-        {row('key-outline', hasEmail ? 'Change password' : 'Set a password', undefined, isSupabaseConfigured ? () => { setPassword(''); setPassword2(''); setSheet('password'); } : undefined, false, 0)}
+        {row('key-outline', !known ? 'Password' : hasEmail ? 'Change password' : 'Set a password', undefined, isSupabaseConfigured ? () => { setPassword(''); setPassword2(''); openSheet('password'); } : undefined, false, 0)}
         {/* Android (Oct 5): linking Google there would bring the login back in an address any
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
-        {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', hasGoogle ? 'Connected' : 'Link', !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
+        {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', !known ? undefined : hasGoogle ? 'Connected' : 'Link', known && !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
         {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
         {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You'll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Logged out everywhere.') }), false, 3)}
       </View>
@@ -209,7 +224,7 @@ export default function AccountCentre() {
 
       <View style={[styles.card, { marginTop: spacing.xl }]}>
         {row('swap-horizontal-outline', 'Switch account', undefined, () => router.push('/accounts'), false, 0)}
-        {row('trash-outline', 'Delete account', undefined, () => { setConfirmWord(''); setSheet('delete'); }, true, 1)}
+        {row('trash-outline', 'Delete account', undefined, () => { setConfirmWord(''); openSheet('delete'); }, true, 1)}
       </View>
 
       <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={() => setSheet(null)}><SwipeArea on={false}>
@@ -222,7 +237,7 @@ export default function AccountCentre() {
             <Wash height={240} strength={0.8} />
             {sheet === 'password' ? (
               <>
-                <SheetTitle title="Change password" line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={() => setSheet(null)} />
+                <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
                   <PasswordFields password={password} again={password2} onPassword={setPassword} onAgain={setPassword2} onSubmit={() => { if (password.length >= 6 && password === password2) void run(() => actions.changePassword(password), 'Password updated.'); }} />
                   {error ? <Text style={styles.error}>{error}</Text> : null}

@@ -150,13 +150,16 @@ function QuestionDetail() {
   const loadThread = actions.loadThread;
   const { ready } = useApp();
   const [looked, setLooked] = useState(false);
+  // It could not be asked for (offline): said as that, with Try again, never as a thread that is gone.
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   // With taps that answer sooner, they are asked for at once but put in once the page has landed: put in as the server
   // answered, every page in the app redrew for them, often right as the slide began (Nov 4). Leaving first puts them in too.
   const landed = useRef<{ promise: Promise<void>; done: () => void } | null>(null);
   if (!landed.current) { let done!: () => void; const promise = new Promise<void>((r) => { done = r; }); landed.current = { promise, done }; }
   useEffect(() => { if (arrived) landed.current?.done(); }, [arrived]);
   useEffect(() => () => landed.current?.done(), []);
-  useEffect(() => { if (ready) void loadThread(String(id), viewLater ? landed.current?.promise : undefined).finally(() => setLooked(true)); }, [loadThread, id, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) void loadThread(String(id), viewLater ? landed.current?.promise : undefined).then(() => false, () => true).then((bad) => { setFailed(bad); setLooked(true); }); }, [loadThread, id, ready, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   // Taps that answer sooner: the first draw carries the question and the replies a screen can hold (FIRST_REPLIES), the rest
   // come as the page slides in. Not when it opens at a reply (`at`), which may be further down.
   // Not on the website: it has no native slide to build behind, so the page is built whole there, as before.
@@ -204,7 +207,8 @@ function QuestionDetail() {
   if (!question) {
     return (
       <Screen title="Thread" compactTitle onBack={backFromThread}>
-        {looked ? <EmptyState icon="alert-circle-outline" title="This thread is gone" body="Whoever started it may have deleted it." action={{ label: 'See Discussions', onPress: () => openDiscussions() }} /> : <ThreadSkeleton />}
+        {looked && failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this thread" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(false); setFailed(false); setTries((n) => n + 1); } }} />
+          : looked ? <EmptyState icon="alert-circle-outline" title="This thread is gone" body="Whoever started it may have deleted it." action={{ label: 'See Discussions', onPress: () => openDiscussions() }} /> : <ThreadSkeleton />}
       </Screen>
     );
   }

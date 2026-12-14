@@ -1,5 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,7 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import type { HitRequest } from '@/data/types';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace } from '@/features/hits/flexible';
-import { courtRows, fetchCourts, type Court } from '@/features/players/courts';
+import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
@@ -45,6 +45,9 @@ export function Highlighted({ text, words, style, strong, lines = 2, wordStart =
   return <Text maxFontSizeMultiplier={TextScale.CARD} style={style} numberOfLines={lines}>{parts.map((p, i) => <Text key={i} style={p.on ? strong : undefined}>{p.s}</Text>)}</Text>;
 }
 
+/** Courts on their way, in, or not to be had (offline). */
+export type CourtsState = 'loading' | 'ready' | 'failed';
+
 /**
  * Where to play, picked the way a search box works: before you type, the
  * courts nearest you; as you type, the courts whose names match, best match
@@ -57,10 +60,12 @@ export function Highlighted({ text, words, style, strong, lines = 2, wordStart =
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
  */
-export function CourtSearch({ home, nearby, chosen, onChoose, typed, onType, flexible }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
+  /** Whether those are still on their way, or could not be loaded: an empty list alone would read as no courts around you. */
+  nearbyState?: CourtsState;
   chosen: ChosenPlace | null;
   onChoose: (place: ChosenPlace | null) => void;
   typed: string;
@@ -73,26 +78,38 @@ export function CourtSearch({ home, nearby, chosen, onChoose, typed, onType, fle
   // Typing looks further afield than the courts around you: about 15 miles,
   // loaded as the form opens so the first letter already finds them.
   const [wide, setWide] = useState<Court[] | null>(null);
-  const [loadingWide, setLoadingWide] = useState(false);
+  const [wideState, setWideState] = useState<CourtsState>('loading');
   const query = typed.trim();
   const homeLat = home?.lat;
   const homeLng = home?.lng;
-  useEffect(() => {
+  // Only the latest ask's answer counts (a new home, or a retry, leaves the one before behind).
+  const ask = useRef(0);
+  const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const loadWide = useCallback(() => {
     if (homeLat === undefined || homeLng === undefined) return;
-    let on = true;
-    setLoadingWide(true);
-    // A slow answer never holds the list up: after a few seconds it searches the courts already here.
-    const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
-    Promise.race([fetchCourts({ lat: homeLat, lng: homeLng }, 25000), late])
-      .then((list) => { if (on) setWide(list); })
-      .catch(() => { if (on) setWide([]); })
-      .finally(() => { if (on) setLoadingWide(false); });
-    return () => { on = false; };
+    const mine = ++ask.current;
+    clearTimeout(late.current);
+    // A slow answer never holds the list up: after a few seconds it searches the courts already here, and
+    // says it couldn't load the rest. The answer still counts whenever it comes.
+    late.current = setTimeout(() => { if (ask.current === mine) setWideState('failed'); }, 8000);
+    fetchCourts({ lat: homeLat, lng: homeLng }, 25000).then(
+      (list) => { if (ask.current !== mine) return; clearTimeout(late.current); setWide(list); setWideState('ready'); },
+      () => { if (ask.current !== mine) return; clearTimeout(late.current); setWideState('failed'); },
+    );
   }, [homeLat, homeLng]);
+  useEffect(() => {
+    setWideState('loading');
+    loadWide();
+    return () => { ask.current += 1; clearTimeout(late.current); };
+  }, [loadWide]);
+  // Failed: the next letter asks again, quietly, so a connection that comes back is used at once.
+  useEffect(() => { if (query && wideState === 'failed') loadWide(); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const words = useMemo(() => plain(query).split(' ').filter(Boolean), [query]);
   // Every letter narrows this at once: a name with a word starting with each word typed, the name starting with it first, then nearest.
-  const pool = useMemo(() => courtRows(query ? [...nearby, ...(wide ?? [])] : nearby, home), [query, wide, nearby, home]);
+  // The courts around you couldn't load but the wider list did: the nearest of those, with no club or private court suggested.
+  const around = useMemo(() => (nearbyState === 'failed' && !nearby.length ? (wide ?? []).filter((c) => !isClosedCourt(c)) : nearby), [nearbyState, nearby, wide]);
+  const pool = useMemo(() => courtRows(query ? [...nearby, ...(wide ?? [])] : around, home), [query, wide, nearby, around, home]);
   const rows = useMemo(() => {
     const out: { c: Court; miles: number; rank: number }[] = [];
     for (const { c, miles } of pool) {
@@ -137,17 +154,31 @@ export function CourtSearch({ home, nearby, chosen, onChoose, typed, onType, fle
     );
   }
 
+  // With nothing to list, why: on their way, or couldn't load (never "no such court" when the courts never came).
+  // Typing, "on their way" is the spinner in the box.
+  const why = rows.length ? null
+    : query ? wideState
+      : nearbyState === 'ready' ? 'ready' : nearbyState === 'failed' || wideState === 'failed' ? wideState : 'loading';
+  const retry = () => { setWideState('loading'); loadWide(); };
+  const note = why === 'failed' ? (
+    <View style={styles.noteRow}>
+      <Text style={[styles.none, styles.noteWords]}>Couldn’t load courts. Type the place instead.</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Try loading courts again" hitSlop={10} onPress={retry}><Text style={styles.change}>Try again</Text></Pressable>
+    </View>
+  ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
+    : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={styles.search}>
         <Ionicons name="search" size={16} color={colors.textFaint} />
         {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
         <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textFaint} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
-        {loadingWide && query ? <ActivityIndicator size="small" color={colors.textFaint} /> : typed ? (
+        {wideState === 'loading' && query ? <ActivityIndicator size="small" color={colors.textFaint} /> : typed ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={8} onPress={() => onType('')}><Ionicons name="close-circle" size={17} color={colors.textFaint} /></Pressable>
         ) : null}
       </View>
-      <View style={styles.list}>
+      {/* Nothing in it (no courts around, no Flexible): no empty box. */}
+      {rows.length || note || query || flexible ? <View style={styles.list}>
         {!query && rows.length ? <Text style={styles.listHead}>Near you</Text> : null}
         {rows.map(({ c, miles }, i) => (
           <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}, ${formatMiles(miles)}`} onPress={() => onChoose({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng })} style={({ pressed }) => [styles.row, i > 0 && styles.rule, pressed && styles.pressed]}>
@@ -158,10 +189,10 @@ export function CourtSearch({ home, nearby, chosen, onChoose, typed, onType, fle
             </View>
           </Pressable>
         ))}
-        {query && !rows.length && !loadingWide ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null}
+        {note}
         {/* No court yet: under the nearest courts, set apart by the same hairline. */}
         {!query && flexible ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}`} onPress={() => onChoose(flexiblePlace(flexible.near, flexible.hint))} style={({ pressed }) => [styles.row, rows.length > 0 && styles.rule, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}`} onPress={() => onChoose(flexiblePlace(flexible.near, flexible.hint))} style={({ pressed }) => [styles.row, (rows.length > 0 || !!note) && styles.rule, pressed && styles.pressed]}>
             <View style={styles.tile}><Ionicons name="chatbubbles-outline" size={16} color={colors.brand} /></View>
             <View style={styles.rowWords}>
               <Text style={[styles.rowName, styles.rowNameMatch]} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
@@ -178,7 +209,7 @@ export function CourtSearch({ home, nearby, chosen, onChoose, typed, onType, fle
             </View>
           </Pressable>
         ) : null}
-      </View>
+      </View> : null}
     </View>
   );
 }
@@ -200,6 +231,8 @@ const styleDefinitions = StyleSheet.create({
   rowNameMatch: { ...font('600'), color: colors.text },
   rowMeta: { ...typography.small, color: colors.textFaint },
   none: { ...typography.small, color: colors.textMuted, paddingVertical: 12 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  noteWords: { flex: 1, minWidth: 0 },
   chosen: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(18), backgroundColor: colors.surface },
   chosenName: { ...typography.bodyStrong, color: colors.text },
   change: { ...typography.smallStrong, color: colors.brand },

@@ -70,7 +70,7 @@ export function UnlockCard({ compact }: { compact?: boolean }) {
   ];
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
-      <Text style={styles.cardEyebrow}>AT 18 AND OVER, A BIRTHDAY OPENS UP</Text>
+      <Text style={styles.cardEyebrow}>At 18 and over, a birthday opens up</Text>
       {rows.map((row) => (
         <View key={row.icon} style={[styles.row, compact && styles.rowCompact]}>
           <View style={[styles.rowIcon, compact && styles.rowIconCompact, { backgroundColor: withAlpha(colors.brand, pageIsDark() ? 0.22 : 0.1) }]}>
@@ -85,7 +85,7 @@ export function UnlockCard({ compact }: { compact?: boolean }) {
 }
 
 /**
- * What the date says, as it is entered: "17 — teen protections on". Says
+ * What the date says, as it is entered: "17, teen protections on". Says
  * nothing that would hint at a "right" answer below 13: just the age.
  */
 export function AgeReadout({ month, day, year, hint, error }: { month: string; day: string; year: string; hint?: string; error?: string }) {
@@ -102,7 +102,7 @@ export function AgeReadout({ month, day, year, hint, error }: { month: string; d
     tone = 'bad';
   } else if (birthDate) {
     const age = yearsOld(birthDate);
-    text = age < 13 ? `You're ${age}` : groupFor(age) === 'teen' ? `${age} — teen protections on` : `${age} — everything's open`;
+    text = age < 13 ? `You're ${age}` : groupFor(age) === 'teen' ? `${age}, teen protections on` : `${age}, everything's open`;
     tone = 'good';
   }
   return (
@@ -159,7 +159,7 @@ export function ProtectionsCard() {
   ];
   return (
     <View style={styles.card}>
-      <Text style={styles.cardEyebrow}>WITHOUT A BIRTHDAY</Text>
+      <Text style={styles.cardEyebrow}>Without a birthday</Text>
       <Text style={styles.cardLead}>You get the same protections as players under 18:</Text>
       {rows.map((text) => (
         <View key={text} style={styles.checkRow}>
@@ -209,14 +209,14 @@ export function AgeLine({ month, day, year, error }: { month: string; day: strin
 }
 
 /**
- * A hairline, then a small capital label over plain lines: what a block of words is about, with no card round it.
+ * A hairline, then a small label over plain lines: what a block of words is about, with no card round it.
  * `rule={false}` drops the hairline, for a block that follows a list with its own border (two rules in a row read busy).
  */
 function PlainBlock({ label, lines, oneLine, foot, rule = true }: { label: string; lines: string[]; oneLine?: boolean; foot?: string; rule?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={[styles.block, !rule && styles.blockNoRule]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockLabel}>{label.toUpperCase()}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockLabel}>{label}</Text>
       <View style={styles.blockLines}>
         {lines.map((text) => <Text maxFontSizeMultiplier={TextScale.CARD} key={text} style={styles.blockLine} numberOfLines={oneLine ? 1 : undefined}>{text}</Text>)}
       </View>
@@ -282,7 +282,7 @@ const styleDefinitions = StyleSheet.create({
   block: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 20, gap: spacing.sm },
   // No hairline: the page's own gap above is the only space, so the label sits 24pt under the list.
   blockNoRule: { borderTopWidth: 0, paddingTop: 0 },
-  blockLabel: { ...typography.caption, letterSpacing: 0.6, color: colors.textMuted },
+  blockLabel: { ...typography.smallStrong, color: colors.textMuted },
   blockLines: { gap: 6 },
   blockLine: { ...typography.body, lineHeight: 21, color: colors.text },
   blockFoot: { ...typography.small, color: colors.textMuted, marginTop: 2 },
@@ -293,7 +293,7 @@ const styleDefinitions = StyleSheet.create({
   privacy: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center' },
   privacyText: { ...typography.small, color: colors.textMuted },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.md },
-  cardEyebrow: { ...typography.caption, color: colors.textMuted },
+  cardEyebrow: { ...typography.smallStrong, color: colors.textMuted },
   cardCompact: { paddingVertical: spacing.md, gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowCompact: { gap: spacing.sm },

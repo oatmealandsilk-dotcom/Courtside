@@ -8,10 +8,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { MAP_CREDITS } from '@/components/map/credits';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { openLegal } from '@/lib/legal';
-import { colors, radius, spacing, typography, font, wordmarkFont } from '@/theme';
+import { colors, spacing, typography, font, wordmarkFont } from '@/theme';
 import { forced } from '@/features/noBoxes/demoForce';
 
 // The real version, from the app's own settings, so this never goes stale.
@@ -38,7 +39,7 @@ export default function About() {
         {[
           { icon: 'help-circle-outline', label: 'Help', open: () => router.push('/help') },
           { icon: 'shield-checkmark-outline', label: 'Privacy center', open: () => router.push('/privacy') },
-          { icon: 'ribbon-outline', label: 'Apply to be a coach', open: () => router.push('/coach-apply') },
+          { icon: 'ribbon-outline', label: 'Apply to be a coach', open: () => router.push('/coach-apply?from=app') },
           // A way to reach a person, which Help promises is here.
           { icon: 'mail-outline', label: 'Contact us', open: () => { void Linking.openURL('mailto:support@courtsidebase.com?subject=CourtSide'); }, external: true },
           // The documents themselves, a tap away whenever someone wants them,
@@ -90,13 +91,7 @@ const styleDefinitions = StyleSheet.create({
   version: { ...typography.small, color: colors.textFaint },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', paddingBottom: spacing.xl },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
+  card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },

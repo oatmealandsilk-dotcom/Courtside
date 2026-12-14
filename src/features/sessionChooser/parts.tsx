@@ -111,7 +111,7 @@ export function WaitingRow({ activity: x, onPress, first }: { activity: Detected
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowHero}>{duration(x.minutes)}</Text>
           <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tagText} numberOfLines={1}>{pickSource({ type: 'tracker', activity: x })}</Text></View>
         </View>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={1}>{`${waitingTitle(x)} · ${startedWords(x)}`}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{`${waitingTitle(x)} · ${startedWords(x)}`}</Text>
       </View>
       <View style={styles.logIt}>
         <BrandWash radius={radius.pill} />

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, type Href } from 'expo-router';
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -9,7 +9,9 @@ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
+import { pageAfterGate } from '@/lib/goBack';
 import { openLegal, TERMS_VERSION } from '@/lib/legal';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -46,7 +48,10 @@ export default function Agree() {
   // Clear of the status bar and the home bar, the same as every page before the app.
   const space = useGateSpace();
   const foot = useFootEdge();
-  const { termsVersion, actions } = useApp();
+  const { termsVersion, remoteLoaded, onboardingComplete, actions } = useApp();
+  // Read as the page leaves, not as I agree was tapped: the account may finish loading meanwhile.
+  const next = useRef<Href>('/');
+  next.current = pageAfterGate({ known: isSupabaseConfigured && remoteLoaded, agreed: true, setUp: onboardingComplete });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { leave, curtain } = useLeave();
@@ -65,7 +70,7 @@ export default function Agree() {
     setError('');
     try {
       await actions.acceptTerms();
-      leave(() => router.replace('/'));
+      leave(() => router.replace(next.current));
     } catch {
       setError('Could not save that. Check your connection and try again.');
       setBusy(false);

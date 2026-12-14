@@ -31,7 +31,7 @@ export function trimSnapshot(data: RemoteData, me: ID): RemoteData {
   const answers = data.answers.filter((a) => questionIds.has(a.questionId));
   // The last few messages of each conversation: enough for the inbox and the top of a chat.
   const byConversation = new Map<ID, RemoteData['messages']>();
-  for (const m of data.messages) byConversation.set(m.conversationId, [...(byConversation.get(m.conversationId) ?? []), m]);
+  for (const m of data.messages) { const list = byConversation.get(m.conversationId); if (list) list.push(m); else byConversation.set(m.conversationId, [m]); }
   const messages = [...byConversation.values()].flatMap((list) => newest(list, 20));
   const notifications = newest(data.notifications, 60);
   const coachQuestions = newest(data.coachQuestions, 20);

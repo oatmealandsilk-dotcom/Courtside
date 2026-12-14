@@ -21,9 +21,62 @@ if ((!url || !key) && !__DEV__) {
 /** Where the login is kept on the device. Named after the project, not the address, so moving to auth.courtsidebase.com signs nobody out. */
 const AUTH_STORAGE_KEY = 'sb-cgitvbnvchmofqkhtlml-auth-token';
 
+/**
+ * How long one read from the database may go without an answer. A request stuck on a dead connection used to hold the
+ * opening load, and the bare logo with it, for as long as the phone would wait: a minute on an iPhone, no limit in a
+ * browser. Only the wait for an answer to begin is limited: one that is coming, however slowly, is let come.
+ */
+export const READ_LIMIT_MS = 30_000;
+const READ_LIMIT = 'no answer in time';
+/** Whether a read was given up for want of an answer in time (readsInTime), rather than failed or refused. */
+export const gaveUpWaiting = (error: unknown): boolean => {
+  const said = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof said === 'string' && said.includes(READ_LIMIT);
+};
+
+/**
+ * The app's requests as they are, but a read (a GET of the database's tables) with no answer by READ_LIMIT_MS is given up.
+ * Nothing else has a limit: never a save, an upload, a function of the database's, or signing in, where giving up would
+ * leave it unknown whether it went through.
+ */
+const readsInTime: typeof fetch = async (input, init) => {
+  const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET');
+  if (method.toUpperCase() !== 'GET' || !address.startsWith(`${url}/rest/v1/`) || address.startsWith(`${url}/rest/v1/rpc/`)) return fetch(input, init);
+  const stop = new AbortController();
+  // Whoever asked can still call it off themselves.
+  const asked = init?.signal;
+  const calledOff = () => stop.abort();
+  if (asked?.aborted) stop.abort(); else asked?.addEventListener('abort', calledOff);
+  let late = false;
+  let due = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    due = Date.now() + READ_LIMIT_MS;
+    timer = setTimeout(() => {
+      // Long past it: the phone was asleep or the app away, with its clock stopped. The time away is not the server's, so it starts over.
+      if (Date.now() - due > 3000) { wait(); return; }
+      late = true;
+      stop.abort();
+    }, READ_LIMIT_MS);
+  };
+  wait();
+  try {
+    return await fetch(input, { ...init, signal: stop.signal });
+  } catch (error) {
+    // Called an abort, so it is not asked three times more by the library (30 s each): whoever asked decides that.
+    if (late) throw Object.assign(new Error(READ_LIMIT), { name: 'AbortError' });
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+    asked?.removeEventListener('abort', calledOff);
+  }
+};
+
 export const supabase: SupabaseClient | null =
   url && key
     ? createClient(url, key, {
+        global: { fetch: readsInTime },
         auth: {
           storage: Platform.OS === 'web' ? undefined : AsyncStorage,
           storageKey: AUTH_STORAGE_KEY,

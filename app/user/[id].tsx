@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { show as showToast } from '@/lib/toast';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
@@ -34,9 +34,11 @@ import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
+import { taggedPosts } from '@/features/posts/personPosts';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
-import { useStillLoading } from '@/lib/useStillLoading';
+import { usePerson } from '@/features/players/usePerson';
 import { useArrived } from '@/lib/useArrived';
 import { usePressV2, useTapFast } from '@/features/navigation/pressV2';
 import { useQuickFollow, type FollowShown } from '@/components/FollowPill';
@@ -47,7 +49,6 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ProfileSkeleton } from '@/components/Skeleton';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { isTaggedIn } from '@/features/activity/sessionTags';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
@@ -69,10 +70,13 @@ function UserProfile() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, alertIds, actions } = useApp();
-  const loading = useStillLoading();
+  const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
-  useEffect(() => { if (id) void actions.loadPostsOf(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loads = usePostsOf(id);
+  const { refresh } = actions;
+  const { again } = loads;
+  const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
   // Their next tournament shows on the banner only while you follow each other (migration 123): asked again on
   // opening, as their Tennis profile does, so an unfollow since the app opened hides it.
   const otherId = id && id !== currentUserId ? id : null;
@@ -122,9 +126,9 @@ function UserProfile() {
       Posts: own.filter((p) => !sessionOnly(p)).sort(newestFirst),
       Clips: own.filter((p) => p.kind === 'clip').sort(newestFirst),
       Activity: own.filter((p) => !!p.session && hasSessionStats(p.session)).sort(newestFirst),
-      Tagged: posts.filter((p) => isTaggedIn(p, userId) && !p.archived && !p.groupId).sort(newestFirst),
+      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort(newestFirst),
     } as Record<(typeof TABS)[number], Post[]>;
-  }, [posts, userId]);
+  }, [posts, userId, blockedIds, mutedIds]);
 
   // The grid you open on is built with the page; the other three once it has slid in (useArrived),
   // off screen beside it, so nothing shows filling in. Each stays built once it has been.
@@ -163,21 +167,27 @@ function UserProfile() {
                   {p.removed ? <TileRemoved /> : null}
                 </Pressable>
               ))}
+              {/* Still on their way: quiet tiles where they will be, never "none". */}
+              {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
             </View>
-            {!lists[section].length && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
+            {!lists[section].length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load their posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} /> : null}
+            {!lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
     );
   };
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: 320 }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
     return (
       <Screen title="Player" compactTitle onBack={() => goBack()}>
-        {loading ? <ProfileSkeleton /> : <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />}
+        {/* "No such player" only once the server has said so: someone who joined since the app opened is asked for first (usePerson). */}
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />
+          : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
+          : <ProfileSkeleton />}
       </Screen>
     );
   }
@@ -227,7 +237,7 @@ function UserProfile() {
 
   return (
     <Screen
-      onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
+      onRefresh={isDesktopBrowser() ? undefined : pull}
       title={`@${user.handle}`}
       compactTitle
       scrollEdge={PROFILE_POLISH}
@@ -341,7 +351,7 @@ function UserProfile() {
           <PlayerCard user={user} variant="banner" onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
 
           {PROFILE_TABS_LOOK !== 'now' ? (
-            <ProfileTabRow look={PROFILE_TABS_LOOK} tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t] }))} selected={tab} onPress={(k) => setTab(k as (typeof TABS)[number])} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={underline.style} />
+            <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t] }))} selected={tab} onPress={(k) => setTab(k as (typeof TABS)[number])} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={underline.style} />
           ) : (
           <View style={styles.tabs} onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>
             {TABS.map((t) => (

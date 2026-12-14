@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
-import { CourtSearch } from '@/components/CourtSearch';
+import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
@@ -38,12 +38,12 @@ const FORMAT_LABEL: Record<HitRequest['format'], string> = { singles: 'Singles',
 /**
  * Looking for a hit: when (a day and an hour), where (a court near you, or
  * typed), what level, singles or doubles or just hitting, and how many spots.
- * It goes up on Find Players; whoever says "I'm in" lands in a chat with you.
+ * It goes up in Open hits; whoever says "I'm in" lands in a chat with you.
  * Once it is up, a note offers to send it into your chats and groups too,
  * for the friends who might want the spot. Opened from a court ("Play
  * here"), that court is already where. Opened from "Ask to hit" (?ask=…),
  * the hit also goes straight into your chat with each of those players; it
- * is still an open hit, on Find Players too: anyone nearby may take the
+ * is still an open hit, in Open hits too: anyone nearby may take the
  * spot first, unless "Who sees it" says otherwise (migration 76):
  * Invite first gives the players you tick (and, with My groups, the people
  * in your groups) the first go, and it opens to everyone an hour after
@@ -65,7 +65,8 @@ export default function NewHit() {
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
   const nextHour = Math.min(21, Math.max(6, new Date().getHours() + 1));
-  const [hour, setHour] = useState(nextHour);
+  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
+  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
   const [half, setHalf] = useState(false);
@@ -106,6 +107,8 @@ export default function NewHit() {
   });
   const [typed, setTyped] = useState('');
   const [courts, setCourts] = useState<Court[]>([]);
+  // So an empty Where says why: still on their way, or couldn't load.
+  const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
   // Not known to be an adult: a hit reaches only the people who follow you (hits/visible), and the sheet says so.
   const forFriends = !!currentUser && notKnownAdult(currentUser);
@@ -133,7 +136,7 @@ export default function NewHit() {
   useEffect(() => {
     if (!home) return undefined;
     let on = true;
-    fetchCourts(home).then((list) => { if (on) setCourts(list.filter((c) => !isClosedCourt(c))); }).catch(() => { if (on) setCourts([]); });
+    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
   }, [home]);
   // Asking one player who'd rather hit nearer than you are (migration 120): the same friendly line as their card, where you pick the court.
@@ -169,7 +172,7 @@ export default function NewHit() {
   const ready = !!where && !past && !saving && !needsInvite;
   // When an invite-first hit goes out to everyone, said as it will be.
   const opensAt = audience === 'invite_first' ? new Date(opensAtFor(start.toISOString())) : null;
-  // Starting within 3 hours, that time has already passed: it is on Find Players straight away (as the server opens it).
+  // Starting within 3 hours, that time has already passed: it is in Open hits straight away (as the server opens it).
   const opensNow = !!opensAt && opensAt.getTime() <= Date.now() + 60_000;
   // "at 5:30pm" today, "Sat at 5:30pm" another day: the same words as the times above.
   const opensText = opensAt ? `${opensAt.toDateString() === new Date().toDateString() ? '' : `${opensAt.toLocaleDateString([], { weekday: 'short' })} `}at ${clockWords(opensAt)}` : '';
@@ -223,8 +226,8 @@ export default function NewHit() {
       showToast({
         title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is up',
         body: audience === 'invite_only' ? 'Only the people you invited can see it'
-          : audience === 'invite_first' ? (opensNow ? 'It’s on Find Players too' : `It opens to everyone ${opensText}`)
-          : 'It’s on Find Players too',
+          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
+          : 'It’s in Open hits too',
         icon: 'paper-plane-outline',
         ...(one ? { action: { label: 'Open chat', onPress: () => router.push(`/messages/${actions.openConversationWith(one.id)}`) } } : {}),
       });
@@ -233,7 +236,8 @@ export default function NewHit() {
     showToast({
       title: 'Your hit is up',
       // Short enough to sit beside "Send to a chat" on a phone without being cut off.
-      body: forFriends ? 'Friends who follow you back can see it.' : 'Players can see it at its court.',
+      // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
+      body: forFriends ? 'Friends who follow you back can see it.' : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
       icon: 'checkmark-circle-outline',
       action: { label: 'Send to a chat', onPress: () => router.push({ pathname: '/share', params: { kind: 'hit-request', id } }) },
     });
@@ -275,7 +279,7 @@ export default function NewHit() {
           </Section>
 
           <Section strong title="Where" hint={farLine ?? undefined}>
-            <CourtSearch home={home} nearby={courts} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+            <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
           </Section>
 
           <Section strong title="Game">

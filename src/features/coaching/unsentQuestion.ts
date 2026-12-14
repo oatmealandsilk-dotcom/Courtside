@@ -3,24 +3,56 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CoachSpecialty, ID } from '@/data/types';
 
 /**
- * A question to the coaches that didn't post (no connection, say), kept on
- * this phone so Ask a coach opens with it already typed instead of empty.
- * One at a time, and only until Ask a coach has opened with it. A clip isn't
- * kept: it is picked again.
+ * Questions to the coaches kept on this phone, so Ask a coach opens with one already typed instead of empty: one that
+ * didn't post (no connection, say), or one left half-written. Each stays only until Ask a coach has opened with it. A
+ * clip isn't kept: it is picked again.
  */
 export interface UnsentCoachQuestion { title: string; body: string; specialty: CoachSpecialty }
+/** `draft`: left half-written, never posted. */
+type Kept = UnsentCoachQuestion & { who?: ID; draft: boolean };
 
-let unsent: (UnsentCoachQuestion & { who?: ID }) | null = null;
+// The last one kept comes first. A list, so one that fails to post never takes the place of one half-written, nor the other way round.
+let kept: Kept[] = [];
 
-export function keepUnsentCoachQuestion(question: UnsentCoachQuestion, who?: ID) { unsent = { ...question, who }; }
-/** The kept question, for this account only (another account signed in on the phone never sees it). */
-export function peekUnsentCoachQuestion(me?: ID | null): UnsentCoachQuestion | null {
-  if (!unsent || (unsent.who && me && unsent.who !== me)) return null;
-  return { title: unsent.title, body: unsent.body, specialty: unsent.specialty };
+/** This account's next one (another account on the phone, or a visitor with nobody signed in, never sees it): one that didn't post before one half-written. */
+function nextFor(me?: ID | null): Kept | undefined {
+  const mine = kept.filter((k) => !k.who || k.who === me);
+  return mine.find((k) => !k.draft) ?? mine[0];
 }
-/** Ask a coach has opened with the kept question: it goes. Only this account's (the one peek showed): another
- * account opening Ask a coach on the same phone leaves it for its writer. */
-export function clearUnsentCoachQuestion(me?: ID | null) { if (peekUnsentCoachQuestion(me)) unsent = null; }
+
+export function keepUnsentCoachQuestion(question: UnsentCoachQuestion, who?: ID, draft = false) {
+  kept = [{ title: question.title, body: question.body, specialty: question.specialty, who, draft }, ...kept];
+}
+/** The kept question Ask a coach opens with. */
+export function peekUnsentCoachQuestion(me?: ID | null): (UnsentCoachQuestion & { draft: boolean }) | null {
+  const next = nextFor(me);
+  return next ? { title: next.title, body: next.body, specialty: next.specialty, draft: next.draft } : null;
+}
+/** Ask a coach has opened with the kept question (the one peek showed): it goes, and any other waits its turn. */
+export function clearUnsentCoachQuestion(me?: ID | null) {
+  const next = nextFor(me);
+  kept = kept.filter((k) => k !== next);
+}
+
+/**
+ * A coach's answer still being written, by whose it is and which question: kept while the app is open, so leaving the
+ * question to look at something, or an answer that did not send, never loses the words.
+ */
+const answers = new Map<string, string>();
+export function keepCoachAnswer(who: ID | null, questionId: ID, text: string) {
+  if (!who) return;
+  if (text.trim()) answers.set(`${who}:${questionId}`, text);
+  else answers.delete(`${who}:${questionId}`);
+}
+export function peekCoachAnswer(who: ID | null, questionId: ID): string { return (who && answers.get(`${who}:${questionId}`)) || ''; }
+
+/**
+ * The questions posted from this phone since the app opened. Their page opens before the server has them: should one
+ * then come off it, it never posted, where any other question that goes was deleted.
+ */
+const askedHere = new Set<ID>();
+export function noteCoachQuestionAsked(id: ID) { if (id) askedHere.add(id); }
+export function coachQuestionAskedHere(id: ID) { return askedHere.has(id); }
 
 /*
  * A question with a clip is saved only once the clip has uploaded (Nov 3). Its
@@ -59,7 +91,7 @@ try {
       if (note.run === RUN) return; // this run's own upload, still going
       void AsyncStorage.removeItem(KEY).catch(() => undefined);
       if (typeof note.title !== 'string' || typeof note.body !== 'string' || !note.specialty) return;
-      if (!unsent) unsent = { title: note.title, body: note.body, specialty: note.specialty, who: note.who };
+      keepUnsentCoachQuestion({ title: note.title, body: note.body, specialty: note.specialty }, note.who);
     })
     .catch(() => undefined);
 } catch {

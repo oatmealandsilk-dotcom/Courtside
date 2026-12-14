@@ -1,12 +1,14 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Button, Screen } from '@/components/ui';
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { Button, EmptyState, Screen } from '@/components/ui';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { groupFailed } from '@/features/groups/groupFailed';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
@@ -30,21 +32,27 @@ export default function Groups() {
 
   const count = feedGroups.length;
   const full = count >= MAX_GROUPS;
+  // They could not be read (no signal): said, with Try again, never "You're not in a group yet". Still on their way: the spinner.
   const off = feedGroupsOn === false;
+  const loading = feedGroupsOn === null && !!currentUserId && count === 0;
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => { if (retrying) return; setRetrying(true); void actions.loadFeedGroups().catch(() => undefined).finally(() => setRetrying(false)); };
 
   return (
     <Screen title="Groups" compactTitle onBack={() => goBack()}>
       {LESS_AI ? null : <Text style={styles.intro}>A group’s feed shows everything its members post.</Text>}
 
-      {off ? <Text style={styles.notice}>Groups aren’t switched on yet. Check back soon.</Text> : null}
-
       {feedGroupInvites.length ? <View style={styles.invites}><GroupInvitesSection /></View> : null}
 
       <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
-        {LESS_AI ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
+        {LESS_AI && !off && !loading ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
       </View>
-      {count === 0 ? (
+      {off ? (
+        <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />
+      ) : loading ? (
+        <View style={styles.loading}><CourtSpinner size={28} /></View>
+      ) : count === 0 ? (
         <View style={[styles.card, styles.emptyCard]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>You’re not in a group yet</Text>
@@ -82,7 +90,7 @@ export default function Groups() {
           })}
         </View>
       )}
-      {LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
+      {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
 
       {feedGroupsAsked.length ? (
         <>
@@ -99,7 +107,7 @@ export default function Groups() {
                   accessibilityRole="button"
                   accessibilityLabel={`Cancel your request to join ${a.name}`}
                   hitSlop={8}
-                  onPress={() => { void actions.leaveFeedGroup(a.id).catch(() => undefined); }}
+                  onPress={() => { void actions.leaveFeedGroup(a.id).catch(groupFailed); }}
                   style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
                 >
                   <Text style={styles.pillText}>Cancel</Text>
@@ -127,7 +135,7 @@ export default function Groups() {
 const styleDefinitions = StyleSheet.create({
   intro: { ...typography.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
   invites: { paddingTop: spacing.xl },
-  notice: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingHorizontal: spacing.xs, paddingTop: spacing.md },
+  loading: { alignItems: 'center', paddingVertical: 60 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   section: { ...typography.smallStrong, color: colors.textMuted },
   sectionCount: { ...typography.small, color: colors.textFaint },

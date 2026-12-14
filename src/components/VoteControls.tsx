@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, font, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_DISCUSS } from '@/theme/look';
+import { useAhead } from '@/lib/useAhead';
 
 export function voteCounts(item: { votes: number; votedBy: Record<string, 1 | -1> }) {
   const votes = Object.values(item.votedBy);
@@ -15,19 +16,28 @@ export function voteCounts(item: { votes: number; votedBy: Record<string, 1 | -1
   const anonymous = item.votes - up + down;
   return { up: up + Math.max(0, anonymous), down: down + Math.max(0, -anonymous) };
 }
+/** The item as it will stand once the app has this vote in place of the one it holds now (0: none). */
+function withVote(item: { votes: number; votedBy: Record<string, 1 | -1> }, userId: string, was: 1 | -1 | 0, vote: 1 | -1 | 0) {
+  const { [userId]: _was, ...votedBy } = item.votedBy;
+  if (vote) votedBy[userId] = vote;
+  return { votes: item.votes - was + vote, votedBy };
+}
 export function VoteControls({ item, userId, onVote }: {
-  item: { votes: number; votedBy: Record<string, 1 | -1> };
+  item: { id: string; votes: number; votedBy: Record<string, 1 | -1> };
   userId?: string | null;
   onVote: (direction: 1 | -1) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const counts = voteCounts(item);
+  // Drawn from the tap itself, the app's own redraw (and a list sorted by votes moving) following behind (useAhead).
+  const inStore = userId ? item.votedBy[userId] ?? 0 : 0;
+  const { shown: vote, send } = useAhead<1 | -1 | 0>(item.id, inStore);
+  const counts = voteCounts(userId && vote !== inStore ? withVote(item, userId, inStore, vote) : item);
   return <View style={styles.row}>{([1, -1] as const).map(direction => {
-    const active = !!userId && item.votedBy[userId] === direction;
+    const active = vote === direction;
     const label = direction === 1 ? 'Upvote' : 'Downvote';
     const count = direction === 1 ? counts.up : counts.down;
     return <Pressable key={direction} accessibilityRole="button" accessibilityLabel={`${label}, ${count}`}
-      accessibilityState={{ selected: active }} onPress={event => { event.stopPropagation(); onVote(direction); }}
+      accessibilityState={{ selected: active }} onPress={event => { event.stopPropagation(); send(was => (was === direction ? 0 : direction), () => onVote(direction)); }}
       style={({ pressed }) => [styles.button, active && (direction === 1 ? styles.active : styles.activeDown), pressed && { opacity: PRESS_DIM }]}>
       {/* A downvote reads red, an upvote green (Oct 30, owner: "Down voting should be red"). */}
       <Ionicons name={direction === 1 ? 'arrow-up-outline' : 'arrow-down-outline'} size={18} color={active ? (direction === 1 ? colors.brand : colors.danger) : colors.textMuted}/>

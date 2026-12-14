@@ -2,7 +2,7 @@ import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion'
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
-import { goBack } from '@/lib/goBack';
+import { goBack, goHome } from '@/lib/goBack';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
@@ -31,7 +31,7 @@ import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { useOpenOutside } from '@/features/share/openOutside';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useDemotedPosts } from '@/features/feed/demoted';
-import type { Post, Story } from '@/data/types';
+import type { DetectedActivity, Post, PracticeSession, Story } from '@/data/types';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -70,6 +70,26 @@ type Row = {
   onPress: () => void | Promise<void>;
 };
 
+/** How long the server keeps a tracker's own record of a session (expire_activities, migration 58). */
+const TRACKER_KEPT_MS = 30 * 86_400_000;
+
+/**
+ * Where your auto-logged session's card is posted from: the tracker's session while the server still
+ * has it, the one in your log after that, null when neither is there. 'list' is Your sessions, for a
+ * card that never said which tracker session it came from.
+ */
+function autoLogPage(post: Post, sessions: PracticeSession[], activities: DetectedActivity[]): Href | 'list' | null {
+  const s = post.session;
+  const held = !!s?.activityId && activities.some((a) => a.id === s.activityId);
+  // Played that day at the earliest, so the last day before it goes counts as gone: never an empty page.
+  const played = Date.parse(s?.day ? `${s.day}T00:00:00` : post.createdAt);
+  if (held || Date.now() - played < TRACKER_KEPT_MS) {
+    return s?.activityId ? { pathname: '/log-session', params: { activity: s.activityId } } : 'list';
+  }
+  const logged = sessions.find((x) => x.userId === post.authorId && (x.id === s?.sessionId || (!!s?.activityId && x.activityId === s.activityId)));
+  return logged ? { pathname: '/compose', params: { session: logged.id } } : null;
+}
+
 /** What the sheet says once something has happened: a tick when it went, a warning (and Try again) when it did not. */
 type Done = { text: string; ok: boolean; retry?: () => void };
 
@@ -105,7 +125,7 @@ export default function PostMenu() {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const { id = '', kind: rawKind } = useLocalSearchParams<{ id?: string; kind?: string }>();
-  const { posts, stories, users, currentUserId, currentUser, mutedIds, blockedIds, actions, autoLogSharing } = useApp();
+  const { posts, stories, users, currentUserId, currentUser, mutedIds, blockedIds, actions, autoLogSharing, sessions, detectedActivities } = useApp();
   const isHit = rawKind === 'hit';
   const ask = useScopedConfirm();
   // Reporting takes the post or Instant out of every list at once; the menu
@@ -159,6 +179,8 @@ export default function PostMenu() {
   const [sheetH, setSheetH] = useState(Dimensions.get('window').height);
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  // Deleted from here: by the time the sheet goes, the post has left the app, so it is noted as it happens.
+  const deleted = useRef(false);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -169,7 +191,11 @@ export default function PostMenu() {
     const routes = navigation.getState()?.routes ?? [];
     const under = routes[routes.length - 2];
     const leaveTheirFeed = reportedNow && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
-    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(() => (leaveTheirFeed ? router.dismiss(2) : goBack('/')));
+    // The post's own page (from a notification or a link), and the post just deleted or reported: nothing is left
+    // on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
+    const itsPage = !isHit && (deleted.current || reportedNow) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
+    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -348,9 +374,12 @@ export default function PostMenu() {
   if (mine && post) {
     if (!removed && post.autoLogged) {
       // Your session that logged itself (migration 193): the server's card, seen by whoever you chose. A caption,
-      // photo, score, tags or the court go on by posting it, from its own page, as from "Tennis logged".
-      const activityId = post.session?.activityId;
-      rows.push({ key: 'edit', icon: 'create-outline', label: 'Add the score or post it', note: seenByLine(shownTo(autoLogSharing, post.session?.source, currentUser, !!post.autoHeld)), onPress: () => router.replace(activityId ? { pathname: '/log-session', params: { activity: activityId } } : '/your-sessions') });
+      // photo, score, tags or the court go on by posting it, from its own page, as from "Tennis logged". Past the
+      // 30 days the tracker's own record is kept, the session in your log opens instead; not there either, no row.
+      const open = autoLogPage(post, sessions, detectedActivities);
+      const note = seenByLine(shownTo(autoLogSharing, post.session?.source, currentUser, !!post.autoHeld));
+      if (open === 'list') rows.push({ key: 'edit', icon: 'create-outline', label: 'Add the score or post it', note, onPress: () => router.replace('/your-sessions') });
+      else if (open) rows.push({ key: 'edit', icon: 'camera-outline', label: 'Add a photo or score, and post it', note, onPress: () => router.replace(open) });
       rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
     } else if (!removed) {
       rows.push({ key: 'edit', icon: 'create-outline', label: 'Edit', onPress: () => router.replace({ pathname: '/edit-post', params: { id: post.id, kind: 'post' } }) });
@@ -364,7 +393,7 @@ export default function PostMenu() {
     }
     rows.push({ key: 'archive', icon: 'archive-outline', label: post.archived ? 'Unarchive' : 'Archive', note: post.archived ? undefined : 'Only you can see it', onPress: () => { actions.toggleArchivePost(post.id); close(); } });
     // Asked once, the way other apps ask; the menu stays up behind the question, so Cancel leaves you on it.
-    dangerRows.push({ key: 'delete', icon: 'trash-outline', label: 'Delete', danger: true, onPress: () => ask({ title: 'Delete post?', message: 'Its likes and comments go with it. This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => { actions.deletePost(post.id); close(); } }) });
+    dangerRows.push({ key: 'delete', icon: 'trash-outline', label: 'Delete', danger: true, onPress: () => ask({ title: 'Delete post?', message: 'Its likes and comments go with it. This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => { deleted.current = true; actions.deletePost(post.id); close(); } }) });
   } else if (item && author && !mine) {
     const muted = mutedIds.includes(author.id);
     const blocked = blockedIds.includes(author.id);

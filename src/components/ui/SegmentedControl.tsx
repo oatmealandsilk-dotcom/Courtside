@@ -46,6 +46,8 @@ interface Props<T extends string> {
    * instead of a solid brand block. AI coach, Followers and Edit profile.
    */
   calm?: boolean;
+  /** With `calm`, where its larger words would be cut short (sign-up's "Starts in"): the words keep the plain look's smaller type. */
+  small?: boolean;
 }
 
 /** The track's inner padding and the gap between segments (the gliding pill is placed by it). */
@@ -67,6 +69,7 @@ export function SegmentedControl<T extends string>({
   accessibilityLabel,
   slide = false,
   calm = false,
+  small = false,
 }: Props<T>) {
   const styles = useThemedStyles(styleDefinitions);
   const dark = calm && pageIsDark();
@@ -113,7 +116,7 @@ export function SegmentedControl<T extends string>({
         } : undefined}
         style={({ pressed }) => [styles.segment, calm && styles.segmentCalm, large && styles.segmentLarge, wrap && styles.segmentWrapped, scrollable && styles.segmentLoose, active && !(gliding && box) && (calm ? calmOn : styles.segmentActive), active && tint && !(gliding && box) ? { backgroundColor: tint, borderColor: tint } : null, pressed && !active && styles.segmentPressed]}
       >
-        <Text style={[styles.label, calm && styles.labelCalm, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
+        <Text style={[styles.label, calm && styles.labelCalm, calm && small && styles.labelCalmSmall, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
           {segment.label}
         </Text>
       </Pressable>
@@ -180,5 +183,6 @@ const styleDefinitions = StyleSheet.create({
   calmOnDark: { backgroundColor: colors.surfaceAlt },
   gliderCalm: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
   labelCalm: { ...typography.body, ...font('500'), color: colors.textMuted },
+  labelCalmSmall: { fontSize: typography.smallStrong.fontSize },
   labelCalmOn: { ...font('600'), color: colors.text },
 });

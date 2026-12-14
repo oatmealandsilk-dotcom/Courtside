@@ -26,16 +26,17 @@ export type WorkoutRowItem = Pick<DetectedActivity, 'sport' | 'minutes' | 'dista
  * One workout, as Past workouts lists them (and, since Oct 5, Workouts
  * found): how long first and big, with where it came from as a small tag,
  * then what it was and how far, then the day and the times. Log it (or
- * Logged, or Hidden) sits beside the big number.
+ * Logged, or Hidden) sits beside the big number. `onOpen` (Workouts found):
+ * a tap anywhere on a logged one opens it, looking just the same.
  */
-export function WorkoutRow({ w, line, busy, disabled, onLog }: { w: WorkoutRowItem; line: boolean; busy: boolean; disabled: boolean; onLog: () => void }) {
+export function WorkoutRow({ w, line, busy, disabled, onLog, onOpen }: { w: WorkoutRowItem; line: boolean; busy: boolean; disabled: boolean; onLog: () => void; onOpen?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const tennis = isTennisActivity(w);
   const title = activityTitle(w);
   const far = tennis ? null : formatDistance(w.distanceM);
   const source = sourceWord(w);
-  return (
-    <View style={[styles.row, line && styles.line]}>
+  const inside = (
+    <>
       <View style={styles.rowMain}>
         <View style={styles.icon}><Ionicons name={tennis ? 'stopwatch-outline' : workoutIcon(w.sport)} size={18} color={w.status === 'new' ? colors.court : colors.textMuted} /></View>
         <View style={styles.words}>
@@ -59,8 +60,16 @@ export function WorkoutRow({ w, line, busy, disabled, onLog }: { w: WorkoutRowIt
           </View>
         )}
       </View>
-    </View>
+    </>
   );
+  if (w.status === 'logged' && onOpen) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open: ${title}, ${duration(w.minutes)}, ${activityWhen(w)}, logged`} onPress={onOpen} style={({ pressed }) => [styles.row, line && styles.line, pressed && styles.pressed]}>
+        {inside}
+      </Pressable>
+    );
+  }
+  return <View style={[styles.row, line && styles.line]}>{inside}</View>;
 }
 
 /** The card the rows sit in: the grouped list of Your sessions, a white card on a soft shadow, rows parted by a hairline. */

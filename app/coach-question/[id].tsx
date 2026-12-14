@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
-import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -20,10 +20,12 @@ import { afterMenu, confirm, confirmAfterMenu, confirmReport } from '@/lib/confi
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { HiddenComments, HiddenReplyRow } from '@/components/HiddenComments';
 import { hiddenCoachRepliesOn, shownInList } from '@/features/hiddenWords/hiddenWords';
+import { coachQuestionAskedHere, keepCoachAnswer, peekCoachAnswer, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
 import type { CoachQuestion, CoachReply } from '@/data/types';
@@ -40,17 +42,40 @@ export default function CoachQuestionDetail() {
   const styles = useThemedStyles(styleDefinitions);
   // `at`: a coach's reply to open the page at (a reported one, from Reports): scrolled to and lit up.
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
-  const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, error, actions } = useApp();
-  const [draft, setDraft] = useState('');
-  // What is in the box now, for an answer sent and then refused (see postAnswer).
-  const latestDraft = useRef(draft);
-  latestDraft.current = draft;
+  const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, ready, remoteLoaded, error, actions } = useApp();
+  // An answer left half-written here is still in the box (a coach's only).
+  const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
+  const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
   const [menuOpen, setMenuOpen] = useState(false);
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   // A link opened cold waits for the data before saying the question is gone;
   // a load that failed stops the wait, so it never spins for ever.
-  const loading = useStillLoading() && !error;
+  const stillLoading = useStillLoading() && !error;
+  // The app arrives with the newest questions and the replies they had then: opening one asks for it and its
+  // replies as they are now, and so does coming back to the app on it (an alert about an answer opens it here).
+  // Asked again once the account and its data are in, for a page opened cold from a link.
+  const loadCoachQuestion = actions.loadCoachQuestion;
+  // It could not be asked for (offline): said as that, with Try again, never as a question that is gone.
+  const [failed, setFailed] = useState(false);
+  const askFor = useCallback(() => loadCoachQuestion(String(id)).then(() => setFailed(false), () => setFailed(true)), [loadCoachQuestion, id]);
+  const round = `${currentUserId ?? ''}:${remoteLoaded ? 1 : 0}:${id}`;
+  const [looked, setLooked] = useState('');
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!ready) return undefined;
+    let here = true;
+    void askFor().then(() => { if (here) setLooked(round); });
+    return () => { here = false; };
+  }, [askFor, ready, round, tries]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void askFor(); });
+    return () => sub.remove();
+  }, [askFor]);
+  const refresh = isDesktopBrowser() ? undefined : askFor;
+  // Not held yet is not gone: it waits for that answer too.
+  // (One posted from here was on the page before the server had it: nothing to wait for.)
+  const loading = stillLoading || (looked !== round && !coachQuestionAskedHere(String(id)));
   // What the page last showed, kept while it slides away after its own
   // delete, so it leaves as it was instead of flashing "gone" on the way out.
   const shown = useRef<{ question: CoachQuestion; replies: CoachReply[] } | null>(null);
@@ -71,10 +96,19 @@ export default function CoachQuestionDetail() {
   }
   const view = found || leaving.current ? shown.current : null;
   if (!view) {
+    // Yours, just posted from here and already shown on this page: the save failed, so nobody deleted it. (Deleting or
+    // reporting one keeps the page as it was on its way out, so it never gets here.) The message on top says why.
+    const unposted = shown.current?.question.authorId === currentUserId && coachQuestionAskedHere(String(id));
+    const kept = unposted && peekUnsentCoachQuestion(currentUserId)?.draft === false;
     return (
-      <Screen title="Question" compactTitle onBack={() => goBack()}>
+      <Screen title="Question" compactTitle onBack={() => goBack()} onRefresh={refresh}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          : unposted
+            // In place of this page, not over it: Back from there goes to where you asked from.
+            ? <EmptyState icon="alert-circle-outline" title="Your question didn’t post" body={kept ? 'Your words are kept.' : undefined} action={kept ? { label: 'Ask again', onPress: () => router.replace('/ask-coach') } : undefined} />
+          : failed
+            ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this question" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(''); setTries((n) => n + 1); } }} />
           : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." />}
       </Screen>
     );
@@ -95,9 +129,10 @@ export default function CoachQuestionDetail() {
     // says why, and your answer comes back into the box (if you haven't
     // started another since).
     void actions.replyToCoachQuestion(question.id, text).then((result) => {
-      if ((result === 'blocked' || result === 'failed') && !latestDraft.current.trim()) setDraft(text);
+      // (Left the page meanwhile: they are in the box when it opens again.)
+      if ((result === 'blocked' || result === 'failed') && !peekCoachAnswer(currentUserId, String(id))) writeDraft(text);
     });
-    setDraft('');
+    writeDraft('');
   };
   const moderateQuestion = () => {
     if (removed) {
@@ -153,6 +188,7 @@ export default function CoachQuestionDetail() {
       compactTitle
       onBack={() => goBack()}
       scrollRef={jump.scrollRef}
+      onRefresh={refresh}
       right={mine || signedIn ? (
         <Tappable accessibilityRole="button" accessibilityLabel="More options" onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.more}>
           <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
@@ -185,18 +221,21 @@ export default function CoachQuestionDetail() {
 
         <View style={styles.statusRow}>
           <Reanimated.View key={question.resolved ? 'answered' : 'open'} entering={FADE} style={styles.statusRow}>
-          <Ionicons
-            name={question.resolved ? 'checkmark-circle' : 'time-outline'}
-            size={16}
-            color={question.resolved ? colors.success : colors.textMuted}
-          />
+          {/* The tick once answered, the clock only while no coach has replied; "2 coach replies" needs neither. */}
+          {question.resolved || (!replies.length && !hiddenReplies.length) ? (
+            <Ionicons
+              name={question.resolved ? 'checkmark-circle' : 'time-outline'}
+              size={16}
+              color={question.resolved ? colors.success : colors.textMuted}
+            />
+          ) : null}
           <Text style={styles.meta}>
             {question.resolved
               ? 'Answered'
               : replies.length
                 ? `${replies.length} coach ${replies.length === 1 ? 'reply' : 'replies'}`
                 // Only a reply your Hidden words hid: a coach did reply, it is under Hidden replies.
-                : hiddenReplies.length ? 'A coach replied' : 'Waiting on a coach'}
+                : hiddenReplies.length ? 'A coach replied' : 'Waiting for a coach'}
           </Text>
           </Reanimated.View>
           {question.authorId === currentUserId && replies.length ? (
@@ -251,6 +290,7 @@ export default function CoachQuestionDetail() {
                 accessibilityRole="button"
                 accessibilityLabel={helpful ? 'Remove helpful' : 'Mark as helpful'}
                 onPress={() => actions.toggleReplyHelpful(reply.id)}
+                hitSlop={ACTION_REACH}
                 style={styles.helpful}
               >
                 <Ionicons
@@ -266,6 +306,7 @@ export default function CoachQuestionDetail() {
                 <Pressable
                   accessibilityRole="link"
                   onPress={() => router.push(`/coach/${coach.id}`)}
+                  hitSlop={ACTION_REACH}
                   style={styles.helpful}
                 >
                   <Ionicons name="person-circle-outline" size={16} color={colors.info} />
@@ -286,7 +327,7 @@ export default function CoachQuestionDetail() {
       {!replies.length && !hiddenReplies.length ? (
         <Reanimated.Text exiting={FadeOut.duration(160)} style={styles.waiting}>
           {/* Only the asker is told when a coach replies; anyone else reading is not promised a notification. */}
-          {mine ? 'Coaches usually reply within a day. You will get a notification when they do.' : 'Coaches usually reply within a day.'}
+          {mine ? 'Your question stays up until a coach answers. You’ll get an alert when one does.' : 'No coach has answered yet.'}
         </Reanimated.Text>
       ) : null}
 
@@ -305,7 +346,7 @@ export default function CoachQuestionDetail() {
           <Field
             label="Your answer"
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={writeDraft}
             multiline
             onSubmitEditing={postAnswer}
           />
@@ -319,11 +360,11 @@ export default function CoachQuestionDetail() {
       ) : (
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.push('/coach-apply')}
+          onPress={() => router.push('/coach-apply?from=app')}
           style={styles.applyPrompt}
         >
           <Ionicons name="ribbon-outline" size={19} color={colors.brand} />
-          <Text style={styles.applyText}>Coach yourself? Apply to answer questions like this.</Text>
+          <Text style={styles.applyText}>Are you a coach? Apply to answer questions like this.</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       )}
@@ -371,6 +412,9 @@ export default function CoachQuestionDetail() {
 /** A new answer or a changed line fades in; what sits below it glides to its new place (GlideHeight). */
 const FADE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 
+/** Room to tap around a reply's small actions, short of the one beside it. */
+const ACTION_REACH = { top: 12, bottom: 12, left: 8, right: 8 };
+
 const styleDefinitions = StyleSheet.create({
   head: { gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -387,7 +431,8 @@ const styleDefinitions = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  replyActions: { flexDirection: 'row', gap: spacing.xl },
+  // With large text the last of them goes to a second line rather than off the side.
+  replyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl, rowGap: spacing.md },
   helpful: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   waiting: { ...typography.small, color: colors.textFaint, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.

@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -70,7 +71,7 @@ export default function FlybySheet() {
   const playedNote = played.length ? `You played with ${andList(played.map((u) => firstName(u.name)))}.` : null;
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.7} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack('/your-sessions')} peekFraction={0.7} contentHeight={contentH || undefined}
       header={<SheetTitle title={`At ${name} ${when}`} line={line} lines={2} onClose={close} />}>
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {list === undefined ? (

@@ -14,8 +14,8 @@ import * as WebBrowser from 'expo-web-browser';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { ANDROID_OAUTH_KEY, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
+import { isAuthRetryableFetchError, type Session as AuthSession, type User as AuthUser } from '@supabase/supabase-js';
+import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
 import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
@@ -574,11 +574,36 @@ export interface RemoteData {
   /** Your settings row could not be read this time (not the same as having none): `userState` is null for that reason. */
   userStateFailed?: boolean;
   /**
+   * Only in a saved copy, and only when something in its settings never reached the server (a block made with no signal, say):
+   * what the server was last known to have, so the next open still knows to send it.
+   */
+  settingsBase?: string;
+  /**
    * The server, asked by this very account, says it has no profile row yet:
    * a brand-new sign-up whose row is still being made. Only then does the
    * app stand in a blank profile (and send you to setup). Missing otherwise.
    */
   noProfileRow?: true;
+}
+
+/** What the opening load reads each on its own: one of these can fail while the rest comes down. */
+export type LoadedPart = 'followRequests' | 'conversations' | 'messages' | 'questions' | 'answers' | 'coachQuestions' | 'coachReplies' | 'coachingRequests'
+  | 'notifications' | 'tips' | 'coachApplications' | 'coaches' | 'coachReviews' | 'coachResults' | 'sessions' | 'hitRequests';
+/**
+ * What an opening load brings: RemoteData, except that a part whose own read failed is missing, never an empty list that
+ * looks true (one dropped request used to show a log with no sessions, or no coaches at all, until the next refresh).
+ */
+export type LoadedData = Omit<RemoteData, LoadedPart> & Partial<Pick<RemoteData, LoadedPart>> & {
+  /** The chats came, but not your mutes and pins, or not which messages you deleted for yourself: chats already here are the better copy. */
+  chatsPartial?: true;
+  /** The threads came, but not their polls (or not your votes in them). */
+  pollsMissed?: true;
+};
+/** The rows of one read: none on a database without that table yet, undefined when it could not be read. */
+function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
+  if (!read.error) return (read.data ?? []) as T[];
+  const error = read.error as { code?: string; message: string };
+  return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
 }
 
 interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null }
@@ -1250,6 +1275,18 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return { data: out, error: null };
 }
 
+/**
+ * Something the opening load can do without, asked by calling one of the database's functions, which the limit on reads
+ * leaves alone (lib/supabase): with no answer by then it counts as not read, rather than holding up everything else.
+ */
+function inTime<T>(ask: PromiseLike<T | undefined>): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(undefined), READ_LIMIT_MS);
+    const done = (got: T | undefined) => { clearTimeout(t); resolve(got); };
+    ask.then(done, () => done(undefined));
+  });
+}
+
 /** The open-hits list: the first this many by start time, anywhere. */
 const HITS_CAP = 100;
 /**
@@ -1281,7 +1318,7 @@ async function withMyHits(hits: HitRequest[], me: ID | null | undefined): Promis
 export const MESSAGE_PAGE = 40;
 
 /** Everything the signed-in player needs on open, in four queries. */
-export async function fetchRemote(me: ID): Promise<RemoteData> {
+export async function fetchRemote(me: ID): Promise<LoadedData> {
   const db = need();
   // Hits are asked for with their likes and comments; on a database that has
   // not had those tables added yet the request is refused, so it falls back
@@ -1290,8 +1327,8 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   const storiesFull = db.from('stories').select('*, story_views(user_id), story_likes(user_id), story_comments(*, story_comment_likes(user_id))').order('created_at', { ascending: false }).limit(40);
   const storiesPlain = () => db.from('stories').select('*, story_views(user_id)').order('created_at', { ascending: false }).limit(40);
   // Coaches load alongside everything else rather than after it: one round
-  // trip to the server fewer on every open. A failure just means no coaches.
-  const coachingLoad = fetchCoaching(me).catch(() => ({ coaches: [], coachReviews: [], coachResults: [] }));
+  // trip to the server fewer on every open. A failure leaves the coaches already here.
+  const coachingLoad = fetchCoaching(me).catch((): Awaited<ReturnType<typeof fetchCoaching>> => ({}));
   // Direct messages: every chat, each with only its newest messages (older
   // ones load as you scroll up in the chat), the way Instagram does it. A
   // database without the tables yet just gives none; one without each
@@ -1302,7 +1339,8 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     .limit(MESSAGE_PAGE, { referencedTable: 'messages' });
   const chatsLoad = (async () => {
     const now = await chatList(MEMBERS_NOW);
-    if (!now.error) return now;
+    // (No answer at all says nothing about what the database has: asking again in older words would only wait as long again.)
+    if (!now.error || now.status === 0) return now;
     const before141 = await chatList(MEMBERS_BEFORE_141);
     return before141.error ? chatList(MEMBERS_BEFORE_54) : before141;
   })();
@@ -1315,10 +1353,10 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   // gives undefined, and search works as it always has. Only the standard
   // app does this: their profile row still reaches you (see useFindable).
   const blockedMeLoad = missingThisSession.has('blocked_me') ? Promise.resolve(undefined)
-    : db.rpc('blocked_me').then(({ data, error }) => {
+    : inTime(db.rpc('blocked_me').then(({ data, error }) => {
       if (error && missingFunction(error)) missingThisSession.add('blocked_me');
       return error || !Array.isArray(data) ? undefined : blockedMeIdsOf(data);
-    }, () => undefined);
+    }, () => undefined));
   // Your own town position, the only one the app uses (map, distances):
   // my_city_at() (migration 118); on a database without it, your own row.
   // Undefined when it could not be read: then the app goes by the town's name.
@@ -1333,8 +1371,8 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   };
   // Tournament plans you may see (migration 123): yours, and those of people
   // you follow who follow you back.
-  const plansLoad = fetchPlans();
-  const cityLoad = (async (): Promise<CityAt | undefined> => {
+  const plansLoad = inTime(fetchPlans());
+  const cityLoad = inTime((async (): Promise<CityAt | undefined> => {
     if (missingThisSession.has('my_city_at')) return ownRow();
     try {
       const { data, error } = await db.rpc('my_city_at');
@@ -1346,7 +1384,7 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     } catch {
       return undefined;
     }
-  })();
+  })());
   // Streaks of 3 days or more that may still be running (migration 134), for
   // the flame beside names: only the number and its last day ever come.
   const streaksLoad = fetchStreaks();
@@ -1402,6 +1440,18 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     hitInvitesQuery(),
   ]);
   const coaching = await coachingLoad;
+  // (A part that could not be read is undefined from here on; see LoadedData.)
+  const chatRows = partOf<ConversationRow>(convs);
+  const threadRows = partOf<QuestionRow & { answers?: AnswerRow[] }>(qs);
+  const coachThreadRows = partOf<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>(cqs);
+  const requestRows = partOf<{ requester_id: string; target_id: string; created_at: string }>(requests);
+  const bookingRows = partOf<CoachingRequestRow>(creqs);
+  const noteRows = partOf<NotificationRow>(notes);
+  const tipList = partOf<TipRow>(tipRows);
+  const applications = partOf<CoachApplicationRow>(applicationRows);
+  const logRows = partOf<SessionRow>(sessionRows);
+  const openHits = partOf<HitRow>(hitRows);
+  const workouts = partOf<ActivityRow>(activityRows);
   const tagsReady = await tagsProbe;
   const blockedMeIds = await blockedMeLoad;
   const ownCity = await cityLoad;
@@ -1410,20 +1460,19 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   setSessionTagNamesLive(tagsReady);
   if (qs.error) console.warn('[remote] community tables missing; run the pending migrations', qs.error.message);
   const byTime = <T extends { created_at: string }>(a: T, b: T) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
-  const questionRows = (qs.data ?? []) as (QuestionRow & { answers?: AnswerRow[] })[];
+  const questionRows = threadRows ?? [];
   const answerRows = questionRows.flatMap((q) => q.answers ?? []).sort(byTime);
-  const coachQuestionRows = (cqs.data ?? []) as (CoachQuestionRow & { coach_replies?: CoachReplyRow[] })[];
+  const coachQuestionRows = coachThreadRows ?? [];
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
   const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
-  // The member columns are picked at run time (with or without role), so the query's own typing cannot see the shape.
-  const convRows = (convs.data ?? []) as unknown as ConversationRow[];
+  const convRows = chatRows ?? [];
   const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
   const heldMessages = new Set(await heldLoad);
   const listed = toConversations(me, convRows, messageRows, toMutes(prefRows.error ? [] : prefRows.data), heldMessages);
   const dm = heldMessages.size ? { ...listed, messages: listed.messages.map((m) => (heldMessages.has(m.id) && m.senderId !== me ? { ...m, hiddenByWords: true } : m)) } : listed;
   if (requests.error) console.warn('[remote] follow requests table missing; run the pending migrations', requests.error.message);
-  const stories = storiesTry.error ? await storiesPlain() : storiesTry;
+  const stories = storiesTry.error && storiesTry.status !== 0 ? await storiesPlain() : storiesTry;
   if (storiesTry.error) console.warn('[remote] hit likes/comments tables missing; run the pending migrations', storiesTry.error.message);
   for (const result of [profiles, posts, stories, follows]) if (result.error) throw result.error;
   await commentHolds;
@@ -1460,7 +1509,7 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   const hasColumn = (column: string) => db.from('user_state').select(column).limit(0).then(({ error }) => !error, () => false);
   const [contactsFindableReady, alertSwitchesReady] = ustate.data || ustate.error ? [false, false]
     : await Promise.all([hasColumn('contacts_findable'), hasColumn('push_joined')]);
-  const hitList = await withMyHits(((hitRows.data ?? []) as HitRow[]).map(toHit), me);
+  const hitList = openHits && await withMyHits(openHits.map(toHit), me);
   // Tournament plans (where and when someone will play) are only for
   // themselves and friends who follow each other, whoever they are. Since
   // migration 123 they live in each owner's settings row: yours comes with
@@ -1480,7 +1529,7 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     return iFollow.has(row.id) && followMe.has(row.id) ? tournamentsOf(row.profile?.tournaments) : [];
   };
   const withPlans = (row: ProfileRow): ProfileRow => ({ ...row, profile: { ...(row.profile ?? {}), tournaments: plansFor(row) } });
-  const loaded: RemoteData = {
+  const loaded: LoadedData = {
     agesOnProfiles,
     ...(contactsFindableReady ? { contactsFindableReady: true } : {}),
     ...(alertSwitchesReady ? { alertSwitchesReady: true } : {}),
@@ -1501,21 +1550,23 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
     followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
     savedPostIds: postRows.filter((row) => (row.post_saves ?? []).some((s) => s.user_id === me)).map((row) => row.id),
-    followRequests: ((requests.data ?? []) as { requester_id: string; target_id: string; created_at: string }[]).map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
-    conversations: dm.conversations,
-    messages: dm.messages,
-    questions: withPolls(questionRows.map((r) => toQuestion(r, answerRows)), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
-    answers: answerRows.map(toAnswer),
-    coachQuestions: coachQuestionRows.map((r) => toCoachQuestion(r, replyRows)),
-    coachReplies: replyRows.map(toCoachReply),
-    coachingRequests: ((creqs.data ?? []) as CoachingRequestRow[]).map(toCoachingRequest),
-    notifications: ((notes.data ?? []) as NotificationRow[]).map(toNotification),
+    followRequests: requestRows?.map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
+    conversations: chatRows && dm.conversations,
+    messages: chatRows && dm.messages,
+    ...(!partOf(prefRows) || !partOf(hiddenRows) ? { chatsPartial: true } : {}),
+    ...(!partOf(pollRows) || !partOf(myPollVotes) ? { pollsMissed: true } : {}),
+    questions: threadRows && withPolls(questionRows.map((r) => toQuestion(r, answerRows)), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
+    answers: threadRows && answerRows.map(toAnswer),
+    coachQuestions: coachThreadRows && coachQuestionRows.map((r) => toCoachQuestion(r, replyRows)),
+    coachReplies: coachThreadRows && replyRows.map(toCoachReply),
+    coachingRequests: bookingRows?.map(toCoachingRequest),
+    notifications: noteRows?.map(toNotification),
     userState: ustate.data ? toUserState(ustate.data as UserStateRow) : null,
-    tips: ((tipRows.data ?? []) as TipRow[]).map(toTip),
-    coachApplications: ((applicationRows.data ?? []) as CoachApplicationRow[]).map(toCoachApplication),
-    sessions: ((sessionRows.data ?? []) as SessionRow[]).map(toSession),
-    hitRequests: withInvites(hitList, hitInviteRows.error ? null : (hitInviteRows.data as { hit_id: string; user_id: string }[])),
-    activities: activityRows.error ? [] : ((activityRows.data ?? []) as ActivityRow[]).map(toActivity),
+    tips: tipList?.map(toTip),
+    coachApplications: applications?.map(toCoachApplication),
+    sessions: logRows?.map(toSession),
+    hitRequests: hitList && withInvites(hitList, hitInviteRows.error ? null : (hitInviteRows.data as { hit_id: string; user_id: string }[])),
+    activities: workouts?.map(toActivity),
     ...(tagsReady === null ? {} : { sessionTagsReady: tagsReady }),
     hiddenMessageIds: [...hidden],
     ...(blockedMeIds ? { blockedMeIds } : {}),
@@ -1563,16 +1614,17 @@ async function ownProfileRow(db: ReturnType<typeof need>, me: ID): Promise<Profi
  * and your profile read on its own, for the last try to open on.
  */
 export class ProfileMissedError extends Error {
-  constructor(readonly data: RemoteData, readonly self: User) {
+  constructor(readonly data: LoadedData, readonly self: User) {
     super('Your profile did not come down with the rest of your account.');
   }
 }
 
 /**
  * Coaches, their services, reviews and results. A database without the
- * coaching tables yet (migration 35) just gives none.
+ * coaching tables yet (migration 35) just gives none; what could not be
+ * read is missing (see LoadedData), never none.
  */
-export async function fetchCoaching(me: ID): Promise<Pick<RemoteData, 'coaches' | 'coachReviews' | 'coachResults'>> {
+export async function fetchCoaching(me: ID): Promise<Pick<LoadedData, 'coaches' | 'coachReviews' | 'coachResults'>> {
   const db = need();
   const [coachRows, serviceRows, reviewRows, resultRows] = await Promise.all([
     db.from('coaches').select(COACH_COLUMNS),
@@ -1580,12 +1632,13 @@ export async function fetchCoaching(me: ID): Promise<Pick<RemoteData, 'coaches' 
     db.from('coach_reviews').select('*').order('created_at', { ascending: false }).limit(500),
     db.from('coach_results').select('*').order('created_at', { ascending: false }).limit(300),
   ]);
-  if (coachRows.error) return { coaches: [], coachReviews: [], coachResults: [] };
-  const services = (serviceRows.data ?? []) as CoachServiceRow[];
+  const coaches = partOf<CoachRow>(coachRows);
+  // A coach without what they offer looks like one with nothing to book: the two come together or not at all.
+  const services = partOf<CoachServiceRow>(serviceRows);
   return {
-    coaches: ((coachRows.data ?? []) as unknown as CoachRow[]).map((r) => toCoach(r, services, me)),
-    coachReviews: ((reviewRows.data ?? []) as CoachReviewRow[]).map((r) => ({ id: r.id, coachId: r.coach_id, authorId: r.author_id, rating: r.rating, body: r.body, createdAt: r.created_at })),
-    coachResults: ((resultRows.data ?? []) as CoachResultRow[]).map((r) => ({ id: r.id, coachId: r.coach_id, clientName: r.client_name, focus: r.focus, before: r.before, after: r.after, weeks: r.weeks, note: r.note ?? undefined })),
+    coaches: coaches && services && coaches.map((r) => toCoach(r, services, me)),
+    coachReviews: partOf<CoachReviewRow>(reviewRows)?.map((r) => ({ id: r.id, coachId: r.coach_id, authorId: r.author_id, rating: r.rating, body: r.body, createdAt: r.created_at })),
+    coachResults: partOf<CoachResultRow>(resultRows)?.map((r) => ({ id: r.id, coachId: r.coach_id, clientName: r.client_name, focus: r.focus, before: r.before, after: r.after, weeks: r.weeks, note: r.note ?? undefined })),
   };
 }
 
@@ -1728,6 +1781,12 @@ export interface ReportedItem {
 const missingFunction = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883' || /could not find the function|function .* does not exist/i.test(error.message);
 
+/**
+ * Whether a read failed for want of an answer (no signal, the server busy or down), rather than because it was turned
+ * down: only then is nothing known about what was asked for. An answer of the database's own carries a code.
+ */
+const unanswered = (error: { code?: string }, status: number) => !error.code || status >= 500 || status === 408 || status === 429;
+
 /** Hard, Clay or Grass as the database says it (migration 186), or null. */
 const votedSurface = (v: unknown): 'hard' | 'clay' | 'grass' | null => (v === 'hard' || v === 'clay' || v === 'grass' ? v : null);
 
@@ -1836,9 +1895,9 @@ function confirmLinkHome(base: string): string {
  * the order they were tapped: a quick vote-then-take-back must not land as a
  * take-back-then-vote and leave a vote you took back.
  */
-const pollQueue = new Map<ID, Promise<void>>();
-function inPollOrder(questionId: ID, job: () => Promise<void>): Promise<void> {
-  const next = (pollQueue.get(questionId) ?? Promise.resolve()).then(job).catch(() => {});
+const pollQueue = new Map<ID, Promise<boolean>>();
+function inPollOrder(questionId: ID, job: () => Promise<boolean>): Promise<boolean> {
+  const next = (pollQueue.get(questionId) ?? Promise.resolve()).then(job).catch(() => false);
   pollQueue.set(questionId, next);
   void next.then(() => { if (pollQueue.get(questionId) === next) pollQueue.delete(questionId); });
   return next;
@@ -1948,19 +2007,22 @@ export const remote = {
     if (error) fail('poll')(error);
     return refusedFor(error);
   },
+  /** Your pick. Resolves false when it did not go through, as the other votes do. */
   votePoll(questionId: ID, option: number) {
     return inPollOrder(questionId, async () => {
       const { error } = await need().from('poll_votes').upsert({ question_id: questionId, option }, { onConflict: 'question_id,user_id' });
       if (error) fail('poll vote')(error);
+      return !error;
     });
   },
   /** Your vote taken back (tap your pick again): your row goes, and the server recounts (migration 41). */
   unvotePoll(questionId: ID) {
     return inPollOrder(questionId, async () => {
       const me = (await need().auth.getSession()).data.session?.user.id;
-      if (!me) return;
+      if (!me) return false;
       const { error } = await need().from('poll_votes').delete().eq('question_id', questionId).eq('user_id', me);
       if (error) fail('poll vote')(error);
+      return !error;
     });
   },
   async upsertQuestion(q: Question) {
@@ -1997,8 +2059,12 @@ export const remote = {
     // As for a thread: 'blocked' for its words, 'failed' for anything else.
     return refusedFor(error) ?? (error ? 'failed' as const : undefined);
   },
-  async voteQuestion(questionId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); },
-  async voteAnswer(answerId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); },
+  /**
+   * A vote: the same direction again takes it back, so the server's own vote decides what one does. Never sent twice by
+   * itself: one that did land would be flipped back. Resolves false when it did not go through.
+   */
+  async voteQuestion(questionId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); return !error; },
+  async voteAnswer(answerId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); return !error; },
   async upsertCoachQuestion(q: CoachQuestion) {
     const { error } = await need().from('coach_questions').upsert({
       id: q.id, author_id: q.authorId, title: q.title, body: q.body, specialty: q.specialty, video_url: q.videoUrl ?? null, media_label: q.mediaLabel ?? null, resolved: q.resolved, created_at: q.createdAt,
@@ -2036,7 +2102,7 @@ export const remote = {
     // As upsertCoachQuestion: 'blocked' for its words, 'failed' for anything else.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
   },
-  async toggleReplyHelpful(replyId: ID) { const { error } = await need().rpc('toggle_reply_helpful', { r: replyId }); if (error) fail('helpful')(error); },
+  async toggleReplyHelpful(replyId: ID): Promise<boolean> { const { error } = await need().rpc('toggle_reply_helpful', { r: replyId }); if (error) fail('helpful')(error); return !error; },
   async insertCoachingRequest(r: CoachingRequest) {
     const { error } = await need().from('coaching_requests').upsert({
       id: r.id, coach_id: r.coachId, user_id: r.userId, service_id: r.serviceId, question: r.question, video_label: r.videoLabel ?? null, status: r.status, created_at: r.createdAt,
@@ -2077,7 +2143,8 @@ export const remote = {
     if (error) throw error;
     return data ? toUserState(data as UserStateRow) : null;
   },
-  async saveUserState(me: ID, s: UserState) {
+  /** True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again. */
+  async saveUserState(me: ID, s: UserState): Promise<boolean> {
     const row: Record<string, unknown> = {
       user_id: me, muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
       default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach, updated_at: new Date().toISOString(),
@@ -2131,6 +2198,7 @@ export const remote = {
       ({ error } = await send());
     }
     if (error) fail('settings save')(error);
+    return !error;
   },
 
   /* ------------------------------ messages ------------------------------ */
@@ -2515,6 +2583,28 @@ export const remote = {
     if (error) fail('media remove')(error);
   },
 
+  /**
+   * These people's profiles, for anyone met after the opening load (they joined since, then wrote, followed or posted):
+   * the columns it reads, all of them in one ask. Someone with no profile any more is simply not in the answer. Throws
+   * when it could not be read. Your own row is asked for along with them: an answer without it was read signed out, when
+   * every profile reads as none at all (see ownProfileRow), and says nothing about who is there.
+   */
+  async fetchPeople(me: ID, userIds: ID[]): Promise<User[]> {
+    const ids = [...new Set(userIds)].filter((id) => UUID_RE.test(id) && id !== me);
+    const people: User[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const some = [me, ...ids.slice(i, i + 100)];
+      const named = await need().from('profiles').select(PROFILE_COLUMNS).in('id', some);
+      const { data, error } = missingColumn(named.error) ? await need().from('profiles').select('*').in('id', some) : named;
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as ProfileRow[];
+      if (!rows.some((row) => row.id === me)) throw new Error('Could not check who that is just now.');
+      // As in the opening load: nobody else's town position, and no tournament plans (only friends who follow each other see those, and the next load brings them).
+      people.push(...rows.filter((row) => row.id !== me).map((row) => toUser({ ...row, city_lat: null, city_lng: null, profile: { ...(row.profile ?? {}), tournaments: [] } }, 0, 0)));
+    }
+    return people;
+  },
+
   /** One conversation with its messages — for one that just started on another phone. Null when it cannot be had, for whatever reason. */
   async fetchConversation(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[] } | null> {
     const got = await remote.fetchConversationState(me, conversationId);
@@ -2526,8 +2616,10 @@ export const remote = {
    * mute and its newest messages. 'gone' when the database answered and it
    * is not there for you (you were taken out of the group, or everyone left);
    * null when there was no answer (no signal), which says nothing either way.
+   * `page`: which messages came, before any is left out for being deleted on
+   * this phone, and how far back they reach (null: that is all the chat has).
    */
-  async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[] } | 'gone' | null> {
+  async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[]; page: { ids: Set<ID>; since: string | null } } | 'gone' | null> {
     const db = need();
     const chat = (members: string) => db.from('conversations').select(`*, ${members}`).eq('id', conversationId).maybeSingle();
     const [first, msgs, pref] = await Promise.all([
@@ -2546,7 +2638,8 @@ export const remote = {
     const heldIds = new Set(theirs.length ? await heldMessageIdsOf(theirs).catch(() => [] as ID[]) : []);
     const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows, toMutes(pref.error ? [] : pref.data), heldIds);
     const messages = heldIds.size ? dm.messages.map((m) => (heldIds.has(m.id) ? { ...m, hiddenByWords: true } : m)) : dm.messages;
-    return dm.conversations[0] ? { conversation: dm.conversations[0], messages } : null;
+    const page = { ids: new Set(rows.map((m) => m.id)), since: rows.length < MESSAGE_PAGE ? null : rows[0].created_at };
+    return dm.conversations[0] ? { conversation: dm.conversations[0], messages, page } : null;
   },
 
   /**
@@ -2582,16 +2675,17 @@ export const remote = {
   /**
    * The follows around some people: whom they follow, and (with `andFollowers`)
    * who follows them. For a profile's follower list when it is opened, and for
-   * "mutual" counts in search (whom the people you follow follow).
+   * "mutual" counts in search (whom the people you follow follow). Null when
+   * they could not be read, never an empty list that looks like nobody.
    */
-  async fetchFollowEdges(userIds: ID[], andFollowers: boolean): Promise<{ followerId: ID; followingId: ID }[]> {
+  async fetchFollowEdges(userIds: ID[], andFollowers: boolean): Promise<{ followerId: ID; followingId: ID }[] | null> {
     const ids = userIds.filter((id) => UUID_RE.test(id)).slice(0, 150);
     if (!ids.length) return [];
     const db = need();
     const list = ids.join(',');
     const { data, error } = await allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id')
       .or(andFollowers ? `follower_id.in.(${list}),following_id.in.(${list})` : `follower_id.in.(${list})`).order('follower_id').order('following_id').range(from, to), 10000);
-    if (error) fail('follow lists')(error);
+    if (error) { fail('follow lists')(error); return null; }
     return data.map((e) => ({ followerId: e.follower_id, followingId: e.following_id }));
   },
 
@@ -2758,10 +2852,10 @@ export const remote = {
 
   fetchCoaching,
   /** Your bookings (as a player) and the paid ones sent to you (as a coach). */
-  async fetchCoachingRequests(): Promise<CoachingRequest[]> {
-    const { data, error } = await need().from('coaching_requests').select('*').order('created_at', { ascending: false });
-    if (error) return [];
-    return ((data ?? []) as CoachingRequestRow[]).map(toCoachingRequest);
+  /** Your bookings, as a player and as a coach. Null when they could not be read. */
+  async fetchCoachingRequests(): Promise<CoachingRequest[] | null> {
+    const rows = partOf<CoachingRequestRow>(await need().from('coaching_requests').select('*').order('created_at', { ascending: false }));
+    return rows ? rows.map(toCoachingRequest) : null;
   },
   /**
    * Whether you agreed to the AI coach sending your details to Anthropic
@@ -3223,7 +3317,8 @@ export const remote = {
   /** One post by id, for a page opened from a link before the feed has it. */
   async fetchPost(id: ID): Promise<{ posts: Post[]; comments: Comment[] } | null> {
     if (!UUID_RE.test(id)) return null;
-    const { data, error } = await need().from('posts').select(POST_SELECT).eq('id', id).limit(1);
+    const { data, error, status } = await need().from('posts').select(POST_SELECT).eq('id', id).limit(1);
+    if (error && unanswered(error, status)) throw new Error(`post not read: ${error.message}`);
     if (error || !data?.length) return null;
     return toPostsHeld(data as FullPostRow[]);
   },
@@ -3507,9 +3602,10 @@ export const remote = {
    * Everything one player has posted, newest first, plus the posts they were
    * tagged in — so their grid and their counts are whole however old the
    * posts are. Your own put-away posts come too (nobody else's do: the
-   * database does not hand them over).
+   * database does not hand them over). `partial`: some of the tagged ones
+   * could not be read.
    */
-  async fetchUserPosts(userId: ID): Promise<{ posts: Post[]; comments: Comment[] } | null> {
+  async fetchUserPosts(userId: ID): Promise<{ posts: Post[]; comments: Comment[]; partial: boolean } | null> {
     if (!UUID_RE.test(userId)) return null;
     const db = need();
     const [own, tagged, played, unlisted] = await Promise.all([
@@ -3539,16 +3635,17 @@ export const remote = {
     const entries = unlisted.error ? [] : sessionEntries(unlisted.data);
     // The posts not already here, a handful at a time (one long list of ids makes a web address the database refuses).
     const missing = [...new Set(entries.map((e) => e.postId))].filter((id) => !byId.has(id));
+    let partial = !!tagged.error || !!played.error;
     for (let at = 0; at < missing.length; at += 100) {
       const { data, error } = await db.from('posts').select(POST_SELECT).in('id', missing.slice(at, at + 100));
-      if (error) { fail('session-tagged posts')(error); break; }
+      if (error) { fail('session-tagged posts')(error); partial = true; break; }
       for (const row of (data ?? []) as FullPostRow[]) byId.set(row.id, row);
     }
     for (const { postId, entry } of entries) {
       const row = byId.get(postId);
       if (row) byId.set(postId, withSessionPlayer(row, entry));
     }
-    return toPostsHeld([...byId.values()]);
+    return { ...(await toPostsHeld([...byId.values()])), partial };
   },
   /**
    * Your own posts from the last two months that carry a session, put away
@@ -3583,31 +3680,54 @@ export const remote = {
   /**
    * The posts this player bookmarked, however far back they go, so nothing
    * quietly drops off the Saved page once the app holds more than it opened
-   * with.
+   * with. `partial`: some of them could not be read.
    */
-  async fetchSavedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; ids: ID[] } | null> {
+  async fetchSavedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; ids: ID[]; partial: boolean } | null> {
     const db = need();
     const saves = await allRows<{ post_id: string }>((from, to) => db.from('post_saves').select('post_id, created_at').eq('user_id', me).order('created_at', { ascending: false }).range(from, to), 3000);
     if (saves.error) { fail('saved posts')(saves.error); return null; }
     const ids = saves.data.map((row) => row.post_id);
     const rows: FullPostRow[] = [];
+    let partial = false;
     // Asked for in handfuls: one long list of ids makes a web address the
     // database refuses.
     for (let at = 0; at < ids.length; at += 100) {
       const { data, error } = await db.from('posts').select(POST_SELECT).in('id', ids.slice(at, at + 100));
-      if (error) { fail('saved posts')(error); break; }
+      if (error) { fail('saved posts')(error); partial = true; break; }
       rows.push(...((data ?? []) as FullPostRow[]));
     }
     // Newest save first, and one an admin removed is no longer saved for anyone.
     const live = new Set(rows.filter((row) => !row.removed_at).map((row) => row.id));
-    return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)) };
+    return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)), partial };
   },
 
   /** One thread by its id, for a link to one older than the first load brought. */
+  /** One thread; null when there is none (or not for you). Throws when the server could not be asked. */
   async fetchQuestion(questionId: ID): Promise<Question | null> {
-    const { data, error } = await need().from('questions').select('*').eq('id', questionId).maybeSingle();
+    if (!UUID_RE.test(questionId)) return null;
+    const { data, error, status } = await need().from('questions').select('*').eq('id', questionId).maybeSingle();
+    if (error && unanswered(error, status)) throw new Error(`thread not read: ${error.message}`);
     if (error || !data) return null;
     return toQuestion(data as QuestionRow, []);
+  },
+
+  /**
+   * One coach question with its answers, as its page opens. `whole`: these are all of them. Null when there is no such
+   * question (or not for you); throws when the server could not be asked.
+   */
+  async fetchCoachQuestion(questionId: ID): Promise<{ question: CoachQuestion; replies: CoachReply[]; whole: boolean } | null> {
+    if (!UUID_RE.test(questionId)) return null;
+    const limit = 500;
+    const { data, error, status } = await need().from('coach_questions').select('*, coach_replies(*)').eq('id', questionId)
+      .order('created_at', { referencedTable: 'coach_replies', ascending: false }).limit(limit, { referencedTable: 'coach_replies' }).maybeSingle();
+    if (error && unanswered(error, status)) throw new Error(`coach question not read: ${error.message}`);
+    if (error || !data) return null;
+    const row = data as CoachQuestionRow & { coach_replies?: CoachReplyRow[] };
+    const rows = [...(row.coach_replies ?? [])].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    const me = heldOwner();
+    if (me) await learnHeld(sinceHeldRead(rows.filter((r) => r.coach_user_id !== me)));
+    return { question: toCoachQuestion(row, rows), replies: rows.map(toCoachReply), whole: rows.length < limit };
   },
 
   /** Every reply in one thread, oldest first: the whole conversation when it is opened. */
@@ -3831,9 +3951,11 @@ export const remote = {
     }
     return { scoreDropped: !!s.sets?.length && (!row.sets || keptSets == null) };
   },
-  async deleteSession(id: ID) {
+  /** Resolves false when it did not go through: the session is still in your log. */
+  async deleteSession(id: ID): Promise<boolean> {
     const { error } = await need().from('practice_sessions').delete().eq('id', id);
     if (error) fail('session delete')(error);
+    return !error;
   },
   /**
    * Your own sessions by id: the ones the server logged for you (migration
@@ -4262,10 +4384,11 @@ export const remote = {
     if (error) return missingFunction(error) ? 'missing' : 'error';
     return data === true;
   },
-  /** "Not tennis": hides a session you have not logged, and its notification. */
-  async dismissActivity(id: ID) {
+  /** "Not tennis": hides a session you have not logged, and its notification. Resolves false when it did not go through. */
+  async dismissActivity(id: ID): Promise<boolean> {
     const { error } = await need().rpc('dismiss_activity', { a: id });
     if (error) fail('dismiss activity')(error);
+    return !error;
   },
   /** Your notifications newer than `since`, newest first: what came in while the app was in the background. Empty when they could not be read. */
   async fetchNotificationsSince(me: ID, since: string): Promise<Notification[]> {
@@ -4860,7 +4983,7 @@ export const remote = {
     fail('tip')(error);
     return 'failed' as const;
   },
-  async voteTip(tipId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_tip', { t: tipId, dir }); if (error) fail('tip vote')(error); },
+  async voteTip(tipId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_tip', { t: tipId, dir }); if (error) fail('tip vote')(error); return !error; },
   /** Your own tip, off the board. Throws when it was not deleted (before migration 128 nobody could delete one). */
   async deleteTip(id: ID) {
     const { data, error } = await need().from('tips').delete().eq('id', id).select('id');
@@ -5192,13 +5315,14 @@ export const remote = {
   },
 
   /** A heart on a comment; `onHit` picks the table, since hit comments live apart. */
-  async setCommentLike(commentId: ID, me: ID, liked: boolean, onHit: boolean) {
+  async setCommentLike(commentId: ID, me: ID, liked: boolean, onHit: boolean): Promise<boolean> {
     const db = need();
     const table = onHit ? 'story_comment_likes' : 'comment_likes';
     const { error } = liked
       ? await db.from(table).upsert({ comment_id: commentId, user_id: me }, { ignoreDuplicates: true })
       : await db.from(table).delete().match({ comment_id: commentId, user_id: me });
     if (error) fail('comment like')(error);
+    return !error;
   },
 
   async insertStoryComment(comment: Comment): Promise<'blocked' | 'failed' | undefined> {
@@ -5245,39 +5369,43 @@ export const remote = {
   },
 
   /** Asking to follow a private account, and what happens to the ask. */
-  async sendFollowRequest(me: ID, userId: ID): Promise<'refused' | void> {
+  /** Resolves 'refused' as setFollow does, 'failed' when it did not go through. */
+  async sendFollowRequest(me: ID, userId: ID): Promise<'refused' | 'failed' | void> {
     // An ask already waiting (from an earlier tap or another phone) simply stands: "do nothing" on a repeat.
     // A plain upsert would rewrite the row, which the rules only let the database itself do, and came back refused.
     const { error } = await need().from('follow_requests').upsert({ requester_id: me, target_id: userId }, { onConflict: 'requester_id,target_id', ignoreDuplicates: true });
     if (error && error.code === '42501') return 'refused';
-    if (error) fail('follow request')(error);
+    if (error) { fail('follow request')(error); return 'failed'; }
   },
-  async cancelFollowRequest(me: ID, userId: ID) {
+  async cancelFollowRequest(me: ID, userId: ID): Promise<'failed' | void> {
     const { error } = await need().from('follow_requests').delete().match({ requester_id: me, target_id: userId });
-    if (error) fail('cancel follow request')(error);
+    if (error) { fail('cancel follow request')(error); return 'failed'; }
   },
-  /** The server adds the follow and clears the ask in one go, as the account being followed. */
-  async acceptFollowRequest(requesterId: ID) {
+  /** The server adds the follow and clears the ask in one go, as the account being followed. Resolves false when it did not go through. */
+  async acceptFollowRequest(requesterId: ID): Promise<boolean> {
     const { error } = await need().rpc('accept_follow_request', { requester: requesterId });
     if (error) fail('accept follow request')(error);
+    return !error;
   },
-  async declineFollowRequest(me: ID, requesterId: ID) {
+  /** Resolves false when it did not go through: the ask is still waiting. */
+  async declineFollowRequest(me: ID, requesterId: ID): Promise<boolean> {
     const { error } = await need().from('follow_requests').delete().match({ requester_id: requesterId, target_id: me });
     if (error) fail('decline follow request')(error);
+    return !error;
   },
   async updatePostThumbnail(postId: ID, thumbnailUrl: string) {
     const { error } = await need().from('posts').update({ thumbnail_url: thumbnailUrl }).eq('id', postId);
     if (error) fail('post thumbnail')(error);
   },
 
-  /** Resolves 'refused' when the database will not take a follow (someone you are blocked with). */
-  async setFollow(me: ID, userId: ID, following: boolean): Promise<'refused' | void> {
+  /** Resolves 'refused' when the database will not take a follow (someone you are blocked with), 'failed' when it did not go through. */
+  async setFollow(me: ID, userId: ID, following: boolean): Promise<'refused' | 'failed' | void> {
     const db = need();
     const { error } = following
       ? await db.from('follows').upsert({ follower_id: me, following_id: userId }, { ignoreDuplicates: true })
       : await db.from('follows').delete().match({ follower_id: me, following_id: userId });
     if (error && error.code === '42501') return 'refused';
-    if (error) fail('follow')(error);
+    if (error) { fail('follow')(error); return 'failed'; }
   },
 
   async bumpViews(postId: ID) {
@@ -5690,13 +5818,43 @@ export async function finishAndroidGoogle(returnUrl: string) {
   }
 }
 
+/** The account as its login describes it: the email, the ways in, and when it was made. */
+export interface AccountInfo { email: string; providers: string[]; createdAt: string; lastSignInAt: string | null; emailConfirmed: boolean }
+const toAccountInfo = (user: AuthUser): AccountInfo => ({
+  email: user.email ?? '',
+  providers: (user.identities ?? []).map((i) => i.provider),
+  createdAt: user.created_at,
+  lastSignInAt: user.last_sign_in_at ?? null,
+  emailConfirmed: Boolean(user.email_confirmed_at),
+});
+
+/**
+ * What went wrong logging in, signing up or asking for an email, in words that say what to do, for the two things that
+ * came out as the phone's or the server's own ("Network request failed", "Request rate limit reached"). Told by kind and
+ * code, never by the English. Everything else stays as it came: a wrong password never says whether there is an account,
+ * and "Email not confirmed" is what the log in page goes by to offer that email again.
+ */
+function signInTrouble(error: { message: string; code?: string }): Error {
+  if (isAuthRetryableFetchError(error)) return new Error('Could not reach CourtSide. Check your connection and try again.');
+  if (error.code === 'over_email_send_rate_limit') return new Error('That’s a lot of emails at once. Wait a minute and try again.');
+  if (error.code === 'over_request_rate_limit') return new Error('That’s a lot of tries. Wait a few minutes and try again.');
+  return new Error(error.message);
+}
+
 export const auth = {
   async signIn(email: string, password: string) {
     const { data, error } = await need().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
     return data.session;
   },
-  async signUp(email: string, password: string, name: string, handle: string, birthDate?: string, invitedBy?: string | null) {
+  /**
+   * The new account's login; null when the email has to be confirmed first;
+   * 'taken' when this email already has an account. The server never says so
+   * outright (it answers as if it worked, and sends no email, so people waited
+   * at an inbox nothing came to): an account with no way of logging in on it
+   * is that answer. The page says only that there may be one.
+   */
+  async signUp(email: string, password: string, name: string, handle: string, birthDate?: string, invitedBy?: string | null): Promise<AuthSession | 'taken' | null> {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const { data, error } = await need().auth.signUp({
       email: email.trim(),
@@ -5718,7 +5876,10 @@ export const auth = {
         ...(Platform.OS === 'web' ? { emailRedirectTo: confirmLinkHome(base) } : {}),
       },
     });
-    if (error) throw new Error(error.message);
+    if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return 'taken';
+    if (error) throw signInTrouble(error);
+    // (One signed up but never confirmed has its way of logging in on it: it is sent the email again, as a new one is.)
+    if (!data.session && data.user?.identities?.length === 0) return 'taken';
     // With email confirmation on, there is no session yet; the screen says so.
     return data.session;
   },
@@ -5882,24 +6043,27 @@ export const auth = {
       return null;
     }
   },
-  async account() {
+  /**
+   * The signed-in account. `onSaved` hears it first from the login saved on
+   * this phone (when there is one to read), before the server is asked; what
+   * this resolves with is the server's own answer, so it goes on top. Throws
+   * when the server could not say: what `onSaved` was given still stands.
+   */
+  async account(onSaved?: (saved: AccountInfo) => void): Promise<AccountInfo> {
+    if (onSaved) {
+      const saved = await need().auth.getSession().then((r) => r.data.session?.user, () => undefined);
+      if (saved) onSaved(toAccountInfo(saved));
+    }
     const { data, error } = await need().auth.getUser();
     if (error || !data.user) throw new Error(error?.message ?? 'Not logged in');
-    const providers = (data.user.identities ?? []).map((i) => i.provider);
-    return {
-      email: data.user.email ?? '',
-      providers,
-      createdAt: data.user.created_at,
-      lastSignInAt: data.user.last_sign_in_at ?? null,
-      emailConfirmed: Boolean(data.user.email_confirmed_at),
-    };
+    return toAccountInfo(data.user);
   },
   /** Sends the "set a new password" email. The link signs them in on the site, where the account page takes the new password. */
   async requestPasswordReset(email: string) {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const redirectTo = Platform.OS === 'web' ? `${window.location.origin}${base}/account?reset=1` : 'https://app.courtsidebase.com/account?reset=1';
     const { error } = await need().auth.resetPasswordForEmail(email.trim(), { redirectTo });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** The sign-up confirmation email again, coming back to the same place the first one did. */
   async resendConfirmation(email: string) {
@@ -5909,7 +6073,7 @@ export const auth = {
       email: email.trim(),
       ...(Platform.OS === 'web' ? { options: { emailRedirectTo: confirmLinkHome(base) } } : {}),
     });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /**
    * The signed-in account as this phone's login has it, for the age check:
@@ -6062,10 +6226,11 @@ export async function guestFeed(before?: string | null, limit = 20): Promise<Gue
   };
 }
 
-/** One post a shared link points to, with the comments a guest may read (guest_post). Null when it is not one they may see. */
+/** One post a shared link points to, with the comments a guest may read (guest_post). Null when it is not one they may see; throws when the server could not be asked. */
 export async function guestPostPage(id: string): Promise<GuestPage | null> {
   if (!UUID_RE.test(id)) return null;
-  const { data, error } = await need().rpc('guest_post', { p_id: id });
+  const { data, error, status } = await need().rpc('guest_post', { p_id: id });
+  if (error && unanswered(error, status)) throw new Error(`post not read: ${error.message}`);
   if (error || !data || typeof data !== 'object' || !(data as { post?: unknown }).post) return null;
   const row = (data as { post: GuestPostRow }).post;
   return { users: guestPeople(listOf(data, 'people')), posts: [guestPost(row)], comments: (row.comments ?? []).map(guestComment), questions: [], answers: [], coaches: [] };
@@ -6086,10 +6251,11 @@ export async function guestThreads(topic?: string | null, before?: string | null
   };
 }
 
-/** One thread and the replies a guest may read. Null when it is not one they may see (or could not be asked). */
+/** One thread and the replies a guest may read. Null when it is not one they may see; throws when the server could not be asked. */
 export async function guestThreadPage(id: string): Promise<GuestPage | null> {
   if (!UUID_RE.test(id)) return null;
-  const { data, error } = await need().rpc('guest_thread', { p_id: id });
+  const { data, error, status } = await need().rpc('guest_thread', { p_id: id });
+  if (error && unanswered(error, status)) throw new Error(`thread not read: ${error.message}`);
   if (error || !data || typeof data !== 'object' || !(data as { thread?: unknown }).thread) return null;
   const answers = listOf<AnswerRow>(data, 'answers');
   const thread = guestThread((data as { thread: GuestThreadRow }).thread, answers);

@@ -110,7 +110,9 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
     >
       {/* White initials where white reads on the fill, else black: white alone fell to 1.5:1 on New York's yellow. */}
       {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * 0.36, color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{initials(name)}</Text>}
-      {photo && <ExpoImage source={{uri:photo}} accessibilityLabel={`${name} profile photo`} contentFit="cover" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
+      {/* Kept in memory too ("memory-disk"; the iPhone's own default is the disk alone): a face already seen is drawn at
+          once, not read again from the disk with the initials showing meanwhile. A changed photo has a new address. */}
+      {photo && <ExpoImage source={{uri:photo}} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
       {ring ? (
         <View
           accessibilityLabel="Coach"

@@ -1,5 +1,4 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { PlayerName } from '@/components/PlayerName';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -7,6 +6,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { colors, lift, radius, spacing, typography } from '@/theme';
@@ -14,8 +14,9 @@ import { corner } from '@/theme/look';
 
 /** For a coach: every open question, the ones with no reply yet at the top. */
 export default function CoachInbox() {
+  const { actions } = useApp();
   return (
-    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack()}>
+    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack()} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
       <QuestionsPanel />
     </Screen>
   );
@@ -41,7 +42,8 @@ export function QuestionsPanel() {
             <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={40} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.title} numberOfLines={2}>{q.title}</Text>
-              <PlayerName userId={author?.id} style={styles.meta}>{author?.name ?? 'Player'} · {relativeTime(q.createdAt)}{open ? '' : ` · ${q.replyIds.length} ${q.replyIds.length === 1 ? 'reply' : 'replies'}`}</PlayerName>
+              {/* The whole row is the question; the name is not a second door. */}
+              <Text style={styles.meta}>{author?.name ?? 'Player'} · {relativeTime(q.createdAt)}{open ? '' : ` · ${q.replyIds.length} ${q.replyIds.length === 1 ? 'reply' : 'replies'}`}</Text>
             </View>
             {open ? <View style={styles.pill}><Text style={styles.pillText}>New</Text></View> : <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />}
           </Pressable>

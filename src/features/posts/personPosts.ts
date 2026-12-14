@@ -16,6 +16,16 @@ export type PostsSet = 'own' | 'clips' | 'activity' | 'tagged' | 'archived';
 export const isClipPost = (p: Pick<Post, 'kind' | 'videoUrl'>) => p.kind === 'clip' || !!p.videoUrl;
 
 /**
+ * The posts under someone's Tagged, as the grid, its count and the page a tile opens all show them: nothing archived or
+ * shared to a group only, and never by someone you blocked or muted (the page that opens leaves those out too). A private
+ * account's post that tags you stays: the server hands it to you for that.
+ */
+export function taggedPosts(posts: Post[], userId: ID, blockedIds: ID[], mutedIds: ID[]): Post[] {
+  const hidden = new Set([...blockedIds, ...mutedIds.filter((id) => id !== userId)]);
+  return posts.filter((p) => isTaggedIn(p, userId) && !p.archived && !p.groupId && !hidden.has(p.authorId));
+}
+
+/**
  * One person's posts in a grid set, in the grid's own order (pinned first, then newest; the archive newest first only),
  * so the tapped one sits where its tile did. A group-only post, or a session with no photo, only when it is the one
  * tapped (a notification, Saved, a link), so it opens in place.
@@ -63,7 +73,8 @@ export function keepShown(list: Post[], rules: PeopleRules): Post[] {
   if (!groupId) for (const u of users) if (u.isPrivate && u.id !== me && !following.has(u.id)) unfollowedPrivate.add(u.id);
   return list.filter((p) => {
     if (hidden.has(p.authorId)) return false;
-    if (unfollowedPrivate.has(p.authorId) && !(p.groupId && p.id === start)) return false;
+    // On a person's page, one that tags you too: it is in your Tagged (taggedPosts), so the page opens it.
+    if (unfollowedPrivate.has(p.authorId) && !(p.groupId && p.id === start) && !(person && isTaggedIn(p, me))) return false;
     // A post shared to a group only: in that group's feed, on a person's page when it is the one tapped (personPosts), or
     // on a court's page when its grid showed it.
     if (p.groupId && p.groupId !== groupId && !person && !fromGrid) return false;

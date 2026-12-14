@@ -3,7 +3,6 @@ import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { PlayerName } from '@/components/PlayerName';
 import React, { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
@@ -21,7 +20,7 @@ import { money, relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
-import { studioLine } from '@/features/coaching/studioSummary';
+import { studioLine, tabQuestions } from '@/features/coaching/studioSummary';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useTourOpen } from '@/features/tour/tourStore';
@@ -59,10 +58,8 @@ function Coaching() {
       router.push(w && h ? { pathname: '/ask-coach', params: { from: [x, y, w, h].map(Math.round).join(',') } } : '/ask-coach');
     });
   };
-  // A question an admin took down (migration 108) is left out; its asker finds it from their notification.
-  const recentQuestions = coachQuestions.filter((q) => !q.removed)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, 3);
+  // Yours stay however many are asked after them; the newest fill the rest (see tabQuestions).
+  const recentQuestions = tabQuestions(coachQuestions, currentUserId);
   const unanswered = coachQuestions.filter((q) => !q.removed && q.replyIds.length === 0).length;
   // Your bookings; one still at Stripe's pay page is not a booking yet.
   const myRequests = coachingRequests.filter((r) => r.userId === currentUserId && r.status !== 'awaiting-payment').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -162,7 +159,7 @@ function Coaching() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noneBody}>We’re approving the first ones now.</Text>
           {/* Applying to coach needs an account: a visitor isn't asked before having one (Nov 27). */}
           {currentUser?.isCoach || isGuest ? null : (
-            <Button label="Apply to coach" variant="secondary" onPress={() => router.push('/coach-apply')} />
+            <Button label="Apply to coach" variant="secondary" onPress={() => router.push('/coach-apply?from=app')} />
           )}
         </View>
       ) : (
@@ -243,10 +240,11 @@ function Coaching() {
                       <View style={styles.rowWords}>
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{question.title}</Text>
                         <View style={styles.metaRow}>
-                          {waiting ? <LiveDot size={7} /> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
-                          <PlayerName userId={author?.id} style={styles.meta}>
-                            {waiting ? 'Awaiting a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · @{author?.handle ?? 'player'} · {relativeTime(question.createdAt)}
-                          </PlayerName>
+                          {waiting ? <View style={styles.dotSlot}><LiveDot size={7} /></View> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
+                          {/* The whole row is the question; the name is not a second door. */}
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
+                            {waiting ? 'Waiting for a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · {question.authorId === currentUserId ? 'You' : `@${author?.handle ?? 'player'}`} · {relativeTime(question.createdAt)}
+                          </Text>
                         </View>
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
@@ -263,7 +261,7 @@ function Coaching() {
                     <View style={styles.rowWords}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{r.question || service?.title || 'Coaching request'}</Text>
                       <View style={styles.metaRow}>
-                        {waiting ? <LiveDot size={7} /> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
+                        {waiting ? <View style={styles.dotSlot}><LiveDot size={7} /></View> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>
                           {statusLabel(r)} · Private, with {coachUser?.name ?? 'a coach'} · {relativeTime(r.createdAt)}
                         </Text>
@@ -288,11 +286,11 @@ function Coaching() {
         </SwipePressable>
       ) : shown.length === 0 ? null : LESS_AI ? (
         // A plain text link, not a card (Oct 24).
-        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply')} hitSlop={8} style={({ pressed }) => [styles.applyLink, pressed && styles.pressed]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} hitSlop={8} style={({ pressed }) => [styles.applyLink, pressed && styles.pressed]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Coach? <Text style={styles.applyLinkWord}>Apply to get listed</Text></Text>
         </SwipePressable>
       ) : (
-        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
           <View style={styles.rowWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footTitle}>Coach on CourtSide</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Apply to get listed.</Text>
@@ -326,6 +324,8 @@ const styleDefinitions = StyleSheet.create({
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowWords: { flex: 1, gap: 5, minWidth: 0 },
   rowTitle: { ...typography.body, ...font('500'), color: colors.text, lineHeight: 21 },
+  // The dot takes the tick's room, so the words after either start at the same place.
+  dotSlot: { width: 13, alignItems: 'center' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   section: { gap: 3, paddingTop: spacing.xxl, paddingBottom: spacing.md },

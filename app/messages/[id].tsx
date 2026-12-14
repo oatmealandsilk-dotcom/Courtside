@@ -42,12 +42,16 @@ import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { isFlexibleHit } from '@/features/hits/flexible';
 import { goBack } from '@/lib/goBack';
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { usePerson } from '@/features/players/usePerson';
+import { draftFor, keepDraft } from '@/features/messages/drafts';
 import { VoiceNote } from '@/components/VoiceNote';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/features/voice/useVoiceRecorder';
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { friendUp } from '@/features/players/friendUp';
 import { COURT_CARD_W, CourtCard } from '@/features/messages/CourtCard';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPhoto } from '@/features/messages/ChatPhotoViews';
@@ -207,7 +211,7 @@ export default function Thread() {
   /** How far the header steps in on each side to sit in the messages' column (a computer only). */
   const [headerSide, setHeaderSide] = useState(0);
   const { width: winW } = useWindowDimensions();
-  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, lastSeen } = useApp();
+  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded } = useApp();
   // A new chat opened here that took the server's id with its first message
   // (the server already had one with them): followed to that id, and the
   // address changed to match, so a reload or a link opens the same chat.
@@ -296,15 +300,31 @@ export default function Thread() {
   const [shownIds, setShownIds] = useState<string[]>([]);
   useEffect(() => {
     setShownIds([]); setViewing(null); setReplyTo(null); setFlash(null);
+    // An edit belongs to the chat it was opened in (the box takes this chat's own words: Composer).
+    if (id && editingNow.current && actions.resolveChatId(editingNow.current.conversationId) !== id) { setEditing(null); draftBeforeEdit.current = null; }
     // Android: photos taken or chosen here just before the phone closed the app come back to the tray (see pendingPick).
     const recovered = id ? takeRecoveredPick(id) : null;
     setPicked(recovered ? recovered.slice(0, MAX_CHAT_PHOTOS) : []);
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While this chat is the page in front, a tapped alert about it leaves it be (see chatInFront).
   useEffect(() => (focused && id ? chatCameToFront(id) : undefined), [focused, id]);
-  // Opening a chat fetches it fresh, so it never sits on an old copy waiting for the next refresh.
-  useEffect(() => { if (id) void actions.syncConversation(id); }, [id, actions]);
+  // Opening a chat fetches it fresh, so it never sits on an old copy waiting for the next refresh. What the server
+  // says of a chat not here yet (an alert tapped for a first message, or a group you were just added to) decides
+  // what the page says below: asked again once you are signed in, once the first load is in, and by Try again.
+  const everHere = useRef<string | undefined>(undefined);
+  if (conversation) everHere.current = id;
+  const [synced, setSynced] = useState<{ id: string; got: 'ok' | 'gone' | null } | null>(null);
+  const [syncTries, setSyncTries] = useState(0);
+  const lateAsk = remoteLoaded && !conversation && everHere.current !== id;
+  useEffect(() => {
+    if (!id || !currentUserId) return undefined;
+    let on = true;
+    void actions.syncConversation(id).catch(() => null).then((got) => { if (on && everHere.current !== id) setSynced({ id, got }); });
+    return () => { on = false; };
+  }, [id, actions, currentUserId, lateAsk, syncTries]);
+  // The other person may be new to this phone too (they joined since it last loaded).
+  const person = usePerson(conversation && !group ? conversation.participantIds.find((p) => p !== currentUserId) : null);
   // Android: this chat's alerts leave the notification shade once it is open and read
   // (they stayed, stacking up, after being read here). An iPhone is left as it was.
   useEffect(() => {
@@ -638,6 +658,11 @@ export default function Thread() {
 
   // A group opens even with nobody else left in it (or nobody else loaded yet).
   if (!conversation || (!group && !other)) {
+    const answer = synced?.id === id ? synced.got : undefined;
+    // Gone only when the server says so (or it went while it was open: you blocked them, say); until it answers, the
+    // spinner; and when it could not be asked, that, with Try again.
+    const gone = conversation ? person.state === 'none' || person.state === 'here' : everHere.current === id || answer === 'gone' || answer === 'ok';
+    const failed = !gone && (conversation ? person.state === 'failed' : answer === null);
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <Wash height={320} strength={0.7} />
@@ -647,7 +672,9 @@ export default function Thread() {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        <EmptyState inset title="Conversation not found" body="It may have been removed." />
+        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." />
+          : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
+          : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
     );
   }
@@ -674,7 +701,7 @@ export default function Thread() {
   const typingLine = typers.length ? (group ? `${firstName(faceOf(typers[0]))} is typing…` : 'typing…') : null;
   const seenThere = other ? lastSeen[other.id] : undefined;
   const atCourt = !group && seenThere?.place === 'court' && seenThere.courtName && (!seenThere.seenAt || Date.now() - Date.parse(seenThere.seenAt) < 3 * 3_600_000) ? seenThere.courtName : null;
-  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()));
+  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
     ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
       : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
@@ -892,7 +919,7 @@ export default function Thread() {
     },
     openPhoto: (m, index, rects) => { Keyboard.dismiss(); setViewing({ message: m, index, rects }); },
     // Asked once each while the app is open: one gone for good is not asked about on every draw.
-    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId); },
+    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId).catch(() => { askedPosts.delete(postId); }); },
     send,
     sendVoice: sendVoiceNote,
     recording: setRecording,
@@ -1213,6 +1240,9 @@ export default function Thread() {
               photosOn={photosOn}
               emojiOpen={emojiOpen}
               mentionIds={group ? memberIds : undefined}
+              me={currentUserId ?? ''}
+              chatId={conversation.id}
+              resolve={actions.resolveChatId}
               call={calls}
             />
           </>
@@ -1255,7 +1285,7 @@ interface ComposerHandle {
  * chat above it. The screen reaches in through `ref` (focus, set the words,
  * an emoji) and hears back through `call`.
  */
-const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody, replyName, photosOn, emojiOpen, mentionIds, call }: {
+const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody, replyName, photosOn, emojiOpen, mentionIds, me, chatId, resolve, call }: {
   ref?: React.Ref<ComposerHandle>;
   styles: Styles;
   pickedCount: number;
@@ -1267,10 +1297,14 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   emojiOpen: boolean;
   /** In a group, its people, who come first in "@" suggestions. */
   mentionIds?: string[];
+  /** Whose box, and in which chat: the words left here last time come back, and are kept as they change (messages/drafts). */
+  me: ID;
+  chatId: ID;
+  resolve: (id: ID) => ID;
   call: Calls;
 }) {
-  const [draft, setDraft] = useState('');
-  const [caret, setCaret] = useState(0);
+  const [draft, setDraft] = useState(() => draftFor(me, chatId, resolve));
+  const [caret, setCaret] = useState(draft.length);
   // The "+": photos and courts, one tap away.
   const [plusOpen, setPlusOpen] = useState(false);
   const plusNow = useRef(plusOpen);
@@ -1337,6 +1371,18 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   }, [draft]);
 
   const editing = editingBody !== null;
+  // Kept for when you come back: what you are writing, never an edit's words (what you were writing before it stays kept).
+  const draftAt = useRef({ me, chatId });
+  useEffect(() => {
+    const was = draftAt.current;
+    draftAt.current = { me, chatId };
+    if (was.me !== me || (was.chatId !== chatId && resolve(was.chatId) !== chatId)) {
+      // The page moved to another chat in place: that chat's own words, not these.
+      const theirs = draftFor(me, chatId, resolve);
+      if (theirs !== now.current.draft) { setDraft(theirs); setCaret(theirs.length); return; }
+    } else if (was.chatId !== chatId) keepDraft(me, was.chatId, '');
+    if (!editing) keepDraft(me, chatId, draft);
+  }, [draft, editing, me, chatId, resolve]);
   const words = draft.trim();
   // The photo and court buttons step aside while there are words (or photos) to send, as Instagram's do, and the box takes the room.
   const tools = !words && !editing && !pickedCount;
@@ -2776,6 +2822,8 @@ const styleDefinitions = StyleSheet.create({
   blockedNoteText: { ...typography.small, color: colors.textMuted },
   olderSpinner: { alignItems: 'center', paddingVertical: spacing.md },
   root: { flex: 1, backgroundColor: colors.bg },
+  // A chat on its way: the spinner a little above the middle, where its messages will be.
+  coming: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 120 },
   // The header sits on the page's wash; a faint line under it, no band.
   header: {
     flexDirection: 'row',

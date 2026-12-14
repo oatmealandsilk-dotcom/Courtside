@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { goBack, goHome } from '@/lib/goBack';
@@ -18,6 +18,8 @@ import { openDiscussions } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { useApp } from '@/store/AppContext';
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { useSavedPosts } from '@/features/posts/useLoads';
 import { colors, font, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
 
@@ -27,7 +29,7 @@ export default function Saved() {
   const { saved, posts, questions, users, actions } = useApp();
   // Everything bookmarked, however far back — otherwise older saves quietly
   // drop off as the feed moves on.
-  useEffect(() => { void actions.loadSavedPosts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const loads = useSavedPosts();
   const [tab, setTab] = useState<'videos' | 'discussions'>('videos');
   // The profile's own tabs: two words, a count beside each, a line that slides.
   const [tabWidth, setTabWidth] = useState(0);
@@ -89,12 +91,16 @@ export default function Saved() {
               );
             })}
           </View>
+        ) : loads.state === 'loading' ? (
+          <View style={styles.wait}><CourtSpinner size={28} /></View>
+        ) : loads.state === 'failed' ? (
+          <EmptyState icon="cloud-offline-outline" title="Couldn’t load your saved posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
         ) : (
           <EmptyState
             icon="bookmark-outline"
             title="Nothing saved yet"
             body="Tap the bookmark on any clip or post to keep it here."
-            action={{ label: 'Browse the feed', onPress: goHome }}
+            action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }}
           />
         )
       ) : savedQuestions.length ? (
@@ -130,6 +136,7 @@ const styleDefinitions = StyleSheet.create({
   tabCount: { ...typography.smallStrong, fontSize: 12, color: colors.textFaint },
   tabIndicator: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   list: { gap: spacing.md },
+  wait: { alignItems: 'center', paddingVertical: 60 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   // The same tile as the profile grid: a hairline of page colour between tiles, no rounding, no wash.
   tile: { borderWidth: 1, borderColor: colors.bg, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },

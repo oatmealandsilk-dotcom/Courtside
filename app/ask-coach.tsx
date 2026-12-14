@@ -5,13 +5,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useFormKeyboard } from '@/lib/keyboardScroll';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { MediaPicker, type PickedMedia } from '@/components/MediaPicker';
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { clearUnsentCoachQuestion, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -59,7 +60,7 @@ export default function AskCoach() {
   const origin = typeof from === 'string' ? from.split(',').map(Number) : null;
   const hero = !!origin && origin.length === 4 && origin.every((n) => Number.isFinite(n) && n >= 0) && origin[2] > 0 && origin[3] > 0;
   const web = Platform.OS === 'web';
-  // A question that didn't post comes back already typed (its toast's "Ask again").
+  // A question that didn't post comes back already typed (its toast's "Ask again"), and so does one left half-written.
   const [unsent] = useState(() => peekUnsentCoachQuestion(currentUserId));
   // Cleared only once shown here, and only this account's (another account's stays for its writer).
   useEffect(() => { if (unsent) clearUnsentCoachQuestion(currentUserId); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,6 +71,8 @@ export default function AskCoach() {
   const [media, setMedia] = useState<PickedMedia | null>(null);
   const [footage, setFootage] = useState(false);
   const bodyBox = useRef<TextInput>(null);
+  // On a phone the line being typed stays above the keys, as on every other form (a browser does this by itself).
+  const keyboard = useFormKeyboard();
   const grow = useSharedValue(hero ? 0 : 1);
   // Opened any other way on a phone (a coach's page, "Ask again", the box
   // half scrolled away), it rises from the bottom like a sheet and drops
@@ -141,6 +144,8 @@ export default function AskCoach() {
       setPlaced(true);
       // Two frames' grace, so the form finishes drawing before the growth starts.
       requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Closed already: opening now would stop it closing, and it closes only once.
+        if (closing.current) return;
         if (web) playWeb(a, rw, rh, false, focusTitle);
         else grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(focusTitle)(); });
       }));
@@ -167,9 +172,10 @@ export default function AskCoach() {
   const veil = useAnimatedStyle(() => ({ opacity: slide ? 0 : hero && !web ? grow.value : 1 }));
   const closing = useRef(false);
   const close = () => {
+    // Once: a second tap while it goes would go back a page further.
+    if (closing.current) return;
+    closing.current = true;
     if (slide) {
-      if (closing.current) return;
-      closing.current = true;
       Keyboard.dismiss();
       const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(goBack)(); };
       if (still) cover.value = withTiming(1, { duration: 160, easing: Easing.bezier(0.4, 0, 1, 1), reduceMotion: ReduceMotion.Never }, back);
@@ -205,6 +211,21 @@ export default function AskCoach() {
   const arrowOff = useAnimatedStyle(() => ({ opacity: 1 - ready.value }));
   // A quick second tap would post it twice.
   const sent = useRef(false);
+  // Left before posting, however it was left (the arrow, Android's Back, a browser's own Back): the words are kept for
+  // whoever wrote them, and are there when Ask a coach opens again (one that didn't post still comes back first). Not after a post, which keeps its own if it fails.
+  const gone = useRef(false);
+  const writer = useRef(currentUserId);
+  if (!writer.current) writer.current = currentUserId;
+  const words = useRef({ title, body, specialty });
+  words.current = { title, body, specialty };
+  const keepWords = useRef(() => {
+    const now = words.current;
+    if (writer.current && (now.title.trim() || now.body.trim())) keepUnsentCoachQuestion(now, writer.current, unsent?.draft ?? true);
+  }).current;
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; if (!sent.current) keepWords(); };
+  }, [keepWords]);
   const submit = () => {
     if (!canSubmit || sent.current) return;
     sent.current = true;
@@ -213,6 +234,8 @@ export default function AskCoach() {
     void actions.wordsRefused([title, body]).then((refused) => {
       if (refused) {
         sent.current = false;
+        // Left while this was being asked: the words wait for Ask a coach to open again.
+        if (gone.current) keepWords();
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
@@ -220,12 +243,15 @@ export default function AskCoach() {
       // Only a video goes with the question (coaches see clips, not photos), and its name only with it.
       const clip = media?.kind === 'video' ? media : null;
       const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label });
+      noteCoachQuestionAsked(id);
       // The success tick a post gives, as the page hands over to the question.
       haptics.reward();
-      router.replace(`/coach-question/${id}`);
+      // Left while the words were being looked at: it posts, and the page you went to stays.
+      if (!gone.current) router.replace(`/coach-question/${id}`);
     });
   };
-  const watching = coaches.length;
+  // Only coaches players can find count (a coach also holds their own page before it is listed).
+  const watching = coaches.some((c) => c.listed !== false);
 
   return (
     <View ref={root} onLayout={onRootLayout} style={StyleSheet.absoluteFill}>
@@ -239,9 +265,10 @@ export default function AskCoach() {
           taps it does not hand on); on a phone, dragging the page down closes
           it too. Not in a browser, which scrolls a box into view by itself
           as you type, and that scroll would close the keyboard at once. */}
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'} contentContainerStyle={styles.page}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'} contentContainerStyle={styles.page}
+        ref={keyboard.scroller} onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
         {/* The two things worth knowing; no count of coaches, which said little. */}
-        <Text style={styles.lead}>{watching ? 'Free and public. Coaches usually answer within a day.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
+        <Text style={styles.lead}>{watching ? 'Free and public. You get an alert when a coach answers.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
 
         {/* What it is about: one scrolling row, no heading — the words say it.
             It hands taps on to the topics, so one tap picks one even with the keyboard up. */}
@@ -257,6 +284,7 @@ export default function AskCoach() {
         <View style={styles.sheet}>
           <TextInput
             ref={titleBox}
+            onFocus={web ? undefined : () => keyboard.reveal(titleBox.current)}
             value={title}
             onChangeText={setTitle}
             // The same words as the Coaching tab's box this page grows out of, so the hand-off reads as one box.
@@ -275,9 +303,10 @@ export default function AskCoach() {
           <View style={styles.rule} />
           <TextInput
             ref={bodyBox}
+            onFocus={web ? undefined : () => keyboard.reveal(bodyBox.current)}
             value={body}
             onChangeText={setBody}
-            placeholder="Details"
+            placeholder="Details (a sentence or two)"
             placeholderTextColor={colors.textFaint}
             multiline
             textAlignVertical="top"
