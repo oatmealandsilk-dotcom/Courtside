@@ -3711,6 +3711,25 @@ export const remote = {
     return toQuestion(data as QuestionRow, []);
   },
 
+  /**
+   * One coach question with its answers, as its page opens. `whole`: these are all of them. Null when there is no such
+   * question (or not for you); throws when the server could not be asked.
+   */
+  async fetchCoachQuestion(questionId: ID): Promise<{ question: CoachQuestion; replies: CoachReply[]; whole: boolean } | null> {
+    if (!UUID_RE.test(questionId)) return null;
+    const limit = 500;
+    const { data, error, status } = await need().from('coach_questions').select('*, coach_replies(*)').eq('id', questionId)
+      .order('created_at', { referencedTable: 'coach_replies', ascending: false }).limit(limit, { referencedTable: 'coach_replies' }).maybeSingle();
+    if (error && unanswered(error, status)) throw new Error(`coach question not read: ${error.message}`);
+    if (error || !data) return null;
+    const row = data as CoachQuestionRow & { coach_replies?: CoachReplyRow[] };
+    const rows = [...(row.coach_replies ?? [])].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    const me = heldOwner();
+    if (me) await learnHeld(sinceHeldRead(rows.filter((r) => r.coach_user_id !== me)));
+    return { question: toCoachQuestion(row, rows), replies: rows.map(toCoachReply), whole: rows.length < limit };
+  },
+
   /** Every reply in one thread, oldest first: the whole conversation when it is opened. */
   async fetchThreadAnswers(questionId: ID): Promise<Answer[] | null> {
     const { data, error } = await need().from('answers').select('*').eq('question_id', questionId).order('created_at', { ascending: true }).limit(1000);

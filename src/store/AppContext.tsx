@@ -32,7 +32,7 @@ import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMI
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
-import { Doing, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
+import { Doing, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
@@ -7104,8 +7104,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [requireUser],
   );
 
-  /** Plan item 1.21 asks the server here. Until then what the opening load brought stands. */
-  const loadCoachQuestion = useCallback(async (_questionId: ID) => undefined, []);
+  // Answers of yours on their way to the server: a question read again meanwhile does not have them yet.
+  const coachRepliesSaving = useRef(new Set<ID>());
+  // A coach's answer reaches the phone with the whole opening load only, so the page the alert opens asks for its own
+  // question: the answer it is about is there a moment later, and so is a question older than that load brings.
+  const loadCoachQuestion = useCallback(async (questionId: ID): Promise<void> => {
+    const me = stateRef.current.currentUserId;
+    if (!me || !live(me, questionId)) return;
+    const at = Date.now();
+    const saving = new Set(coachRepliesSaving.current);
+    const got = await remote.fetchCoachQuestion(questionId).catch(() => null);
+    // Not answered, or not there any more: what is here stays as it is.
+    if (!got) return;
+    await meet([got.question.authorId, ...got.replies.map((r) => r.coachUserId)]);
+    if (stateRef.current.currentUserId !== me) return;
+    const touched = doing.current.touched(at);
+    for (const id of coachRepliesSaving.current) saving.add(id);
+    setState((prev) => (prev.currentUserId === me ? coachThreadOver(prev, got, me, at, touched, saving) : prev));
+  }, []);
   const replyToCoachQuestion = useCallback(
     (questionId: ID, body: string, parentAnswerId?: ID): Promise<'blocked' | 'failed' | undefined> => {
       const me = requireUser();
@@ -7132,6 +7148,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (r === 'failed') showToast({ title: 'Your reply didn’t post', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
         return r;
       }) : Promise.resolve(undefined);
+      coachRepliesSaving.current.add(reply.id);
+      void saved.finally(() => coachRepliesSaving.current.delete(reply.id));
       setState((prev) => {
         const question = prev.coachQuestions.find((q) => q.id === questionId);
         const next: AppState = {
@@ -10131,7 +10149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!question || question.authorId !== me) return;
     haptics.commit();
     setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === questionId ? { ...q, resolved: !q.resolved } : q)) }));
-    if (live(me, questionId)) void remote.setCoachQuestionResolved({ ...question, resolved: !question.resolved });
+    if (live(me, questionId)) void doing.current.follow(`resolve:${questionId}`, remote.setCoachQuestionResolved({ ...question, resolved: !question.resolved }));
   }, [requireUser]);
   /**
    * Your own public coach question, gone for everyone along with the coaches'

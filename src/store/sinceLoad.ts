@@ -351,6 +351,52 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
 }
 
 /**
+ * One coach question and its answers as just read (`got`, asked for at `at`), over what is here. The server's word, but for
+ * what was done on this phone since: an answer of yours still being saved or written since stays (`saving`), one marked
+ * helpful, or the question marked answered, stays as marked, and a question deleted here never comes back (`touched`).
+ * Everything as it was already: the very same state, so nothing on screen redraws.
+ */
+export function coachThreadOver<S extends Pick<HereState, 'coachQuestions' | 'coachReplies'>>(
+  prev: S, got: { question: CoachQuestion; replies: CoachReply[]; whole: boolean }, me: ID, at: number, touched: ReadonlySet<string>, saving: { has: (id: ID) => boolean },
+): S {
+  const id = got.question.id;
+  const was = prev.coachQuestions.find((q) => q.id === id);
+  if (!was && touched.has(`gone:${id}`)) return prev;
+  const asWas = <T>(now: T, before: T): T => (JSON.stringify(now) === JSON.stringify(before) ? before : now);
+  const fresh = new Map(got.replies.map((r) => [r.id, r]));
+  const known = new Set<ID>();
+  let same = true;
+  const kept = prev.coachReplies.flatMap((r) => {
+    if (r.questionId !== id) return [r];
+    const now = fresh.get(r.id);
+    if (!now) {
+      if (!got.whole || saving.has(r.id) || Date.parse(r.createdAt) >= at) return [r];
+      same = false;
+      return [];
+    }
+    known.add(r.id);
+    const next = asWas(touched.has(`helpful:${r.id}`) ? { ...now, helpfulBy: withId(now.helpfulBy, me, r.helpfulBy.includes(me)) } : now, r);
+    if (next !== r) same = false;
+    return [next];
+  });
+  const added = got.replies.filter((r) => !known.has(r.id));
+  const coachReplies = added.length ? [...kept, ...added] : kept;
+  // One the asker's Hidden words hid is not counted for them (it is under "Hidden replies").
+  const replyIds = coachReplies.filter((r) => r.questionId === id && !r.hiddenByWords)
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)).map((r) => r.id);
+  const asked: CoachQuestion = { ...got.question, replyIds, resolved: was && touched.has(`resolve:${id}`) ? was.resolved : got.question.resolved };
+  const question = was ? asWas(asked, was) : asked;
+  if (same && !added.length && question === was) return prev;
+  const coachQuestions = was ? prev.coachQuestions.map((q) => (q.id === id ? question : q)) : [...prev.coachQuestions];
+  // Not here before (older than the opening load brings, or asked since): in its place, newest first.
+  if (!was) {
+    const before = coachQuestions.findIndex((q) => q.createdAt < question.createdAt);
+    coachQuestions.splice(before < 0 ? coachQuestions.length : before, 0, question);
+  }
+  return { ...prev, coachQuestions, coachReplies: same && !added.length ? prev.coachReplies : coachReplies };
+}
+
+/**
  * The saved copy's messages as they can be true now: nothing in this run of
  * the app is sending one that was still on its way when the copy was kept,
  * so it says "Not sent" and can be tapped again, never "Sending…" for ever.
