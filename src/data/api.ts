@@ -1264,7 +1264,7 @@ function demoGuestPost(p: Post): boolean {
 /** A post with only what guest_feed returns: no place, no tags, no tracker numbers, no opponent's name. */
 const guestPostShape = (p: Post, commentIds: ID[]): Post => ({
   id: p.id, authorId: p.authorId, kind: p.kind, createdAt: p.createdAt, body: guestWords(p.body).slice(0, 2000), mediaLabel: p.mediaLabel && guestWords(p.mediaLabel),
-  imageUrl: p.imageUrl, imageUrls: p.imageUrls, videoUrl: p.videoUrl, thumbnailUrl: p.thumbnailUrl, orientation: p.orientation,
+  imageUrl: p.imageUrl, imageUrls: p.imageUrls, videoUrl: p.videoUrl, thumbnailUrl: p.thumbnailUrl, firstFrameUrl: p.firstFrameUrl, orientation: p.orientation,
   trimStart: p.trimStart, trimEnd: p.trimEnd, crop: p.crop, muted: p.muted, speed: p.speed, volume: p.volume,
   match: p.match ? { ...p.match, opponentName: '' } : undefined,
   session: p.session ? { minutes: p.session.minutes, focus: p.session.focus, drills: p.session.drills ?? [], intensity: p.session.intensity, kind: p.session.kind, won: p.session.won, sets: p.session.sets } : undefined,
