@@ -78,7 +78,7 @@ export function Figure({ value, unit, size, color, unitColor, play = false, dela
   play?: CountPlay;
   delay?: number;
   duration?: number;
-  part?: 'int' | 'dec1';
+  part?: 'int' | 'grouped' | 'dec1';
   maxGrow?: number;
   unitScale?: number;
   /** The unit on the figure's baseline, rather than the headline's small raised-off-the-floor unit. */

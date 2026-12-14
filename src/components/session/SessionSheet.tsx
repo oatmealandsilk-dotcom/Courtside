@@ -9,7 +9,7 @@ import { FormRow } from '@/components/FormRow';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Avatar } from '@/components/ui';
 import type { DetectedActivity, ID, MatchSet, Post, PracticeSession, SessionTag, User } from '@/data/types';
-import { resultWord, scoreLine, sessionEyebrow, sourceLabel } from '@/features/activity/format';
+import { resultWord, scoreLine, sessionEyebrow, sessionHeading, sourceLabel } from '@/features/activity/format';
 import { loggedNumbers } from '@/features/activity/healthShare';
 import { flipSets } from '@/features/activity/score';
 import { ScoreBoard, boardSides } from './ScoreBoard';
@@ -26,8 +26,11 @@ import { Pop } from './Pop';
 import { StatsGrid, type StatNumber } from './StatsGrid';
 import { ZoneRows } from './ZoneRows';
 import { corner } from '@/theme/look';
-import { POPUP_LOOK, shareInHeader } from './popupLook';
+import { BETTER, POPUP_LOOK, labelWords, shareInHeader } from './popupLook';
 
+
+/** How far in from its right end the share tip's pointer sits, under the share button's middle (the × and its gap, 20 in from the edge). */
+const SHARE_POINTER = 20 + 30 + 10 + 15 - 12 - 6;
 
 /** "6:12" and "pm". */
 function clockParts(iso: string): { time: string; mark: string } {
@@ -59,7 +62,7 @@ export function SessionSheetHeader({ post, onClose, onShare }: {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.eyebrow} numberOfLines={1} maxFontSizeMultiplier={1.2}>{post.session ? sessionEyebrow(post.session) : 'TENNIS'}</Text>
+      <Text accessibilityRole="header" style={[styles.eyebrow, BETTER && styles.eyebrowBetter]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{post.session ? (BETTER ? sessionHeading : sessionEyebrow)(post.session) : labelWords('TENNIS', 'Tennis')}</Text>
       {onShare && shareInHeader(POPUP_LOOK) ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Share your session" hitSlop={{ top: 10, bottom: 10, left: 10, right: 5 }} onPress={() => { learned('share-session'); onShare(); }} style={({ pressed }) => [styles.close, { backgroundColor: withAlpha(colors.text, 0.08) }, pressed && styles.pressed]}>
           <Ionicons name="share-outline" size={16} color={colors.textMuted} style={styles.shareIcon} />
@@ -109,7 +112,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
   if (!s) return null;
   const mine = !!me && post.authorId === me;
   // Tip (features/tips): the first time your own stats are open, share them like Strava.
-  const shareTip = useTip('share-session', mine && !!onShare && !shareInHeader(POPUP_LOOK));
+  const shareTip = useTip('share-session', mine && !!onShare && (BETTER || !shareInHeader(POPUP_LOOK)));
   const activity = mine && s.activityId ? activities.find((a) => a.id === s.activityId && a.userId === me) : undefined;
   const logId = s.sessionId ?? activity?.sessionId;
   const log = mine && logId ? sessions.find((x) => x.id === logId && x.userId === me) : undefined;
@@ -159,19 +162,19 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
   const typed = mine && !s.activityId && log ? loggedNumbers(log) : undefined;
   const owner = [
     ...(activity ? [
-      strain == null && activity.source === 'whoop' && activity.strain != null ? { key: 'strain', value: activity.strain, unit: '', label: 'STRAIN', dec: true } : null,
-      !kcal && activity.kcal ? { key: 'kcal', value: activity.kcal, unit: '', label: 'CALORIES', dec: false } : null,
+      strain == null && activity.source === 'whoop' && activity.strain != null ? { key: 'strain', value: activity.strain, unit: '', label: labelWords('STRAIN', 'Strain'), dec: true } : null,
+      !kcal && activity.kcal ? { key: 'kcal', value: activity.kcal, unit: '', label: labelWords('CALORIES', 'Calories'), dec: false } : null,
     ] : []),
     ...(typed ? [
-      !avg && typed.avgHr ? { key: 'avg', value: typed.avgHr, unit: 'bpm', label: 'AVG HEART RATE', dec: false } : null,
-      !kcal && typed.kcal ? { key: 'kcal', value: typed.kcal, unit: '', label: 'CALORIES', dec: false } : null,
+      !avg && typed.avgHr ? { key: 'avg', value: typed.avgHr, unit: 'bpm', label: labelWords('AVG HEART RATE', 'Average'), dec: false } : null,
+      !kcal && typed.kcal ? { key: 'kcal', value: typed.kcal, unit: '', label: labelWords('CALORIES', 'Calories'), dec: false } : null,
     ] : []),
   ].filter((x): x is { key: string; value: number; unit: string; label: string; dec: boolean } => !!x);
   const started = activity ? clockParts(activity.startedAt) : null;
 
   const peopleRow = shown.length || (court && !sparse) ? (
-    <View style={styles.peopleRow}>
-      <View style={styles.people}>
+    <View style={[styles.peopleRow, BETTER && styles.peopleRowBetter]}>
+      <View style={[styles.people, BETTER && styles.peopleBetter]}>
         {shown.map((p, i) => (
           <View key={p.id} style={[styles.person, p.pending && styles.pending]}>
             <Avatar name={p.name} seed={p.id} size={28} />
@@ -188,9 +191,9 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         ))}
       </View>
       {court && !sparse ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={styles.court}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={[styles.court, BETTER && styles.courtBetter]}>
           <Ionicons name="location-outline" size={13} color={colors.textMuted} />
-          <Text style={styles.courtText} numberOfLines={1} maxFontSizeMultiplier={1.2}>{court.name.split(/\s+/).slice(0, 2).join(' ')}</Text>
+          <Text style={styles.courtText} numberOfLines={1} maxFontSizeMultiplier={1.2}>{BETTER ? court.name : court.name.split(/\s+/).slice(0, 2).join(' ')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -198,6 +201,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
 
   return (
     <View style={styles.body}>
+      {/* 'better': the tip points up at the small share button, over the empty side of the time. */}
+      {BETTER && shareTip.shown ? <TipBubble tip="share-session" on="page" shown onClose={shareTip.close} pointer="up" pointerRight={SHARE_POINTER} style={styles.shareTip} /> : null}
       <View style={styles.hero}>
         <Duration minutes={s.minutes} size={68} color={colors.text} unitColor={colors.textMuted} play={play} delay={120} duration={900} />
         {result ? (
@@ -238,7 +243,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
       {/* Every shared number in one labelled grid, the zones' rows under it (Oct 8, owner: "Ok pop up one then. Ship 1"). */}
       {!sparse ? (
         <>
-          <View style={styles.rule} />
+          <View style={[styles.rule, BETTER && styles.ruleBetter]} />
           {POPUP_LOOK === 'first' ? (
             <>
               {far ? (
@@ -269,12 +274,12 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
           ) : (
             <StatsGrid
               numbers={[
-                far ? { key: 'far', label: 'DISTANCE', spoken: 'Distance', value: far.value, unit: far.unit, dec: far.value < 10 } : null,
-                avg ? { key: 'avg', label: 'AVG HR', spoken: 'Average heart rate', value: avg, unit: 'bpm' } : null,
-                hr ? { key: 'max', label: 'MAX HR', spoken: 'Max heart rate', value: s.maxHr!, unit: 'bpm' } : null,
-                kcal ? { key: 'kcal', label: 'CALORIES', spoken: 'Calories', value: kcal } : null,
-                strain != null ? { key: 'strain', label: 'STRAIN', spoken: 'Strain', value: strain, dec: true } : null,
-                zones ? { key: 'hard', label: 'ZONES 4–5', spoken: 'Time in zones 4 to 5', value: hardMinutes(zones), unit: 'min' } : null,
+                far ? { key: 'far', label: labelWords('DISTANCE', 'Distance'), spoken: 'Distance', value: far.value, unit: far.unit, dec: far.value < 10 } : null,
+                avg ? { key: 'avg', label: labelWords('AVG HR', 'Average'), spoken: 'Average heart rate', value: avg, unit: 'bpm' } : null,
+                hr ? { key: 'max', label: labelWords('MAX HR', 'Max'), spoken: 'Max heart rate', value: s.maxHr!, unit: 'bpm' } : null,
+                kcal ? { key: 'kcal', label: labelWords('CALORIES', 'Calories'), spoken: 'Calories', value: kcal } : null,
+                strain != null ? { key: 'strain', label: labelWords('STRAIN', 'Strain'), spoken: 'Strain', value: strain, dec: true } : null,
+                zones ? { key: 'hard', label: labelWords('ZONES 4–5', 'Zones 4 to 5'), spoken: 'Time in zones 4 to 5', value: hardMinutes(zones), unit: 'min' } : null,
               ].filter((n): n is StatNumber => !!n)}
               sets={setsTaken(s)}
               zones={zones}
@@ -288,14 +293,14 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         <Pop delay={play ? 400 : 0} duration={260} from={1} rise={8} style={styles.only}>
           <View style={styles.onlyHead}>
             <Ionicons name="eye-off-outline" size={12} color={colors.textMuted} />
-            <Text style={styles.label} maxFontSizeMultiplier={1.2}>ONLY YOU</Text>
+            <Text style={styles.label} maxFontSizeMultiplier={1.2}>{labelWords('ONLY YOU', 'Only you')}</Text>
           </View>
           <View style={styles.onlyRow}>
             {owner.map((o) => (
-              <Column key={o.key} label={o.label}><Figure value={o.value} unit={o.unit || undefined} part={o.dec ? 'dec1' : 'int'} size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column>
+              <Column key={o.key} label={o.label}><Figure value={o.value} unit={o.unit || undefined} part={o.dec ? 'dec1' : BETTER ? 'grouped' : 'int'} size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column>
             ))}
             {started ? (
-              <Column label="STARTED">
+              <Column label={labelWords('STARTED', 'Started')}>
                 <View style={styles.clock}>
                   <Text style={styles.clockTime} maxFontSizeMultiplier={1.2}>{started.time}</Text>
                   {started.mark ? <Text style={styles.clockMark} maxFontSizeMultiplier={1.2}>{started.mark}</Text> : null}
@@ -305,8 +310,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
           </View>
           {privateHr ? (
             <View style={styles.onlyRow}>
-              {privateHr.avgHr ? <Column label="AVG HEART RATE"><Figure value={privateHr.avgHr} unit="bpm" size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column> : null}
-              <Column label="MAX"><Figure value={privateHr.maxHr!} unit="bpm" size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column>
+              {privateHr.avgHr ? <Column label={labelWords('AVG HEART RATE', 'Average')}><Figure value={privateHr.avgHr} unit="bpm" size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column> : null}
+              <Column label={labelWords('MAX', 'Max')}><Figure value={privateHr.maxHr!} unit="bpm" size={26} color={colors.text} unitColor={colors.textMuted} play={play} delay={400} /></Column>
             </View>
           ) : null}
           {ownZones ? <ZoneRows zones={ownZones} play={play} delay={460} /> : null}
@@ -340,6 +345,9 @@ const styleDefinitions = StyleSheet.create({
   // The arrow's own weight sits low in its box: up a hair, so it looks centred in the circle.
   shareIcon: { marginTop: -2 },
   eyebrow: { ...font('600'), fontSize: 11, letterSpacing: 0.88, color: colors.textMuted, flex: 1 },
+  // 'better': what it was and when, in normal words.
+  eyebrowBetter: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: 0 },
+  shareTip: { top: -4, right: 12, alignItems: 'flex-end' },
   close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: PRESS_DIM },
   body: { paddingHorizontal: 20, paddingBottom: 28, gap: 14 },
@@ -362,6 +370,11 @@ const styleDefinitions = StyleSheet.create({
   waitingText: { ...font('500'), fontSize: 13, color: colors.textMuted },
   vs: { ...font('400'), fontSize: 15, color: colors.textMuted },
   handle: { ...font('600'), fontSize: 15, color: colors.text, flexShrink: 1 },
+  // 'better': the court's whole name, at the right when it fits beside who played, else on a line of its own.
+  peopleRowBetter: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  peopleBetter: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  courtBetter: { maxWidth: '100%', flexShrink: 1 },
+  ruleBetter: { marginTop: 0, marginBottom: 0 },
   court: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 130 },
   courtText: { ...font('500'), fontSize: 13, color: colors.textMuted, flexShrink: 1 },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 4, marginBottom: 2 },

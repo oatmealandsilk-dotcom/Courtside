@@ -415,8 +415,13 @@ export function resultWithScore(s: Pick<SessionDetail, 'kind' | 'won' | 'sets' |
  * TODAY", "RUN · TODAY". Just "TENNIS" when the post says neither what it was nor which day.
  */
 export function sessionEyebrow(s: Pick<SessionDetail, 'kind' | 'day' | 'workout'>, now = new Date()): string {
+  return sessionHeading(s, now).toUpperCase();
+}
+
+/** The same line in normal words: "Practice · Today". */
+export function sessionHeading(s: Pick<SessionDetail, 'kind' | 'day' | 'workout'>, now = new Date()): string {
   const kind = whatWord(s);
-  return (s.day ? `${kind} · ${dayWords(s.day, now)}` : kind).toUpperCase();
+  return s.day ? `${kind} · ${dayWords(s.day, now)}` : kind;
 }
 
 /** "on court", or "active" for a gym session. */
