@@ -63,6 +63,14 @@ if (!SEVERAL_PHOTOS) {
   console.error('smoke: cannot read SEVERAL_PHOTOS_EVERYWHERE in src/features/compose/carousel.ts');
   process.exit(2);
 }
+// Your Tennis profile as your month, with All your days behind it (MONTH_PAGE in src/features/players/month/monthLook.ts;
+// owner, Dec 14): where it is off, the page is the one with tabs and a bar a day, and the steps written for that run.
+const MONTH_PAGE = /MONTH_PAGE: Reach = '(off|admins|everyone)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/players/month/monthLook.ts'), 'utf8'))?.[1];
+if (!MONTH_PAGE) {
+  console.error('smoke: cannot read MONTH_PAGE in src/features/players/month/monthLook.ts');
+  process.exit(2);
+}
+const MONTH = MONTH_PAGE === 'everyone';
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -868,6 +876,18 @@ const profilePageColour = (page) => page.call(() => {
   }
   return null;
 });
+
+/** From the profile to Your sessions, the way a player goes: the Tennis profile's card, then See all. */
+const toYourSessions = async (page) => {
+  await page.tap({ label: /tennis profile\./ });
+  if (MONTH) {
+    await page.tap({ label: 'See all your days' });
+    await page.tap({ label: 'Your sessions' });
+    return;
+  }
+  await page.reveal({ label: 'See all your sessions' });
+  await page.tap({ label: 'See all your sessions' });
+};
 
 /** A day's bar in the This week chart, named by its weekday ("Thursday, 1 hour 20 minutes"); today's says "Today". */
 const WEEKDAY_BAR = /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, /;
@@ -1773,7 +1793,66 @@ const STEPS = [
     },
     expect: [{ text: 'Edit profile' }],
   },
+  ...(MONTH ? [{
+    // Dec 14 (owner: A, "Your month"): the Tennis profile is the last four weeks as a calendar, opened on the last day
+    // with something on it, then a line of totals and a plain row for each thing else.
+    name: 'tennis-month',
+    title: 'Tennis profile: your month',
+    async run(page) {
+      await page.tap({ label: /tennis profile\./ });
+    },
+    expect: [{ text: /^\d+ days on court$/ }, { label: 'See all your days' }, { label: /^Today, / }, { label: 'Edit your tennis profile' }],
+  },
   {
+    name: 'tennis-month-day',
+    title: 'Tennis profile: tap a day',
+    async run(page) {
+      // Where the calendar is before the tap and after it: a day's part only ever changes what is under the calendar.
+      const at = () => page.eval(`Math.round([...document.querySelectorAll('[aria-label^="Today, "]')].pop().getBoundingClientRect().top * 10)`);
+      const before = await at();
+      // The day someone tagged you on: the tag is answered right there.
+      await page.tap({ label: / A tag to answer$/ });
+      await page.waitFor({ label: /^Accept .+ tag$/ });
+      const after = await at();
+      if (before !== after) throw new Error(`the calendar moved by ${(after - before) / 10} points when a day was tapped`);
+    },
+    expect: [{ label: /^Decline .+ tag$/ }, { label: /^Post it: / }],
+    after: async (page) => {
+      // A day with nothing on it says so, and Log a session opens the log sheet already on that day.
+      const day = await page.eval(`[...document.querySelectorAll('[aria-label$=". Nothing logged"]')].find((el) => el.checkVisibility()).getAttribute('aria-label').split('. ')[0]`);
+      await page.tap({ label: `${day}. Nothing logged` });
+      await page.tap({ label: `Log a session on ${day}` });
+      const short = new Date(`${day.split(', ')[1]}, ${new Date().getFullYear()}`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
+      await page.waitFor({ label: new RegExp(` ${short}, `) });
+      await page.tap({ label: 'Close' });
+      await page.waitFor({ label: 'See all your days' });
+      // Goals has a page of its own, and the way back.
+      await page.reveal({ label: /^Goals\. / });
+      await page.tap({ label: /^Goals\. / });
+      await page.waitFor({ text: 'In progress' });
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'In progress' });
+    },
+  },
+  {
+    name: 'tennis-all-days',
+    title: 'All your days: a day opens under its week, and closes',
+    async run(page) {
+      await page.reveal({ label: 'See all your days' });
+      await page.tap({ label: 'See all your days' });
+      await page.waitFor({ label: 'Your sessions' });
+      await page.tap({ label: / A tag to answer$/ });
+    },
+    expect: [{ text: 'All your days' }, { label: /^Accept .+ tag$/ }],
+    after: async (page) => {
+      await page.tap({ label: / A tag to answer$/ });
+      await page.gone({ label: /^Accept .+ tag$/ });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'See all your days' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Edit profile' });
+    },
+  }] : [{
     name: 'week-chart',
     title: 'This week chart',
     async run(page) {
@@ -1800,16 +1879,13 @@ const STEPS = [
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
     },
-  },
+  }]),
   {
     name: 'your-sessions',
     title: 'Your sessions',
     async run(page) {
-      // Your sessions lives inside the Tennis profile since the redesign: its
-      // Activity tab (the first, on a fresh browser), under This week.
-      await page.tap({ label: /tennis profile\./ });
-      await page.reveal({ label: 'See all your sessions' });
-      await page.tap({ label: 'See all your sessions' });
+      // Your sessions lives behind the Tennis profile: All your days, and Sessions at its top.
+      await toYourSessions(page);
       await showFirstSession(page);
     },
     expect: [{ label: /^Share to Instagram: / }],
@@ -2023,9 +2099,7 @@ const STEPS = [
     title: 'A session logged for you: Not tennis? Remove, and its post page',
     async run(page) {
       await page.tap({ label: 'Profile' });
-      await page.tap({ label: /tennis profile\./ });
-      await page.reveal({ label: 'See all your sessions' });
-      await page.tap({ label: 'See all your sessions' });
+      await toYourSessions(page);
       await page.reveal({ label: /^Not tennis\? Remove: / });
       await page.waitFor({ text: /Logged for you/ });
       await page.tap({ label: /^Not tennis\? Remove: / });
@@ -2055,9 +2129,7 @@ const STEPS = [
     title: 'Post a session: its share screen opens',
     async run(page) {
       await page.tap({ label: 'Profile' });
-      await page.tap({ label: /tennis profile\./ });
-      await page.reveal({ label: 'See all your sessions' });
-      await page.tap({ label: 'See all your sessions' });
+      await toYourSessions(page);
       await page.reveal({ label: /^Post it: / });
       await page.tap({ label: /^Post it: / });
       // "Post session" on a tracker's session ("Log it"), "Share" on one logged by hand: on once your posts have been checked.
@@ -2105,10 +2177,8 @@ const STEPS = [
         const [first, second] = ['first.png', 'second.png'].map((name) => path.join(folder, name));
         await page.screenshot(first);
         await page.tap({ label: 'Profile' });
-        await page.tap({ label: /tennis profile\./ });
-        await page.reveal({ label: 'See all your sessions' });
+        await toYourSessions(page);
         await page.screenshot(second);
-        await page.tap({ label: 'See all your sessions' });
         await page.reveal({ label: /^Log it: / });
         await page.tap({ label: /^Log it: / });
         await page.tap({ label: 'Add a photo' });
