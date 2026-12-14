@@ -132,6 +132,12 @@ export interface CanvasMarker {
   n?: number;
   /** Half its width, where wider than a court's square (a court crowd's number), so room for players counts all of it. */
   cw?: number;
+  /**
+   * Half its height, for a court drawn taller than a quiet court's square (one played on today, markers.ts playedSize): what
+   * a player's face, a hit's flag and the courts beside it keep clear of. With the same few px to spare as the square, whose
+   * half is 11 and whose room is 14 (as `cw` has them, for such a court). Absent: the square.
+   */
+  ch?: number;
   /** A player's disc, across (for room and for lifting what stands under it). */
   ds?: number;
   /** The court a player is at (checked in there, or placed exactly and standing on it, as you can be): its pin's id. Only players at one court ring round it. */
@@ -498,9 +504,9 @@ return function(map,ml,o){
   }
   // All a pin reaches round x, y at this level (CanvasMarker.lb: a lit court's faces and words, a court's words beside it; lbn where
   // any of this level is close enough for names), drawn smaller far out (ls) where all of this level is far out; with no lb, its
-  // square (cw: half its width, a crowd's number too).
+  // square (cw: half its width, a crowd's number too; ch: half its height, a court played on today).
   function foot(it,x,y){var z=zoomOf(lvl),f=z+0.5<=FAR?(it.ls||1):1,b=it.lb&&z+0.5>NAMED&&it.lbn||it.lb,r=[],i;
-    if(!b){var cw=(it.cw||14)*f,hh=14*f;return [[x-cw,y-hh,x+cw,y+hh]]}
+    if(!b){var cw=(it.cw||14)*f,hh=(it.ch||14)*f;return [[x-cw,y-hh,x+cw,y+hh]]}
     for(i=0;i+3<b.length;i+=4)r.push([x+b[i]*f,y+b[i+1]*f,x+b[i+2]*f,y+b[i+3]*f]);return r}
   // Whether any of boxes A comes within g px of any of B.
   function meets(A,B,g){for(var i=0;i<A.length;i++)for(var j=0;j<B.length;j++){var a=A[i],b=B[j];if(a[0]<b[2]+g&&b[0]<a[2]+g&&a[1]<b[3]+g&&b[1]<a[3]+g)return true}return false}
@@ -533,19 +539,21 @@ return function(map,ml,o){
       else if(it.k==='chip'){var qc=lp(it.lat,it.lng);ps.push({x:qc.x+(it.fx||0),y:qc.y,r:15,w:20,nb:12})}}
     // Each player as a box (their disc and their name), for what moves aside never to land on one.
     var pb=ps.map(function(p){return [p.x-p.w+2,p.y-p.r-12,p.x+p.w-2,p.y+p.r+p.nb]});
-    // Whether a court this wide (cw: half its width) at x, y would sit on any player's face or name: moved aside off one, it must not land on the next.
-    function onPlayer(x,y,cw){for(var i=0;i<ps.length;i++){var p=ps[i],dx=x-p.x,dy=y-p.y;if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12&&dy<p.r+p.nb)return true}return false}
+    // How much further up and down a court drawn taller than the square reaches (ch; the square's is 14).
+    function tall(it){return it&&it.ch?it.ch-14:0}
+    // Whether a court this wide (cw: half its width) and tall (e: tall()) at x, y would sit on any player's face or name: moved aside off one, it must not land on the next.
+    function onPlayer(x,y,cw,e){e=e||0;for(var i=0;i<ps.length;i++){var p=ps[i],dx=x-p.x,dy=y-p.y;if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12-e&&dy<p.r+p.nb+e)return true}return false}
     // A court on a player's spot or under their name: how far it lifts (on the very spot) or moves aside, and whether it is too far under to (gone).
-    function aside(c,cw){var lift=0,shift=0,gone=false;ps.forEach(function(p){var dx=c.x-p.x,dy=c.y-p.y;
-        if(Math.abs(dx)<8&&Math.abs(dy)<8&&cw<=14){lift=Math.min(lift,-(p.r+13))}
-        else if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12&&dy<p.r+p.nb){var need=(p.w+cw)-Math.abs(dx);if(need>46+cw)gone=true;else shift=(dx>=0?1:-1)*Math.max(Math.abs(shift),need)}});
+    function aside(c,cw,e){e=e||0;var lift=0,shift=0,gone=false;ps.forEach(function(p){var dx=c.x-p.x,dy=c.y-p.y;
+        if(Math.abs(dx)<8&&Math.abs(dy)<8&&(cw<=14||e)){lift=Math.min(lift,-(p.r+13+e))}
+        else if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12-e&&dy<p.r+p.nb+e){var need=(p.w+cw)-Math.abs(dx);if(need>46+cw)gone=true;else shift=(dx>=0?1:-1)*Math.max(Math.abs(shift),need)}});
       return {lift:lift,shift:shift,gone:gone}}
     // The court a ring of players fans round stays on its spot under them, and its words make way (the ring says who is there).
     function anchored(id,c){return rings.some(function(r){return (r.ct||r.mid)&&r.at===id||Math.abs(r.x-c.x)<3&&Math.abs(r.y-c.y)<3})}
     function anchor(id){out[id]=ext(out[id],{cls:((out[id].cls||'')+' cs-anchor').trim()})}
     // Courts: where each sits now, so one moved aside never lands on another.
     var cs={};for(id in out){it=out[id];if(it.k==='c'){var q1=lp(it.lat,it.lng);cs[id]={x:q1.x+(it.fx||0),y:q1.y+(it.offsetY||0)}}}
-    function clear(id,x,y){for(var o2 in cs){if(o2===id)continue;if(Math.abs(cs[o2].x-x)<30&&Math.abs(cs[o2].y-y)<30)return false}return true}
+    function clear(id,x,y){for(var o2 in cs){if(o2===id)continue;if(Math.abs(cs[o2].x-x)<30&&Math.abs(cs[o2].y-y)<30+tall(out[id])+tall(out[o2]))return false}return true}
     // Courts with a hit on them (solo, not lit) where they stand now, their words too: a lit court moving aside keeps off them.
     var tb=[];for(id in out){it=out[id];if(it.k==='c'&&it.solo&&!it.lit){var qt=lp(it.lat,it.lng);foot(it,qt.x+(it.fx||0),qt.y+(it.offsetY||0)).forEach(function(b){tb.push(b)})}}
     // Lit courts are never gathered (Oct 30, owner: "I think if someone's playing at a court it should just be shown it shouldn't not be
@@ -586,15 +594,15 @@ return function(map,ml,o){
     // crowd of them stays, its number peeking out): a crowd always stands next to a lit court, never hiding one or hidden by one.
     var hb=[];
     [true,false].forEach(function(hits){for(id in out){it=out[id];if(it.k!=='c'||it.lit||!!it.solo!==hits)continue;
-      var c=lp(it.lat,it.lng),fx0=it.fx||0,y0=it.offsetY||0,lift=0,shift=0,cw=it.cw||14;
+      var c=lp(it.lat,it.lng),fx0=it.fx||0,y0=it.offsetY||0,lift=0,shift=0,cw=it.cw||14,e=tall(it);
       if(it.sel){if(hits)foot(it,c.x+fx0,c.y+y0).forEach(function(b){hb.push(b)});continue}
       if(anchored(id,c)){anchor(id);if(hits)foot(ext(it,{lb:null}),c.x+fx0,c.y+y0).forEach(function(b){hb.push(b)});continue}
       c={x:c.x+fx0,y:c.y+y0};
       // A court crowd (cw) counts its whole width; on a player's very spot it moves aside rather than up.
-      var a=aside(c,cw);lift=a.lift;shift=a.shift;
+      var a=aside(c,cw,e);lift=a.lift;shift=a.shift;
       if(a.gone&&zoomOf(lvl)<15&&!it.solo){delete out[id];delete cs[id];continue}
       // Moved aside only into clear room; with none, zoomed out it folds away until there is room (closer in it stays, under the name).
-      if(shift&&(!clear(id,c.x+shift,c.y+lift)||onPlayer(c.x+shift,c.y+lift,cw))){shift=0;if(zoomOf(lvl)<14&&!it.solo){delete out[id];delete cs[id];continue}}
+      if(shift&&(!clear(id,c.x+shift,c.y+lift)||onPlayer(c.x+shift,c.y+lift,cw,e))){shift=0;if(zoomOf(lvl)<14&&!it.solo){delete out[id];delete cs[id];continue}}
       var F=foot(it,c.x+shift,c.y+lift),under=function(G){return meets(G,lb,2)||!hits&&meets(G,hb,0)},words=true;
       if(under(F)){var ways=besides(F,lb.concat(hb,pb),LIT_GAP),way=null;
         for(var wi=0;wi<ways.length&&!way;wi++){var tx=c.x+shift+ways[wi][0],ty=c.y+lift+ways[wi][1],G=foot(it,tx,ty);
@@ -605,8 +613,8 @@ return function(map,ml,o){
       if(hits)foot(words?it:ext(it,{lb:null}),c.x+shift,c.y+lift).forEach(function(b){hb.push(b)});
       if(lift||shift){out[id]=ext(out[id],{fx:fx0+shift,offsetY:y0+lift});cs[id]={x:c.x+shift,y:c.y+lift}}}});
     // A flag (about 92 wide, 26 tall, hung above its spot) overlapping a court or a player (their disc and name): zoomed out it folds in as a dot; closer, it lifts clear above the highest of them.
-    var hosts=[];for(id in out){it=out[id];if(it.k==='p'||it.fix||it.k==='c'){var q2=lp(it.lat,it.lng),isC=it.k==='c',r2=isC?14:(it.ds||48)/2;
-      hosts.push({id:id,x:q2.x+(it.fx||0),y:q2.y+(it.fy||0)+(isC?(it.offsetY||0):0),r:r2,w:isC?r2:hw(it),b:isC?r2:r2+(it.nn?4:26)})}}
+    var hosts=[];for(id in out){it=out[id];if(it.k==='p'||it.fix||it.k==='c'){var q2=lp(it.lat,it.lng),isC=it.k==='c',r2=isC?(it.ch||14):(it.ds||48)/2;
+      hosts.push({id:id,x:q2.x+(it.fx||0),y:q2.y+(it.fy||0)+(isC?(it.offsetY||0):0),r:r2,w:isC?(it.ch?it.cw:14):hw(it),b:isC?r2:r2+(it.nn?4:26)})}}
     for(id in out){it=out[id];if(it.k!=='h'||it.sel)continue;
       var f=lp(it.lat,it.lng),base=it.offsetY||0,off=base,host=null;
       // Lifted clear of what it lands on, at both ends of this zoom step (a half step on, things are half as far again); lifted onto something else, clear of that too.
