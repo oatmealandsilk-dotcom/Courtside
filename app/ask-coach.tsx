@@ -144,6 +144,8 @@ export default function AskCoach() {
       setPlaced(true);
       // Two frames' grace, so the form finishes drawing before the growth starts.
       requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Closed already: opening now would stop it closing, and it closes only once.
+        if (closing.current) return;
         if (web) playWeb(a, rw, rh, false, focusTitle);
         else grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(focusTitle)(); });
       }));
@@ -170,9 +172,10 @@ export default function AskCoach() {
   const veil = useAnimatedStyle(() => ({ opacity: slide ? 0 : hero && !web ? grow.value : 1 }));
   const closing = useRef(false);
   const close = () => {
+    // Once: a second tap while it goes would go back a page further.
+    if (closing.current) return;
+    closing.current = true;
     if (slide) {
-      if (closing.current) return;
-      closing.current = true;
       Keyboard.dismiss();
       const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(goBack)(); };
       if (still) cover.value = withTiming(1, { duration: 160, easing: Easing.bezier(0.4, 0, 1, 1), reduceMotion: ReduceMotion.Never }, back);
