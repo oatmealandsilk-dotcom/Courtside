@@ -282,6 +282,7 @@ export default function CoachQuestionDetail() {
                 accessibilityRole="button"
                 accessibilityLabel={helpful ? 'Remove helpful' : 'Mark as helpful'}
                 onPress={() => actions.toggleReplyHelpful(reply.id)}
+                hitSlop={ACTION_REACH}
                 style={styles.helpful}
               >
                 <Ionicons
@@ -297,6 +298,7 @@ export default function CoachQuestionDetail() {
                 <Pressable
                   accessibilityRole="link"
                   onPress={() => router.push(`/coach/${coach.id}`)}
+                  hitSlop={ACTION_REACH}
                   style={styles.helpful}
                 >
                   <Ionicons name="person-circle-outline" size={16} color={colors.info} />
@@ -402,6 +404,9 @@ export default function CoachQuestionDetail() {
 /** A new answer or a changed line fades in; what sits below it glides to its new place (GlideHeight). */
 const FADE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 
+/** Room to tap around a reply's small actions, short of the one beside it. */
+const ACTION_REACH = { top: 12, bottom: 12, left: 8, right: 8 };
+
 const styleDefinitions = StyleSheet.create({
   head: { gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -418,7 +423,8 @@ const styleDefinitions = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  replyActions: { flexDirection: 'row', gap: spacing.xl },
+  // With large text the last of them goes to a second line rather than off the side.
+  replyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl, rowGap: spacing.md },
   helpful: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   waiting: { ...typography.small, color: colors.textFaint, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.
