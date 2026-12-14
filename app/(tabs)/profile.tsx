@@ -232,7 +232,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    </Pressable>}
    {skipped.length > 0 && <Pressable accessibilityRole="link" accessibilityLabel="Finish setting up your profile" onPress={() => router.push({ pathname: '/onboarding', params: { step: String(SETUP_STEP_INDEX[skipped[0]]), from: 'profile' } })} style={styles.setup}>
      <Ionicons name="sparkles-outline" size={20} color={colors.brand}/>
-     <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Finish setting up</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{[skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())} — about a minute.</Text></View>
+     <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Finish setting up</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{[skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}, about a minute.</Text></View>
      <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
    </Pressable>}
    {/* The website only: "Get CourtSide on your iPhone", until closed or the phone app is opened (R3, Oct 20 sweep). */}

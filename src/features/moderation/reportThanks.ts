@@ -3,7 +3,7 @@ import { confirmBlock } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 
 /** The one thanks line, wherever something is reported. */
-export const REPORT_THANKS = 'Thanks — a person will review this';
+export const REPORT_THANKS = 'Thanks. A person will review this';
 
 /** What a report says when it didn't reach CourtSide: the same words a chat's report uses. */
 export const REPORT_NOT_SENT = { title: 'Your report didn’t send', body: 'Check your connection and try again.' } as const;

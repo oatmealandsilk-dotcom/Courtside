@@ -243,7 +243,7 @@ export default function ChatDetails() {
                   // A chat with nothing in it yet isn't on the server: their profile is reported, as from their page.
                   onConfirm: () => {
                     if (draft) { afterReport(actions.reportUser(other.id, `profile:${other.id}`)); return; }
-                    void actions.reportChat(conversation.id, 'one-to-one chat', other.id).then((filed) => showToast(filed ? { title: 'Thanks — a person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
+                    void actions.reportChat(conversation.id, 'one-to-one chat', other.id).then((filed) => showToast(filed ? { title: 'Thanks. A person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
                 })}
                 style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               >
@@ -374,7 +374,7 @@ export default function ChatDetails() {
     title: 'Report this group?',
     message: 'A person at CourtSide will look at it. Nobody in the group is told.',
     confirmLabel: 'Report',
-    onConfirm: () => { void actions.reportChat(conversation.id, 'group chat').then((filed) => showToast(filed ? { title: 'Thanks — a person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
+    onConfirm: () => { void actions.reportChat(conversation.id, 'group chat').then((filed) => showToast(filed ? { title: 'Thanks. A person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
   });
   const removePhoto = () => confirm({
     title: 'Remove the group photo?',

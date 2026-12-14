@@ -207,4 +207,4 @@ export function reportQuestion(what: string, report: () => void): ConfirmOptions
 }
 
 /** What every report says once it is in: the same words after a post, an Instant or a comment. */
-export const REPORT_THANKS = 'Thanks — a person will review this.';
+export const REPORT_THANKS = 'Thanks. A person will review this.';
