@@ -56,15 +56,18 @@ export default function CoachQuestionDetail() {
   // replies as they are now, and so does coming back to the app on it (an alert about an answer opens it here).
   // Asked again once the account and its data are in, for a page opened cold from a link.
   const loadCoachQuestion = actions.loadCoachQuestion;
-  const askFor = useCallback(() => loadCoachQuestion(String(id)).catch(() => undefined), [loadCoachQuestion, id]);
+  // It could not be asked for (offline): said as that, with Try again, never as a question that is gone.
+  const [failed, setFailed] = useState(false);
+  const askFor = useCallback(() => loadCoachQuestion(String(id)).then(() => setFailed(false), () => setFailed(true)), [loadCoachQuestion, id]);
   const round = `${currentUserId ?? ''}:${remoteLoaded ? 1 : 0}:${id}`;
   const [looked, setLooked] = useState('');
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!ready) return undefined;
     let here = true;
     void askFor().then(() => { if (here) setLooked(round); });
     return () => { here = false; };
-  }, [askFor, ready, round]);
+  }, [askFor, ready, round, tries]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void askFor(); });
     return () => sub.remove();
@@ -104,6 +107,8 @@ export default function CoachQuestionDetail() {
           : unposted
             // In place of this page, not over it: Back from there goes to where you asked from.
             ? <EmptyState icon="alert-circle-outline" title="Your question didn’t post" body={kept ? 'Your words are kept.' : undefined} action={kept ? { label: 'Ask again', onPress: () => router.replace('/ask-coach') } : undefined} />
+          : failed
+            ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this question" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(''); setTries((n) => n + 1); } }} />
           : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." />}
       </Screen>
     );
