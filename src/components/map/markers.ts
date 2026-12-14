@@ -6,7 +6,7 @@ import { initials } from '@/lib/format';
 import { colors, surfaceColorFor, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
 import { surfaceKind } from '@/features/places/courtSurface';
-import { PLAYED_TODAY_GLOW, playedDot, playedLight, playedLook, playedTodayTone, type PlayedLook } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedDot, playedLight, playedLook, playedTodayTone, type PlayedDay, type PlayedLook } from '@/features/places/playedToday';
 
 /**
  * A court pin's colour by what it is played on (Oct 24, owner: "the courts near me hard grass
@@ -384,31 +384,31 @@ const storyRing = (gap: number, width: number) => `0 0 0 ${gap}px ${colors.bg},0
  * their lit courts with litCourtPinHtml): the words beside it with no glow at
  * all (an open hit on another day).
  */
-export function courtPinHtml(court: Court, on: boolean, ring = false, live?: string, glowOnly = false, plain = false, hits = 0, /** Played here today (playedToday): the soft warm glow, never on a glowing court. */ today = false): string {
+export function courtPinHtml(court: Court, on: boolean, ring = false, live?: string, glowOnly = false, plain = false, hits = 0, /** Played here today or yesterday (playedToday): the soft warm glow, yesterday's calmer, never on a glowing court. */ day: PlayedDay | null = null): string {
   // A light rounded square with the court drawn in its colour: a place, not a person (Oct 5, owner: courts and
   // players looked too alike). Picked, it fills in. People stay round, bigger, with their faces.
   const size = on ? 28 : 22;
   const closed = isClosedCourt(court);
   const nameText = court.name && court.name !== 'Tennis courts' ? `${esc(court.name)}${closed ? ` · ${court.access === 'private' ? 'private' : 'members'}` : ''}` : '';
   const glowing = (!!live || glowOnly) && !plain;
-  const warm = today && !glowing;
+  const warm = glowing ? null : day;
   const played = warm ? playedSize(on) : null;
-  const pill = `position:absolute;left:calc(100% + ${played ? playedGap() : live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
+  const pill = `position:absolute;left:calc(100% + ${played ? playedGap() : live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : warm === 'yesterday' && !on ? 150 + YESTERDAY_WIDER : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
   const dot = plain ? colors.brand : colors.open;
   const name = live
     ? `<span class="cs-court-tag" style="${pill};color:${colors.text}"><i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${dot}"></i>${nameText ? `<span class="cs-court-nm" style="color:${colors.textMuted};font-weight:500">${nameText} · </span>` : ''}${esc(live)}</span>`
-    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill}${played ? '' : ';left:calc(100% + 9px)'};color:${colors.text}">${todayWords()}Played today${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
+    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill}${played ? '' : ';left:calc(100% + 9px)'};color:${colors.text}">${todayWords()}Played ${warm}${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
     : nameText && !glowOnly ? `<span class="cs-court-name" style="${pill};color:${closed ? colors.textMuted : colors.text}">${nameText}</span>` : '';
-  if (played) {
-    return `<div class="cs-court cs-pin cs-played${on ? ' cs-on' : ''}" style="position:relative;width:${played[0]}px;height:${played[1]}px;cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${playedCourt(court, on, closed, played)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
+  if (warm && played) {
+    return `<div class="cs-court cs-pin cs-played${on ? ' cs-on' : ''}" style="position:relative;width:${played[0]}px;height:${played[1]}px;cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${playedCourt(court, on, closed, played, warm)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
   }
-  const glow = glowing ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.open},0 0 12px 4px ${colors.open}66,` : warm ? todayRing() : ring ? storyRing(2, 2.5) : '';
+  const glow = glowing ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.open},0 0 12px 4px ${colors.open}66,` : warm ? todayRing(warm) : ring ? storyRing(2, 2.5) : '';
   const tint = courtTone(court);
   const tone = closed ? colors.borderStrong : tint;
   const fill = on ? tone : colors.bg;
   const glyph = on ? (closed ? colors.bg : tint === colors.court ? colors.brandInk : colors.bg) : closed ? colors.textMuted : tint;
   const edge = on ? `2px solid ${colors.bg}` : `1.5px solid ${tone}`;
-  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
+  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
 }
 
 
@@ -418,17 +418,34 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
  * out, and a soft halo of it behind, much quieter
  * than a lit court's light. The halo is its own layer, behind the court, so only it breathes.
  */
-const todayRing = () => {
+const todayRing = (day: PlayedDay) => {
   const tone = playedTodayTone();
-  return `0 0 0 2px ${colors.bg},0 0 0 3.5px ${withAlpha(tone, 0.75)},0 0 10px 3px ${withAlpha(tone, 0.3)},`;
+  return `0 0 0 2px ${colors.bg},0 0 0 3.5px ${withAlpha(tone, 0.75)},0 0 10px 3px ${withAlpha(tone, 0.3 * glowShare(day))},`;
 };
-const todayHalo = (size: number) => {
+const todayHalo = (size: number, day: PlayedDay) => {
   const reach = Math.round(size * 0.55);
   const tone = playedTodayTone();
-  return `<i class="cs-today-glow" style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(tone, 0.34)} 0%,${withAlpha(tone, 0.16)} 55%,${withAlpha(tone, 0)} 100%)"></i>`;
+  const share = glowShare(day);
+  return `<i${glowMoves(day)} style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(tone, 0.34 * share)} 0%,${withAlpha(tone, 0.16 * share)} 55%,${withAlpha(tone, 0)} 100%)"></i>`;
 };
-/** "Played today" before a court's name, zoomed in (or picked), so a long name never cuts it off: a small warm dot before it. */
+/** "Played today" (or "Played yesterday") before a court's name, zoomed in (or picked), so a long name never cuts it off: a small warm dot before it. */
 const todayWords = () => `<i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${playedDot()}"></i>`;
+
+/**
+ * A court played on yesterday (PLAYED_YESTERDAY): the same court as today's, in every look, with this share of the light
+ * round it, and that light keeps still where today's breathes (between .68 and 1 of its own): today's is about twice as
+ * bright at its faintest, three times at its brightest (at half, a strength tried, the two were hard to tell apart).
+ * From the liveliest: a lit court moves, today's breathes, yesterday's rests.
+ */
+const YESTERDAY_GLOW = 0.35;
+const glowShare = (day: PlayedDay) => (day === 'yesterday' ? YESTERDAY_GLOW : 1);
+const glowMoves = (day: PlayedDay) => (day === 'yesterday' ? '' : ' class="cs-today-glow"');
+/**
+ * How much wider "Played yesterday" is than "Played today" in the pin's type, so a court's name beside it keeps the same
+ * room. Not once the court is picked: it then stands in the middle of the phone, where today's words just fit, and its card
+ * says its name.
+ */
+const YESTERDAY_WIDER = 24;
 
 /* --------------------------------------------- played today, after 'today' */
 
@@ -456,13 +473,15 @@ const playedGap = () => (playedLook() === 'more' ? 10 : 7);
  * lines in the page's colour, framed by the page, and a wide soft glow of the same light round it. 'more': the quiet
  * court's square, a little bigger, in a gold ring with the same kind of glow. The glow is a layer of its own behind the
  * court, so only it breathes (opacity alone: TODAY_CSS, PLAYED_CSS). Nothing on it ever says who played. A members-only
- * or private court keeps its grey, the glow round it dimmed with it.
+ * or private court keeps its grey, the glow round it dimmed with it. Played on yesterday: all the same but a calmer glow,
+ * which keeps still (YESTERDAY_GLOW).
  */
-function playedCourt(court: Court, on: boolean, closed: boolean, [w, h]: readonly [number, number]): string {
+function playedCourt(court: Court, on: boolean, closed: boolean, [w, h]: readonly [number, number], day: PlayedDay): string {
   const look = playedLook() as Exclude<PlayedLook, 'today'>;
   const k = playedLight();
   const [reach, near, far] = PLAYED_GLOW[look];
-  const glow = `<i class="cs-today-glow" style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(k.light, near * k.dim)} 0%,${withAlpha(k.light, far * k.dim)} 52%,${withAlpha(k.light, far * k.dim * 0.32)} 76%,${withAlpha(k.light, 0)} 100%)"></i>`;
+  const dim = k.dim * glowShare(day);
+  const glow = `<i${glowMoves(day)} style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(k.light, near * dim)} 0%,${withAlpha(k.light, far * dim)} 52%,${withAlpha(k.light, far * dim * 0.32)} 76%,${withAlpha(k.light, 0)} 100%)"></i>`;
   if (look === 'more') {
     const tint = closed ? colors.borderStrong : courtTone(court);
     return `${glow}<div style="position:absolute;inset:0;border-radius:${on ? 8 : 7}px;box-sizing:border-box;background:${on ? (closed ? colors.borderStrong : k.gold) : colors.bg};border:${on ? `2px solid ${colors.bg}` : `1.5px solid ${tint}`};display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px ${colors.bg},0 0 0 4px ${k.gold},0 2px 6px rgba(0,0,0,.2)">${courtGlyph(on ? colors.bg : closed ? colors.textMuted : tint, 15)}</div>`;

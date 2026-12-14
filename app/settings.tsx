@@ -182,7 +182,7 @@ export default function Settings() {
     ...(Platform.OS === 'web' ? [] : [{
       title: 'Notifications',
       rows: [
-        ...(alertsOff ? [{ icon: 'notifications-off-outline' as const, label: 'Phone alerts are off for CourtSide', detail: alertsOff.canAskAgain ? 'Tap to turn them on' : 'Tap, then Notifications, to turn them on', onPress: () => { void turnOnAlerts(); } }] : []),
+        ...(alertsOff ? [{ icon: 'notifications-off-outline' as const, label: 'Phone alerts are off', detail: alertsOff.canAskAgain ? 'Tap to turn them on' : 'Tap, then Notifications, to turn them on', onPress: () => { void turnOnAlerts(); } }] : []),
         // Every chat, groups included; a single chat is muted from its own details page instead.
         { icon: 'paper-plane-outline' as const, label: 'Messages', toggle: { value: prefs.pushMessages, onChange: (v: boolean) => actions.setPref('pushMessages', v) } },
         { icon: 'heart-outline' as const, label: 'Likes and comments', toggle: { value: prefs.pushLikes, onChange: (v: boolean) => actions.setPref('pushLikes', v) } },

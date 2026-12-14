@@ -8,7 +8,7 @@ import { tapFastOn } from '@/features/navigation/pressV2';
 import { MAP, popUp } from '@/features/notifications/whereTo';
 import { atCourtFor } from '@/features/places/courtReach';
 import { notKnownAdult } from '@/features/players/age';
-import { dayKey, todayStart } from '@/features/places/playedToday';
+import { dayKey, playedSince } from '@/features/places/playedToday';
 import { saidYes } from '@/features/players/mapPrivacy';
 import type { LatLng } from '@/features/players/positions';
 import { getPosition } from '@/lib/geo';
@@ -38,7 +38,7 @@ export interface CourtLifeState {
   courtRegulars: Record<string, ID[]>;
   /** Courts with a post or hit this week, around where the map looked. */
   courtRings: CourtRing[];
-  /** Played here today (features/places/playedToday): what public was at the courts asked about, in your day, by court id. */
+  /** Played here today or yesterday (features/places/playedToday): what public was at the courts asked about, in those days of yours, by court id. */
   courtToday: Record<string, CourtToday>;
   /** Your own facts about courts, to fill "Add what you know" back in. */
   myCourtReviews: Record<string, CourtReview>;
@@ -107,7 +107,7 @@ export interface CourtLifeActions {
   loadCourtRings: (box: MapBox) => Promise<void>;
   /** Only how up to 50 courts are right now (the map's lit courts, features/places/lightUp). */
   loadCourtsNow: (courtIds: string[]) => Promise<void>;
-  /** Played here today, for up to 50 courts (features/places/playedToday; only while it is switched on). */
+  /** Played here today or yesterday, for up to 50 courts (features/places/playedToday; only while it is switched on). */
   loadCourtsToday: (courtIds: string[]) => Promise<void>;
 }
 
@@ -400,7 +400,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     const me = stateRef.current.currentUserId;
     if (!ids.length || !me) return;
     const now = new Date();
-    const since = todayStart(now);
+    // Today and yesterday in one question (playedSince).
+    const since = playedSince(now);
     const day = dayKey(now);
     const s = stateRef.current;
     const rows = live(me) ? await remote.fetchCourtsToday(ids, since, day).catch(() => null) : demoToday(ids, s.posts, s.hitRequests, seeing(s), since, day);
@@ -408,7 +409,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     // The same answer as already held (asked again every 5 minutes, and by each card): nothing is written, nothing redraws.
     const heldToday = stateRef.current.courtToday;
     if (ids.every((id) => same(heldToday[id], rows.find((r) => r.courtId === id)))) return;
-    // The courts asked about take this answer (none: nothing public there today); the rest keep theirs.
+    // The courts asked about take this answer (none: nothing public there on either day); the rest keep theirs.
     setState((prev) => {
       const next = { ...prev.courtToday };
       for (const id of ids) delete next[id];

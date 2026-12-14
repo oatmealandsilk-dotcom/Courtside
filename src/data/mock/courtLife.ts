@@ -160,10 +160,10 @@ export function demoRings(posts: Post[], hits: HitRequest[], s: Seeing, box: { m
 }
 
 /**
- * Played here today (court_played_today, migration 205), for up to 50 courts: public posts tagged there since
- * your midnight (none to one group, none logged by itself, none taken down or pushed to the bottom, none by a
- * private account but yours) and open hits there everyone may see that started today (an upcoming hit is not
- * "played" yet), by the court rule (showsAtCourt), with who.
+ * Played here today or yesterday (court_played_today, migration 205), for up to 50 courts: public posts tagged there
+ * since `since` (none to one group, none logged by itself, none taken down or pushed to the bottom, none by a
+ * private account but yours) and open hits there everyone may see that have started since (an upcoming hit is not
+ * "played" yet), by the court rule (showsAtCourt), with who and the latest time.
  */
 export function demoToday(courtIds: string[], posts: Post[], hits: HitRequest[], s: Seeing, since: Date, day: string): CourtToday[] {
   const wanted = new Set(courtIds);
