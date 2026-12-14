@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { goBack, goHome } from '@/lib/goBack';
+import { useIsFocused } from '@/lib/useIsFocused';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Screen } from '@/components/ui';
@@ -14,6 +15,25 @@ import { newPostLookOn } from '@/features/posts/newPostLook';
 import { PersonPosts } from '@/features/posts/PersonPostsPage';
 import { isClipPost, keepShown, personPosts } from '@/features/posts/personPosts';
 import { reelIdsFrom } from '@/features/posts/openTile';
+
+/** How long the page is back on top before it says the post has gone: longer than any menu's close takes it away. */
+const GONE_AFTER_MS = 700;
+
+/**
+ * Over a post that was here and has gone (you deleted or reported it): nothing but the page's own colour while the page
+ * leaves, which the menu sees to, so "This post isn't available" never shows under the closing menu. Still on top a
+ * moment later, the page says so after all.
+ */
+function Leaving({ children }: { children: React.ReactNode }) {
+  const focused = useIsFocused();
+  const [stayed, setStayed] = useState(false);
+  useEffect(() => {
+    if (!focused) return undefined;
+    const t = setTimeout(() => setStayed(true), GONE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [focused]);
+  return stayed ? children : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} />;
+}
 
 /**
  * A post's own address, kept for links, notifications and shares — but there
@@ -36,22 +56,31 @@ function PostDetail() {
   // 'gone' only when the server says it is not there for you; 'failed' when it could not be asked (offline), with Try again.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
 
+  // Shown to this account already: if it goes now, it was taken away here (deleted, reported), so it is never fetched again.
+  // Its row may still be on the server for a moment, and that would put it back. Another login starts over.
+  const seenBy = useRef<string | null>(null);
+  const viewer = `${currentUserId}:${id}`;
+  if (post) seenBy.current = viewer;
+  else if (!ready || seenBy.current !== viewer) seenBy.current = null;
+  const left = !post && seenBy.current !== null;
+
   useEffect(() => {
-    if (!ready || post || looked || !id) return;
+    if (!ready || post || left || looked || !id) return;
     void actions.loadPost(String(id)).then(() => setLooked('gone'), () => setLooked('failed'));
-  }, [ready, post, looked, id, actions]);
+  }, [ready, post, left, looked, id, actions]);
 
   // An archived post is only ever yours to see, and it opens among your archived
   // ones: your feed of live posts leaves it out, and used to open the newest instead.
   const archivedMine = !!post?.archived && post.authorId === currentUserId;
   const clip = !!post && isClipPost(post) && (!post.removed || post.authorId === currentUserId);
   if (!post || (post.archived && !archivedMine)) {
-    return (
+    const words = (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
         {looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
-          : looked || post ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
+          : looked || post || left ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
       </Screen>
     );
+    return left ? <Leaving>{words}</Leaving> : words;
   }
   // A guest (guest mode, Oct 17) reads it right here, in the same full-screen feed page,
   // opened on this post: the author's other posts a guest may see follow it.
