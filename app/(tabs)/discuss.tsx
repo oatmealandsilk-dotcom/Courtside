@@ -804,9 +804,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
   const homeHitsRow = () => {
     const near = homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN);
-    const far = homeHitsOpen || !listedHits.length ? listedFurther : NO_HITS;
+    // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
+    const far = homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : `See ${listedFurther.length} further away`;
+    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     return (
       <View>
@@ -907,7 +908,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
   const homeSlots: FeedSlot[] = HOME_FEED && !search ? [
-    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: OPEN_HITS_FIRST ? 0 : HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST, node: homeHitsRow() }] : []),
+    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsRow() }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
     // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)

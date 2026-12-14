@@ -2504,7 +2504,10 @@ export interface FeedSlot {
    * end, in order, once the posts are in, and kept where it was first shown (a later page goes under it).
    */
   after: number;
-  /** The page's first row, above every item (the iPhone's Community: Open hits, OPEN_HITS_FIRST). With it gone, the first item leads again. */
+  /**
+   * The page's first row, above every item (the iPhone's Community: Open hits, OPEN_HITS_FIRST). With it gone, the first
+   * item leads again. One that comes while the reader is further down takes its `after` place instead, till the next pull.
+   */
   first?: boolean;
   node: React.ReactNode;
 }
@@ -2604,9 +2607,10 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // (And the order each was seated in, so one put away after it was seen keeps its room: placeExtras' `ghost`.)
   const extraRank = useRef(new Map<string, number>());
   const oneBetween = spaced && rollup && !everything;
-  // The page's first rows (a slot's `first`): drawn once, they stay; one that comes while the reader is further down waits
-  // for the next pull, so nothing above their thumb moves.
+  // The page's first rows (a slot's `first`): drawn once, they stay; one that comes while the reader is further down is
+  // among the activity (its `after`) till the next pull, so nothing above their thumb moves.
   const firstDrawn = useRef(new Set<string>());
+  const firstMissed = useRef(new Set<string>());
   const scrolledPast = useRef(false);
   const data = useMemo<InPageRow[]>(() => {
     if (oneBetween) {
@@ -2636,7 +2640,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         extras.push({ key: startRow.key, target: 1, tail: true, under: i < rows.length ? rows[i].key : null, rank: -1 });
         extraItems.set(startRow.key, feedItem(startRow));
       }
-      slots.filter((slot) => !slot.first).sort((a, b) => a.after - b.after).forEach((slot, i) => {
+      const leading = slots.filter((slot) => {
+        if (slot.first && !firstMissed.current.has(slot.key) && (firstDrawn.current.has(slot.key) || !scrolledPast.current)) { firstDrawn.current.add(slot.key); return true; }
+        if (slot.first) firstMissed.current.add(slot.key);
+        firstDrawn.current.delete(slot.key);
+        return false;
+      });
+      slots.filter((slot) => !leading.includes(slot)).sort((a, b) => a.after - b.after).forEach((slot, i) => {
         const key = `slot:${slot.key}`;
         extras.push({ key, target: 1 + SPACE_EVERY * (i + 1), tail: postsIn, rank: slot.after });
         extraItems.set(key, { key, kind: 'slot', node: slot.node });
@@ -2651,11 +2661,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       const places = placeExtras(rows.map((r) => ({ key: r.key, photo: r.kind === 'post', parts: r.kind === 'gap' ? r.parts.map((x) => x.key) : undefined })), head, extras, pinned.current, listEnded);
       const out: InPageRow[] = [];
       const draw = (key: string) => { const item = extraItems.get(key); if (item) out.push(item); };
-      for (const slot of slots) {
-        if (!slot.first || (scrolledPast.current && !firstDrawn.current.has(slot.key))) continue;
-        firstDrawn.current.add(slot.key);
-        out.push({ key: `slot:${slot.key}`, kind: 'slot', node: slot.node });
-      }
+      for (const slot of leading) out.push({ key: `slot:${slot.key}`, kind: 'slot', node: slot.node });
       rows.forEach((row, i) => {
         out.push(feedItem(row));
         (places.after.get(i) ?? []).forEach(draw);
@@ -2706,6 +2712,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     placed.current.clear();
     pinned.current.clear();
     scrolledPast.current = false;
+    firstMissed.current.clear();
     itemsSeen.current = new Set();
     setPlacing((x) => x + 1);
     reopenFeed();

@@ -8,7 +8,8 @@
 export const MAP_HITS_TAB: boolean = true;
 
 /**
- * The iPhone's Community: Open hits as the first thing under Open to hit, above the first photo. With none, the photo is
- * first, as before. false: among the activity, after about the fifth item (HOME_SLOT_AFTER.hits).
+ * The iPhone's Community: Open hits as the first thing under Open to hit, above the first photo. With none near you (and
+ * none of your own), the photo is first, as before, and any further away wait among the activity, after about the fifth
+ * item (HOME_SLOT_AFTER.hits). false: always there.
  */
 export const OPEN_HITS_FIRST: boolean = true;
