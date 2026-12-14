@@ -125,7 +125,7 @@ export function tournamentValue(next: TournamentEntry | undefined, now = new Dat
 export function roughWidth(text: string, size: number): number {
   let em = 0;
   for (const c of text) em += /[iljI.,'’:;|! ]/.test(c) ? 0.23 : /[ftr-]/.test(c) ? 0.33 : /[mwMW]/.test(c) ? 0.86 : /[A-Z]/.test(c) ? 0.67 : /\d/.test(c) ? 0.6 : 0.54;
-  return em * size * 1.07;
+  return em * size * 1.04;
 }
 
 export function goalsValue(goals: PlayerGoal[]): string {

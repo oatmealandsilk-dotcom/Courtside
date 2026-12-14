@@ -183,6 +183,12 @@ check('rows: yesterday’s recovery is fine, last week’s is not said', () => {
   assert.equal(words.goalsValue([]), 'Set one');
   assert.equal(words.gearValue({ strings: ' RPM Blast ' }), 'RPM Blast');
 });
+check('a name is measured a touch over: LA Metro Open fits beside its row at 375 points, not at 340', () => {
+  const room = (width) => width - 32 - 12 - 16 - words.roughWidth('Next tournament', 16);
+  const said = words.roughWidth('LA Metro Open, in 26 days', 15);
+  assert.equal(said >= 181.6 && said <= room(375), true, `${said} in ${room(375)}`);
+  assert.equal(said > room(340), true);
+});
 check('what waits from before the weeks shown is said, by name when it is one thing', () => {
   const from = month.lastWeeks(TODAY, 4)[0][0];
   const say = (d) => words.olderWords(month.waitingBefore(d, from), TODAY, () => 'Sam');
