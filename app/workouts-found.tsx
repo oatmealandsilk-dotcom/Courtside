@@ -7,7 +7,9 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Screen } from '@/components/ui';
 import { WorkoutCard, WorkoutRow, type WorkoutRowItem } from '@/components/WorkoutRow';
 import type { DetectedActivity, ID } from '@/data/types';
+import { shownTo } from '@/features/activity/autoLogSharing';
 import { allTennis, foundBursts, foundTitle, handedOver } from '@/features/activity/found';
+import { postedIndex, postOf } from '@/features/activity/recent';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -22,7 +24,8 @@ const WAITING_DAYS = 8;
  * for, as a list, newest first, each with its own Log it (the same page as
  * a single "Activity detected" row's tap: post it, or just log it). Logged
  * ones say Logged, hidden ones Hidden, as on Past workouts, whose rows these
- * are. Only you see this page.
+ * are. A tap on a logged one opens it to post (a photo, the score), or its
+ * post once it has one. Only you see this page.
  *
  * `ids`: the workouts of that one row or alert (features/activity/found),
  * and any more found in the same go since (an alert tells of the first
@@ -35,7 +38,7 @@ const WAITING_DAYS = 8;
 export default function WorkoutsFound() {
   const styles = useThemedStyles(styleDefinitions);
   const { ids: idsParam, handing } = useLocalSearchParams<{ ids?: string; handing?: string }>();
-  const { detectedActivities, notifications, currentUserId, ready, actions } = useApp();
+  const { detectedActivities, notifications, currentUserId, currentUser, posts, sessions, autoLogSharing, ready, actions } = useApp();
 
   // The phone's own alert, tapped: open at once, and wait here while its workouts are handed over.
   const [handed, setHanded] = useState<ID[] | null>(null);
@@ -105,7 +108,17 @@ export default function WorkoutsFound() {
   const row = (a: DetectedActivity): WorkoutRowItem => ({ ...a, status: a.status === 'logged' ? 'logged' : a.status === 'dismissed' ? 'hidden' : 'new' });
   const waiting = list.filter((a) => a.status === 'new').length;
   const title = list.length > 1 ? foundTitle(list.length, allTennis(list.map((a) => a.id), [], list)) : 'Workouts found';
-  const subtitle = !list.length ? 'Only you see this.' : waiting ? `${waiting} to log · only you see this` : 'All logged · only you see this';
+  // Logged ones can be seen by others: posted by you, or logged for you with friends (or everyone) let in.
+  // Then the line under the title no longer says only you see them.
+  const seenByOthers = useMemo(() => {
+    const posted = postedIndex(posts, currentUserId);
+    return list.some((a) => {
+      if (a.status !== 'logged') return false;
+      const session = sessions.find((s) => s.activityId === a.id);
+      return !!postOf({ type: 'tracker', activity: a, session }, posted) || (!!session?.autoLogged && shownTo(autoLogSharing, a.source, currentUser) !== 'private');
+    });
+  }, [list, posts, sessions, currentUserId, currentUser, autoLogSharing]);
+  const subtitle = !list.length ? 'Only you see this.' : !waiting ? 'All logged' : `${waiting} to log${seenByOthers ? '' : ' · only you see this'}`;
 
   return (
     <Screen title={title} subtitle={subtitle} compactTitle onBack={() => goBack('/notifications')}>
@@ -120,7 +133,7 @@ export default function WorkoutsFound() {
         />
       ) : (
         <>
-          <Text style={styles.note}>Newest first. Log the ones you want; the rest wait in Past workouts.</Text>
+          <Text style={styles.note}>{waiting ? 'Newest first. Log the ones you want; the rest wait in Past workouts.' : 'Newest first.'}</Text>
           <WorkoutCard>
             {list.map((a, i) => (
               <WorkoutRow
@@ -131,6 +144,8 @@ export default function WorkoutsFound() {
                 disabled={false}
                 // The same Log it as a single "Activity detected" row: post it, or just log it.
                 onLog={() => router.push({ pathname: '/compose', params: { activity: a.id } })}
+                // Logged: the same page, where a photo and the score go on; one you posted already opens its post there.
+                onOpen={() => router.push({ pathname: '/compose', params: { activity: a.id } })}
               />
             ))}
           </WorkoutCard>

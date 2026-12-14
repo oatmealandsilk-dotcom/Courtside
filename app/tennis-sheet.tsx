@@ -1,5 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -62,11 +62,16 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   const profile = currentUser?.profile;
-  const limit = kind === 'limit' && id ? profile?.constraints.find((c) => c.id === id) : undefined;
-  const goal = kind === 'goal' && id ? profile?.goals.find((g) => g.id === id) : undefined;
-  const existing = limit ?? goal;
+  const liveLimit = kind === 'limit' && id ? profile?.constraints.find((c) => c.id === id) : undefined;
+  const liveGoal = kind === 'goal' && id ? profile?.goals.find((g) => g.id === id) : undefined;
   // An item opens on what to do with it; Edit (or a new one) opens the form.
-  const [editing, setEditing] = useState(!existing);
+  const [editing, setEditing] = useState(!liveLimit && !liveGoal);
+  // Remove takes it out of your profile while this sheet is still sliding away: until it has gone it goes on showing
+  // the item it opened on, not the empty "Add" form (sweep, Dec 14).
+  const opened = useRef({ limit: liveLimit, goal: liveGoal });
+  const limit = liveLimit ?? (editing ? undefined : opened.current.limit);
+  const goal = liveGoal ?? (editing ? undefined : opened.current.goal);
+  const existing = limit ?? goal;
 
   // The form's fields, filled from the item being edited.
   const [label, setLabel] = useState(limit?.label ?? goal?.label ?? '');

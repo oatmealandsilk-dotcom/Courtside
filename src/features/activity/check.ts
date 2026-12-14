@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { remote } from '@/data/remote';
-import type { DetectedActivity, ID, TrackerId } from '@/data/types';
+import type { DetectedActivity, ID, PracticeSession, TrackerId } from '@/data/types';
 import { appleHealthAvailable, readWorkouts, type HealthWorkout } from '@/features/health/appleHealth';
 import { dismissWorkoutAlerts, presentedWorkoutAlerts } from '@/features/health/workoutWatch';
+import { localDay } from '@/features/practice/stats';
 
 /*
  * The check for new tennis sessions and (since Oct 5) other workouts, run
@@ -53,8 +54,31 @@ import { dismissWorkoutAlerts, presentedWorkoutAlerts } from '@/features/health/
 const APPLE_EVERY = 2 * 60_000;
 const WHOOP_EVERY = 60 * 60_000;
 const WEEK = 7 * 86_400_000;
-/** A watch can take hours to hand a workout to the phone: each look goes this far behind the last. */
-const LAG = 6 * 3_600_000;
+/**
+ * A watch can take hours to hand a workout to the phone, and a Garmin or Strava may sync only that night
+ * or the next day: each look goes this far behind the last (it was six hours, and one that came later was
+ * never found). The server keeps one row per workout, so one read twice is never logged or told twice.
+ */
+const LAG = 48 * 3_600_000;
+/** This close behind the last look everything is handed over again once per app session: its heart rate may have come late. */
+const RECENT = 6 * 3_600_000;
+
+/** How far back an Apple Health look reads: two days behind the last one; the first (and the week's) a week and six hours. */
+export const appleSince = (last: number | null, week: boolean, now: number) => (week || last === null ? now - WEEK - RECENT : last - LAG);
+
+/** The server takes a hand log saved this soon after a hit ended for that hit (auto_log_activity, migration 193), and never logs it again. */
+const HAND_LOG = 12 * 3_600_000;
+
+/**
+ * Whether tennis that reached Health late may be logged already, by hand: there is a tennis session of that day, not from
+ * a tracker, saved too long after the hit for the server to know it as the same one. Handed over, the hit would be logged
+ * a second time and count twice. `log` not known: taken for logged, so it stays in Past workouts, where Log it is.
+ */
+export function loggedLaterByHand(log: readonly PracticeSession[] | undefined, startedAt: number, endedAt: number): boolean {
+  if (!log) return true;
+  const day = localDay(startedAt);
+  return log.some((s) => !s.activityId && !s.autoLogged && s.kind !== 'fitness' && s.day === day && Date.parse(s.createdAt) > endedAt + HAND_LOG);
+}
 
 /** What a look found: the ids just filed (each with its row in Notifications), and whether anything new reached the server at all. */
 export type CheckResult = { filed: ID[]; news: boolean };
@@ -68,7 +92,7 @@ const running = new Map<ID, Promise<CheckResult>>();
 
 /** Apple Health workouts already handed to the server in this app session ('<account>:<Health id>' → when it ended). */
 const handed = new Map<string, number>();
-/** Lets go of the ones no look reaches any more (a look goes back at most a week and six hours). */
+/** Lets go of the ones no look reaches any more (a look goes back a week and six hours, or two days behind the last). */
 function forgetOld(now: number) {
   for (const [k, ended] of handed) if (ended < now - WEEK - LAG - 86_400_000) handed.delete(k);
 }
@@ -141,9 +165,13 @@ async function noteLook(key: string, at: number) {
  * person, so the server keeps a week-old session as news). `whoopEmpty`:
  * the app holds none of WHOOP's sessions, so WHOOP's look goes back a week.
  * `zoneMaxHr`: the maximum heart rate Apple Health's zones are worked out
- * against (appleZones.ts, from the player's age).
+ * against (appleZones.ts, from the player's age). `appleHeld`: Health's ids of
+ * the workouts the app holds already, so a look does not read and send two days
+ * of them again each time the app is opened.
+ * `log`: the player's own log, so a hit that came late and was logged by hand since is not
+ * logged twice (loggedLaterByHand); left out while the log has not loaded.
  */
-export type CheckSources = { apple: boolean; appleWorkouts?: boolean; whoop: boolean; whoopWorkouts?: boolean; whoopEmpty?: boolean; trackers?: TrackerId[]; weekBack?: boolean; zoneMaxHr?: number };
+export type CheckSources = { apple: boolean; appleWorkouts?: boolean; whoop: boolean; whoopWorkouts?: boolean; whoopEmpty?: boolean; trackers?: TrackerId[]; weekBack?: boolean; zoneMaxHr?: number; appleHeld?: ReadonlySet<string>; log?: readonly PracticeSession[] };
 
 /** New tennis sessions and workouts: Apple Health read on this phone, WHOOP and the other trackers asked of the server. Never throws. */
 export function checkForTennis(me: ID, src: CheckSources, force = false): Promise<CheckResult> {
@@ -165,8 +193,13 @@ export function checkForTennis(me: ID, src: CheckSources, force = false): Promis
       const week = !!src.weekBack && (await lastLook(weekKey)) === null;
       const last = await lastLook(key);
       if (force || week || last === null || now - last > APPLE_EVERY) {
-        // Six hours further back than the last look; the first look (and the week's) goes back a week.
-        const since = new Date((week || last === null ? now - WEEK : last) - LAG).toISOString();
+        const from = appleSince(last, week, now);
+        const since = new Date(from).toISOString();
+        // Held already and no longer recent: nothing new to say about it.
+        const recent = last === null || week ? from : last - RECENT;
+        const known = (id: string, endedAt: number) => !!src.appleHeld?.has(id) && endedAt < recent;
+        // Tennis only this longer look back finds: not when the player logged it by hand meanwhile.
+        const byHand = (sport: string, startedAt: number, endedAt: number) => sport === 'tennis' && endedAt < recent && loggedLaterByHand(src.log, startedAt, endedAt);
         const sports: ('tennis' | 'other')[] = [...(src.apple ? ['tennis' as const] : []), ...(src.appleWorkouts ? ['other' as const] : [])];
         let failed = false;
         // The phone's own alerts still showing (build 15): their workouts get no in-app note on top.
@@ -174,7 +207,9 @@ export function checkForTennis(me: ID, src: CheckSources, force = false): Promis
         for (const a of shown) openingFromAlert(a.workoutId);
         // At most 40 a look (the newest not handed over yet), well inside the server's 60 a day.
         // What the WHOOP app copied into Health is left out when WHOOP sends its own (tennis, and every workout once that is on).
-        const fresh = await readWorkouts(since, { sports, skipWhoopTennis: src.whoop, skipWhoopOther: !!src.whoopWorkouts, limit: 40, skip: (id) => handed.has(`${me}:${id}`), zoneMaxHr: src.zoneMaxHr });
+        const fresh = await readWorkouts(since, { sports, skipWhoopTennis: src.whoop, skipWhoopOther: !!src.whoopWorkouts, limit: 40, skip: (id, endedAt, startedAt, sport) => handed.has(`${me}:${id}`) || known(id, endedAt) || byHand(sport, startedAt, endedAt), zoneMaxHr: src.zoneMaxHr,
+          // Health could not be read (not the same as no workouts): this look does not count, and the next one goes as far back.
+          onFail: () => { failed = true; } });
         for (const w of fresh) {
           const r = await remote.reportActivity(w.id, reportOf(w));
           if (r === 'error') { failed = true; continue; }
@@ -185,7 +220,7 @@ export function checkForTennis(me: ID, src: CheckSources, force = false): Promis
         }
         // Those alerts' workouts are with the server now (each with its row in Notifications): off the lock screen.
         // A "4 workouts found" alert only once every one of its workouts is.
-        const waiting = new Set(shown.filter((a) => !handed.has(`${me}:${a.workoutId}`)).map((a) => a.alertId));
+        const waiting = new Set(shown.filter((a) => !handed.has(`${me}:${a.workoutId}`) && !src.appleHeld?.has(a.workoutId)).map((a) => a.alertId));
         dismissWorkoutAlerts([...new Set(shown.map((a) => a.alertId))].filter((id) => !waiting.has(id)));
         // A workout that did not get through is read again next time.
         if (!failed) {

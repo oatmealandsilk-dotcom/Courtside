@@ -12,6 +12,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing } from '@/theme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { show as showToast } from '@/lib/toast';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
 export type ReplyAttachment = NonNullable<Answer['media']>;
@@ -39,7 +40,10 @@ export function AttachButton({ onPick, disabled }: { onPick: (media: ReplyAttach
     try {
       const picked = await pickFromDevice('all');
       if (picked?.uri) onPick({ kind: picked.kind, url: picked.uri, thumb: picked.thumbnailUrl ?? (picked.kind === 'photo' ? picked.uri : undefined) });
-    } catch { /* cancelled */ } finally { setBusy(false); }
+    } catch (err) {
+      // Closing the library answers null; this is a photo or video that would not open, so it is said rather than nothing happening.
+      showToast({ title: 'Couldn’t add photo or video', body: err instanceof Error ? err.message : String(err), icon: 'alert' });
+    } finally { setBusy(false); }
   };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>

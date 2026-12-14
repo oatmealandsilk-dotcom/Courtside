@@ -62,7 +62,7 @@ export function FriendsOnStreak() {
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Text accessibilityRole="header" accessibilityLabel="Friends on a streak" style={styles.label}>FRIENDS ON A STREAK</Text>
+        <Text accessibilityRole="header" accessibilityLabel="Friends on a streak" style={styles.label}>Friends on a streak</Text>
         <Text style={styles.headNote} numberOfLines={1}>Days in a row</Text>
       </View>
       {board.rows.map(({ user, days, mine }) => {
@@ -104,7 +104,7 @@ const styleDefinitions = StyleSheet.create({
   // The same card as the recap's highlights above it.
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden', marginTop: spacing.lg },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  label: { ...typography.caption, fontSize: 12, letterSpacing: 1.4, color: colors.brand },
+  label: { ...typography.smallStrong, color: colors.textMuted },
   headNote: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   mine: { backgroundColor: colors.brandDim },

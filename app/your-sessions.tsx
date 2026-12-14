@@ -636,7 +636,7 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   /** A workout's distance from its tracker ("3.1 mi"). */
   far?: string | null;
   postId?: string; postable: boolean; onPost: () => void; onShare: () => void;
-  /** Its post, when it is here: Posted opens it directly (openPost). */
+  /** Its post, when it is here: Posted opens it directly (openPost), and it says where when the log does not. */
   post?: Post;
   /** A hold on the row: remove it from your log (after a yes). Offered to a screen reader as an action of its own. */
   onRemove: () => void;
@@ -657,7 +657,8 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   const names = people ? [...people.vs, ...people.with].map((w) => w.name.toLowerCase()) : [];
   const onlyNames = LESS_AI_SESSIONS && !!s.note && names.length > 0 && s.note.toLowerCase().replace(/\b(with|vs\.?|against|and)\b|[,.&!]/g, ' ').split(/\s+/).filter(Boolean).every((w) => names.some((n) => n.split(' ').includes(w)));
   const shownNote = s.note && !hideNote && !onlyNames ? s.note : '';
-  const place = shownNote.startsWith('At ') ? shownNote.slice(3) : '';
+  // Where: the log's own ("At Alder Park"), else the place on its post, for a session that went into the log before its court was picked.
+  const place = shownNote.startsWith('At ') ? shownNote.slice(3) : s.note ? '' : (post?.court?.name ?? post?.location)?.trim() ?? '';
   const note = place ? '' : shownNote;
   // The day, and where it came from: "Sat Oct 3 · WHOOP".
   // The hand-made look leads the row with the date, so the line under it leaves the date out.

@@ -209,7 +209,7 @@ function ActivityTab({ user }: { user: User }) {
     <View style={styles.tabBody}>
       {year ? (
         <Box>
-          <Row first lead={LESS_AI ? undefined : <Tile><Ionicons name="sparkles-outline" size={18} color={colors.brand} /></Tile>} title={`Your ${year} in tennis`} chevron accessibilityRole="link" onPress={() => router.push('/wrapped')} />
+          <Row first lead={LESS_AI ? undefined : <Tile><Ionicons name="calendar-outline" size={18} color={colors.brand} /></Tile>} title={`Your ${year} in tennis`} chevron accessibilityRole="link" onPress={() => router.push('/wrapped')} />
         </Box>
       ) : null}
       <ThisWeek user={user} />
@@ -434,7 +434,8 @@ function SessionRow({ session: s, first, me, sessionTags, users, onRemove }: { s
   const sub = [who, LESS_AI_ROUND2 ? null : dayLabel(s.day), place].filter(Boolean).join(' · ');
   const onOpen = from ? () => router.push({ pathname: '/session-tag', params: { tag: from.id } })
     : canScore(s.kind) && !s.fromSessionId ? () => router.push({ pathname: '/log-session', params: { edit: s.id } })
-    : undefined;
+    // Anything else (a run, the gym, a copy whose tag is gone) opens its share picture, as on Your sessions.
+    : () => router.push({ pathname: '/share-session', params: { session: s.id } });
   const icon = s.kind === 'match' ? <Ionicons name="trophy-outline" size={18} color={colors.textMuted} />
     : s.kind === 'practice' ? <CourtGlyph size={15} color={colors.textMuted} />
     : <Ionicons name={s.kind === 'fitness' && s.workout ? workoutIcon(s.workout) : 'barbell-outline'} size={18} color={colors.textMuted} />;
@@ -450,7 +451,7 @@ function SessionRow({ session: s, first, me, sessionTags, users, onRemove }: { s
       )}
       onPress={onOpen}
       onLongPress={{ label: 'Remove', run: onRemove }}
-      accessibilityLabel={`${loggedLabel(s)}${sub ? `, ${sub}` : ''}${LESS_AI_ROUND2 ? `, ${dayLabel(s.day)}` : ''}, ${shortLength(s.minutes)}${onOpen ? '. Open' : ''}`}
+      accessibilityLabel={`${loggedLabel(s)}${sub ? `, ${sub}` : ''}${LESS_AI_ROUND2 ? `, ${dayLabel(s.day)}` : ''}, ${shortLength(s.minutes)}. Open`}
     />
   );
 }

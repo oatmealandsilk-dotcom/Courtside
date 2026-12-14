@@ -62,12 +62,13 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   onReady?: (ready: boolean) => void;
   onSize?: (width: number, height: number) => void;
   onGone?: () => void;
+  onFailed?: (atLoad: boolean) => void;
   held?: boolean;
   surfaceType?: SurfaceType;
   onFirstFrame?: () => void;
   yieldsToMusic?: boolean;
   startWhenShown?: boolean;
-}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false, surfaceType, onFirstFrame, yieldsToMusic = false, startWhenShown = false }: {
+}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, onFailed, held = false, surfaceType, onFirstFrame, yieldsToMusic = false, startWhenShown = false }: {
   uri: string; poster?: string; active?: boolean; muted?: boolean; paused?: boolean; fit?: 'cover' | 'contain';
   trimStart?: number; trimEnd?: number;
   /** The author's playback edits, honoured by the player rather than cut into the file: a rate (1 is normal) and a level (0–1). */
@@ -80,6 +81,12 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   onSize?: (width: number, height: number) => void;
   /** Its player was freed (the page left, or the clip changed): whatever it had fetched is gone with it. */
   onGone?: () => void;
+  /**
+   * It could not load, told once per player and just before `onReady(true)`: `atLoad`, before it ever had a picture
+   * to show (its page keeps the cover up); false, it stopped part way and holds its last frame. A new player (a new
+   * `key`) is the way to try again.
+   */
+  onFailed?: (atLoad: boolean) => void;
   /**
    * The clip is on the comments stage: it counts as on top although the
    * comments page is over it, so it plays on, shrunk above the sheet.
@@ -184,6 +191,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   latestProgress.current = onProgress;
   const latestReady = useRef(onReady);
   latestReady.current = onReady;
+  const latestFailed = useRef(onFailed);
+  latestFailed.current = onFailed;
   const latestSize = useRef(onSize);
   latestSize.current = onSize;
   useEffect(() => {
@@ -256,6 +265,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // carry on from instead, so it fetches from there and starts without a
     // second wait. A page built off screen still waits at the start.
     let placed = false;
+    // Said once that it could not load (onFailed).
+    let toldFailed = false;
     // Checked on a short clock until it is in; the player has no event for buffering progress.
     const check = () => {
       if (!placed && !started.current && !playFromHere.current) {
@@ -292,6 +303,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // Its first second is in: from now on a page built for this clip finds its opening on the phone.
       if (opening) noteOpeningCached(uri);
       loadedRef.current = loaded;
+      if (failed && !toldFailed) { toldFailed = true; latestFailed.current?.(!readyRef.current); }
       if (ready !== readyRef.current) {
         readyRef.current = ready;
         latestReady.current?.(ready);

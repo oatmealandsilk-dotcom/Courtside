@@ -127,6 +127,22 @@ function describe(media: PickedMedia): string {
   return 'Photo';
 }
 
+/**
+ * A photo's size in pixels, or null when this browser cannot open it (an iPhone's HEIC in Chrome, a damaged file):
+ * such a photo is never taken, as it could be neither shown here nor re-drawn as the JPEG everyone else can see.
+ */
+function openPhoto(url: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? { width: img.naturalWidth, height: img.naturalHeight } : null);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+const shapeOf = (size: { width: number; height: number }) => (size.width > size.height ? 'landscape' as const : 'portrait' as const);
+/** Says that many photos were left out because this browser cannot open them. */
+const sayUnopened = (n: number) => showToast({ title: n === 1 ? 'One photo couldn’t be opened' : `${n} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
+
 /** A photo picked for a chat: the file in this browser and its size in pixels. */
 export interface PickedPhoto { uri: string; width: number; height: number }
 
@@ -151,17 +167,22 @@ export function pickPhotos(limit: number, capture = false): Promise<PickedPhoto[
     const finish = (value: PickedPhoto[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
       const files = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/')).slice(0, most);
-      if (!files.length) return finish(null);
+      if (!files.length) {
+        // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
+        const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;
+        if (unknown) sayUnopened(unknown);
+        return finish(null);
+      }
       const opened = await Promise.all(files.map((file) => new Promise<PickedPhoto | null>((done) => {
         const uri = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => done(img.naturalWidth && img.naturalHeight ? { uri, width: img.naturalWidth, height: img.naturalHeight } : null);
-        img.onerror = () => { URL.revokeObjectURL(uri); done(null); };
-        img.src = uri;
+        void openPhoto(uri).then((size) => {
+          if (!size) URL.revokeObjectURL(uri);
+          done(size ? { uri, ...size } : null);
+        });
       })));
       const picked = opened.filter((p): p is PickedPhoto => !!p);
       const skipped = opened.length - picked.length;
-      if (skipped) showToast({ title: skipped === 1 ? 'One photo couldn’t be opened' : `${skipped} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
+      if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
     // Cancelling the dialog fires no change event; a focus return is the cue.
@@ -227,24 +248,30 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
     const finish = (value: PickedMedia[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
       const files = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/')).slice(0, most);
-      if (!files.length) return finish(null);
+      if (!files.length) {
+        // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
+        const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;
+        if (unknown) sayUnopened(unknown);
+        return finish(null);
+      }
       // Just one: the very same reading as a single pick, a video's frames and all.
-      if (files.length === 1) return finish([await readFile(files[0])]);
+      if (files.length === 1) {
+        const one = await readFile(files[0]);
+        return finish(one ? [one] : null);
+      }
       const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {
         const uri = URL.createObjectURL(file);
         const label = file.name.replace(/\.[^.]+$/, '');
         // A video among several is never read (no frames cut): the composer leaves it out.
         if (file.type.startsWith('video/')) { done({ uri, label, kind: 'video' }); return; }
-        const img = new Image();
-        img.onload = () => done(img.naturalWidth && img.naturalHeight
-          ? { uri, label, kind: 'photo', thumbnailUrl: uri, orientation: img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait' }
-          : null);
-        img.onerror = () => { URL.revokeObjectURL(uri); done(null); };
-        img.src = uri;
+        void openPhoto(uri).then((size) => {
+          if (!size) URL.revokeObjectURL(uri);
+          done(size ? { uri, label, kind: 'photo', thumbnailUrl: uri, orientation: shapeOf(size) } : null);
+        });
       })));
       const picked = opened.filter((p): p is PickedMedia => !!p);
       const skipped = opened.length - picked.length;
-      if (skipped) showToast({ title: skipped === 1 ? 'One photo couldn’t be opened' : `${skipped} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
+      if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
     // Cancelling the dialog fires no change event; a focus return is the cue.
@@ -254,8 +281,8 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
   });
 }
 
-/** One chosen file, read into a playable PickedMedia: a video's length, shape and first frame; a photo's shape. */
-async function readFile(file: File): Promise<PickedMedia> {
+/** One chosen file, read into a playable PickedMedia: a video's length, shape and first frame; a photo's shape. Null, with a note, for a photo this browser cannot open. */
+async function readFile(file: File): Promise<PickedMedia | null> {
   const url = URL.createObjectURL(file);
   const isVideo = file.type.startsWith('video');
   let label = file.name.replace(/\.[^.]+$/, '');
@@ -270,8 +297,10 @@ async function readFile(file: File): Promise<PickedMedia> {
     // The file's own shape, read as its details loaded; the frame grab is a second opinion.
     shape = lastProbedShape ?? (shots.length ? lastShape : 'portrait');
   } else {
+    const size = await openPhoto(url);
+    if (!size) { URL.revokeObjectURL(url); sayUnopened(1); return null; }
     cover = url;
-    shape = await new Promise((r) => { const img = new Image(); img.onload = () => r(img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait'); img.onerror = () => r('portrait'); img.src = url; });
+    shape = shapeOf(size);
   }
   return { uri: url, label, kind: isVideo ? 'video' : 'photo', thumbnailUrl: cover, orientation: shape };
 }
@@ -339,15 +368,24 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
     async (files: FileList | null) => {
       const file = files?.[0];
       if (!file) return;
+      if (!file.type) { sayUnopened(1); return; }
       if (selection === 'video' && !file.type.startsWith('video/')) return;
       if (selection === 'photo' && !file.type.startsWith('image/')) return;
       if (!file.type.startsWith('video/') && !file.type.startsWith('image/')) return;
       setBusy(true);
-      revoke();
 
       const url = URL.createObjectURL(file);
-      createdUrl.current = url;
       const isVideo = file.type.startsWith('video');
+      // A photo this browser cannot open changes nothing: what was picked before stays.
+      const size = isVideo ? null : await openPhoto(url);
+      if (!isVideo && !size) {
+        URL.revokeObjectURL(url);
+        setBusy(false);
+        sayUnopened(1);
+        return;
+      }
+      revoke();
+      createdUrl.current = url;
 
       let label = file.name.replace(/\.[^.]+$/, '');
       let cover: string | undefined;
@@ -364,12 +402,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       } else {
         // A photo is its own cover.
         cover = url;
-        shape = await new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve(img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait');
-          img.onerror = () => resolve('portrait');
-          img.src = url;
-        });
+        if (size) shape = shapeOf(size);
       }
 
       setFrames(shots);
@@ -442,10 +475,16 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       if (!file || !file.type.startsWith('image/') || !value) return;
       // Earlier photos are kept, not freed: ✕ on the Cover page can put one back.
       const url = URL.createObjectURL(file);
-      coverUrl.current = url;
-      captureSeq.current += 1;
-      setUploaded(true);
-      onChange({ ...value, thumbnailUrl: url });
+      const seq = captureSeq.current;
+      void openPhoto(url).then((size) => {
+        if (!size) { URL.revokeObjectURL(url); sayUnopened(1); return; }
+        // A newer choice, or ✕, in the moment it took to open: that one stands.
+        if (seq !== captureSeq.current) { URL.revokeObjectURL(url); return; }
+        coverUrl.current = url;
+        captureSeq.current += 1;
+        setUploaded(true);
+        onChange({ ...value, thumbnailUrl: url });
+      });
     },
     [onChange, value],
   );

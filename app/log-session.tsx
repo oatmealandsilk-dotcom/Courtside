@@ -479,7 +479,7 @@ function LogSession() {
   ) : fromHit ? (
     <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${fromHit.who ? ` · with ${fromHit.who}` : ''}` : fromHit.who ? `With ${fromHit.who}` : 'Your hit'}. Only you see this.`} lines={2} onClose={close} />
   ) : (
-    <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." onClose={close} />
+    <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." lines={2} onClose={close} />
   );
   // A tracker's numbers, yours alone.
   const numbers = fresh ? privateLine(fresh) : '';
