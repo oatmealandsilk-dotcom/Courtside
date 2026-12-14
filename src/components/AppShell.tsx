@@ -43,6 +43,7 @@ import { useRatePrompt } from '@/features/rating/useRatePrompt';
 import { claimCarriedBirthDate, isDeviceBlocked, recallAnswered } from '@/features/age/ageCheck';
 import { auth as remoteAuth } from '@/data/remote';
 import { setCrashScreen } from '@/lib/crashReporting';
+import { goTo } from '@/features/notifications/goTo';
 import { listenForPushTaps, registerForPush } from '@/features/push/push';
 import { ALERTS_WHY, noteAlertsLaunch } from '@/features/push/alertsWhy';
 import { PhoneAppWelcome } from '@/features/phoneApp/PhoneAppCard';
@@ -179,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Alerts: a tap on one opens what it is about. Once someone is signed in
   // and set up, the phone asks (once, ever) whether alerts may be sent, and
   // keeps this phone's push address on the account fresh.
-  useEffect(() => listenForPushTaps(), []);
+  useEffect(() => listenForPushTaps(goTo), []);
   // Android: the alert channels (Messages, Likes and replies, Reminders) exist from the first launch, before any alert or question.
   useEffect(() => { void setUpNotificationChannels(); }, []);
   // Anyone signed in opens on Find Players, whose map is the page's one slow piece: its engine

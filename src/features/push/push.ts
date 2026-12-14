@@ -6,9 +6,8 @@ import Constants from 'expo-constants';
 import { supabase } from '@/lib/supabase';
 import { reportError } from '@/lib/crashReporting';
 import { heardAlert } from '@/features/messages/incoming';
-import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
-import { FIND_PLAYERS, whereAlert, type Alert } from '@/features/notifications/whereTo';
+import { FIND_PLAYERS, whereAlert, type Alert, type Place } from '@/features/notifications/whereTo';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { STILL_PLAYING_ALERT } from '@/features/activity/liveSession';
 
@@ -110,8 +109,12 @@ const arrivedAt = (date: unknown): number | undefined => (typeof date !== 'numbe
  * addresses every version of the app has, and this version turns one into the
  * better page here (a comment, its place among the comments; several workouts,
  * their list).
+ *
+ * `goTo` (features/notifications/goTo) is handed over by the app's shell, not
+ * asked for here: the store asks this file for the phone's push address, so
+ * asking for the opener too made the two wait for each other in a circle.
  */
-export function listenForPushTaps(): () => void {
+export function listenForPushTaps(goTo: (to: Place, how: { launch: boolean }) => void): () => void {
   if (Platform.OS === 'web') return () => undefined;
   const since = Date.now();
   let opened: string | null = null;

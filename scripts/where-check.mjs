@@ -21,7 +21,9 @@
  *   6. the right comment is found from an alert's cut-short words, and never
  *      a wrong one;
  *   7. a tap: twice opens once, the page already in front opens nothing new,
- *      a tab is gone to and never pushed, and a half-written page is kept.
+ *      a tab is gone to and never pushed, and a half-written page is kept;
+ *   8. a tap on a phone alert, through the app's own listener
+ *      (src/features/push/push.ts), also when the tap is what opened the app.
  * Nothing random: the same run gives the same answer every time. Exit code 0
  * is a pass, 1 a failure.
  */
@@ -43,6 +45,11 @@ class Clock extends Date {
   constructor(...args) { super(...(args.length ? args : [clock])); }
   static now() { return clock; }
 }
+
+/** What the app asked to happen a moment later (its setTimeout), done when a check says that moment has passed. */
+const waiting = [];
+const later = (what) => waiting.push(what);
+const aMomentLater = () => waiting.splice(0).forEach((what) => what());
 
 /**
  * Loads a file of the app and the files it asks for. `stand` gives stand-ins
@@ -68,7 +75,7 @@ function loader(stand) {
       if (near.startsWith('@/')) return load(fileOf(`src/${near.slice(2)}`));
       return nodeRequire(near);
     };
-    new Function('require', 'module', 'exports', 'Date', outputText)(ask, module, module.exports, Clock);
+    new Function('require', 'module', 'exports', 'Date', 'setTimeout', outputText)(ask, module, module.exports, Clock, later);
     return module.exports;
   };
   return (name) => load(fileOf(name));
@@ -523,6 +530,47 @@ section('A tap');
   { const a = app({ facts: { ...F, followedCourts: [{ courtId: 'court-alder', name: 'Alder Park', lat: 35.8, lng: -78.7 }] } }); a.later(2_000); a.tap({ href: '/map', court: { id: 'court-alder' } }); is('a court you follow: at once', a.did, ['map on Alder Park']); }
   { const a = app(); a.later(2_000); a.tap({ href: '/map', court: { id: 'court-gone' } }); a.spot(null); await 0; await 0; await 0; is('a court nobody can find: the map', a.did, ['push /map']); }
   { const a = app(); a.later(2_000); a.tap({ href: '/map', court: { id: 'court-slow' } }); a.later(1_000); a.tap('/user/sam'); a.spot({ name: 'Slow', lat: 1, lng: 2 }); await 0; await 0; await 0; is('a court that answers after you have gone elsewhere', a.did, ['push /user/sam']); }
+}
+
+// ---------------------------------------------------------------- 8. a tap on a phone alert
+
+section('A tap on a phone alert');
+{
+  const settle = async () => { for (let i = 0; i < 10; i++) await null; };
+  /** The phone's own side of it: the tap that opened the app (if one did), and a way to tap others. */
+  async function phone({ opening = null, kept = null } = {}) {
+    const went = [];
+    const store = new Map(kept ? [['courtside-last-push-tap', kept]] : []);
+    let heard = () => undefined;
+    const { listenForPushTaps } = loader({
+      'react-native': { Platform: { OS: 'ios' } },
+      '@react-native-async-storage/async-storage': { getItem: async (k) => store.get(k) ?? null, setItem: async (k, v) => { store.set(k, v); } },
+      'expo-notifications': {
+        setNotificationHandler: () => undefined, clearLastNotificationResponse: () => undefined,
+        getLastNotificationResponseAsync: async () => opening,
+        addNotificationResponseReceivedListener: (hear) => { heard = hear; return { remove: () => undefined }; },
+      },
+      'expo-device': {}, 'expo-constants': {},
+      '@/lib/supabase': {}, '@/lib/crashReporting': {}, '@/features/messages/incoming': {}, '@/features/push/channels': {},
+      '@/features/activity/liveSession': {},
+      '@/features/notifications/held': { held: () => F },
+    })('src/features/push/push');
+    listenForPushTaps((to, { launch }) => went.push(`${to.href}${launch ? ' (opened the app)' : ''}`));
+    await settle();
+    return { went, kept: () => store.get('courtside-last-push-tap'), tap: async (response) => { heard(response); await settle(); } };
+  }
+  const sent = (identifier, body, href, date = clock / 1000) => ({ notification: { date, request: { identifier, content: { title: 'CourtSide', body, data: href === undefined ? {} : { href } } } } });
+  const is = (what, got, want) => ok(asJson(got) === asJson(want), `${what}: ${asJson(want)} (got ${asJson(got)})`);
+  const comment = (date) => sent('n-1', 'Sam Ortiz commented on your post: Nice serve', '/post/p-mine', date);
+  const atComment = '/comments?kind=post&id=p-mine&at=c-sam';
+
+  { const p = await phone(); clock += 5_000; await p.tap(comment()); is('with the app open: the comment, at once', p.went, [atComment]); await p.tap(comment(clock / 1000 - 60)); is('a later alert of the same name', p.went, [atComment, atComment]); }
+  { const p = await phone(); clock += 5_000; await p.tap(comment(clock)); is('an Android phone’s alert (its time in milliseconds)', p.went, [atComment]); }
+  { const at = comment(); const p = await phone({ opening: at }); is('the tap that opened the app waits for its pages', p.went, []); await p.tap(at); aMomentLater(); is('then opens once, though the phone hands it over twice', p.went, [`${atComment} (opened the app)`]); is('and is kept as opened', p.kept(), `n-1@${at.notification.date}`); }
+  { const at = comment(); const p = await phone({ opening: at, kept: `n-1@${at.notification.date}` }); aMomentLater(); is('the same tap handed over again after an update opens nothing', p.went, []); }
+  { const p = await phone({ opening: sent('n-2', 'Sam and Mira are up for a hit today', '/map') }); aMomentLater(); is('Find Players is where the app opens by itself', p.went, []); }
+  { const p = await phone(); clock += 5_000; await p.tap(sent('n-2', 'Sam and Mira are up for a hit today', '/map')); is('and is gone to with the app open', p.went, ['/discuss']); }
+  { const p = await phone(); clock += 5_000; await p.tap(sent('n-3', 'Hello')); is('an alert with no address only opens the app', p.went, []); await p.tap(sent('courtside-streak-reminder', 'Log a session or post from today’s hit to keep it going.')); is('the streak reminder, from before it carried one', p.went, ['/log-session']); }
 }
 
 console.log(failures ? `\nWHERE CHECK FAILED: ${failures} of ${checks} checks` : `\nWhere check passed: ${checks} checks`);
