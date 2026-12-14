@@ -203,7 +203,8 @@ function OnboardingSteps() {
   // A tall phone (844pt and up, not an SE): the live card gets a little more room inside (round 2 review).
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const tall = windowHeight >= 780;
-  // The narrowest phones (320): Hand and Backhand share the row evenly, or a browser cuts "Right" to "Ri…".
+  // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
+  // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
   const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) setCardTown(next); };
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
@@ -709,18 +710,18 @@ function OnboardingSteps() {
       <View style={[styles.twoCol, styles.v2GameRow]}>
         <View style={{ flex: 1 }}>
           <Group label="Hand">
-            <SegmentedControl<Handedness> calm value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+            <SegmentedControl<Handedness> calm={!narrow} value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
           </Group>
         </View>
         <View style={{ flex: 1 }}>
           <Group label="Backhand">
-            <SegmentedControl<Backhand> calm value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+            <SegmentedControl<Backhand> calm={!narrow} value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
           </Group>
         </View>
       </View>
       <View style={[styles.v2Section, styles.v2GameRow]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupLabel}>Surface</Text>
-        <SegmentedControl<SurfacePreference> calm value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+        <SegmentedControl<SurfacePreference> calm={!narrow} value={surface} onChange={pick(setSurface)} segments={SURFACES} />
       </View>
       {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlockV2 : null}
     </>
@@ -883,17 +884,17 @@ function OnboardingSteps() {
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Group label="Hand">
-                    <SegmentedControl<Handedness> calm value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+                    <SegmentedControl<Handedness> calm={!narrow} value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
                   </Group>
                 </View>
                 <View style={{ flex: narrow ? 1 : 1.3 }}>
                   <Group label="Backhand">
-                    <SegmentedControl<Backhand> calm value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+                    <SegmentedControl<Backhand> calm={!narrow} value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
                   </Group>
                 </View>
               </View>
               <Group label="Preferred surface">
-                <SegmentedControl<SurfacePreference> calm value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+                <SegmentedControl<SurfacePreference> calm={!narrow} value={surface} onChange={pick(setSurface)} segments={SURFACES} />
               </Group>
               {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlock : null}
             </>
