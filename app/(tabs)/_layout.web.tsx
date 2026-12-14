@@ -22,7 +22,7 @@ import { useTourOpen } from '@/features/tour/tourStore';
 import { nearbyMapSettled } from '@/components/NearbyMap';
 import { colors } from '@/theme';
 import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
-import { openDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
+import { askDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
 import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
@@ -70,16 +70,24 @@ function TabsLayoutBody() {
   // A link or bookmark naming a Community section (/discuss?section=discussions)
   // opens on it: asked once, before Discuss builds and reads askedSection.
   // With Discussions the Feed's alone (DISCUSSIONS_IN_FEED), an old address of Community's, or of a topic there
-  // (/discuss?topic=gear), opens the Feed's, on that topic ('all' for none): once, under the launch screen.
+  // (/discuss?topic=gear), opens the Feed's, on that topic ('all' for none): once, under the launch screen. Its address
+  // then names them (/?section=discussions&topic=gear), so a refresh opens them again: '/' comes in through the splash,
+  // whose way into the app keeps none of its words, so those are read from the browser itself.
   const oldTopic = useRef<string | null>(null);
   useState(() => {
-    const s = typeof params.section === 'string' ? params.section : undefined;
-    const topic = typeof params.topic === 'string' ? params.topic : undefined;
-    if (pathname !== '/discuss') return;
+    const root = DISCUSSIONS_IN_FEED && typeof window !== 'undefined' && window.location.pathname === '/' ? new URLSearchParams(window.location.search) : null;
+    const word = (name: 'section' | 'topic') => root?.get(name) ?? (pathname === '/discuss' && typeof params[name] === 'string' ? params[name] : undefined);
+    const s = word('section');
+    const topic = word('topic');
     if (DISCUSSIONS_IN_FEED && (s === 'discussions' || (!s && topic))) oldTopic.current = topic || 'all';
-    else if (s === 'players' || s === 'discussions') requestSection('/discuss', s);
+    else if (pathname === '/discuss' && (s === 'players' || s === 'discussions')) requestSection('/discuss', s);
   });
-  useEffect(() => { if (oldTopic.current) openDiscussions(); }, []);
+  useEffect(() => {
+    const topic = oldTopic.current;
+    if (!topic) return;
+    askDiscussions();
+    router.navigate({ pathname: '/(tabs)', params: { section: 'discussions', ...(topic === 'all' ? null : { topic }) } });
+  }, []);
   // A page turn the tutorial asks for (see pageSlide) plays on this same
   // surface, with the page it is heading for as the one sliding in: it may
   // be further along than the next stop (the Feed to the map), the way the
