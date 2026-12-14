@@ -5282,7 +5282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The hit's chat was just made (or joined) on the server: bring it in so it can open.
       const fetched = await remote.fetchConversation(me, conversationId);
       const got = fetched && chatUnhidden(me, fetched);
-      if (got) setState((prev) => ({
+      if (got && stateRef.current.currentUserId === me) setState((prev) => ({
         ...prev,
         conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
         messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
@@ -5332,7 +5332,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return true;
     const got = await remote.fetchMySessionPosts(me!).catch(() => null);
-    if (!got) return false;
+    if (!got || stateRef.current.currentUserId !== me) return false;
     setState((prev) => addPosts(prev, got));
     return true;
   }, []);
@@ -5502,6 +5502,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     try {
       const copy = await remote.respondSessionTag(tagId, accept, addToMine);
+      if (stateRef.current.currentUserId !== me) return;
       if (guess && copy && guess.id !== copy.id) {
         setState((prev) => ({
           ...prev,
