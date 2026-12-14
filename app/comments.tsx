@@ -18,6 +18,7 @@ import { CommentRow } from '@/components/CommentRow';
 import { HiddenComments } from '@/components/HiddenComments';
 import { DragSheet, useSheetDrag, useSheetKeyboard, type SheetKeyboard } from '@/components/DragSheet';
 import { pickFromDevice } from '@/components/MediaPicker';
+import { show as showToast } from '@/lib/toast';
 import { Avatar, BrandWash, Field } from '@/components/ui';
 import type { Comment, ID } from '@/data/types';
 import { LIST_PULL, getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
@@ -451,7 +452,10 @@ export default function CommentsSheet() {
     try {
       const got = await pickFromDevice('photo');
       if (got?.uri) { setPhoto(got.uri); haptics.tap(); }
-    } catch { /* the library was closed or refused: nothing to add */ } finally {
+    } catch (err) {
+      // Closing the library answers null; this is a photo that would not open, so it is said rather than nothing happening.
+      showToast({ title: 'Couldn’t add photo', body: err instanceof Error ? err.message : String(err), icon: 'alert' });
+    } finally {
       picking.current = false;
     }
   };
