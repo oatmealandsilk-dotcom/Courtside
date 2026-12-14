@@ -6628,22 +6628,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (questionId: ID, body: string, parentAnswerId?: ID, media?: Answer['media']): Promise<'blocked' | 'failed' | undefined> => {
       haptics.commit();
       const me = requireUser();
-      let made: Answer | null = null;
+      // Made here, before anything is drawn, and this very reply is what is sent. It used to be made while the screen's
+      // copy was being updated and read back straight after: with another change waiting just then (a message landing,
+      // a load finishing) there was nothing to read yet, and the reply showed but was never sent (Dec 14).
+      const now = stateRef.current;
+      const answer: Answer = {
+        id: nextId('a'),
+        parentAnswerId: now.answers.some((a) => a.id === parentAnswerId && a.questionId === questionId) ? parentAnswerId : undefined,
+        questionId,
+        authorId: me,
+        body,
+        createdAt: new Date().toISOString(),
+        votes: 0,
+        votedBy: {},
+        fromCoach: Boolean(now.users.find((u) => u.id === me)?.isCoach),
+        media,
+      };
       setState((prev) => {
-        const author = prev.users.find((u) => u.id === me);
-        const answer: Answer = {
-          id: nextId('a'),
-          parentAnswerId: prev.answers.some(a => a.id === parentAnswerId && a.questionId === questionId) ? parentAnswerId : undefined,
-          questionId,
-          authorId: me,
-          body,
-          createdAt: new Date().toISOString(),
-          votes: 0,
-          votedBy: {},
-          fromCoach: Boolean(author?.isCoach),
-          media,
-        };
-        made = answer;
+        if (prev.answers.some((a) => a.id === answer.id)) return prev;
         const question = prev.questions.find((q) => q.id === questionId);
         const parent = prev.answers.find((a) => a.id === answer.parentAnswerId);
         let next: AppState = {
@@ -6677,8 +6679,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return next;
       });
       let result: Promise<'blocked' | 'failed' | undefined> = Promise.resolve(undefined);
-      if (made && live(me, questionId)) {
-        const answer: Answer = made;
+      if (live(me, questionId)) {
         const deleted = () => answersDeleted.current.has(answer.id);
         let refused: 'blocked' | 'failed' | undefined;
         // A reply that did not save comes off the thread again, so it never looks posted and then vanishes.
