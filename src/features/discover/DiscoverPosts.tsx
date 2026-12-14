@@ -26,6 +26,7 @@ import { requestSection } from '@/features/navigation/swipeOrder';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { reelOpenNow } from '@/features/feed/reelHandOver';
 import { clipZoomOn } from '@/features/motion/moveIn';
+import { postGapOn } from '@/features/posts/postGapLook';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { corner as lookCorner } from '@/theme/look';
@@ -154,9 +155,12 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // (On a computer, the website's: as tall as a card's picture there, in the gallery's column.)
   const pageH = Platform.OS === 'web' && screenW >= GALLERY.phoneUnder ? pictureSize(GALLERY.column, true).height : pictureHeight(screenW);
   const { submitTip } = actions;
+  // (With the posts parted, postGapLook: each as tall as its words, even air above and below, so the blank left round them
+  // never stands beside the separation as a second one.)
+  const tall = postGapOn ? null : { minHeight: pageH };
   const forYouPages = useMemo<FeedSlot[]>(() => [
-    { key: 'tip', after: TIP_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><TipPage onSubmit={submitTip} /></View> },
-    { key: 'challenge', after: CHALLENGE_AFTER, node: <View style={[styles.forYouPage, { minHeight: pageH }]}><ChallengePage challenge={challenge} /></View> },
+    { key: 'tip', after: TIP_AFTER, node: <View style={[styles.forYouPage, tall]}><TipPage onSubmit={submitTip} snug={postGapOn} /></View> },
+    { key: 'challenge', after: CHALLENGE_AFTER, node: <View style={[styles.forYouPage, tall]}><ChallengePage challenge={challenge} snug={postGapOn} /></View> },
   ], [styles, pageH, submitTip, challenge]);
   const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview || picture, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;

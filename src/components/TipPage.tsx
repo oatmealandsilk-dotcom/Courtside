@@ -17,7 +17,8 @@ import { corner } from '@/theme/look';
  * page's own wash, a headline, the box, and underneath, the tip everyone
  * wants most right now, so the board feels alive before you open it.
  */
-export function TipPage({ onSubmit }: { onSubmit: (body: string) => Promise<void> | void }) {
+export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) => Promise<void> | void;
+  /** In a list whose posts are parted (postGapLook): as tall as its words, with even air, never a screen's height round them. */ snug?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { tips } = useApp();
   const [sent, setSent] = useState(false);
@@ -27,7 +28,8 @@ export function TipPage({ onSubmit }: { onSubmit: (body: string) => Promise<void
     <View style={styles.page}>
       <Wash height={460} />
       <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.center}>
-        <View style={styles.column}>
+        {/* (The air on the column: on iPhone KeyboardAvoidingView sets its own bottom padding, 0 with no keyboard.) */}
+        <View style={[styles.column, snug && styles.snug]}>
           <View style={styles.head}>
             <Text style={styles.title}>Submit a tip</Text>
             <Text style={styles.lead}>You’re one of the first people on CourtSide, so what you say now counts more than it ever will again. Tell us what you’d add or change.</Text>
@@ -70,6 +72,7 @@ export function TipPage({ onSubmit }: { onSubmit: (body: string) => Promise<void
 const styleDefinitions = StyleSheet.create({
   page: { flex: 1, alignSelf: 'stretch', backgroundColor: colors.bg, overflow: 'hidden' },
   center: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xl },
+  snug: { paddingVertical: spacing.xl },
   column: { alignSelf: 'center', width: '100%', maxWidth: 460, gap: spacing.lg },
   head: { gap: spacing.sm },
   title: { ...typography.display, color: colors.text },

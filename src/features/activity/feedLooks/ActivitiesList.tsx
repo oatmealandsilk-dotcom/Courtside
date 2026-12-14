@@ -13,6 +13,8 @@ import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
 import { PushedDownTag } from '@/components/PushedDownTag';
+import { PostGap } from '@/features/posts/PostGap';
+import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
 import { useActions, useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -987,7 +989,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   }
   if (ig) {
     return (
-      <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush]}>
+      <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush, postGapOn && (s || caption) ? styles.cardIgWords : null]}>
         {page ? <PageRemoved post={post} /> : null}
         <GalleryHead post={post} author={author} ago={ago} handle edited={page} />
         {nearLine}
@@ -2316,11 +2318,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }, []);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
 
-  const renderRow = useCallback((r: Row) => {
+  /** One row; `gap`: what parts it from the row under it (postGapLook), when one is. */
+  const renderRow = useCallback((r: Row, gap: React.ReactNode = null, joinedHere = true) => {
     if (r.kind === 'start') {
       const block = (
         <View style={[styles.column, { maxWidth: cardW }, r === rows[0] && !inPage ? null : styles.startInList]}>
           {start !== undefined ? start : <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={posts.length} shown={!paused} onTop />}
+          {gap}
         </View>
       );
       // A follow block that can be put away (People you may know) folds shut in place, its band with it; one that came in
@@ -2329,10 +2333,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       if (startCame) return <Fold key="coming" open appear={startCame.fresh} duration={START_FOLD_MS}>{block}</Fold>;
       return block;
     }
-    if (r.kind === 'week') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} /></View>;
-    if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} /></View>;
-    if (r.kind === 'own') return <View style={[styles.column, { maxWidth: cardW }]}><OwnRow post={r.post} joined={r.joined} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} /></View>;
-    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: cardW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} /></View>;
+    if (r.kind === 'week') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} />{gap}</View>;
+    if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} />{gap}</View>;
+    if (r.kind === 'own') return <View style={[styles.column, { maxWidth: cardW }]}><OwnRow post={r.post} joined={r.joined && joinedHere} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} />{gap}</View>;
+    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: cardW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} />{gap}</View>;
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
@@ -2341,6 +2345,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         <CardPlayContext.Provider value={cardPlay}>
           <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} />
         </CardPlayContext.Provider>
+        {gap}
       </View>
     );
   }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page]);
@@ -2352,7 +2357,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => ((empty ? !anyRows && settled : !fromOthers && settled && !showStart) ? (
     // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
-    <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything ? styles.emptyUnder : null]}>
+    <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
       {empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
       ) : everything ? (
@@ -2493,7 +2498,11 @@ export function ActivitiesList({ posts, rollup = false, showStart, nearCount, ne
     try { await actions.refresh(); } finally { setRefreshing(false); reopen(); }
   }, [actions, liveRow, reopen]);
 
-  const renderItem = useCallback(({ item: r }: { item: Row }) => renderRow(r), [renderRow]);
+  const renderItem = useCallback(({ item: r, index }: { item: Row; index: number }) => {
+    if (!postGapOn) return renderRow(r);
+    const next = rows[index + 1];
+    return renderRow(r, (next ? !ownRun(r, next) : !!quiet) ? <PostGap /> : null);
+  }, [renderRow, rows, quiet]);
 
   const footer = (
     <View style={{ paddingBottom: barInset + spacing.xxl }}>
@@ -2556,6 +2565,10 @@ export type InPageRow =
   | { key: string; kind: 'quiet' }
   | { key: string; kind: 'end' };
 
+/** Two of your own plain sessions in a row: one group, a hairline between them, never a separation (postGapLook). */
+const ownRun = (a: Row, b: Row) => a.kind === 'own' && b.kind === 'own' && b.joined;
+const NO_GAPS: ReadonlySet<string> = new Set();
+
 /** The page's list keeps one row object per gallery row, so a row that did not change is never drawn again. */
 const feedItems = new WeakMap<Row, InPageRow>();
 const feedItem = (row: Row): InPageRow => {
@@ -2576,7 +2589,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush = false, page = false, paging, empty, onShow }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -2621,6 +2634,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
    * The first row sits right under the page's own head with nothing between (the iPhone's Community, headingTweaks
    * OPEN_TO_HIT_POLISH: under Open to hit): no band above it, the head's own room standing for it, so the head's ground runs
    * straight into the first photo. Whatever that row is, its band (GALLERY.band, at its top) is left out of sight.
+   * `false`: the head ends in blocks of its own, parted from the first row as two posts are (postGapLook); left out: no head.
    */
   leadFlush?: boolean;
   /** A person's posts page (useGalleryFeed's `page`, `paging` and `empty`). */
@@ -2756,8 +2770,46 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     setPlacing((x) => x + 1);
     reopenFeed();
   }, [reopenFeed]);
+  // What parts the rows (postGapLook): the rows with another right under them, by key (a person's posts page hands its list
+  // a part of these rows first, so never by index). Not under the last, not between your own plain sessions in a row, and
+  // Discover's "No posts yet" note sits right under your own, as before.
+  const gaps = useMemo<ReadonlySet<string>>(() => {
+    if (!postGapOn) return NO_GAPS;
+    const keys = new Set<string>();
+    data.forEach((item, i) => {
+      const next = data[i + 1];
+      if (!next || next.kind === 'end' || (next.kind === 'quiet' && everything)) return;
+      if (item.kind === 'feed' && next.kind === 'feed' && ownRun(item.row, next.row)) return;
+      keys.add(item.key);
+    });
+    return keys;
+  }, [data, everything]);
+  // Your own plain session is drawn as one of a run (on a hairline) only right under another of yours.
+  const runs = useMemo<ReadonlySet<string>>(() => (postGapOn ? new Set(data.flatMap((item, i) => {
+    const prev = data[i - 1];
+    return item.kind === 'feed' && prev?.kind === 'feed' && ownRun(prev.row, item.row) ? [item.key] : [];
+  })) : NO_GAPS), [data]);
+  // The row just above Community's first card, whose picture comes first.
+  const leadRow = rows[0]?.kind === 'post' && leadPictureFirst && !everything ? rows[0].key : null;
+  const overPictureKey = postGapOn && leadRow ? data[data.findIndex((item) => item.key === leadRow) - 1]?.key ?? null : null;
+  // The head's own blocks (Community with "You're early"… under Open to hit, so not flush) are parted from the first row.
+  const headGapKey = postGapOn && leadFlush === false && data.length && data[0].kind !== 'end' ? data[0].key : null;
   const renderItem = useCallback(({ item, index }: { item: InPageRow; index: number }) => {
     if (item.kind === 'end') return end;
+    const under = gaps.has(item.key) ? <PostGap overPicture={item.key === overPictureKey} /> : null;
+    if (postGapOn) {
+      return (
+        <View>
+          {item.key === headGapKey ? <View style={[styles.column, { maxWidth: cardW }]}><PostGap overPicture={item.key === leadRow} /></View> : null}
+          {item.kind === 'feed' ? renderRow(item.row, under, runs.has(item.key)) : (
+            <View style={[styles.column, { maxWidth: cardW }]}>
+              {item.kind === 'slot' ? <View style={styles.slot}>{item.node}</View> : quiet}
+              {under}
+            </View>
+          )}
+        </View>
+      );
+    }
     // In the gallery's column, as its cards are (on a wide screen, a phone's width).
     const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: cardW }, styles.slot]}>{item.node}</View> : quiet;
     // (leadFlush) The first row lifted by its band, which is clipped away: the head's ground runs straight into it. Every
@@ -2765,7 +2817,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     // restyled, never built again.
     const lead = leadFlush && index === 0;
     return <View style={lead ? styles.leadClip : null}><View style={lead ? styles.leadLift : null}>{row}</View></View>;
-  }, [renderRow, styles, quiet, end, cardW, leadFlush]);
+  }, [renderRow, styles, quiet, end, cardW, leadFlush, gaps, runs, headGapKey, leadRow, overPictureKey]);
   const keyExtractor = useCallback((item: InPageRow) => item.key, []);
   // The list's end reached while the page is not on show (Discussions in front, say) asks for nothing, but the list
   // never says it again for the same length: it is kept, and asked for as the page comes back on show.
@@ -2871,6 +2923,9 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   return { data, renderItem, keyExtractor, onEndReached, onViewableItemsChanged, viewabilityConfig, viewabilityPairs, onMoving, motionReports, reopen, viewerNode };
 }
 
+/** The band at the top of every row, gone once postGap parts them (it draws its own, under the row above). */
+const ROW_BAND = postGapOn ? 0 : GALLERY.band;
+
 const styleDefinitions = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
@@ -2880,15 +2935,15 @@ const styleDefinitions = StyleSheet.create({
   endText: { ...typography.small, color: colors.textFaint, textAlign: 'center' },
   older: { minHeight: 44, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   olderText: { ...font('500'), fontSize: 14, color: colors.text },
-  emptyUnder: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt },
+  emptyUnder: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt },
   // useGalleryInPage's leadFlush: the first row's band lifted out of its holder's clip.
   leadClip: { overflow: 'hidden' },
   leadLift: { marginTop: -GALLERY.band },
   // A row of the page's own between the gallery's items (useGalleryInPage): the band above it, in the page's margins.
-  slot: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, backgroundColor: colors.bg },
+  slot: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, backgroundColor: colors.bg },
 
   // A card: the column's full width, a band of the page's second ground above it, one left edge for all words.
-  card: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
+  card: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
   cardFlush: { borderTopWidth: 0, paddingTop: GALLERY.padTop },
   // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
   cardPictureFirst: { paddingTop: 0 },
@@ -2896,6 +2951,8 @@ const styleDefinitions = StyleSheet.create({
   pictureFirstHead: { marginTop: spacing.xs },
   // Discover (ig): air between posts instead of the band, as Instagram's feed has.
   cardIg: { borderTopWidth: 0, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  // Parted (postGapLook), one that ends in words keeps as much air under them as the next one has over its header.
+  cardIgWords: { paddingBottom: 14 },
   // A session's title and numbers under the actions: the stats block's own top margin is for under a header.
   igStats: { marginTop: -4 },
   // Discover's play mark: a bare white glyph with a soft shadow, no plate (critic: the plate read as a video site's logo).
@@ -2952,7 +3009,7 @@ const styleDefinitions = StyleSheet.create({
 
   // Your own photo-less session: one row, the band above it, or a hairline from the words when under another.
   oRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg, paddingRight: spacing.xs, backgroundColor: colors.bg },
-  oBand: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt },
+  oBand: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt },
   // The hairline starts at the words, as every row on a hairline does (DESIGN.md).
   oJoined: { marginLeft: spacing.lg, paddingLeft: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   oPress: { flex: 1, minWidth: 0, paddingVertical: GALLERY.rowPad, gap: 2 },
@@ -2965,10 +3022,10 @@ const styleDefinitions = StyleSheet.create({
   oLine: { ...typography.small, lineHeight: 18, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   oMore: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   // The head of the list (follow suggestions…) when it sits after the first items: the band above it.
-  startInList: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, paddingTop: spacing.lg, backgroundColor: colors.bg },
+  startInList: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingTop: spacing.lg, backgroundColor: colors.bg },
 
   // 'gallery-rollup''s "who played": a band above, the row, then (opened) its sessions on hairlines in the same surface.
-  wGroup: { borderTopWidth: GALLERY.band, borderTopColor: colors.surfaceAlt, backgroundColor: colors.bg },
+  wGroup: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, backgroundColor: colors.bg },
   wRow: { minHeight: GALLERY.who, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   wFaces: { flexDirection: 'row', alignItems: 'center' },
   wFace: { borderRadius: 16, borderWidth: 2, borderColor: colors.bg },

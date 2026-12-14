@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
+import { PostGap } from '@/features/posts/PostGap';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
@@ -106,6 +107,7 @@ export function PostsSkeleton({ width, cards = 2 }: { width: number; cards?: num
           </View>
           <Bone w={width} h={Math.round(width * 1.25)} r={0} style={styles.postPicture} />
           <View style={[styles.row, styles.postActions]}><Bone w={22} h={20} r={10} /><Bone w={22} h={20} r={10} /></View>
+          {i < cards - 1 ? <View style={styles.postGap}><PostGap /></View> : null}
         </View>
       ))}
     </Breathing>
@@ -137,5 +139,7 @@ const styleDefinitions = StyleSheet.create({
   // PostsSkeleton: the gallery card's header (44, its face 36), its picture out to the screen's edges, its actions (44).
   postHead: { minHeight: 44, gap: spacing.sm },
   postPicture: { marginTop: spacing.sm, marginHorizontal: -spacing.lg },
+  // What parts two posts (postGapLook), out to the screen's edges as the picture is.
+  postGap: { marginHorizontal: -spacing.lg },
   postActions: { minHeight: 44, gap: spacing.lg, marginTop: 2 },
 });
