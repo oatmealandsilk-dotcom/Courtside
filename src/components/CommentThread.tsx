@@ -9,6 +9,7 @@ import { JumpFlash, useJump } from '@/components/JumpTo';
 import type { Comment, ID } from '@/data/types';
 import { shownInList } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -129,9 +130,8 @@ const REPLY_IN = FadeIn.duration(200);
  * from below and only 6 points (the old 25-point slide drew it over the row
  * above for a moment).
  */
-const SETTLE_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
-const settleIn = () => FadeInDown.duration(280).easing(SETTLE_EASE).withInitialValues({ transform: [{ translateY: 6 }] });
-const FRESH_IN = settleIn();
+const SETTLE_MS = 280;
+const FRESH_IN = FadeInDown.duration(SETTLE_MS).easing(Easing.bezier(0.2, 0.8, 0.2, 1)).withInitialValues({ transform: [{ translateY: 6 }] });
 /**
  * In a browser the rows below glide out of the way first (ROW_GLIDE); what
  * comes in (your reply, the replies it unfolds, "Hide replies") waits for
@@ -140,8 +140,39 @@ const FRESH_IN = settleIn();
  */
 const AFTER_GLIDE = 200;
 const REPLY_IN_WEB = FadeIn.duration(200).delay(AFTER_GLIDE);
-const FRESH_IN_WEB = settleIn().delay(AFTER_GLIDE);
 const TOGGLE_IN_WEB = FadeIn.duration(160).delay(AFTER_GLIDE);
+/**
+ * FRESH_IN there is plain CSS, on what is in the row. As the row's own
+ * entering animation it had Reanimated pin the row, 2.4 s later, to where it
+ * was first measured (RailCount.web.tsx has the whole story): in a list
+ * scrolled down, the comment you had just sent left the screen (Dec 14).
+ * From a style sheet, with the rise in CSS's own words: react-native-web makes
+ * a real animation of it only there, and drops a transform written as a list.
+ */
+const FRESH_IN_WEB = Platform.OS === 'web' ? StyleSheet.create({
+  row: {
+    animationKeyframes: [{
+      '0%': { opacity: 0, transform: 'translateY(6px)' },
+      '100%': { opacity: 1, transform: 'translateY(0)' },
+    }],
+    animationDuration: `${SETTLE_MS}ms`,
+    animationDelay: `${AFTER_GLIDE}ms`,
+    animationTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    animationFillMode: 'backwards',
+  } as unknown as ViewStyle,
+}).row : null;
+
+/** What is in a row, settling in when the comment is `fresh`. Plain again once it has, or a page shown again after being hidden would play it a second time. */
+function FreshIn({ fresh, children }: { fresh: boolean; children: React.ReactNode }) {
+  const still = useReducedMotion();
+  const [coming, setComing] = useState(fresh && !still);
+  useEffect(() => {
+    if (!coming) return;
+    const t = setTimeout(() => setComing(false), AFTER_GLIDE + SETTLE_MS + 40);
+    return () => clearTimeout(t);
+  }, [coming]);
+  return <View style={coming ? FRESH_IN_WEB : null}>{children}</View>;
+}
 
 export function CommentThread({ thread, big = false, open, onToggle, onReply, onPressBody, onRowLayout, isFresh, glide = false }: {
   thread: Thread;
@@ -172,24 +203,32 @@ export function CommentThread({ thread, big = false, open, onToggle, onReply, on
   // more, the replies under it included (a reply joins its thread), so none
   // of its rows offer Reply. Its author and the admins are the ones who see it.
   const replyHere = thread.top.removed ? undefined : onReply;
-  const row = (c: Comment, reply: boolean) => (
-    <Animated.View
-      key={c.id}
-      entering={isFresh?.(c) ? (moves ? FRESH_IN_WEB : FRESH_IN) : glide && reply && drawn.current ? (moves ? REPLY_IN_WEB : REPLY_IN) : undefined}
-      exiting={moves ? ROW_OUT : undefined}
-      layout={moves ? ROW_GLIDE : undefined}
-      onLayout={onRowLayout ? (e) => onRowLayout(c.id, e.nativeEvent.layout.y, e.nativeEvent.layout.height) : undefined}
-    >
-      {jump && jump.at === c.id ? <JumpFlash lit={jump.lit} inset={8} calm={jump.calm} /> : null}
-      <CommentRow
-        comment={c}
-        big={big}
-        reply={reply}
-        onReply={replyHere ? () => replyHere(c) : undefined}
-        onPressBody={onPressBody ? () => onPressBody(c) : undefined}
-      />
-    </Animated.View>
-  );
+  const row = (c: Comment, reply: boolean) => {
+    const fresh = !!isFresh?.(c);
+    const inside = (
+      <>
+        {jump && jump.at === c.id ? <JumpFlash lit={jump.lit} inset={8} calm={jump.calm} /> : null}
+        <CommentRow
+          comment={c}
+          big={big}
+          reply={reply}
+          onReply={replyHere ? () => replyHere(c) : undefined}
+          onPressBody={onPressBody ? () => onPressBody(c) : undefined}
+        />
+      </>
+    );
+    return (
+      <Animated.View
+        key={c.id}
+        entering={fresh ? (moves ? undefined : FRESH_IN) : glide && reply && drawn.current ? (moves ? REPLY_IN_WEB : REPLY_IN) : undefined}
+        exiting={moves ? ROW_OUT : undefined}
+        layout={moves ? ROW_GLIDE : undefined}
+        onLayout={onRowLayout ? (e) => onRowLayout(c.id, e.nativeEvent.layout.y, e.nativeEvent.layout.height) : undefined}
+      >
+        {moves ? <FreshIn fresh={fresh}>{inside}</FreshIn> : inside}
+      </Animated.View>
+    );
+  };
   return (
     <>
       {row(thread.top, false)}
