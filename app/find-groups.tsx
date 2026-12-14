@@ -9,6 +9,7 @@ import { DragSheet } from '@/components/DragSheet';
 import type { DiscoverGroup, FeedGroup, ID } from '@/data/types';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { groupFailed } from '@/features/groups/groupFailed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
@@ -131,13 +132,13 @@ export default function FindGroups() {
       .then((how) => {
         if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline' });
       })
-      .catch((e) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' }))
+      .catch(groupFailed)
       .finally(() => setBusy(null));
   };
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,
     confirmLabel: 'Cancel request',
-    onConfirm: () => { void actions.leaveFeedGroup(g.id).catch((e) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' })); },
+    onConfirm: () => { void actions.leaveFeedGroup(g.id).catch(groupFailed); },
   });
 
   // The Start a group sheet takes this one's place.

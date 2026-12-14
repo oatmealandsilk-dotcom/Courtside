@@ -11,9 +11,9 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { MenuSheet } from '@/components/MenuSheet';
 import { Tappable } from '@/components/Tappable';
 import type { FeedGroupCard } from '@/data/types';
-import { show as showToast } from '@/lib/toast';
 import { INVITE_FULL, inviterName, toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm } from '@/lib/confirm';
@@ -128,7 +128,7 @@ function GroupPage() {
       // Leave sits under the whole member list and a line up by the group's name could be out of sight.
       try { await actions.leaveFeedGroup(id); goBack('/groups'); } catch (e) {
         setLeaving(null); setBusy(false);
-        showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' });
+        groupFailed(e);
       }
     },
   });

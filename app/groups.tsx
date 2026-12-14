@@ -7,8 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Screen } from '@/components/ui';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { groupFailed } from '@/features/groups/groupFailed';
 import { goBack } from '@/lib/goBack';
-import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
@@ -100,7 +100,7 @@ export default function Groups() {
                   accessibilityRole="button"
                   accessibilityLabel={`Cancel your request to join ${a.name}`}
                   hitSlop={8}
-                  onPress={() => { void actions.leaveFeedGroup(a.id).catch((e) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' })); }}
+                  onPress={() => { void actions.leaveFeedGroup(a.id).catch(groupFailed); }}
                   style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
                 >
                   <Text style={styles.pillText}>Cancel</Text>
