@@ -16,6 +16,7 @@ import Reanimated from 'react-native-reanimated';
 import { EmptyState, Screen } from '@/components/ui';
 import { openDiscussions } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { useApp } from '@/store/AppContext';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -122,8 +123,9 @@ export default function Saved() {
           icon="bookmark-outline"
           title="No saved discussions"
           body="Bookmark a thread and it will wait for you here."
-          // To the threads, not the map Community opens on: they are what can be saved here (Discover's, on the iPhone with DISCOVER).
-          action={{ label: DISCOVER ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() }}
+          // To the threads, not the map Community opens on: they are what can be saved here (Discover's, on the iPhone with
+          // DISCOVER; the Feed's, on the website).
+          action={{ label: DISCUSSIONS_IN_FEED ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() }}
         />
       )}
     </Screen>

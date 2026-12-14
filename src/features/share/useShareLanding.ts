@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 
 import { goToStart, isStartTab } from '@/features/navigation/startTab';
 import { goHome } from '@/lib/goBack';
-import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { openDiscussions } from '@/features/navigation/discussionsTab';
 import { popUp } from '@/features/notifications/whereTo';
 import { peekShareTarget, takeShareTarget } from '@/features/invite/referral';
@@ -44,8 +44,8 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         // A guest who signed up from one of the tabs (guest mode, Oct 17) goes back to that tab;
         // anything else opens over the start page.
         const tab = target.href.split('?')[0];
-        // (Discussions is Discover's on the iPhone with DISCOVER: a tab's address naming it lands there.)
-        if (DISCOVER && /[?&]section=discussions\b/.test(target.href) && (tab === '/discuss' || tab === '/' || tab === '/index')) openDiscussions();
+        // (Discussions is Discover's on the iPhone with DISCOVER, the Feed's on the website: a tab's address naming it lands there.)
+        if (DISCUSSIONS_IN_FEED && /[?&]section=discussions\b/.test(target.href) && (tab === '/discuss' || tab === '/' || tab === '/index')) openDiscussions();
         else if (tab === '/' || tab === '/index') goHome();
         else if (['/discuss', '/coaches', '/profile'].includes(tab)) router.navigate(tab as never);
         else router.push(target.href as never);

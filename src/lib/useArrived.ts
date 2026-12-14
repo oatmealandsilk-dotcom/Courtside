@@ -11,8 +11,9 @@ import { useNavigation } from 'expo-router';
  * work, so a tap meanwhile still goes first, and it is below the first
  * screen, out of sight, before anyone can scroll to it.
  *
- * `wait` false: true at once, nothing listened to and no redraw later (a page that only waits for
- * some people, pressV2). Once it has said true it keeps saying so, even if `wait` turns on after.
+ * `wait` false: true at once, nothing listened to and no redraw later (a page that only waits with
+ * the quicker press feel, pressV2, and on a phone). Once it has said true it keeps saying so, even if
+ * `wait` turns on after.
  */
 export function useArrived(wait = true): boolean {
   const navigation = useNavigation();

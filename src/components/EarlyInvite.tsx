@@ -84,9 +84,9 @@ export function EarlyInvite({ city, court, friends = false, leadRef }: { city: s
       ) : null}
       {friends ? (
         // Teen search (migration 118): by name or @handle, never by town.
-        <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @handle" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @username" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="search" size={15} color={colors.textMuted} />
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Find a friend by @handle</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Find a friend by @username</Text>
         </Pressable>
       ) : (
         <>

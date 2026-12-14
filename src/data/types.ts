@@ -182,6 +182,14 @@ export interface PracticeSession {
    */
   autoLogged?: boolean;
   /**
+   * Only on a session that logged itself: how long the tracker's own recording
+   * is, once you have set the length yourself (Dec 14, migration 220, column
+   * tracker_minutes; the server's alone to write). Null: you have not, so
+   * `minutes` is the tracker's. Absent: any other session, or a server that
+   * cannot keep a length yet, and then none can be set (sessionLength.ts).
+   */
+  trackerMinutes?: number | null;
+  /**
    * What a fitness session logged from a workout was, as its short name
    * ('run', 'strength'; see features/activity/workouts.ts), so it can still
    * say "Run" after the workout's own record goes at 30 days (migration 107,
@@ -521,6 +529,13 @@ export interface SessionDetail {
    * server (migrations 65 and 72); "Zones 4–5" is zones[3] + zones[4].
    */
   zones?: number[];
+  /**
+   * Only on a tracker's post whose session is set shorter than the recording
+   * (Dec 14, migration 220): the recording's numbers that were on it, put by
+   * until the length is back, and shown nowhere. Written by the server;
+   * being there at all says the post was cut short (sessionLength.ts).
+   */
+  whole?: Pick<SessionDetail, 'maxHr' | 'avgHr' | 'zones' | 'strain' | 'kcal'>;
   /** The day it was played, 'YYYY-MM-DD', date only: never the start time. */
   day?: string;
 }

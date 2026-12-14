@@ -323,13 +323,13 @@ export default function FirstMove() {
       </Pressable>
     );
     const sectionLabel = (section: Pick['section']) => (section === 'city' ? `Most active in ${homeCityName ?? cityName ?? 'your city'}` : section === 'coaches' ? 'Coaches' : null);
-    // No boxes: with nobody to suggest, inviting is the page's point: an ink button, Search by @handle as words beside it.
+    // No boxes: with nobody to suggest, inviting is the page's point: an ink button, Search by @username as words beside it.
     const plainInvite = PLAIN && empty;
     const ways = plainInvite ? (
       <>
         <PlainActions align="start" style={styles.plainInvite}>
           <InkButton label={inviteLabel} onPress={() => { void share(); }} />
-          <TextAction label="Search by @handle" tone="muted" onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} />
+          <TextAction label="Search by @username" tone="muted" onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} />
         </PlainActions>
         {contacts && adult ? contactsRow : null}
       </>
@@ -340,8 +340,8 @@ export default function FirstMove() {
         </View>
         {contacts && adult ? contactsRow : null}
         {/* Teen search (migration 118): by name or @handle, never by town. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Search by @handle" hitSlop={8} onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} style={({ pressed }) => [styles.v2Search, pressed && { opacity: PRESS_DIM }]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Search by @handle</Text>
+        <Pressable accessibilityRole="link" accessibilityLabel="Search by @username" hitSlop={8} onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} style={({ pressed }) => [styles.v2Search, pressed && { opacity: PRESS_DIM }]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Search by @username</Text>
         </Pressable>
       </>
     );
@@ -481,9 +481,9 @@ export default function FirstMove() {
           </View>
           {picks ? (
             // Teen search (migration 118): by name or @handle, never by town.
-            <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @handle" hitSlop={8} onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
+            <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @username" hitSlop={8} onPress={() => done('find', () => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } }))} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
               <Ionicons name="search" size={15} color={colors.textMuted} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Find a friend by @handle</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Find a friend by @username</Text>
             </Pressable>
           ) : null}
         </Animated.View>

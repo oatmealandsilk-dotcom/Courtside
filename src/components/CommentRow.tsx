@@ -24,6 +24,7 @@ import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
+import { useIsGuest } from '@/features/guest/guestStatus';
 import { OfficialCheck } from '@/components/OfficialCheck';
 
 /**
@@ -222,15 +223,17 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
 /**
  * A comment's heart (COMMENTS_V2): liking it fills it and pops it once, a
  * quick swell and a settle; unliking just empties it. It moves only on a
- * press, never as the list is drawn or scrolled. The count keeps a fixed
- * width, so a new number never shifts the row.
+ * press, never as the list is drawn or scrolled. A guest's tap fills nothing
+ * (it opens the join sheet), so it never pops for one, as LikeButton's. The
+ * count keeps a fixed width, so a new number never shifts the row.
  */
 function LikeHeart({ liked, count, onPress }: { liked: boolean; count: number; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const isGuest = useIsGuest();
   const pop = useSharedValue(1);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const press = () => {
-    if (!liked) pop.value = withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 14, stiffness: 300 }));
+    if (!liked && !isGuest) pop.value = withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 14, stiffness: 300 }));
     onPress();
   };
   return (

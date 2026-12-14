@@ -230,6 +230,8 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
   const votes = pressed('vote');
   const polls = pressed('poll');
   const joins = pressed('join');
+  // Sessions whose day or length was set here since: theirs, and your posts of them, as they stand here.
+  const times = pressed('time');
   const prevPosts = new Map(prev.posts.map((p) => [p.id, p]));
   const prevStories = new Map(prev.stories.map((x) => [x.id, x]));
   const prevQuestions = new Map(prev.questions.map((x) => [x.id, x]));
@@ -241,6 +243,7 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
     let q = p;
     if (likes.post.has(p.id)) q = { ...q, likedBy: withId(q.likedBy, me, was.likedBy.includes(me)) };
     if (saves.has(p.id)) q = { ...q, savedBy: withId(q.savedBy ?? [], me, savedHere.has(p.id)) };
+    if (was.session?.sessionId && times.has(was.session.sessionId)) q = { ...q, session: was.session };
     const commentIds = children(p.commentIds, was.commentIds, held.comments, hereComments);
     return commentIds === p.commentIds ? q : { ...q, commentIds };
   });
@@ -313,7 +316,11 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
   const loggedSince = prev.sessions.filter((x) => x.userId === me && !theirSessions.has(x.id) && !held.sessions.has(x.id) && !held.leaving.has(x.id));
   const sessionsLeft = stillHere(next.sessions, hereSessions);
   const sessionsGone = new Set(sessionsLeft === next.sessions ? [] : next.sessions.filter((x) => !sessionsLeft.includes(x)).map((x) => x.id));
-  const sessions = loggedSince.length ? [...loggedSince, ...sessionsLeft] : sessionsLeft;
+  const sessionsNow = loggedSince.length ? [...loggedSince, ...sessionsLeft] : sessionsLeft;
+  const sessions = !times.size ? sessionsNow : sessionsNow.map((x) => {
+    const was = times.has(x.id) ? prev.sessions.find((s) => s.id === x.id) : undefined;
+    return was && was !== x ? { ...x, day: was.day, minutes: was.minutes, ...(was.trackerMinutes !== undefined ? { trackerMinutes: was.trackerMinutes } : {}) } : x;
+  });
   const logs = new Set(loggedSince.map((x) => x.activityId).filter((id): id is ID => !!id));
   const prevActivities = new Map(prev.detectedActivities.map((a) => [a.id, a]));
   const theirActivities = new Set(next.detectedActivities.map((a) => a.id));

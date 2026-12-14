@@ -54,8 +54,8 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
     body: 'Pick a lesson on a coach\'s page and pay on Stripe\'s page. CourtSide never sees your card. Settings → Account center → Payments lists everything you have paid for.',
   }] : []),
   {
-    title: 'How do I change my handle?',
-    body: 'Edit profile → Handle. You can change it once every 30 days. Your old handle is held for 14 days so nobody can take it, and invite links with it keep working.',
+    title: 'How do I change my username?',
+    body: 'Edit profile → Username. You can change it once every 30 days. Your old username is held for 14 days so nobody can take it, and invite links with it keep working.',
   },
   ...(aiCoachOn ? [{
     title: 'Is the AI coach medical advice?',

@@ -1,6 +1,6 @@
 import { colors } from '@/theme';
 import type { Achievement, AchievementTier, PlayerProfile, PlayerStats, User } from '@/data/types';
-import { achievements } from '@/data/mock/achievements';
+import { achievements, retiredAchievements } from '@/data/mock/achievements';
 
 export interface LevelBadge {
   label: string;
@@ -120,8 +120,10 @@ export function evaluateAchievements(user: User): AchievementProgress[] {
     'ach-tournament': { current: tournamentsRegistered, target: 1, unit: 'tournaments' },
   };
 
+  // A retired medal is gone from everyone's list and count; someone who already has it keeps it, won.
+  const listed = [...achievements, ...retiredAchievements.filter((a) => unlockedIds.has(a.id))];
 
-  return achievements.map((achievement) => {
+  return listed.map((achievement) => {
     const t = thresholds[achievement.id] ?? { current: 0, target: 1, unit: '' };
     const progress = clamp01(t.current / t.target);
     return {

@@ -1,6 +1,6 @@
 import type { PageStop } from '@/features/navigation/pageSlide';
 import { DISCOVER } from '@/features/community/communityMapLook';
-import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
+import { DISCOVER_FEED, DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import type { MapLead } from './mapLead';
 import { mapWords } from '@/features/players/mapPeople';
 
@@ -17,6 +17,7 @@ import { mapWords } from '@/features/players/mapPeople';
  * On the iPhone with communityMapLook's DISCOVER (Nov 28: Community is one page, the map, and Discover, "Posts |
  * Discussions", is in the Feed's place), the swipe tip slides from the map to Discover's Posts and says so, and the +
  * tip sits over Discover; the map tip is the same, lighting the one thing under the map (Open to hit, or the card under it).
+ * A phone-width browser does the same with its Feed while Discussions is the Feed's alone there (DISCUSSIONS_IN_FEED).
  *
  * "Phone" is the bottom-bar layout (the iPhone app, and a phone-width
  * browser). "Wide" is the sidebar layout (a computer or tablet browser),
@@ -80,7 +81,7 @@ export interface TourStep {
 const MAP: PageStop = { pathname: '/discuss', section: 'players' };
 const THREADS: PageStop = { pathname: '/discuss', section: 'discussions' };
 const FEED: PageStop = { pathname: '/', section: '' };
-/** Discover's Posts, in the Feed's place (DISCOVER): the page next to the map. */
+/** Discover's Posts, in the Feed's place (DISCOVER): the page next to the map. On the website, its Feed's Posts. */
 const POSTS: PageStop = { pathname: '/', section: 'posts' };
 
 export const TOUR_STEPS: TourStep[] = [
@@ -102,7 +103,7 @@ export const TOUR_STEPS: TourStep[] = [
       // The clause about hits (Oct 7, audit item 3) is the only word of them a new city's player gets here; it
       // makes the tip two lines, which still clears "15 places to play nearby" on a phone. Never longer than this.
       invite: { title: 'Send your link', body: 'Anyone who joins follows you, and can join your hits.' },
-      friends: { title: 'Start here', body: 'Share your link, or find a friend by @handle.' },
+      friends: { title: 'Start here', body: 'Share your link, or find a friend by @username.' },
       // Never "Tap I'm free" now: a tap during the tutorial only moves it on, so the ring stayed
       // off while a new player thought they had turned it on (Oct 5). The words say what the ring
       // is for, for whenever they are free.
@@ -113,15 +114,17 @@ export const TOUR_STEPS: TourStep[] = [
   {
     // The pages slide from the map to Discussions on their own under this
     // tip, while a fingertip above the card shows the swipe that does it.
-    // (DISCOVER: from the map to Discover's Posts, the page next door now.)
+    // (DISCOVER: from the map to Discover's Posts, the page next door now; on the website, to its Feed's Posts.)
     key: 'swipe',
     target: { phone: null, wide: null },
     page: MAP,
-    slidesTo: DISCOVER ? POSTS : THREADS,
+    slidesTo: DISCUSSIONS_IN_FEED ? POSTS : THREADS,
     // True before the pages slide and after: they move while the tip is up.
     phone: DISCOVER
       ? { title: 'Swipe for more', body: 'Swipe sideways from the map to Discover: posts from players, and Discussions.' }
-      : { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
+      : DISCUSSIONS_IN_FEED
+        ? { title: 'Swipe for more', body: 'Swipe sideways from the map to your Feed: posts from players, and Discussions.' }
+        : { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
     // A computer has no swipe: its sidebar already names every page.
     wide: null,
     screenReader: DISCOVER

@@ -11,6 +11,7 @@ import { LocationLink } from '@/components/LocationChip';
 import { HealthShareRow } from '@/components/session/HealthShareRow';
 import type { DetectedActivity, TaggedCourt } from '@/data/types';
 import { availableShare, chosenShare, choiceFromTicks, loggedNumbers, postShare, sameShare, type HealthChoice } from '@/features/activity/healthShare';
+import { postCutShort } from '@/features/activity/sessionLength';
 import { POST_MAX } from '@/features/feed/limits';
 import { TITLE_MAX, autoTitleOf, editsAsTitle, postWords, titledBody } from '@/features/activity/postTitle';
 import { notKnownAdult } from '@/features/players/age';
@@ -119,7 +120,9 @@ export default function EditPost() {
   }, [activityId, !!held]); // eslint-disable-line react-hooks/exhaustive-deps
   // Since Oct 8 also on a post from your log with calories or heart rate typed into it: the same row, read from your log.
   const typedLog = mine && !activityId && post?.session?.sessionId ? sessions.find((x) => x.id === post.session?.sessionId && x.userId === currentUserId) : undefined;
-  const numbers = tracker ?? loggedNumbers(typedLog);
+  // One that logged itself, set shorter than its tracker's recording: those numbers are for all of it, so there are none to share.
+  const trackedLog = activityId ? sessions.find((x) => x.userId === currentUserId && (x.id === post?.session?.sessionId || x.activityId === activityId)) : undefined;
+  const numbers = postCutShort(post?.session, trackedLog, tracker?.minutes) ? undefined : tracker ?? loggedNumbers(typedLog);
   const available = numbers ? availableShare(numbers) : [];
   // Null until it is changed here: until then it reads what the post shares.
   const [health, setHealth] = useState<HealthChoice | null>(null);

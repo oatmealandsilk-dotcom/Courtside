@@ -25,3 +25,20 @@ export const WEB_DISCOVER = Platform.OS === 'web' && WEB_NEW_FEED === 'on';
 
 /** The '/' tab is Discover's: the iPhone's (DISCOVER) or the website's (WEB_DISCOVER). */
 export const DISCOVER_FEED = DISCOVER || WEB_DISCOVER;
+
+/**
+ * Discussions on the website's Community (Dec 14, owner: Yes to "On the website, take Discussions out of Community? The
+ * iPhone app already did this. On the website they'd still be under Feed.").
+ *
+ *  - 'off': only the Feed has it. Community is one page, Find Players, with no row over it, as on the iPhone; every link
+ *    to Discussions, a topic or a thread's way back opens the Feed's, and so does an old address of Community's
+ *    (/discuss?section=discussions, /discuss?topic=gear).
+ *  - 'today': Community as before, "Find Players | Discussions", and links to Discussions open that one.
+ *
+ * Only with the new Feed on (the old Feed has no Discussions), and never on the iPhone. The rollback is this one line:
+ * set it to 'today' and ship (the website only: no store build, no database change).
+ */
+export const WEB_COMMUNITY_DISCUSSIONS = 'off' as 'today' | 'off';
+
+/** Discussions is the '/' tab's alone, and Community is one page: the iPhone's Discover, or the website's Feed. */
+export const DISCUSSIONS_IN_FEED = DISCOVER || (WEB_DISCOVER && WEB_COMMUNITY_DISCUSSIONS === 'off');

@@ -56,7 +56,7 @@ export default function ChangeHandle() {
   }, [handle, current, actions]);
 
   if (!currentUser) {
-    return <Screen title="Handle" compactTitle onBack={() => goBack()}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
+    return <Screen title="Username" compactTitle onBack={() => goBack()}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
   }
 
   // Only a handle that fits the rules (3 to 24 letters, numbers or underscores):
@@ -101,7 +101,7 @@ export default function ChangeHandle() {
   })();
 
   return (
-    <Screen title="Handle" compactTitle onBack={() => goBack()}>
+    <Screen title="Username" compactTitle onBack={() => goBack()}>
       <View style={styles.body}>
         {locked ? (
           <View style={styles.banner}>
@@ -121,7 +121,7 @@ export default function ChangeHandle() {
             spellCheck={false}
             autoComplete="off"
             maxLength={24}
-            accessibilityLabel="Handle"
+            accessibilityLabel="Username"
             returnKeyType="done"
             onSubmitEditing={save}
             style={styles.input}
@@ -138,13 +138,13 @@ export default function ChangeHandle() {
         </View>
 
         <View style={styles.card}>
-          <Rule icon="calendar-outline" head={`Once every ${WAIT_DAYS} days`} body="So a handle keeps meaning someone. After a change, the next one opens a month later." />
+          <Rule icon="calendar-outline" head={`Once every ${WAIT_DAYS} days`} body="So a username keeps meaning someone. After a change, the next one opens a month later." />
           <Rule line icon="shield-checkmark-outline" head="Your old one is held for 14 days" body="Nobody else can take it in that time, so you can change back." />
-          <Rule line icon="link-outline" head="Your invite links keep working" body="Links with your old handle still bring people to you. Old @mentions of it stop linking." />
+          <Rule line icon="link-outline" head="Your invite links keep working" body="Links with your old username still bring people to you. Old @mentions of it stop linking." />
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button label={busy ? 'Saving…' : handle && handle !== current ? `Change to @${handle}` : 'Change handle'} onPress={save} disabled={!canSave} loading={busy} full />
+        <Button label={busy ? 'Saving…' : handle && handle !== current ? `Change to @${handle}` : 'Change username'} onPress={save} disabled={!canSave} loading={busy} full />
       </View>
     </Screen>
   );

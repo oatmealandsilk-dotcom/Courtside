@@ -105,9 +105,9 @@ export function PlaceCard({ view }: { view: CourtView }) {
   // of posts or more: then they are under the bar on every phone, out of sight; with fewer they can
   // show on the first screen, and come with the page as before. A computer or an iPad can show them
   // at once: always. Once built, they stay (posts landing later never take them away again).
-  // With the quicker press feel only (pressV2: admins first): the court's picture then comes about
-  // a third of a second later on a first visit, a change he sees, so everyone else keeps it all at once.
-  const arrived = useArrived(usePressV2());
+  // With the quicker press feel only (pressV2): the court's picture then comes about a third of a
+  // second later on a first visit. Not on the website, which has no slide to wait for: all at once, as before.
+  const arrived = useArrived(usePressV2() && Platform.OS !== 'web');
   const belowBuilt = useRef(false);
   const below = belowBuilt.current || arrived || !isPhone || view.posts.length <= 3;
   belowBuilt.current = below;

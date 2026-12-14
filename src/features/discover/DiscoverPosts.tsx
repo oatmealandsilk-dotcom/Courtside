@@ -234,7 +234,9 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   const [reveal, setReveal] = useState<string | null>(null);
   useEffect(() => (preview || picture ? undefined : subscribeReveal((id) => { requestSection('/', 'posts'); setReveal(id); })), [preview, picture]);
   useEffect(() => {
-    if (!reveal) return;
+    // Only once Posts is the section on show: asked from another tab with Discussions (or Activities) left on, Posts comes
+    // in a moment after this (background work, the quicker press feel), and only the section on show is taken to its top.
+    if (!reveal || !pane.active) return;
     const post = posts.find((p) => p.id === reveal);
     if (!post) return;
     setReveal(null);
@@ -246,7 +248,7 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
     if (post.groupId) { openGroupFeed(post.groupId); return; }
     if (post.authorId === currentUserId && WEB_DISCOVER) { requestSection('/', 'activities'); requestScrollToTop('/'); return; }
     if (post.authorId === currentUserId) { askActivity(); goToTab('/discuss'); }
-  }, [reveal, posts, currentUserId]);
+  }, [reveal, pane.active, posts, currentUserId]);
   const rows: PaneList<InPageRow> = { data: ready && !preview ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: picture ? undefined : feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };
   const openGroups = useCallback(() => router.push('/groups'), []);
   // The section's own top: your groups (only when you are in one), else nothing: the first card brings its own air.

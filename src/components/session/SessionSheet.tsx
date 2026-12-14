@@ -12,6 +12,7 @@ import type { DetectedActivity, ID, MatchSet, Post, PracticeSession, SessionTag,
 import { resultWord, scoreLine, sessionEyebrow, sourceLabel } from '@/features/activity/format';
 import { loggedNumbers } from '@/features/activity/healthShare';
 import { flipSets } from '@/features/activity/score';
+import { postCutShort } from '@/features/activity/sessionLength';
 import { ScoreBoard, boardSides } from './ScoreBoard';
 import { isActive, sessionPeople, tagsOnSession } from '@/features/activity/sessionTags';
 import { overUsual } from '@/features/activity/usual';
@@ -141,15 +142,16 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
   const tracker = !!s.activityId;
   const sparse = !hr && !avg && !zones && strain == null && !kcal && !far;
 
-  // The author's own numbers that are not on the post.
-  const privateHr = activity && !hr && activity.maxHr ? activity : undefined;
-  const ownZones = activity && !zones ? cleanZones(activity.zones) : null;
+  // The author's own numbers that are not on the post. None beside a length they set shorter than the recording: these are for all of it (sessionLength.ts).
+  const recording = activity && !postCutShort(s, log, activity.minutes) ? activity : undefined;
+  const privateHr = recording && !hr && recording.maxHr ? recording : undefined;
+  const ownZones = recording && !zones ? cleanZones(recording.zones) : null;
   // Typed into your log by hand (Oct 8) and not shared on the post: yours alone too, as a tracker's are.
   const typed = mine && !s.activityId && log ? loggedNumbers(log) : undefined;
   const owner = [
-    ...(activity ? [
-      strain == null && activity.source === 'whoop' && activity.strain != null ? { key: 'strain', value: activity.strain, unit: '', label: 'STRAIN', dec: true } : null,
-      !kcal && activity.kcal ? { key: 'kcal', value: activity.kcal, unit: '', label: 'CALORIES', dec: false } : null,
+    ...(recording ? [
+      strain == null && recording.source === 'whoop' && recording.strain != null ? { key: 'strain', value: recording.strain, unit: '', label: 'STRAIN', dec: true } : null,
+      !kcal && recording.kcal ? { key: 'kcal', value: recording.kcal, unit: '', label: 'CALORIES', dec: false } : null,
     ] : []),
     ...(typed ? [
       !avg && typed.avgHr ? { key: 'avg', value: typed.avgHr, unit: 'bpm', label: 'AVG HEART RATE', dec: false } : null,

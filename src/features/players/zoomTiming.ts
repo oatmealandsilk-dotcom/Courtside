@@ -81,9 +81,14 @@ function watchJs(t0: number) {
   requestAnimationFrame(step);
 }
 
-/** A tap of Up to hit turning it on, with the zoom on for this person (admins): a new row begins. */
-export function zoomTap() {
-  if (!ON) return;
+/**
+ * A tap of Up to hit turning it on, with the zoom on for this person: a new row begins, for admins only (and the
+ * simulator's proof build). The zoom is everyone's since Dec 14: a row for every player's every tap would bury the real
+ * crashes it shares a table with, and use up the 25 reports a session that a crash of theirs may need (crashReporting).
+ * No row begun: every other call here does nothing.
+ */
+export function zoomTap(admin: boolean) {
+  if (!ON || !(admin || SIM_DRIVER)) return;
   watchJs(Date.now());
   if (tap && !tap.filed) zoomFile();
   const t: Tap = { t0: Date.now(), marks: { tap: 0 }, path: null, reason: null, moveAt: 0, page: null, ui: null, forced: false, notes: [], filed: false, timer: null };

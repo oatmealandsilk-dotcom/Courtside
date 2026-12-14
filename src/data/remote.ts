@@ -608,7 +608,7 @@ function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
   return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
 }
 
-interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null }
+interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null }
 const toSession = (r: SessionRow): PracticeSession => {
   // A tennis session's score (migration 91 for a match, 136 for a practice or drills; absent before they run), kept only when it is a good one,
   // with its tiebreak points put back on (migration 158; absent before it runs).
@@ -618,6 +618,8 @@ const toSession = (r: SessionRow): PracticeSession => {
     activityId: r.activity_id ?? undefined, fromSessionId: r.from_session_id ?? undefined, ...(sets ? { sets } : {}),
     // Logged for you by the server (migration 185; absent before it runs).
     ...(r.auto_logged ? { autoLogged: true } : {}),
+    // Whether its length was set, and the recording's own (migration 220). Absent before it runs, and that is how the app knows not to offer it.
+    ...(r.auto_logged && r.tracker_minutes !== undefined ? { trackerMinutes: r.tracker_minutes } : {}),
     // What a fitness session logged from a workout was (migration 107; absent before it runs).
     ...(r.kind === 'fitness' && r.workout ? { workout: r.workout } : {}),
     // Where it was played (migration 130; absent before it runs).
@@ -2974,7 +2976,7 @@ export const remote = {
     const { data, error } = await need().rpc('change_handle', { p_handle: handle });
     if (error) {
       if (/change_handle|function .* does not exist|schema cache/i.test(error.message)) {
-        throw new Error('Changing handles is not open yet. Try again soon.');
+        throw new Error('Changing usernames is not open yet. Try again soon.');
       }
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       throw new Error(error.message);
@@ -3072,12 +3074,14 @@ export const remote = {
   /**
    * My own numbers as an affiliate (migration 147): earned, paid, owed, counted,
    * and my short code when I have one (migration 157).
-   * Null for everyone who is not on the server's affiliates list, and while the
-   * function is missing or could not be asked: the Invites page is then the plain one.
+   * Null for everyone who is not on the server's affiliates list: the Invites page is
+   * then the plain one. Throws when it could not be asked (no connection, the function
+   * missing), so the page can tell that from a no (an affiliate taken off the list).
    */
   async fetchMyAffiliate(): Promise<AffiliateStats | null> {
     const { data, error } = await need().rpc('my_affiliate_stats');
-    if (error || !data || typeof data !== 'object') return null;
+    if (error) throw new Error(error.message);
+    if (!data || typeof data !== 'object') return null;
     const row = data as Partial<AffiliateStats> & { affiliate?: boolean };
     if (row.affiliate !== true) return null;
     const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -3663,6 +3667,16 @@ export const remote = {
     if (error) { fail('your session posts')(error); return null; }
     return toPostsHeld(data as FullPostRow[]);
   },
+  /**
+   * What your own post of one of your sessions says, however old (its Edit
+   * page, Dec 14): the newest, as yours is later than the server's own card.
+   * Null when there is none or it could not be read.
+   */
+  async fetchSessionPostStats(me: ID, sessionId: ID): Promise<NonNullable<Post['session']> | null> {
+    const { data, error } = await need().from('posts').select('session').eq('author_id', me).eq('session->>sessionId', sessionId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (error || !data) return null;
+    return trustedSession((data as { session: Post['session'] | null }).session) ?? null;
+  },
 
   /**
    * Sessions posted to everyone in the last three weeks, newest first (any
@@ -4070,7 +4084,9 @@ export const remote = {
    * A session's day and length, changed on a session already in your log
    * (Oct 6). The database already takes it (your own rows, migration 39);
    * its triggers ask anyone who accepted a tag again (migration 62) and
-   * rework your posts carrying it (migration 65).
+   * rework your posts carrying it (migration 65). The same for the length of
+   * one that logged itself (Dec 14): there it also keeps how long the
+   * tracker's own recording is (migration 220), which is never sent from here.
    */
   async updateSessionTime(id: ID, day: string, minutes: number) {
     const { error } = await need().from('practice_sessions').update({ day, minutes }).eq('id', id);

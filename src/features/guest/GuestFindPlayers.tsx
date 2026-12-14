@@ -12,6 +12,7 @@ import { Button } from '@/components/ui';
 import { fetchPeekHits } from '@/data/api';
 import type { PeekHit } from '@/data/types';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
+import { useTabActive } from '@/features/navigation/tabFocus';
 import { courtRows, fetchCourts, isClosedCourt, type CourtRow } from '@/features/players/courts';
 import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
@@ -31,6 +32,23 @@ const DENIED_NOTE = 'Location is off for this site, so here are the soonest hits
 const RELOADED_KEY = 'cs-guest-loc-reloaded';
 
 /**
+ * The page as it last stood, for the copy of it that a swipe from the Feed slides in (app/(tabs)/_layout.web): the same
+ * hits, courts and words from its first moment, with nothing looked up again. In memory only, and gone with the page.
+ */
+interface Shown { near: { lat: number; lng: number } | null; note: string | null; hits: PeekHit[] | null | undefined; courts: CourtRow[] | null; locFail: 'denied' | 'unavailable' | null }
+let shown: Shown | null = null;
+/** Whether the page itself is there (not only the copy): then what it shows is its own to keep. */
+let open = false;
+
+/** The open hits, asked for while a guest is still on the Feed, so their first swipe to Community brings them in too. */
+export function warmGuestHits() {
+  if (open) return;
+  void fetchPeekHits(null, GUEST_PEEK_LIMIT).then((hits) => {
+    if (hits && !open) shown = { near: null, note: null, hits, courts: null, locFail: null };
+  }).catch(() => undefined);
+}
+
+/**
  * Community → Find Players for a guest (guest mode, Oct 17): the open hits a
  * stranger may see (the peek's own list, peek_hits, migration 163: public
  * adults' hits at listed courts, no names) and, once they tap "Use my
@@ -42,29 +60,46 @@ const RELOADED_KEY = 'cs-guest-loc-reloaded';
  */
 export function GuestFindPlayers() {
   const styles = useThemedStyles(styleDefinitions);
-  const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
+  // The copy of this page that a swipe slides in: it shows the page as it last stood, and asks for nothing.
+  const copy = !useTabActive();
+  const [start] = useState(shown);
+  const [near, setNear] = useState(start?.near ?? null);
   const [locating, setLocating] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const [hits, setHits] = useState<PeekHit[] | null | undefined>(undefined);
-  const [courts, setCourts] = useState<CourtRow[] | null>(null);
+  const [note, setNote] = useState(start?.note ?? null);
+  const [hits, setHits] = useState(start?.hits);
+  const [courts, setCourts] = useState(start?.courts ?? null);
   // Why the last ask for their location came back empty, for the map's how-to.
-  const [locFail, setLocFail] = useState<'denied' | 'unavailable' | null>(null);
+  const [locFail, setLocFail] = useState(start?.locFail ?? null);
+  useEffect(() => { if (!copy) shown = { near, note, hits, courts, locFail }; }, [copy, near, note, hits, courts, locFail]);
+  useEffect(() => {
+    if (copy) return undefined;
+    open = true;
+    return () => { open = false; shown = null; };
+  }, [copy]);
   // How many asks in a row came back "no". iPhone browsers (Safari, and the ones inside Messenger and
   // Instagram) can keep saying no without asking again until the page reloads, even once the setting is
   // fixed, so a second "no" in a row reloads the page: if it is allowed now, the quiet check finds them.
   const deniedRun = useRef(0);
 
-  const load = useCallback((point: { lat: number; lng: number } | null) => {
+  const load = useCallback((point: { lat: number; lng: number } | null, /** Hits already here stay up while they are asked for again. */ keep = false) => {
     let live = true;
-    setHits(undefined);
-    fetchPeekHits(point, GUEST_PEEK_LIMIT).then((got) => { if (live) setHits(got); }).catch(() => { if (live) setHits(null); });
+    if (!keep) setHits(undefined);
+    const took = (got: PeekHit[] | null) => { if (live) setHits((was) => got ?? was ?? null); };
+    fetchPeekHits(point, GUEST_PEEK_LIMIT).then(took).catch(() => took(null));
     if (point) fetchCourts(point).then((got) => { if (live) setCourts(courtRows(got.filter((c) => !isClosedCourt(c)), point).slice(0, 6)); }).catch(() => { if (live) setCourts([]); });
     return () => { live = false; };
   }, []);
-  useEffect(() => load(near), [near, load]);
+  const opening = useRef(true);
+  useEffect(() => {
+    if (copy) return undefined;
+    const keep = opening.current;
+    opening.current = false;
+    return load(near, keep);
+  }, [copy, near, load]);
   // A browser that already lets this site know where it is (said yes before) is simply found, with no
   // question: the map shows their courts straight away. Anything else waits for a tap (owner: "ask on tap").
   useEffect(() => {
+    if (copy) return undefined;
     let live = true;
     let reloaded = false;
     try {
@@ -78,7 +113,7 @@ export function GuestFindPlayers() {
       if (reloaded) { setLocFail('denied'); setNote(DENIED_NOTE); }
     }).catch(() => undefined);
     return () => { live = false; };
-  }, []);
+  }, [copy]);
 
   const locate = async () => {
     if (locating) return;

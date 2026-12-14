@@ -66,14 +66,6 @@ export const achievements: Achievement[] = [
     rule: 'hoursOnCourt >= 100',
   },
   {
-    id: 'ach-helper',
-    name: 'Locker Room Legend',
-    description: 'Had an answer accepted in Discussions.',
-    tier: 'silver',
-    icon: 'chatbubbles',
-    rule: 'acceptedAnswers >= 1',
-  },
-  {
     id: 'ach-tournament',
     name: 'Draw Entrant',
     description: 'Registered for a tournament through CourtSide.',
@@ -83,5 +75,20 @@ export const achievements: Achievement[] = [
   },
 ];
 
+/**
+ * Medals nobody can win any more: in no list and no count, except for someone who already has one (badges.ts adds it back for them alone).
+ * Locker Room Legend went on Dec 14 (owner: "Remove it"). Nothing in the app ever gave it out, so it stayed locked for everyone.
+ */
+export const retiredAchievements: Achievement[] = [
+  {
+    id: 'ach-helper',
+    name: 'Locker Room Legend',
+    description: 'Had an answer accepted in Discussions.',
+    tier: 'silver',
+    icon: 'chatbubbles',
+    rule: 'acceptedAnswers >= 1',
+  },
+];
+
 export const achievementById = (id: string): Achievement | undefined =>
-  achievements.find((a) => a.id === id);
+  [...achievements, ...retiredAchievements].find((a) => a.id === id);

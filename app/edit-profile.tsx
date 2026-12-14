@@ -16,7 +16,7 @@ import { LocationField } from '@/components/LocationField';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
-import { TextScale } from '@/theme/textScale';
+import { TextScale, oneLine } from '@/theme/textScale';
 import { CapsLabel, setupLook } from '@/components/setup/SetupBits';
 import { EDIT_PROFILE_V2 } from '@/features/profile/editProfileV2';
 import { isOfficial } from '@/features/players/official';
@@ -183,9 +183,9 @@ export default function EditProfile() {
                 </View>
               </View>
               <View style={styles.hairline} />
-              {/* The handle has its own page: it has rules (once a month) and a live check. */}
-              <Pressable accessibilityRole="button" accessibilityLabel={`Handle, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Handle</Text>
+              {/* The username has its own page: it has rules (once a month) and a live check. */}
+              <Pressable accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                <Text {...oneLine(TextScale.CARD)} style={[styles.rowLabel, styles.longLabel]}>Username</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowValue} numberOfLines={1}>@{currentUser.handle}</Text>
                 <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.chevron} />
               </Pressable>
@@ -247,10 +247,10 @@ export default function EditProfile() {
             if (currentUser) actions.updateIdentity({ avatarUrl: uri });
           }} />
           <Field label="Name" value={name} onChangeText={setName} />
-          {/* The handle has its own page: it has rules (once a month) and a live check. */}
+          {/* The username has its own page: it has rules (once a month) and a live check. */}
           <View style={styles.wrap}>
-            <Text style={styles.label}>Handle</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Handle, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.box, pressed && { opacity: PRESS_DIM }]}>
+            <Text style={styles.label}>Username</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.box, pressed && { opacity: PRESS_DIM }]}>
               <Text style={styles.value} numberOfLines={1}>@{currentUser.handle}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
             </Pressable>
@@ -301,6 +301,8 @@ const styleDefinitions = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },
+  // Username fills the label's column at the largest text: it shrinks a hair there rather than break in two, and stays clear of the @name.
+  longLabel: { paddingRight: 6 },
   rowBox: { flex: 1, minWidth: 0 },
   rowValue: { flex: 1, ...typography.body, fontSize: 15, ...font('500'), color: colors.text },
   chevron: { marginLeft: spacing.sm },

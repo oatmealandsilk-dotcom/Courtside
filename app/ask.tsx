@@ -33,22 +33,23 @@ export default function Ask() {
   useEffect(() => { clearUnsentThread(); }, []);
   const [title, setTitle] = useState(unsent?.title ?? '');
   const [body, setBody] = useState(unsent?.body ?? '');
-  // Opened from an empty topic in Discussions ("Ask a question"): that topic, picked.
+  // Opened from an empty topic in Discussions ("Ask a question") or after logging a session: that topic, picked.
   const asked = useLocalSearchParams<{ topic?: string }>().topic;
+  // Anywhere else, none: it used to start on Gear, so threads landed under Gear by accident (owner, Dec 14: "Start a new thread with no topic picked?" Yes).
   // Only a real topic: `in` would also take a name every object has (?topic=constructor).
-  const [topic, setTopic] = useState<QuestionTopic>(unsent?.topic ?? (asked && (TOPICS as string[]).includes(asked) ? (asked as QuestionTopic) : 'gear'));
+  const [topic, setTopic] = useState<QuestionTopic | undefined>(unsent?.topic ?? (asked && (TOPICS as string[]).includes(asked) ? (asked as QuestionTopic) : undefined));
   const [closeSignal, setCloseSignal] = useState(0);
   const [posted, setPosted] = useState<string | null>(null);
   // A poll: off until asked for, then two options to start, up to four.
   const [poll, setPoll] = useState<string[] | null>(unsent?.poll ?? null);
   const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
 
-  const canSubmit = title.trim().length >= 3 && pollOk;
+  const canSubmit = title.trim().length >= 3 && !!topic && pollOk;
 
   // A quick second tap would post it twice.
   const [checking, setChecking] = useState(false);
   const submit = () => {
-    if (!canSubmit || checking || posted) return;
+    if (!canSubmit || !topic || checking || posted) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the card
     // stays open with what you wrote, to change and post again.
@@ -106,7 +107,7 @@ export default function Ask() {
               <Text style={styles.linkText}>Add a poll</Text>
             </Pressable>
           )}
-          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : 'Fill in two poll options'} />
+          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : 'Fill in two poll options'} />
         </ScrollView>
       </KeyboardAvoidingView>
     </DragSheet>

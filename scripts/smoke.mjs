@@ -56,6 +56,17 @@ if (!['today', 'on'].includes(WEB_FEED)) {
   process.exit(2);
 }
 const NEW_FEED = WEB_FEED === 'on';
+// Where the website keeps Discussions (WEB_COMMUNITY_DISCUSSIONS in src/features/feed/webNewFeed.ts; Dec 14, owner, asked
+// "On the website, take Discussions out of Community?": Yes): 'off', under the Feed alone, and Community is one page, the
+// map's, with no row over it; 'today', in Community as well ("Find Players | Discussions"), as it is with the old Feed.
+const COMMUNITY_THREADS = /WEB_COMMUNITY_DISCUSSIONS = '(\w+)' as 'today' \| 'off'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/feed/webNewFeed.ts'), 'utf8'))?.[1];
+if (!['today', 'off'].includes(COMMUNITY_THREADS)) {
+  console.error(`smoke: cannot read WEB_COMMUNITY_DISCUSSIONS in src/features/feed/webNewFeed.ts (got ${COMMUNITY_THREADS})`);
+  process.exit(2);
+}
+const ONE_COMMUNITY = NEW_FEED && COMMUNITY_THREADS === 'off';
+/** Community on its map page, signed in: its search box (one page, nothing over it), or "Find Players" in its row. */
+const ON_COMMUNITY = ONE_COMMUNITY ? { label: 'Search players, courts or places' } : { text: 'Find Players' };
 // Several photos on a session's post too, with "Add more photos" from the first one on (SEVERAL_PHOTOS_EVERYWHERE in
 // src/features/compose/carousel.ts; Dec 14): the step that makes such a post runs only while it is on.
 const SEVERAL_PHOTOS = /SEVERAL_PHOTOS_EVERYWHERE: boolean = (true|false)/.exec(fs.readFileSync(path.join(ROOT, 'src/features/compose/carousel.ts'), 'utf8'))?.[1];
@@ -98,6 +109,13 @@ async function pickFeedSection(page, label, timeout) {
     }
   }
   throw new Error(`the Feed's ${label} would not stay on show (${taps} taps)`);
+}
+/** Community as one page (ONE_COMMUNITY) has no row of sections over its map, and no Discussions in it (the Feed's own row may still sit under it, out of sight). */
+async function communityIsOnePage(page) {
+  for (const word of ['Find Players', 'Discussions']) {
+    const at = await page.find({ text: word });
+    if (at && !at.covered) throw new Error(`Community still shows "${word}"`);
+  }
 }
 /** The Activities list's scroller: the new Feed's section (found by the mark at its head), or the old Feed's own list (its label). */
 const ACTIVITIES_SCROLLER = NEW_FEED
@@ -731,14 +749,25 @@ class Page {
     await this.tapAt(at.x, at.y);
     return at;
   }
-  /** A finger's flick sideways across something (-1 to the left, 1 to the right), as a photo is turned to the next. */
-  async flick(spec, way, timeout) {
+  /** A finger's flick sideways across something (-1 to the left, 1 to the right), as a photo is turned to the next. `held` looks at the page with the finger still down, part of the way. */
+  async flick(spec, way, timeout, held) {
     const at = await this.waitForStill(spec, timeout);
     log('flick', describe(spec), way < 0 ? 'left' : 'right');
     const touch = (type, x) => this.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
     const from = at.x - way * 110;
     await touch('touchStart', from);
     for (let i = 1; i <= 12; i += 1) { await sleep(14); await touch('touchMove', from + way * i * 18); }
+    try { await held?.(); } finally { await touch('touchEnd'); }
+  }
+  /** A finger's slow drag sideways (`by` pixels, less than 0 to the left), held still for a moment and let go: never a flick. */
+  async drag(spec, by, timeout) {
+    const at = await this.waitForStill(spec, timeout);
+    log('drag', describe(spec), by);
+    const touch = (type, x) => this.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+    const from = at.x - by / 2;
+    await touch('touchStart', from);
+    for (let i = 1; i <= 15; i += 1) { await sleep(20); await touch('touchMove', from + (by * i) / 15); }
+    await sleep(300);
     await touch('touchEnd');
   }
   /** Picks these files in the file box that `open` brings up, as a person would (Chrome hands the box to the tester instead of showing it). */
@@ -1211,8 +1240,11 @@ const STEPS = [
     name: 'guest-thread',
     title: 'Guest mode: Discussions and a thread',
     async run(page) {
-      await page.tap({ label: 'Community' });
-      await page.tap({ text: 'Discussions' });
+      if (ONE_COMMUNITY) await pickFeedSection(page, 'Discussions');
+      else {
+        await page.tap({ label: 'Community' });
+        await page.tap({ text: 'Discussions' });
+      }
       await page.tap({ text: /^Full poly at 4\.0/ });
       await page.waitFor({ text: /^I made the switch at 4\.0/ }, 30000);
       await guestShowsOnlyAdults(page);
@@ -1234,14 +1266,27 @@ const STEPS = [
   },
   {
     name: 'guest-community',
-    title: 'Guest mode: Find Players is a courts-only map and open hits, no players map, no people',
+    title: 'Guest mode: Community is a courts-only map and open hits, no players map, no people',
     async run(page) {
-      await page.tap({ label: 'Go back' });
-      await page.tap({ text: 'Find Players' });
+      if (ONE_COMMUNITY) {
+        // One page: Back is the Feed's Discussions, where the thread was opened. By the browser's own Back here: the
+        // router used to lose its place after one, and Community, tapped next, left the site for a blank page
+        // (patches/expo-router+57.0.24.patch, which an older node_modules does not have yet).
+        await page.eval('void history.back()');
+        await page.waitFor({ text: /^\d+ threads?$/ });
+        await page.eval('window.smokeSameVisit = true');
+        await page.tap({ label: 'Community' });
+        await sleep(1000);
+        if (!await page.eval('window.smokeSameVisit === true')) throw new Error('after the browser’s own Back, tapping Community left the site (if this folder’s packages are older than patches/, run npx patch-package and try again)');
+      } else {
+        await page.tap({ label: 'Go back' });
+        await page.tap({ text: 'Find Players' });
+      }
       // The courts-only map (Oct 29): its own label, and one small round locate button on it that asks for Location
       // only on a tap (Nov 28: the 'Show courts near me' row under the map is gone; no 'Use my location' button either).
       await page.waitFor({ label: 'Map of courts near you', any: true });
       await page.waitFor({ label: 'Show courts near me' });
+      if (ONE_COMMUNITY) await communityIsOnePage(page);
       if (await page.find({ text: 'Show courts near me' }) || await page.find({ text: 'Nobody sees where you are' })) throw new Error('the guest Community screen still shows the row under the map');
       await page.waitFor({ text: 'Open hits' });
       if (await page.find({ text: 'Use my location' })) throw new Error('the guest Community screen still shows a second Use my location button');
@@ -1254,6 +1299,79 @@ const STEPS = [
     },
     expect: [{ label: 'I\'m in' }, { label: 'Log in' }],
   },
+  // What a guest's swipe from the Feed slides in is a copy of Community as it last stood: its map and its hits are there from
+  // the first moment, not only once it has landed (Oct 22, owner: "Nothing framing in or out"). Looked at with the finger
+  // still down, so nothing here hangs on timing.
+  ...(ONE_COMMUNITY ? [{
+    name: 'guest-community-swipe',
+    title: 'Guest mode: a swipe from the Feed brings Community in whole, map and hits',
+    async run(page) {
+      const shows = `(() => {
+        // Part of the way, the copy is at the left; the page itself goes right with the Feed, out of sight under it.
+        const card = [...document.querySelectorAll('[aria-label="Map of courts near you"]')].filter((e) => e.getBoundingClientRect().width > 0).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+        if (!card) return null;
+        const copy = card.closest('[aria-hidden="true"]');
+        const drawing = card.querySelector('canvas');
+        let up = 1;
+        for (let el = drawing; el && el !== card; el = el.parentElement) up *= Number(getComputedStyle(el).opacity);
+        const hits = [...(copy ?? document).querySelectorAll('[role="button"]')].filter((e) => e.textContent.trim() === "I'm in" && e.getBoundingClientRect().width > 0).length;
+        // (The copy's drawing is a still, so its picture can be read: a blank one has a single colour.)
+        const ctx = copy && drawing ? drawing.getContext('2d') : null;
+        const px = ctx && drawing.width ? new Uint32Array(ctx.getImageData(0, 0, drawing.width, drawing.height).data.buffer) : null;
+        return { copy: !!copy, words: card.innerText.replace(/\\s+/g, ' ').trim(), hits, map: !!drawing && drawing.getBoundingClientRect().width > 0 && up > 0.99, blank: px ? px.every((v) => v === px[0]) : null };
+      })()`;
+      await page.reveal({ label: 'Show courts near me' });
+      let here = null;
+      await page.waitUntil(async () => { here = await page.eval(shows); return here?.map; }, MAP_TIMEOUT, 'the map').catch(() => log('the guest’s map did not draw (its server out of reach?): only the hits are checked'));
+      if (!here?.hits) throw new Error('Community shows no open hits before the swipe');
+      await page.tap({ label: 'Feed' });
+      await pickFeedSection(page, 'Posts');
+      let copied = null;
+      await page.flick({ label: /^Kai's clip/ }, 1, undefined, async () => { await sleep(120); copied = await page.eval(shows); });
+      log(`Community: ${JSON.stringify(here)}; the copy a swipe brings in: ${JSON.stringify(copied)}`);
+      if (!copied?.copy) throw new Error('a swipe right from the Feed’s Posts does not bring Community in');
+      if (copied.hits !== here.hits || !/open hits?/.test(copied.words)) throw new Error(`a guest’s swipe brings Community in without its hits (${copied.hits} of ${here.hits}; its map says "${copied.words}")`);
+      if (here.map && (!copied.map || copied.blank)) throw new Error('a guest’s swipe brings Community in with an empty map');
+      await page.waitForStill({ label: 'Show courts near me' });
+    },
+    expect: [{ label: 'Log in' }],
+  }] : []),
+  // An old link or bookmark to Community's Discussions, or to one of its topics, opens the Feed's, on that topic.
+  ...(ONE_COMMUNITY ? [{
+    name: 'guest-old-address',
+    title: 'Guest mode: an old address of Community’s Discussions opens the Feed’s, on its topic',
+    async run(page) {
+      const onDiscussions = async (what) => {
+        const tab = await page.eval(`document.querySelector('[role="tab"][aria-label="Discussions"]')?.getAttribute('aria-selected')`);
+        if (tab !== 'true') throw new Error(`${what} did not open the Feed’s Discussions (its word says selected: ${tab})`);
+      };
+      // The guest's one thread is about Gear: on Mental there is none. Mental is the last topic in the row, off a phone's
+      // screen until the row slides to it.
+      const onMental = async (what) => {
+        await page.waitFor({ label: 'Log in' }, 45000);
+        await page.waitFor({ text: 'No questions here' });
+        await sleep(1500);
+        if (await page.find({ text: /^Full poly at 4\.0/ })) throw new Error(`${what} opened Discussions on every topic, not the one it names`);
+        const topic = await page.find({ text: 'Mental' });
+        if (!topic || topic.covered) throw new Error(`${what} opened Discussions with the topic it names out of sight in the row of topics`);
+        await onDiscussions(what);
+      };
+      await page.goto('/discuss?section=discussions&topic=mental');
+      await onMental('the old address');
+      // The address names them now, so a refresh opens them again (a page loaded since the refresh: the old one is marked).
+      const address = await page.eval('window.smokeBefore = 1, location.pathname + location.search');
+      if (address !== '/?section=discussions&topic=mental') throw new Error(`after an old address of Discussions the browser's address is ${address}`);
+      await page.send('Page.reload', {});
+      await page.waitUntil(() => page.eval('!window.smokeBefore && document.readyState === "complete"'), 30000, 'the page to load again');
+      await onMental('a refresh');
+      // One with its topic left empty opens them too, on All: the thread about Gear is there.
+      await page.goto('/discuss?section=discussions&topic=');
+      await page.waitFor({ label: 'Log in' }, 45000);
+      await page.waitFor({ text: /^Full poly at 4\.0/ });
+      await onDiscussions('an old address with its topic left empty');
+    },
+    expect: [{ label: 'Posts' }, { label: 'Discussions' }, { text: /^\d+ threads?$/ }],
+  }] : []),
   {
     name: 'guest-profile',
     title: 'Guest mode: Profile shows the empty profile with the way in; the app bar closes',
@@ -1276,7 +1394,7 @@ const STEPS = [
       await page.waitFor({ text: /^Demo build — no accounts, no database/ });
       await page.tap({ text: 'Enter' });
     },
-    expect: [{ label: 'Community' }, { text: 'Find Players' }],
+    expect: [{ label: 'Community' }, ON_COMMUNITY],
   },
   {
     name: 'community-map',
@@ -1326,7 +1444,8 @@ const STEPS = [
     },
     expect: [{ text: 'Open to hit' }],
   },
-  {
+  // (Only while Community has its two sections: with Discussions under the Feed alone, community-one-page below.)
+  ...(ONE_COMMUNITY ? [] : [{
     name: 'community-discussions',
     title: 'Community: Discussions',
     async run(page) {
@@ -1478,7 +1597,7 @@ const STEPS = [
     // Oct 28: with People you may know and the city board for everyone, Open hits is below the screen at the top of
     // Find Players; Open to hit (just under the map) shows the page came back.
     expect: [{ text: 'Find Players' }, { text: 'Open to hit', any: true }],
-  },
+  }]),
   {
     name: 'feed',
     title: 'Feed tab',
@@ -1642,6 +1761,53 @@ const STEPS = [
       await pickFeedSection(page, FEED_HOME, 20000);
       await page.waitFor({ label: FEED_COMMENTS });
     },
+  }] : []),
+  ...(ONE_COMMUNITY ? [{
+    // Discussions, signed in, where it is now: the Feed's third section, a thread from it, and the thread's topic, which
+    // comes back to it on that topic.
+    name: 'feed-discussions',
+    title: 'Feed: Discussions, a thread from it, and its topic’s threads',
+    async run(page) {
+      await pickFeedSection(page, 'Discussions');
+      await page.waitFor({ text: /^\d+ threads?$/ });
+      const all = (await page.find({ text: /^\d+ threads?$/ })).text;
+      await page.tap({ text: /^Full poly at 4\.0/ });
+      await page.waitFor({ label: 'Reply to this thread' });
+      await page.tap({ label: 'Gear threads' });
+      await page.gone({ label: 'Reply to this thread' });
+      await page.waitFor({ text: /^Full poly at 4\.0/ });
+      const gear = await page.waitUntil(async () => { const at = await page.find({ text: /^\d+ threads?$/ }); return at && !at.covered && at.text !== all ? at.text : null; }, 10000, `Discussions to show Gear's threads alone (it says "${all}" for every topic)`);
+      log(`Discussions: ${all}; on Gear, ${gear}`);
+      await page.tap({ text: 'All' });
+    },
+    expect: [{ label: 'Activities' }, { label: 'Posts' }, { label: 'Discussions' }, { text: /^\d+ threads?$/ }],
+  }, {
+    // Dec 14 (owner: take Discussions out of Community on the website): Community is the map's page alone, with no row of
+    // sections over it. A finger's swipe goes from it straight on to the Feed's first section, and the swipe back brings
+    // in the same map, already drawn (Oct 22, owner: "The map blips in").
+    name: 'community-one-page',
+    title: 'Community: one page with no Discussions, a swipe to the Feed, and the same map on the swipe back',
+    async run(page) {
+      await page.tap({ label: 'Community' });
+      await page.waitForStill(ON_COMMUNITY);
+      await communityIsOnePage(page);
+      const marked = await page.eval(`(() => { const c = document.querySelector('canvas.maplibregl-canvas'); if (!c) return false; c.dataset.smokeSwiped = '1'; return true; })()`);
+      // A slow drag let go short of half way stays on the map; the next page is another tab, and those turn sooner (Dec 14).
+      await page.drag({ label: MAP_CARD }, -150);
+      await sleep(700);
+      const stayed = await page.eval('location.pathname');
+      if (stayed !== '/discuss') throw new Error(`a slow drag over the map, let go well short of half way, turned the page (${stayed})`);
+      await page.flick({ label: MAP_CARD }, -1);
+      await page.waitFor({ label: 'Activities' }, 20000);
+      const section = await page.eval(`document.querySelector('[role="tab"][aria-selected="true"][aria-label="Activities"]') ? 'Activities' : [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((e) => e.getAttribute('aria-label')).join(', ')`);
+      if (section !== 'Activities') throw new Error(`a swipe from Community landed on the Feed's ${section || 'nothing'}, not its first section, Activities`);
+      await page.flick({ label: /^June's photo/ }, 1);
+      await page.waitForStill(ON_COMMUNITY, 20000);
+      await communityIsOnePage(page);
+      const kept = await page.eval(`!!document.querySelector('canvas.maplibregl-canvas[data-smoke-swiped]')?.checkVisibility()`);
+      if (marked && !kept) throw new Error('the swipe back to Community built a new map instead of showing the one already drawn');
+    },
+    expect: [{ text: 'Open to hit' }, { label: 'Community' }],
   }] : []),
   {
     name: 'coaching',
@@ -1987,12 +2153,12 @@ const STEPS = [
     title: 'Search',
     async run(page) {
       await page.tap({ label: 'Community' });
-      await page.tap({ label: 'Search discussions and players' });
+      await page.tap({ label: ONE_COMMUNITY ? 'Search players' : 'Search discussions and players' });
       await page.tap({ label: 'Search CourtSide' });
       await page.type('serve');
     },
     expect: [{ label: /@\w*serve/ }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ text: 'Find Players' }); },
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
     name: 'open-to-hit',
@@ -2324,15 +2490,15 @@ const STEPS = [
       // The app opened again as an admin: the demo reads ?admin=1 as it opens. Still signed in from the steps
       // above, it goes straight to Find Players; signed out, it signs in to the demo first.
       await page.goto('/sign-in?admin=1');
-      const opened = await page.waitForAny([{ text: 'Find Players' }, { label: 'Log in' }], 45000);
+      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
       if (opened.index === 1) {
         // (A signed-in visit can show the sign-in page for a moment before it moves on by itself.)
         try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, { text: 'Find Players' }], 45000);
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
         // (Still signed in, the demo's sheet can show for a moment and the app go on by itself: Enter is then gone.)
         if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
       }
-      await page.waitFor({ text: 'Find Players' }, 45000);
+      await page.waitFor(ON_COMMUNITY, 45000);
       // "Cities" (the all-time board, CITY_BOARD_ALL_TIME), "Cities this month" (or, on the 1st, last month's final board: "Cities in October").
       await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
@@ -2376,13 +2542,13 @@ const STEPS = [
     title: 'City boards: a month with none ranked still lists every city at 0',
     async run(page) {
       await page.goto('/sign-in?board=none');
-      const opened = await page.waitForAny([{ text: 'Find Players' }, { label: 'Log in' }], 45000);
+      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
       if (opened.index === 1) {
         try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, { text: 'Find Players' }], 45000);
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
         if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
       }
-      await page.waitFor({ text: 'Find Players' }, 45000);
+      await page.waitFor(ON_COMMUNITY, 45000);
       await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       // The card: your city first (a dash: not ranked yet), then the biggest at 0 (New York, Chicago…).
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
@@ -2404,13 +2570,13 @@ const STEPS = [
     title: 'Activities: "Connect your watch" for a player with nothing connected, and its Not now',
     async run(page) {
       await page.goto('/sign-in?new=1');
-      const opened = await page.waitForAny([{ text: 'Find Players' }, { label: 'Log in' }], 45000);
+      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
       if (opened.index === 1) {
         try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, { text: 'Find Players' }], 45000);
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
         if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
       }
-      await page.waitFor({ text: 'Find Players' }, 45000);
+      await page.waitFor(ON_COMMUNITY, 45000);
       await page.tap({ label: 'Feed' });
       await pickFeedSection(page, 'Activities', 20000);
       // The gallery (Nov 28) opens on pictures: the card sits after the first two items, so it is scrolled to.
@@ -2602,6 +2768,11 @@ function report(results, page) {
   if (process.env.GITHUB_STEP_SUMMARY) {
     const extra = (page?.warnings ?? []).map((w) => `- warning: ${w}\n`).join('');
     try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Auto-tester\n\n${line}\n\n${extra}`); } catch { /* not important */ }
+  }
+  // Why it failed, as a note on the run itself, which anyone can read: the log and the summary ask for a GitHub login.
+  if (failed && process.env.GITHUB_ACTIONS) {
+    const note = [line, ...(failed.problems ?? []).map((p) => `${p.kind}: ${p.text}`)].join('\n');
+    console.log(`::error title=Auto-tester::${note.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
   }
   return failed ? 1 : 0;
 }

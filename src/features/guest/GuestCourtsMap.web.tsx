@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,6 +8,7 @@ import { CardCredit } from '@/components/map/MapChrome';
 import { MapCardLoading } from '@/components/map/MapLoadState';
 import type { PeekHit } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
+import { useTabActive } from '@/features/navigation/tabFocus';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { milesBetween } from '@/features/players/geo';
 import { placeFor, type LatLng } from '@/features/players/positions';
@@ -35,10 +36,11 @@ const NEAR_KM = 16;
  * the players' map uses too, only when this card is drawn. If it cannot be
  * fetched, the card keeps its plain ground, and everything over it still works.
  */
-const Canvas = lazy(() => Promise.all([import('@/components/map/WebMap'), loadMapCss()]).then(([m]) => m).then(
+const loadCanvas = () => Promise.all([import('@/components/map/WebMap'), loadMapCss()]).then(([m]) => m).then(
   (m) => ({ default: m.GuestCourtsCanvas as React.ComponentType<GuestCourtsCanvasProps> }),
   () => ({ default: (() => null) as React.ComponentType<GuestCourtsCanvasProps> }),
-));
+);
+const Canvas = lazy(loadCanvas);
 
 export interface GuestCourtsMapProps {
   /** Where the visitor is, once they have said (the same spot the list below sorts by). */
@@ -64,6 +66,31 @@ function busiestTown(hits: PeekHit[]): { name: string; at: LatLng; hits: number 
   let best: { name: string; at: LatLng; hits: number } | null = null;
   for (const row of tally.values()) if (!best || row.hits > best.hits) best = row;
   return best;
+}
+
+/** The town to show for these hits before the visitor is found, and whether the list may have more of them than it holds ("30+"). */
+function townFor(hits: PeekHit[] | null) {
+  const busiest = hits ? busiestTown(hits) : null;
+  const fallback = placeFor(FALLBACK_CITY);
+  return {
+    town: busiest ?? (fallback ? { name: fallback.name, at: { lat: fallback.lat, lng: fallback.lng }, hits: 0 } : null),
+    townMore: !!hits && hits.length >= GUEST_PEEK_LIMIT && !!busiest && busiest.hits === hits.length,
+  };
+}
+
+/**
+ * The card as the page last showed it, and the way to a still of its map, for the copy of the page that a swipe from the
+ * Feed slides in (GuestFindPlayers): the copy is whole from its first moment. In memory only, and gone with the page, as
+ * it may be centred on where they are.
+ */
+let shownCard: ReturnType<typeof townFor> & { townCourts: Court[] | null; nearCourts: Court[] | null } | null = null;
+let takeStill: (() => HTMLElement | null) | null = null;
+
+/** In that copy: the page's map as it is drawn now, never a second map (the card's plain ground until it has drawn once). */
+function Still() {
+  const host = useRef<View>(null);
+  useLayoutEffect(() => { const still = takeStill?.(); if (still) (host.current as unknown as HTMLElement).append(still); }, []);
+  return <View ref={host} style={StyleSheet.absoluteFill} />;
 }
 
 /** Each court's open hits: how many, and the soonest one's time. */
@@ -115,19 +142,20 @@ function useCardData({ near, hits: listed, locating, failed }: Pick<GuestCourtsM
   const [kept, setKept] = useState<PeekHit[] | null | undefined>(listed);
   useEffect(() => { if (listed !== undefined) setKept(listed); }, [listed]);
   const hits = listed === undefined ? kept : listed;
+  // The copy of the page that a swipe slides in starts as the page last stood; with the hits already in, the town is known.
+  const copy = !useTabActive();
+  const [start] = useState(() => (copy ? shownCard : null) ?? (!near && hits ? { ...townFor(hits), townCourts: null, nearCourts: null } : null));
   // The town shown before they are found: settled once, from the first list of open hits (so it never jumps).
-  const [town, setTown] = useState<{ name: string; at: LatLng; hits: number } | null>(null);
-  const [townMore, setTownMore] = useState(false);
+  const [town, setTown] = useState(start?.town ?? null);
+  const [townMore, setTownMore] = useState(start?.townMore ?? false);
   useEffect(() => {
     if (town || near || hits === undefined) return;
-    const busiest = hits ? busiestTown(hits) : null;
-    const fallback = placeFor(FALLBACK_CITY);
-    setTown(busiest ?? (fallback ? { name: fallback.name, at: { lat: fallback.lat, lng: fallback.lng }, hits: 0 } : null));
-    // A full list may have more of them behind it: "30+".
-    setTownMore(!!hits && hits.length >= GUEST_PEEK_LIMIT && !!busiest && busiest.hits === hits.length);
+    const next = townFor(hits);
+    setTown(next.town);
+    setTownMore(next.townMore);
   }, [town, near, hits]);
 
-  const [townCourts, setTownCourts] = useState<Court[] | null>(null);
+  const [townCourts, setTownCourts] = useState(start?.townCourts ?? null);
   useEffect(() => {
     if (!town) return undefined;
     let live = true;
@@ -135,7 +163,7 @@ function useCardData({ near, hits: listed, locating, failed }: Pick<GuestCourtsM
     return () => { live = false; };
   }, [town]);
 
-  const [nearCourts, setNearCourts] = useState<Court[] | null>(null);
+  const [nearCourts, setNearCourts] = useState(start?.nearCourts ?? null);
   useEffect(() => {
     if (!near) { setNearCourts(null); return undefined; }
     let live = true;
@@ -146,6 +174,9 @@ function useCardData({ near, hits: listed, locating, failed }: Pick<GuestCourtsM
     }).catch(() => { if (live) setNearCourts([]); });
     return () => { live = false; };
   }, [near?.lat, near?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (!copy) shownCard = { town, townMore, townCourts, nearCourts }; }, [copy, town, townMore, townCourts, nearCourts]);
+  useEffect(() => (copy ? undefined : () => { shownCard = null; }), [copy]);
 
   // Found, with their courts in: the map flies to them, all in one move.
   const found = !!near && nearCourts !== null;
@@ -163,20 +194,22 @@ function useCardData({ near, hits: listed, locating, failed }: Pick<GuestCourtsM
   const [engine, setEngine] = useState(false);
   useEffect(() => {
     if (typeof window === 'undefined') { setEngine(true); return undefined; }
+    // (The sliding copy only fetches it: the map is the page's own, drawn as they land.)
+    const go = () => { if (copy) void loadCanvas(); else setEngine(true); };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
     if (w.requestIdleCallback) {
-      const idle = w.requestIdleCallback(() => setEngine(true), { timeout: 1500 });
+      const idle = w.requestIdleCallback(go, { timeout: 1500 });
       return () => w.cancelIdleCallback?.(idle);
     }
-    const t = setTimeout(() => setEngine(true), 400);
+    const t = setTimeout(go, 400);
     return () => clearTimeout(t);
-  }, []);
+  }, [copy]);
   const openCourt = (c: Court) => router.push({ pathname: '/court/[id]', params: { id: c.id, name: c.name, lat: String(c.lat), lng: String(c.lng) } });
 
   const townName = town ? town.name.split(',')[0] : '';
   const townCourtCount = townCourts ? townCourts.reduce((n, c) => n + Math.max(1, c.count || 1), 0) : 0;
   const nearHits = found ? (hits ?? []).filter((h) => h.km !== undefined && h.km <= NEAR_KM).length : 0;
-  return { hits, town, townCourts, nearCourts, found, finding, center, fit, pins, drawn, setDrawn, engine, openCourt, townName, townMore, townCourtCount, nearHits };
+  return { copy, hits, town, townCourts, nearCourts, found, finding, center, fit, pins, drawn, setDrawn, engine, openCourt, townName, townMore, townCourtCount, nearHits };
 }
 
 /** The map's height: a phone's width of map, edge to edge. */
@@ -193,7 +226,7 @@ const PHONE_WIDE = 640;
 function MapCard({ near, hits: listed, locating, failed, onLocate }: GuestCourtsMapProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { width } = useWindowDimensions();
-  const { town, townMore, nearCourts, found, finding, center, fit, pins, drawn, setDrawn, engine, openCourt, townName, townCourtCount, nearHits } = useCardData({ near, hits: listed, locating, failed });
+  const { copy, town, townMore, nearCourts, found, finding, center, fit, pins, drawn, setDrawn, engine, openCourt, townName, townCourtCount, nearHits } = useCardData({ near, hits: listed, locating, failed });
   const edge = width < PHONE_WIDE;
   const nearCount = nearCourts?.length ?? 0;
   const hitsWord = (n: number, more = false) => `${n}${more ? '+' : ''} open ${n === 1 ? 'hit' : 'hits'}`;
@@ -203,10 +236,10 @@ function MapCard({ near, hits: listed, locating, failed, onLocate }: GuestCourts
     <View style={[styles.mapArea, edge ? styles.mapEdge : styles.mapAlone]}>
       <MapCardLoading moving={false} />
       {center ? (
-        <View aria-hidden={!found} style={[StyleSheet.absoluteFill, styles.clip, { opacity: drawn ? 1 : 0, transition: 'opacity 400ms cubic-bezier(0.45, 0, 0.55, 1)' } as object]}>
-          {engine || near ? (
+        <View aria-hidden={!found} style={[StyleSheet.absoluteFill, styles.clip, { opacity: drawn || copy ? 1 : 0, transition: 'opacity 400ms cubic-bezier(0.45, 0, 0.55, 1)' } as object]}>
+          {copy ? <Still /> : engine || near ? (
             <Suspense fallback={null}>
-              <Canvas center={center} zoom={found ? NEAR_ZOOM : TOWN_ZOOM} fit={fit} fly={found} pins={pins} me={found ? near : null} still={!found} onCourt={openCourt} onDrawn={() => setDrawn(true)} />
+              <Canvas center={center} zoom={found ? NEAR_ZOOM : TOWN_ZOOM} fit={fit} fly={found} pins={pins} me={found ? near : null} still={!found} onCourt={openCourt} onDrawn={() => setDrawn(true)} onStill={(take) => { takeStill = take; }} />
             </Suspense>
           ) : null}
         </View>

@@ -7,8 +7,10 @@ import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
 import { AttachButton, AttachedPreview, MediaLaterContext, type ReplyAttachment } from '@/components/ReplyMedia';
 import { SwipeSurface } from '@/components/SwipeSurface';
-import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { askDiscussions, openDiscussions } from '@/features/navigation/discussionsTab';
+import { TabFocus } from '@/features/navigation/tabFocus';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import Discuss from '../(tabs)/discuss';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -58,9 +60,14 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 const VIEW_AFTER_MS = 400;
 /**
  * The back arrow: back to the page underneath. Opened first (a link, an alert: nothing to go back to), to Discussions on
- * the iPhone with Discover (DISCOVER), where a thread lives, as swipe-back and Report do; elsewhere as before.
+ * the iPhone with Discover (DISCOVER), where a thread lives, as swipe-back and Report do; on the website, the Feed takes
+ * the thread's place as before, now on its Discussions (DISCUSSIONS_IN_FEED); elsewhere as before.
  */
-const backFromThread = () => { if (DISCOVER && !router.canGoBack()) openDiscussions(); else goBack(); };
+const backFromThread = () => {
+  if (DISCOVER && !router.canGoBack()) { openDiscussions(); return; }
+  if (DISCUSSIONS_IN_FEED && !router.canGoBack()) askDiscussions();
+  goBack();
+};
 /**
  * Taps that answer sooner (pressV2's TAP_FAST, admins first): how many replies, from the top, the page's first draw
  * carries. A phone cannot start the slide until every part of the page is built, and a long thread's replies (each
@@ -162,11 +169,12 @@ function QuestionDetail() {
   useEffect(() => { if (asked !== askedFirst.current) { askedFirst.current = asked; setTries((n) => n + 1); } }, [asked]);
   // With taps that answer sooner, they are asked for at once but put in once the page has landed: put in as the server
   // answered, every page in the app redrew for them, often right as the slide began (Nov 4). Leaving first puts them in too.
+  // Not on the website, which has no slide to wait for: there they go in as they come, as before.
   const landed = useRef<{ promise: Promise<void>; done: () => void } | null>(null);
   if (!landed.current) { let done!: () => void; const promise = new Promise<void>((r) => { done = r; }); landed.current = { promise, done }; }
   useEffect(() => { if (arrived) landed.current?.done(); }, [arrived]);
   useEffect(() => () => landed.current?.done(), []);
-  useEffect(() => { if (ready) void loadThread(String(id), viewLater ? landed.current?.promise : undefined).then(() => false, () => true).then((bad) => { setFailed(bad); setLooked(true); }); }, [loadThread, id, ready, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) void loadThread(String(id), viewLater && Platform.OS !== 'web' ? landed.current?.promise : undefined).then(() => false, () => true).then((bad) => { setFailed(bad); setLooked(true); }); }, [loadThread, id, ready, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   // Taps that answer sooner: the first draw carries the question and the replies a screen can hold (FIRST_REPLIES), the rest
   // come as the page slides in. Not when it opens at a reply (`at`), which may be further down.
   // Not on the website: it has no native slide to build behind, so the page is built whole there, as before.
@@ -279,8 +287,9 @@ function QuestionDetail() {
   const report = isGuest ? () => afterMenu(() => openJoinSheet('report this', { report: `question:${question.id}` })) : () => confirmReport('thread', () => {
     const asker = users.find((u) => u.id === question.authorId);
     afterReport(actions.reportUser(question.authorId, `question:${question.id}`), asker, actions);
-    // Opened first (a link, an alert: nothing to go back to): to Discussions, where it is (Discover's on the iPhone).
-    if (DISCOVER && !router.canGoBack()) openDiscussions();
+    // Opened first (a link, an alert: nothing to go back to): to Discussions, where it is (Discover's on the iPhone,
+    // the Feed's on the website), as the back arrow.
+    if (DISCUSSIONS_IN_FEED) backFromThread();
     else goBack('/discuss');
   }, true);
   const edit = question.authorId === currentUserId && !removed ? () => afterMenu(() => router.push({ pathname: '/edit-post', params: { id: question.id, kind: 'question' } })) : undefined;
@@ -314,8 +323,8 @@ function QuestionDetail() {
   };
 
   return (
-    // Swiped back: Discussions, where it is (Community's, or Discover's on the iPhone with DISCOVER), its picture sliding in.
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    // Swiped back: Discussions, where it is (Community's, Discover's on the iPhone with DISCOVER, or the website's Feed's), its picture sliding in.
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}

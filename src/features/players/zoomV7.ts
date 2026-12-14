@@ -126,7 +126,7 @@ export const V7 = {
    * again) as Back slides the Community page in kept the card's own map from drawing for 120-170 ms on the simulator.
    */
   settleMs: 900,
-  /** The UI thread's step with the map, taking turns move by move (v7Lock): the frame after the map's, the same one, every frame. */
+  /** The UI thread's step with the map, taking turns move by move (v7Lock; admins, everyone else the first): the frame after the map's, the same one, every frame. */
   lockSlots: [1, 0, -1],
 };
 
@@ -212,11 +212,13 @@ export const v7Ui = makeMutable({ n: 0, gap: 0, last: 0, first: -1, at: 0, gaps:
  * clock, from the page's 'v7tick'), the UI thread moves the page only on every other frame, on `slot` 0 (the same frame
  * as the map) or 1 (the one after), each time to where the map's last frame put it; -1: every frame, as before. A phone
  * drawing the app at 60 moves it every frame either way. Which slot matches his phone is not known yet: the moves take
- * turns (V7.lockSlots) and each timing row says which it was ("lock0", "lock1", "lockOff").
+ * turns (V7.lockSlots) and each timing row says which it was ("lock0", "lock1", "lockOff"). The turns are the owner's test,
+ * so admins' only: everyone else (the zoom is theirs since Dec 14) always gets the first, the one his first zoom after
+ * opening the app has.
  */
 export const v7Lock = makeMutable({ at: 0, slot: -1, last: 0 });
 let lockTurn = 0;
-export function v7NextLock(): number { const s = V7.lockSlots[lockTurn % V7.lockSlots.length]; lockTurn += 1; return s; }
+export function v7NextLock(admin: boolean): number { if (!admin) return V7.lockSlots[0]; const s = V7.lockSlots[lockTurn % V7.lockSlots.length]; lockTurn += 1; return s; }
 
 /* ------------------------------------------------- what the card hands the layer */
 

@@ -5,6 +5,7 @@ import { router, usePathname } from 'expo-router';
 import type { HitRequest, ID } from '@/data/types';
 import { tennisFlags, type TennisFlags } from '@/features/activity/flags';
 import { pickSource } from '@/features/activity/recent';
+import { cutShort, sessionMinutes } from '@/features/activity/sessionLength';
 import { duration } from '@/lib/format';
 import { useFeedSwiped } from '@/features/feed/firstSwipe';
 import { useOpenSettled } from '@/features/feed/warmup';
@@ -131,6 +132,8 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
       keepHitPrefill(prefill);
       // Your tracker's copy of the same game, waiting to be logged: that is the one logged, filled in from the hit.
       const tracked = trackerFor(first, { me: currentUserId, activities: detectedActivities, flags });
+      // One that logged itself, with a length you set since: that length, and none of the recording's numbers while it is shorter.
+      const log = tracked ? sessions.find((s) => s.id === tracked.sessionId) : undefined;
       const params = tracked ? { activity: tracked.id, hit: first.id } : { hit: first.id };
       // With your tracker's copy, the composer (post it, or just log it); without, the log sheet.
       const open = () => router.push({ pathname: tracked ? '/compose' : '/log-session', params });
@@ -146,7 +149,7 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
         // said (the two arrive together, and this one takes its place): the
         // session's mark and its numbers, yours alone.
         ...(tracked
-          ? { glyph: 'session' as const, body: [duration(tracked.minutes), tracked.maxHr ? `${tracked.maxHr} max bpm` : null, pickSource({ type: 'tracker', activity: tracked })].filter(Boolean).join(' · ') }
+          ? { glyph: 'session' as const, body: [duration(sessionMinutes(tracked, log)), tracked.maxHr && !cutShort(log, tracked.minutes) ? `${tracked.maxHr} max bpm` : null, pickSource({ type: 'tracker', activity: tracked })].filter(Boolean).join(' · ') }
           : { icon: 'hit' as const, ...(prefill.who && place ? { body: place } : {}) }),
         href: tracked ? `/compose?activity=${tracked.id}&hit=${first.id}` : `/log-session?hit=${first.id}`,
         action: { label: 'Log it', onPress: open },

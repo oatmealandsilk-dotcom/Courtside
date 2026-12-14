@@ -188,9 +188,9 @@ export default function YourSessions() {
   // page, enough to fill the screen (FIRST_ROWS), and the rest once it has slid in, as background
   // work, below the first screen; the foot of the page (Show earlier weeks, the hint, Past
   // workouts) waits with them, so nothing is seen moving down.
-  // That wait is the quicker press feel's (pressV2: admins first): on a tall phone the rows after
-  // the first ten could be seen coming in, so everyone else gets every week with the page.
-  const arrived = useArrived(usePressV2());
+  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait
+  // for: every week comes with the page there, as before.
+  const arrived = useArrived(usePressV2() && Platform.OS !== 'web');
   const firstWeeks = useMemo(() => {
     let rows = 0;
     let n = 0;

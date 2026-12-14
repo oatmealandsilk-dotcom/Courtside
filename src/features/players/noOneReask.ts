@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import type { MapVisibility, User } from '@/data/types';
 import { checkInZoomOn } from '@/features/players/checkInZoom';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 import { saidYes } from '@/features/players/mapPrivacy';
 import { UTH_TIP_FOR_EVERYONE } from '@/features/players/upToHitTip';
 
@@ -25,12 +26,18 @@ import { UTH_TIP_FOR_EVERYONE } from '@/features/players/upToHitTip';
  *  - Kept per account on this device.
  *
  * Admins first: for everyone by setting NO_ONE_REASK_FOR_EVERYONE (or UTH_TIP_FOR_EVERYONE) to true.
+ * Silent for everyone, admins too, while nobody is shown on any map (below).
  */
 export const NO_ONE_REASK_FOR_EVERYONE = false;
 
-/** Whether the re-ask may show for this person at all (the pill it hangs from is theirs too). */
+/**
+ * Whether the re-ask may show for this person at all (the pill it hangs from is theirs too).
+ * Never while mapPeople is 'off' (Apple 5.1.2(i)): its words promise friends on a map that shows no one. Until Dec 14 only
+ * the zoom being admins' kept it from everyone else (the tip was already theirs). It comes back by itself with mapPeople
+ * 'on', its days of use counted from then.
+ */
 export const noOneReaskOn = (me: User | null | undefined): boolean =>
-  checkInZoomOn(me) && (NO_ONE_REASK_FOR_EVERYONE || UTH_TIP_FOR_EVERYONE || !!me?.isAdmin);
+  mapPeopleOn && checkInZoomOn(me) && (NO_ONE_REASK_FOR_EVERYONE || UTH_TIP_FOR_EVERYONE || !!me?.isAdmin);
 
 const DAY_MS = 86_400_000;
 /** Days of use (since saying no) before the first ask. */

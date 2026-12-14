@@ -38,13 +38,11 @@ let known: { userId: string; stats: AffiliateStats | null } | null = null;
  * hit with?" and offers Later; from Settings → Invites and anywhere else it
  * is simply "Invite friends".
  *
- * Below, the people who joined through you, in one list: who has counted
- * (migration 85) first, with a quiet check, then the rest, newest first
- * within each. The invite partners are paid for each one that counts (by
- * hand, Admin → Invites) and look for this here (Oct 4–5), so "Counted · N"
- * sits over the list. The rest say only "Not counted yet": what step someone
- * else still has to take (confirm their email, come back) is theirs, not
- * shown. No money is shown either, so nobody is promised a dollar.
+ * Below, the people who joined through you, in one list, newest first, under
+ * "Joined · N". Who has counted (migration 85) is the paid invite partners'
+ * business, and only their own page below says it (owner, Dec 14: "Hide
+ * 'Counted' on the Invite page for regular players?" Yes). No money is shown
+ * here either, so nobody is promised a dollar.
  *
  * The sheet fits its contents once both the count and the list are in, so
  * it never first fits a short page and then has to grow (Oct 6).
@@ -61,8 +59,9 @@ let known: { userId: string; stats: AffiliateStats | null } | null = null;
  * page asks the server first and shows nothing below the title until it
  * knows which page to show (never longer than WAIT_MS; the plain page then,
  * and the dashboard should the answer come after). The answer is kept for
- * the next time the page opens while the app is open. Everyone else, and
- * everyone before migration 147 runs, gets the plain page, unchanged.
+ * the next time the page opens while the app is open, and an affiliate whose
+ * next ask goes unanswered keeps their page: no other says who counted.
+ * Everyone else, and everyone before migration 147 runs, gets the plain page.
  */
 export default function Invite() {
   const styles = useThemedStyles(styleDefinitions);
@@ -90,6 +89,7 @@ export default function Invite() {
       actions.fetchMyInvitees().then((list) => { if (on) setPeople(list); }),
       onboarding ? null : actions.fetchMyAffiliate().then(
         (stats) => { known = { userId, stats }; if (on) setAffiliate(stats); },
+        // Could not ask: someone already known to be an affiliate stays one.
         () => { if (on) setAffiliate((was) => (was === undefined ? null : was)); },
       ),
     ]).then(() => { if (on) setLoaded(true); });
@@ -128,9 +128,9 @@ export default function Invite() {
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1600);
   };
-  // Counted first, then the rest; newest first within each.
-  const list = useMemo(() => [...(people ?? [])].sort((a, b) => Number(!!b.countedAt) - Number(!!a.countedAt) || time(b.joinedAt) - time(a.joinedAt)), [people]);
-  const counted = list.filter((p) => p.countedAt).length;
+  // Newest first. An affiliate's own page has the ones who counted on top.
+  const countedFirst = mode === 'affiliate';
+  const list = useMemo(() => [...(people ?? [])].sort((a, b) => (countedFirst ? Number(!!b.countedAt) - Number(!!a.countedAt) : 0) || time(b.joinedAt) - time(a.joinedAt)), [people, countedFirst]);
   const count = list.length || joined || 0;
   const tools = Platform.OS !== 'web' || !friendsOnly ? (
     <>
@@ -198,31 +198,17 @@ export default function Invite() {
           {tools ? <View style={styles.more}>{tools}</View> : null}
           {list.length > 0 ? (
             <View style={styles.people}>
-              <View style={styles.groupRow}>
-                <Text style={styles.groupLabel}>{`Joined · ${list.length}`}</Text>
-                <View style={styles.groupCounted} accessible accessibilityLabel={`${counted} counted`}>
-                  {counted ? <Ionicons name="checkmark-circle" size={15} color={colors.brand} /> : null}
-                  <Text style={styles.groupLabel}>{`Counted · ${counted}`}</Text>
-                </View>
-              </View>
+              <Text style={styles.groupLabel}>{`Joined · ${list.length}`}</Text>
               {list.map((p) => {
                 const name = p.name || `@${p.handle}`;
                 return (
-                  <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${name}, ${p.countedAt ? 'counted' : 'not counted yet'}. Open profile`} onPress={() => open(p.id)} style={({ pressed }) => [styles.person, pressed && { opacity: PRESS_DIM }]}>
+                  <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={({ pressed }) => [styles.person, pressed && { opacity: PRESS_DIM }]}>
                     <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
                     <View style={styles.personText}>
                       <Text style={styles.personName} numberOfLines={1}>{name}</Text>
                       {/* The date first: on a small phone a long handle gives way, never the date. */}
                       <Text style={styles.personNote} numberOfLines={1}>{joinedOn(p.joinedAt)}{p.name ? ` · @${p.handle}` : ''}</Text>
                     </View>
-                    {p.countedAt ? (
-                      <View style={styles.status}>
-                        <Ionicons name="checkmark-circle" size={16} color={colors.brand} />
-                        <Text style={styles.countedText}>Counted</Text>
-                      </View>
-                    ) : (
-                      <Text style={styles.waitingText}>Not counted yet</Text>
-                    )}
                   </Pressable>
                 );
               })}
@@ -259,20 +245,11 @@ const styleDefinitions = StyleSheet.create({
   posterText: { ...typography.bodyStrong, color: colors.text, flex: 1 },
   count: { ...typography.small, color: colors.textFaint, textAlign: 'center', paddingVertical: spacing.sm },
   people: { paddingTop: spacing.xs },
-  // "Joined · 4" and, at the far end, "Counted · 2": the number the invite partners look for.
-  groupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.xs },
-  groupLabel: { ...typography.smallStrong, color: colors.textMuted },
-  groupCounted: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  groupLabel: { ...typography.smallStrong, color: colors.textMuted, marginBottom: spacing.xs },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: 6 },
   personText: { flex: 1, minWidth: 0 },
   personName: { ...typography.bodyStrong, color: colors.text },
   personNote: { ...typography.small, color: colors.textMuted },
-  // At the row's far end, lined up down the list: a quiet check for each one that counted. The
-  // check carries the court's colour; the word is in the text colour, which reads at 4.5:1 on
-  // every court (Melbourne's blue falls short for small words).
-  status: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  countedText: { ...typography.smallStrong, color: colors.text },
-  waitingText: { ...typography.small, color: colors.textFaint },
   later: { alignSelf: 'center', minHeight: 44, minWidth: 88, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   laterText: { ...typography.smallStrong, color: colors.textMuted },
 });
