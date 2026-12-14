@@ -14,8 +14,10 @@ import { cleanZones } from './zones';
  * recording. Beside a shorter length they would say something that isn't so
  * (a whole evening's calories in an hour), so they are not shown there, and
  * none is ever worked out or guessed. Put back to the recording's length,
- * or longer, they are back. The server does the same to the post
- * (put_session_with); this is what shows straight away, and before posting.
+ * or longer, they are back, however old the session is: the server deletes a
+ * recording after 30 days, so a post keeps its own put by meanwhile (`whole`).
+ * The server does the same to the post (put_session_with); this is what shows
+ * straight away, and before posting.
  */
 
 type Length = Pick<PracticeSession, 'minutes' | 'autoLogged' | 'trackerMinutes'>;
@@ -50,15 +52,18 @@ export function withLength<S extends Length>(s: S, minutes: number, recorded?: n
 
 /**
  * A post of that session with its new length, as shown straight away: the
- * recording's numbers off while it is shorter, and back on from the
- * tracker's session (`a`, while this phone holds it) once it is not. The list
- * of what the player shares never changes here.
+ * recording's numbers put by (`whole`) while it is shorter, and back on once
+ * it is not, from the tracker's session (`a`, while this phone holds it) or
+ * else from where they were put by. The list of what the player shares never
+ * changes here.
  */
 export function statsWithLength(s: SessionDetail, log: Length, a?: DetectedActivity): SessionDetail {
-  const next: SessionDetail = { ...s, minutes: log.minutes };
-  if (cutShort(log, a?.minutes)) {
-    const { maxHr: _max, avgHr: _avg, zones: _zones, strain: _strain, kcal: _kcal, ...rest } = next;
-    return rest;
+  const { whole, ...rest } = s;
+  const next: SessionDetail = { ...rest, ...whole, minutes: log.minutes };
+  if (s.activityId && cutShort(log, a?.minutes)) {
+    const { maxHr, avgHr, zones, strain, kcal, ...cut } = next;
+    const put = { maxHr, avgHr, zones, strain, kcal };
+    return { ...cut, whole: Object.fromEntries(Object.entries(put).filter(([, v]) => v != null)) };
   }
   return a && Array.isArray(s.share) ? reshare(next, postShare(s), a) : next;
 }

@@ -529,6 +529,13 @@ export interface SessionDetail {
    * server (migrations 65 and 72); "Zones 4–5" is zones[3] + zones[4].
    */
   zones?: number[];
+  /**
+   * Only on a tracker's post whose session is set shorter than the recording
+   * (Dec 14, migration 220): the recording's numbers that were on it, put by
+   * until the length is back, and shown nowhere. Written by the server;
+   * being there at all says the post was cut short (sessionLength.ts).
+   */
+  whole?: Pick<SessionDetail, 'maxHr' | 'avgHr' | 'zones' | 'strain' | 'kcal'>;
   /** The day it was played, 'YYYY-MM-DD', date only: never the start time. */
   day?: string;
 }

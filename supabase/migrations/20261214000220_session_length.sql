@@ -7,9 +7,9 @@
 -- piece. It is all-or-nothing: if a check below fails it stops, and nothing at
 -- all changes. Safe to run more than once. Undo: the last part of this file.
 --
--- NOT TRIED ON A DATABASE YET: there was none to try it on where it was
--- written. Rehearse it first (part 9, (d)): one paste that runs all of this on
--- one real session and then takes every bit of it back by itself.
+-- NOT TRIED ON THE REAL DATABASE YET, only on an empty copy built from this
+-- folder's files (Dec 14). Rehearse it first (part 9, (d)): one paste that runs
+-- all of this on one real session and then takes every bit of it back by itself.
 --
 -- Ship order: any. The app works the same before this runs: until a session's
 -- row says it can keep its length (the new column), the length of one that
@@ -33,7 +33,12 @@
 --      card included. A tracker's heart rate, zones, Strain and calories are
 --      for its whole recording, so while the length is SHORTER than that they
 --      come off the post (no number is ever worked out again or guessed).
---      Set back to the recording's length, or longer, they are back.
+--      Set back to the recording's length, or longer, they are back, however
+--      old the session is: the recording itself is deleted 30 days after it
+--      ended (migration 58), so the ones the player shares on the post are put
+--      by inside it meanwhile ("whole", which no page shows). Nobody can read
+--      more there than before: only people who can open that post, and only
+--      the numbers its player chose to share on it. They go with the post.
 --   5. A friend tagged in it is asked to confirm again, as they already are when
 --      the length of one logged by hand changes; when they say yes, the copy in
 --      their log (and their post of it) says the new length too.
@@ -70,7 +75,7 @@ begin
   end if;
   -- As live on Dec 14, or this file's own (run again).
   for f in select * from (values
-    ('put_session_with(jsonb,uuid)', '645dadf7bb32daccd8946c6173d7bb01', '091827f7d96066938205375a84ec89c2'),
+    ('put_session_with(jsonb,uuid)', '645dadf7bb32daccd8946c6173d7bb01', '20680629d146920ddb353565d24a4aff'),
     ('record_activity(uuid,text,text,jsonb,boolean)', 'be86a0c3b9b708784d420575f42cdd48', '8c66c20721db1b6a50674ea3a5dc6fc8'),
     ('replace_auto_log()', '0a214f57016f1731e7202588dc8d5fda', '9fc3e5392381893abaeca094935d1e5a'),
     ('respond_session_tag(uuid,boolean,boolean)', '974d2e708042ab226a5b7e4823ffebab', 'ee9d640671ac5b5b848bfd3c008d539f')
@@ -126,7 +131,7 @@ create trigger keep_tracker_minutes before insert or update of minutes, tracker_
   for each row execute function public.keep_tracker_minutes();
 
 -- ------------------------------------------------------------ 2. on the post
--- 154's, word for word but for the two places marked 220.
+-- 154's, word for word but for the places marked 220.
 CREATE OR REPLACE FUNCTION public.put_session_with(sess jsonb, author uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -144,9 +149,17 @@ declare
   v_share text[];
   v_whoop boolean;
   v_kept text;
+  v_short boolean := false; -- 220
+  v_rec int; -- 220
 begin
   if sess is null or jsonb_typeof(sess) <> 'object' then return sess; end if;
-  v_out := sess - 'with' - 'zones' - 'day' - 'distanceM';
+  -- A tracker's post already cut short (220, below): its numbers are read from
+  -- where they were put by, as if they had never left it.
+  if sess ? 'activityId' and jsonb_typeof(sess->'whole') = 'object' then
+    v_short := true;
+    sess := sess || (sess->'whole');
+  end if;
+  v_out := sess - 'with' - 'zones' - 'day' - 'distanceM' - 'whole';
   if v_out ? 'activityId' then
     select * into v_a from public.detected_activities where id::text = lower(v_out->>'activityId') and user_id = author;
   end if;
@@ -157,6 +170,8 @@ begin
     if v_ref is not null then select * into v_ps from public.practice_sessions where id = v_ref and user_id = author; end if;
   end if;
   v_ref := v_ps.id;
+  -- How long the recording is, once the player has set this session's length (220). Empty: nobody has.
+  v_rec := coalesce(v_ps.tracker_minutes, case when v_short and v_ref is not null then v_a.minutes end);
 
   if v_ref is not null then
     v_out := (v_out - 'won' - 'kind' - 'focus' - 'workout')
@@ -169,7 +184,7 @@ begin
       || case when v_ps.kind = 'match' and v_ps.won is not null then jsonb_build_object('won', v_ps.won) else '{}'::jsonb end
       || case when v_ps.kind = 'fitness' and v_ps.workout is not null then jsonb_build_object('workout', v_ps.workout) else '{}'::jsonb end
       -- The tracker's own time, unless the player has set this session's length (220): then theirs.
-      || case when v_out ? 'activityId' and v_ps.tracker_minutes is null then '{}'::jsonb else jsonb_build_object('minutes', v_ps.minutes) end;
+      || case when v_out ? 'activityId' and v_rec is null then '{}'::jsonb else jsonb_build_object('minutes', v_ps.minutes) end;
   elsif v_out ? 'activityId' then
     -- Not logged: a workout says what it was; tennis says "Tennis", as before.
     v_kept := case when v_a.id is not null then v_a.sport
@@ -264,14 +279,17 @@ begin
 
   -- Shorter than the tracker's recording, because the player set the length (220):
   -- its heart rate, zones, Strain and calories are for the whole recording, so
-  -- none of them goes beside the shorter time. The "share" list stays, so they
-  -- are back once the length is. Such a post whose session was deleted from the
-  -- log since keeps its time, and stays without them.
+  -- none of them goes beside the shorter time. They are put by in 'whole', which
+  -- no page shows: the recording is deleted after 30 days (58), and from then on
+  -- nothing else has them. Once the length is back they are read from there
+  -- (above). 'whole' being there at all says the post was cut short: one whose
+  -- session was deleted from the log since keeps its time and stays without
+  -- them, and as nothing can bring them back then, they are not kept either.
   if v_out ? 'activityId'
-     and (v_ps.tracker_minutes is not null and v_ps.minutes < least(v_ps.tracker_minutes, v_a.minutes)
-          or v_ref is null and v_a.id is not null and not (sess ?| array['avgHr', 'maxHr', 'zones', 'strain', 'kcal'])
-             and sess->>'minutes' ~ '^[0-9]{1,3}$' and (sess->>'minutes')::int < v_a.minutes) then
-    v_out := v_out - 'avgHr' - 'maxHr' - 'zones' - 'strain' - 'kcal';
+     and ((v_rec is not null and v_ps.minutes < least(v_rec, v_a.minutes)) or (v_rec is null and v_short)) then
+    v_out := (v_out - 'avgHr' - 'maxHr' - 'zones' - 'strain' - 'kcal')
+      || jsonb_build_object('whole', case when v_ref is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object(
+           'avgHr', v_out->'avgHr', 'maxHr', v_out->'maxHr', 'zones', v_out->'zones', 'strain', v_out->'strain', 'kcal', v_out->'kcal')) end);
   end if;
 
   if v_ref is not null then
@@ -491,7 +509,7 @@ declare
 begin
   for f in select * from (values
     ('keep_tracker_minutes()', 'c996faa284cbb42a2552d7a8aaa0b26a'),
-    ('put_session_with(jsonb,uuid)', '091827f7d96066938205375a84ec89c2'),
+    ('put_session_with(jsonb,uuid)', '20680629d146920ddb353565d24a4aff'),
     ('record_activity(uuid,text,text,jsonb,boolean)', '8c66c20721db1b6a50674ea3a5dc6fc8'),
     ('replace_auto_log()', '9fc3e5392381893abaeca094935d1e5a'),
     ('respond_session_tag(uuid,boolean,boolean)', 'ee9d640671ac5b5b848bfd3c008d539f')
@@ -603,11 +621,24 @@ commit;
 --   -- 5. Put back to the recording's own length: the card has its numbers again.
 --   update public.practice_sessions set day = s.day, minutes = d.minutes where id = s.id;
 --   select q.session into v_now from public.posts q where q.id = v_post;
---   if (v_now->>'minutes')::int <> d.minutes or not (v_now ? 'kcal') then
+--   if (v_now->>'minutes')::int <> d.minutes or not (v_now ? 'kcal') or v_now ? 'whole' then
 --     raise exception 'REHEARSAL FAILED at 5: % was %. Nothing was kept.', v_now, v_was;
 --   end if;
 --
---   raise exception 'REHEARSAL WENT WELL: all five steps. Nothing was kept.';
+--   -- 6. A month on, its recording is gone: set to 20 minutes and put back, the card still has its numbers.
+--   delete from public.detected_activities where id = d.id;
+--   update public.practice_sessions set day = s.day, minutes = 20 where id = s.id;
+--   select q.session into v_now from public.posts q where q.id = v_post;
+--   if (v_now->>'minutes')::int <> 20 or (v_now ?| array['avgHr', 'maxHr', 'zones', 'strain', 'kcal']) then
+--     raise exception 'REHEARSAL FAILED at 6: %. Nothing was kept.', v_now;
+--   end if;
+--   update public.practice_sessions set day = s.day, minutes = d.minutes where id = s.id;
+--   select q.session into v_now from public.posts q where q.id = v_post;
+--   if (v_now->>'minutes')::int <> d.minutes or v_now->'kcal' is distinct from v_was->'kcal' or v_now->'maxHr' is distinct from v_was->'maxHr' then
+--     raise exception 'REHEARSAL FAILED at 6, put back: % was %. Nothing was kept.', v_now, v_was;
+--   end if;
+--
+--   raise exception 'REHEARSAL WENT WELL: all six steps. Nothing was kept.';
 -- end $$;
 
 -- ------------------------------------------------------------------ 10. UNDO
@@ -615,7 +646,9 @@ commit;
 -- piece. All-or-nothing; safe to run more than once. Lengths already set stay
 -- as their players set them (their totals do not jump); what goes is the memory of
 -- how long each recording was, so those posts get their tracker's numbers back
--- the next time something on them changes. The app goes back to not offering it.
+-- the next time something on them changes, while the recording is still there.
+-- What 220 put by in older posts ("whole") stays in them, unseen: run 220 again
+-- and a length put back brings it back. The app goes back to not offering it.
 --
 -- UNDO 220 starts here: copy from the line under this one's "/*" to the line above the "*/".
 /*
@@ -626,7 +659,7 @@ declare
   f record;
 begin
   for f in select * from (values
-    ('put_session_with(jsonb,uuid)', '091827f7d96066938205375a84ec89c2', '645dadf7bb32daccd8946c6173d7bb01'),
+    ('put_session_with(jsonb,uuid)', '20680629d146920ddb353565d24a4aff', '645dadf7bb32daccd8946c6173d7bb01'),
     ('record_activity(uuid,text,text,jsonb,boolean)', '8c66c20721db1b6a50674ea3a5dc6fc8', 'be86a0c3b9b708784d420575f42cdd48'),
     ('replace_auto_log()', '9fc3e5392381893abaeca094935d1e5a', '0a214f57016f1731e7202588dc8d5fda'),
     ('respond_session_tag(uuid,boolean,boolean)', 'ee9d640671ac5b5b848bfd3c008d539f', '974d2e708042ab226a5b7e4823ffebab')

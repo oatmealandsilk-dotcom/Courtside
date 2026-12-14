@@ -1268,6 +1268,13 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    */
   fetchActivity: (id: ID) => Promise<DetectedActivity | null>;
   /**
+   * What your post of one of your sessions says: the post held here, or read
+   * from the server for one too old to be (the session's Edit page). Not
+   * added to your posts, so an old one never turns up in the feed for it.
+   * Null when there is none.
+   */
+  sessionPostStats: (sessionId: ID) => Promise<SessionDetail | null>;
+  /**
    * Looks for new tennis sessions and (Oct 5) other workouts (Apple Health
    * on this phone, WHOOP on the server) when the app opens, while it is open
    * and when it comes back, and says so when one is found. Does nothing
@@ -10705,6 +10712,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchActivity(me!, id).catch(() => null);
   }, []);
 
+  const sessionPostStats = useCallback(async (sessionId: ID): Promise<SessionDetail | null> => {
+    const me = stateRef.current.currentUserId;
+    const held = stateRef.current.posts.find((p) => p.authorId === me && p.session?.sessionId === sessionId)?.session;
+    if (held || !live(me, sessionId)) return held ?? null;
+    return remote.fetchSessionPostStats(me!, sessionId).catch(() => null);
+  }, []);
+
   const dismissActivity = useCallback((id: ID) => {
     const before = stateRef.current;
     const me = before.currentUserId;
@@ -11096,6 +11110,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       syncHealth,
       refreshActivities,
       fetchActivity,
+      sessionPostStats,
       checkForActivities,
       dismissActivity,
       pastWorkouts,
@@ -11356,6 +11371,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       syncHealth,
       refreshActivities,
       fetchActivity,
+      sessionPostStats,
       checkForActivities,
       dismissActivity,
       pastWorkouts,

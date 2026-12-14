@@ -31,7 +31,7 @@ import { hitPrefill, prefillFor } from '@/features/hits/followUp';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { localDay } from '@/features/practice/stats';
-import type { DetectedActivity, ID, PracticeSession, SessionPlayer, SessionTagStatus } from '@/data/types';
+import type { DetectedActivity, ID, PracticeSession, SessionDetail, SessionPlayer, SessionTagStatus } from '@/data/types';
 import { confirm } from '@/lib/confirm';
 import { duration } from '@/lib/format';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
@@ -334,7 +334,18 @@ function LogSession() {
   const recording = editing?.activityId ? detectedActivities.find((x) => x.id === editing.activityId && x.userId === currentUserId) : undefined;
   const recorded = canSetLength(editing) ? recording?.minutes ?? editing?.trackerMinutes ?? editing?.minutes : undefined;
   const shortened = !!editing && recorded != null && editMinutes != null && cutShort(withLength(editing, editMinutes, recorded), recorded);
-  const lengthNote = shortened ? wholeLine(recording ?? posts.find((p) => p.authorId === currentUserId && p.session?.sessionId === editing.id)?.session, recorded) : undefined;
+  // Without the recording here, the numbers on its post (put by there once it is set shorter). A post too old to be here is asked for.
+  const heldStats = recorded != null && !recording ? posts.find((p) => p.authorId === currentUserId && p.session?.sessionId === editing?.id)?.session : undefined;
+  const [olderStats, setOlderStats] = useState<SessionDetail | null>(null);
+  const askStats = recorded != null && !recording && !heldStats ? editing?.id : undefined;
+  useEffect(() => {
+    if (!askStats) return undefined;
+    let on = true;
+    void actions.sessionPostStats(askStats).then((got) => { if (on) setOlderStats(got); });
+    return () => { on = false; };
+  }, [askStats]); // eslint-disable-line react-hooks/exhaustive-deps
+  const postStats = heldStats ?? olderStats;
+  const lengthNote = shortened ? wholeLine(recording ?? (postStats ? { ...postStats, ...postStats.whole } : undefined), recorded) : undefined;
   // Folding away, it keeps its words until it is gone.
   const noteShown = useRef<string | undefined>(undefined);
   if (lengthNote) noteShown.current = lengthNote;

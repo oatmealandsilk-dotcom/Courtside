@@ -3663,6 +3663,16 @@ export const remote = {
     if (error) { fail('your session posts')(error); return null; }
     return toPostsHeld(data as FullPostRow[]);
   },
+  /**
+   * What your own post of one of your sessions says, however old (its Edit
+   * page, Dec 14): the newest, as yours is later than the server's own card.
+   * Null when there is none or it could not be read.
+   */
+  async fetchSessionPostStats(me: ID, sessionId: ID): Promise<NonNullable<Post['session']> | null> {
+    const { data, error } = await need().from('posts').select('session').eq('author_id', me).eq('session->>sessionId', sessionId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (error || !data) return null;
+    return trustedSession((data as { session: Post['session'] | null }).session) ?? null;
+  },
 
   /**
    * Sessions posted to everyone in the last three weeks, newest first (any
