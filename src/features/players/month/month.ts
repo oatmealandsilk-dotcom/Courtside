@@ -75,12 +75,16 @@ export interface DayCounts {
   practices: number;
   /** Matches nobody won: stopped by rain, or logged without a result. Never called a practice. */
   open: number;
+  /** Everything off court: the gym, a run. */
+  gym: number;
 }
 
 export function countDays(things: Map<string, DayThings>, days: string[]): DayCounts {
-  const n: DayCounts = { days: 0, won: 0, lost: 0, practices: 0, open: 0 };
+  const n: DayCounts = { days: 0, won: 0, lost: 0, practices: 0, open: 0, gym: 0 };
   for (const day of days) {
-    const court = (things.get(day)?.sessions ?? []).filter((s) => s.kind !== 'fitness');
+    const all = things.get(day)?.sessions ?? [];
+    const court = all.filter((s) => s.kind !== 'fitness');
+    n.gym += all.length - court.length;
     if (court.length) n.days += 1;
     for (const s of court) {
       if (s.kind !== 'match') n.practices += 1;

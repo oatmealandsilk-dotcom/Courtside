@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { TileCover } from '@/components/TileCover';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import type { DayLook } from '@/features/players/month/month';
+import type { KeyMark } from '@/features/players/month/words';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
@@ -55,7 +56,7 @@ export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, tuc
       {chosen ? <View style={[styles.tile, { backgroundColor: tones.tile }]} /> : null}
       {v.look === 'won' ? <View style={[styles.full, { backgroundColor: tones.won }]} />
         : v.look === 'lost' ? <View style={[styles.full, styles.lost, { borderColor: tones.lost }]} />
-        : v.look ? <View style={[styles.inner, { backgroundColor: v.look === 'gym' ? tones.gym : chosen ? tones.courtOn : tones.court }]} /> : null}
+        : v.look ? <View style={[styles.inner, { backgroundColor: v.look === 'gym' ? (chosen ? tones.gymOn : tones.gym) : chosen ? tones.courtOn : tones.court }]} /> : null}
       {add ? (
         <>
           <Text maxFontSizeMultiplier={GROW} style={[styles.over, styles.today, { color: ink }]}>Today</Text>
@@ -103,12 +104,13 @@ export function NoDay() {
 }
 
 /** The mark beside a count ("3 won"): the calendar's own, small. */
-export function KeyDot({ mark, tones }: { mark: 'won' | 'lost' | 'court'; tones: MonthTones }) {
+export function KeyDot({ mark, tones }: { mark: KeyMark; tones: MonthTones }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View
       style={[styles.keyDot, mark === 'won' ? { backgroundColor: tones.won }
         : mark === 'lost' ? { borderWidth: 2, borderColor: tones.lost }
+        : mark === 'gym' ? { backgroundColor: tones.gymOn }
         : { backgroundColor: tones.courtDot, borderWidth: 1, borderColor: tones.courtEdge }]}
     />
   );

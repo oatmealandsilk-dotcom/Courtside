@@ -22,8 +22,9 @@ export interface MonthTones {
   /** The key's pale dot, and its edge. */
   courtDot: string;
   courtEdge: string;
-  /** The gym. */
+  /** The gym, and the same under the chosen day. */
   gym: string;
+  gymOn: string;
   /** Days to come. */
   next: string;
   /** The tile under the chosen day. */
@@ -61,6 +62,7 @@ function tones(): MonthTones {
     courtEdge: mixHex(colors.brandDim, colors.brand, 0.37),
     // The page's own ink, faintly: London's and Paris's own second shade would read as one more time on court.
     gym: mixHex(colors.bg, colors.text, pageIsDark() ? 0.12 : 0.065),
+    gymOn: mixHex(colors.bg, colors.text, pageIsDark() ? 0.22 : 0.17),
     next: reading(mixHex(colors.textFaint, colors.bg, 0.09), colors.bg),
     tile,
     link: reading(colors.brand, colors.bg),

@@ -29,7 +29,7 @@ export function monthName(key: string, today: string): string {
 /** "10 days on court", "1 day on court"; with none to count, no number at all. */
 export const daysTitle = (c: DayCounts) => (c.days ? `${n(c.days, 'day')} on court` : 'Your days on court');
 
-export type KeyMark = 'won' | 'lost' | 'court';
+export type KeyMark = 'won' | 'lost' | 'court' | 'gym';
 /** The line under the title: what the weeks hold, each part with its mark, whatever is none left out. */
 export interface KeyPart { mark?: KeyMark; text: string }
 const SPAN: Record<number, string> = { 2: 'Last two weeks', 3: 'Last three weeks', 4: 'Last four weeks' };
@@ -45,7 +45,10 @@ export function countParts(c: DayCounts): KeyPart[] {
 export function keyParts(c: DayCounts, weeks: number, lastDay: string | undefined, today: string): KeyPart[] {
   if (!c.days) {
     // Back after a break: when it was, never "0 days".
-    return [{ text: lastDay ? `You last played ${date(lastDay).toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...(lastDay.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}` : 'The days you play fill in here.' }];
+    // Only the gym in these weeks: the line says what its grey marks are, instead of reading as if nothing counted.
+    const gym: KeyPart[] = c.gym ? [{ mark: 'gym', text: n(c.gym, 'workout') }] : [];
+    if (!lastDay && gym.length) return [{ text: SPAN[weeks] ?? SPAN[WEEKS_SHOWN] }, ...gym];
+    return [{ text: lastDay ? `You last played ${date(lastDay).toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...(lastDay.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}` : 'The days you play fill in here.' }, ...gym];
   }
   // A first day or two: what the page is for says more than a count of one.
   if (weeks < WEEKS_SHOWN && c.days === 1) return [{ text: 'The days you play fill in here.' }];

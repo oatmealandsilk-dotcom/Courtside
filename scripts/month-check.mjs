@@ -77,7 +77,7 @@ check('a match says more than a practice, a practice more than the gym', () => {
 check('a match stopped by rain is nobody’s win', () => {
   const s = ses('2026-12-13', 'match', { sets: [[6, 4], [2, 3]], ended: { how: 'stopped' } });
   assert.equal(month.lookOf(things([s]).get('2026-12-13')), 'court');
-  assert.deepEqual(month.countDays(things([s]), ['2026-12-13']), { days: 1, won: 0, lost: 0, practices: 0, open: 1 });
+  assert.deepEqual(month.countDays(things([s]), ['2026-12-13']), { days: 1, won: 0, lost: 0, practices: 0, open: 1, gym: 0 });
 });
 check('something waiting marks the day and looks like nothing logged', () => {
   const d = things([], [tag('2026-12-12')], [tracked('2026-12-11')]);

@@ -77,7 +77,7 @@ export function AllDays({ user, asked, offsetY }: { user: User; asked?: string; 
 
 /** "12 days, 3 won, 2 lost"; a month with no tennis in it says so. */
 function summary({ counts }: Month): KeyPart[] {
-  if (!counts.days) return [{ text: 'No days on court' }];
+  if (!counts.days) return [{ text: 'No days on court' }, ...(counts.gym ? [{ mark: 'gym' as const, text: `${counts.gym} ${counts.gym === 1 ? 'workout' : 'workouts'}` }] : [])];
   return [{ text: `${counts.days} ${counts.days === 1 ? 'day' : 'days'}` }, ...countParts(counts).filter((p) => p.mark !== 'court')];
 }
 
