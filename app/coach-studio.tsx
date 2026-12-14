@@ -14,6 +14,7 @@ import { BookingsPanel } from './coach-bookings';
 import { QuestionsPanel } from './coach-inbox';
 import type { CoachService, CoachSpecialty } from '@/data/types';
 import { confirm } from '@/lib/confirm';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { money } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
@@ -126,10 +127,13 @@ export default function CoachStudio() {
     return () => { focusChecked.current = false; };
   }, [waitingOnStripe, cameBack, actions]));
 
+  // Pulling down brings new questions and bookings; what is being typed on the page is left alone.
+  const refresh = isDesktopBrowser() ? undefined : actions.refresh;
+
   if (!coach) {
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
-      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} fill={noBoxes(45) && !loading}>
+      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} onRefresh={refresh} fill={noBoxes(45) && !loading}>
         {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : noBoxes(45) ? (
           // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
@@ -269,7 +273,7 @@ export default function CoachStudio() {
   ) : null;
 
   return (
-    <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef}>
+    <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} onRefresh={refresh}>
       {/* The green pill slides to the tab tapped (Oct 22 sweep), as Profile's and Community's do. */}
       <SegmentedControl
         slide

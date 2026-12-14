@@ -7,6 +7,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { colors, lift, radius, spacing, typography } from '@/theme';
@@ -14,8 +15,9 @@ import { corner } from '@/theme/look';
 
 /** For a coach: every open question, the ones with no reply yet at the top. */
 export default function CoachInbox() {
+  const { actions } = useApp();
   return (
-    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack()}>
+    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack()} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
       <QuestionsPanel />
     </Screen>
   );

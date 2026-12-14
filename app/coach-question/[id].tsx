@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
-import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -24,6 +24,7 @@ import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
 import type { CoachQuestion, CoachReply } from '@/data/types';
@@ -40,7 +41,7 @@ export default function CoachQuestionDetail() {
   const styles = useThemedStyles(styleDefinitions);
   // `at`: a coach's reply to open the page at (a reported one, from Reports): scrolled to and lit up.
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
-  const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, error, actions } = useApp();
+  const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, ready, remoteLoaded, error, actions } = useApp();
   const [draft, setDraft] = useState('');
   // What is in the box now, for an answer sent and then refused (see postAnswer).
   const latestDraft = useRef(draft);
@@ -50,7 +51,27 @@ export default function CoachQuestionDetail() {
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   // A link opened cold waits for the data before saying the question is gone;
   // a load that failed stops the wait, so it never spins for ever.
-  const loading = useStillLoading() && !error;
+  const stillLoading = useStillLoading() && !error;
+  // The app arrives with the newest questions and the replies they had then: opening one asks for it and its
+  // replies as they are now, and so does coming back to the app on it (an alert about an answer opens it here).
+  // Asked again once the account and its data are in, for a page opened cold from a link.
+  const loadCoachQuestion = actions.loadCoachQuestion;
+  const askFor = useCallback(() => loadCoachQuestion(String(id)).catch(() => undefined), [loadCoachQuestion, id]);
+  const round = `${currentUserId ?? ''}:${remoteLoaded ? 1 : 0}:${id}`;
+  const [looked, setLooked] = useState('');
+  useEffect(() => {
+    if (!ready) return undefined;
+    let here = true;
+    void askFor().then(() => { if (here) setLooked(round); });
+    return () => { here = false; };
+  }, [askFor, ready, round]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void askFor(); });
+    return () => sub.remove();
+  }, [askFor]);
+  const refresh = isDesktopBrowser() ? undefined : askFor;
+  // Not held yet is not gone: it waits for that answer too.
+  const loading = stillLoading || looked !== round;
   // What the page last showed, kept while it slides away after its own
   // delete, so it leaves as it was instead of flashing "gone" on the way out.
   const shown = useRef<{ question: CoachQuestion; replies: CoachReply[] } | null>(null);
@@ -72,7 +93,7 @@ export default function CoachQuestionDetail() {
   const view = found || leaving.current ? shown.current : null;
   if (!view) {
     return (
-      <Screen title="Question" compactTitle onBack={() => goBack()}>
+      <Screen title="Question" compactTitle onBack={() => goBack()} onRefresh={refresh}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
           : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." />}
@@ -153,6 +174,7 @@ export default function CoachQuestionDetail() {
       compactTitle
       onBack={() => goBack()}
       scrollRef={jump.scrollRef}
+      onRefresh={refresh}
       right={mine || signedIn ? (
         <Tappable accessibilityRole="button" accessibilityLabel="More options" onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.more}>
           <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
