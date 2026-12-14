@@ -13,9 +13,9 @@ export interface UnsentCoachQuestion { title: string; body: string; specialty: C
 let unsent: (UnsentCoachQuestion & { who?: ID }) | null = null;
 
 export function keepUnsentCoachQuestion(question: UnsentCoachQuestion, who?: ID) { unsent = { ...question, who }; }
-/** The kept question, for this account only (another account signed in on the phone never sees it). */
+/** The kept question, for this account only (another account on the phone, or a visitor with nobody signed in, never sees it). */
 export function peekUnsentCoachQuestion(me?: ID | null): UnsentCoachQuestion | null {
-  if (!unsent || (unsent.who && me && unsent.who !== me)) return null;
+  if (!unsent || (unsent.who && unsent.who !== me)) return null;
   return { title: unsent.title, body: unsent.body, specialty: unsent.specialty };
 }
 /** Ask a coach has opened with the kept question: it goes. Only this account's (the one peek showed): another
