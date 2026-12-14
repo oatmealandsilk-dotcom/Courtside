@@ -78,6 +78,42 @@ export function sheetOnTop(): boolean {
   return false;
 }
 
+/**
+ * Whether setup is what the page on show was opened from: down from the top page, a setup or sign-in page (the (auth)
+ * ones) comes before the tabs. Find friends from the last setup page, and the guidelines from "I agree", are ordinary
+ * pages over setup; the bottom bar must not offer the app from them before setup is done. It stops at the tabs, so a
+ * setup page left under the app never counts.
+ */
+export function openedFromSetup(): boolean {
+  try {
+    if (!rootNavigation?.isReady()) return false;
+    const look = (state: NavState | undefined, depth: number): boolean | null => {
+      if (!state?.routes || depth > 8) return null;
+      for (let i = state.index ?? state.routes.length - 1; i >= 0; i--) {
+        const route = state.routes[i];
+        if (route.name === '(tabs)') return false;
+        if (route.name === '(auth)') return true;
+        const inner = look(route.state as NavState | undefined, depth + 1);
+        if (inner !== null) return inner;
+      }
+      return null;
+    };
+    return look(rootNavigation.getRootState() as NavState | undefined, 0) ?? false;
+  } catch { /* Not up yet. */ }
+  return false;
+}
+
+/**
+ * Where the birthday page and the terms lead, for someone signing up: straight to what comes next (the terms, then the
+ * first setup question), without the logo screen playing again in between. Anyone else, and any doubt, goes by '/':
+ * only that page decides whether an account is set up, and it waits for the server to say (Oct 20).
+ */
+export function pageAfterGate({ known, agreed, setUp }: { known: boolean; agreed: boolean; setUp: boolean }): Href {
+  if (!known) return '/';
+  if (!agreed) return '/agree';
+  return setUp ? '/' : '/onboarding';
+}
+
 /** Calls `onChange` after each change of page, once the screens have redrawn for it; returns the way to stop. */
 export function onPageChange(onChange: () => void): () => void {
   return rootNavigation?.addListener?.('state', onChange) ?? (() => undefined);
