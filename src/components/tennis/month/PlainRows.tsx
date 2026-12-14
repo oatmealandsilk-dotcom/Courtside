@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { roughWidth } from '@/features/players/month/words';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -29,20 +30,25 @@ export function Hairline({ style }: { style?: { marginTop?: number } }) {
 }
 
 /**
- * A row that leads somewhere: "Health", "58% recovery". `end` is the part of the value that is never cut short
- * ("LA Metro Open" may be, ", in 26 days" may not). With larger text the value sits under the name.
+ * A row that leads somewhere: "Health", "58% recovery". `short` is said instead of a value too long for the row
+ * ("In 26 days" for "SoCal Winter Championships, in 26 days"), never half of one. With larger text the value sits
+ * under the name.
  */
-export function GoRow({ name, value, end = '', onPress, spoken }: { name: string; value?: string; end?: string; onPress: () => void; spoken?: string }) {
+export function GoRow({ name, value, short, onPress, spoken }: { name: string; value?: string; short?: string; onPress: () => void; spoken?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const large = useLargeText();
-  const words = value ? (
+  const { width, fontScale } = useWindowDimensions();
+  const scale = Math.min(Math.max(fontScale, 1), TextScale.CARD);
+  // What the row has left for the value: the page's sides, the arrow and the gaps off, and the name when it is beside it.
+  const room = width - spacing.lg * 2 - 12 - (large ? 8 : 16 + roughWidth(name, 16) * scale);
+  const said = value && short && roughWidth(value, 15) * scale > room ? short : value;
+  const words = said ? (
     <View style={[styles.value, large && styles.valueUnder]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.valueText, styles.shrink]}>{value}</Text>
-      {end ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.valueText, styles.whole]}>{end}</Text> : null}
+      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.valueText, styles.shrink]}>{said}</Text>
     </View>
   ) : null;
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={spoken ?? (value ? `${name}. ${value}${end}` : name)} onPress={onPress} style={({ pressed }) => [styles.go, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="link" accessibilityLabel={spoken ?? (value ? `${name}. ${value}` : name)} onPress={onPress} style={({ pressed }) => [styles.go, pressed && styles.pressed]}>
       {large ? (
         <View style={styles.stack}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{name}</Text>
@@ -105,8 +111,6 @@ export function Part({ title, children, first = false }: { title?: string; child
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
   shrink: { flexShrink: 1 },
-  // Said, because a browser shrinks words that a phone does not.
-  whole: { flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
   // Taller than its line on purpose, and giving the room back, so the header keeps its height.
   headerWord: { minHeight: 40, paddingLeft: 16, justifyContent: 'center', marginVertical: -10 },

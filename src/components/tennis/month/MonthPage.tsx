@@ -115,7 +115,7 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
       ) : null}
       <GoRow name="Health" value={healthKnown ? healthValue(healthHistory[0], integrations) : undefined} onPress={go('/health')} />
       <Hairline />
-      <GoRow name="Next tournament" value={waiting && !next ? undefined : trip.text} end={trip.end} onPress={next ? go('/tournaments') : go({ pathname: '/onboarding', params: { from: 'edit', step: '4' } })} />
+      <GoRow name="Next tournament" value={waiting && !next ? undefined : trip.text} short={trip.short} onPress={next ? go('/tournaments') : go({ pathname: '/onboarding', params: { from: 'edit', step: '4' } })} />
       <Hairline />
       <GoRow name="Goals" value={waiting && !user.profile.goals.length ? undefined : goalsValue(user.profile.goals)} onPress={user.profile.goals.length ? go('/goals') : go({ pathname: '/tennis-sheet', params: { kind: 'goal' } })} />
       <Hairline />

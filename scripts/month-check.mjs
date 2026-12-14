@@ -178,7 +178,7 @@ check('rows: yesterday’s recovery is fine, last week’s is not said', () => {
   assert.equal(words.healthValue({ date: '2026-12-07', recovery: 58, sleepHours: 6.1 }, whoop, now), 'WHOOP');
   assert.equal(words.healthValue({ date: '2026-12-15', recovery: 0, sleepHours: 6.1 }, whoop, now), '6h 6m of sleep');
   assert.equal(words.healthValue(undefined, [], now), 'Connect a tracker');
-  assert.deepEqual(words.tournamentValue({ name: 'LA Metro Open', startsAt: at('2027-01-09') }, now), { text: 'LA Metro Open', end: ', in 25 days' });
+  assert.deepEqual(words.tournamentValue({ name: 'LA Metro Open', startsAt: at('2027-01-09') }, now), { text: 'LA Metro Open, in 25 days', short: 'In 25 days' });
   assert.equal(words.goalsValue([{ done: true }, { done: false }]), '1 in progress');
   assert.equal(words.goalsValue([]), 'Set one');
   assert.equal(words.gearValue({ strings: ' RPM Blast ' }), 'RPM Blast');
