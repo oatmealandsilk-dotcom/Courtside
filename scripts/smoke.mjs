@@ -1648,7 +1648,7 @@ const STEPS = [
       await page.tap({ label: 'Ask a coach a question' });
       await page.waitFor({ label: 'Post to coaches', any: true });
     },
-    expect: [{ placeholder: 'Your question' }, { label: 'Add a clip' }],
+    expect: [{ placeholder: 'Ask a real coach, free' }, { label: 'Add a clip' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
   },
   {

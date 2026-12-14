@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -13,7 +13,7 @@ import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
-import { FIRST_HINT, hintOf } from '@/features/coaching/coachesFirst/askBox';
+import { hintOf } from '@/features/coaching/coachesFirst/askBox';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -134,8 +134,10 @@ export default function AskCoach() {
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight}px`;
   }, [title, web]);
-  /** The browser's version: keyframes on the compositor, forwards or backwards. */
-  const playWeb = (a: { x: number; y: number; w: number; h: number }, rw: number, rh: number, backwards: boolean, done: () => void) => {
+  /** How far the box's words travel to the question's line, in a browser: they leave for the line they become. */
+  const drop = useRef(0);
+  /** The browser's version: keyframes on the compositor, forwards or backwards. Hands back what it started. */
+  const playWeb = (a: { x: number; y: number; w: number; h: number }, rw: number, rh: number, backwards: boolean, done: () => void): (Animation | undefined)[] => {
     const sx = a.w / rw, sy = a.h / rh;
     // Only transform and opacity: the two things a browser animates on its
     // graphics layer, smooth even while the page underneath is still drawing.
@@ -146,10 +148,13 @@ export default function AskCoach() {
     if (card) card.style.transformOrigin = '0 0';
     const opts = (ms: number, delay = 0) => ({ duration: ms, delay, easing: backwards ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: 'both' as const });
     const run = card?.animate(backwards ? [big, small] : [small, big], opts(backwards ? 300 : 420));
-    el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : 190));
-    el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : 0));
-    el(veilRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 300 : 420));
+    const form = el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : 190));
+    const words = el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : 0));
+    const away = { transform: `translateY(${drop.current}px)` }, here = { transform: 'translateY(0px)' };
+    const path = drop.current ? el(ghostRef)?.animate(backwards ? [away, here] : [here, away], opts(backwards ? 300 : 420)) : undefined;
+    const veiled = el(veilRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 300 : 420));
     if (run) run.onfinish = done; else done();
+    return [run, form, words, path, veiled];
   };
   const onRootLayout = () => {
     if (!hero || placed) return;
@@ -159,15 +164,25 @@ export default function AskCoach() {
       start.value = a;
       setStartRect(a);
       setPlaced(true);
+      if (web) return; // the effect below
       // Two frames' grace, so the form finishes drawing before the growth starts.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         // Closed already: opening now would stop it closing, and it closes only once.
         if (closing.current) return;
-        if (web) playWeb(a, rw, rh, false, opened);
-        else grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(opened)(); });
+        grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(opened)(); });
       }));
     });
   };
+  // In a browser the growth is set up before the page is first drawn and held on its first frame, so the whole form
+  // never shows for a moment before it starts from the box; then the same two frames' grace.
+  useLayoutEffect(() => {
+    if (!web || !hero || !startRect) return;
+    const line = el(titleBox as unknown as React.RefObject<View | null>)?.getBoundingClientRect(), top = el(root)?.getBoundingClientRect().top ?? 0;
+    if (hint && line) drop.current = Math.round(line.top - top + line.height / 2 - (startRect.y + startRect.h / 2));
+    const parts = playWeb(startRect, home.value.w, home.value.h, false, opened);
+    parts.forEach((p) => p?.pause());
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!closing.current) parts.forEach((p) => p?.play()); }));
+  }, [startRect]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!hero) { const t = setTimeout(opened, 350); return () => clearTimeout(t); } }, [hero]);
   // The corners of the box it grows from: the new tab's field, or today's pill.
   const round = hint ? radius.md : 26;
@@ -307,7 +322,7 @@ export default function AskCoach() {
             value={title}
             onChangeText={setTitle}
             // The same words as the Coaching tab's box this page grows out of, so the hand-off reads as one box.
-            placeholder={box === 'first' ? FIRST_HINT : 'Your question'}
+            placeholder={hint ?? 'Your question'}
             placeholderTextColor={colors.textFaint}
             multiline
             // A browser's box starts one line tall (it grows with the words in the effect above).
