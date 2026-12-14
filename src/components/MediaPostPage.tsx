@@ -46,6 +46,7 @@ import { tagsNotInCaption } from '@/features/feed/tags';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { PhotoCarousel } from '@/components/PhotoCarousel';
 import { photosOf } from '@/features/compose/carousel';
+import { startPicture } from '@/features/feed/startPicture';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { LESS_AI_ROUND2 } from '@/theme/look';
@@ -339,7 +340,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
         onTouchCancel={() => lockPageSwipe(false)}
       >
         {post.videoUrl ? (
-          <PostVideo uri={post.videoUrl} poster={post.thumbnailUrl} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
+          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
         ) : photos.length > 1 && frameSize ? (
           // A carousel: swipe sideways through the photos. Each one taps the
           // way a single photo does: once for full screen, twice to like.

@@ -108,6 +108,7 @@ import { ActivitiesList, hasPicture } from '@/features/activity/feedLooks/Activi
 import { inActivitiesGallery, reachable, unfinishedClip, useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, PlainPage, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { startPicture } from '@/features/feed/startPicture';
 import { forced } from '@/features/noBoxes/demoForce';
 
 /** No boxes (features/noBoxes): For you's last pages (#4) and an empty group (#5) as plain words, no card, wash or tile. */
@@ -1820,7 +1821,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   const prefetchFrom = base;
   const prefetchKey = feed.slice(Math.max(0, prefetchFrom - WINDOW), prefetchFrom + AHEAD + 1).map((item) => {
     if (item.type === 'post') {
-      const uri = item.post.videoUrl ? (item.post.thumbnailUrl ?? item.post.imageUrl) : (item.post.imageUrl ?? item.post.thumbnailUrl);
+      const uri = item.post.videoUrl ? startPicture(item.post) : (item.post.imageUrl ?? item.post.thumbnailUrl);
       return uri ? `${item.post.videoUrl ? 'v' : 'p'}\t${item.post.id}\t${uri}\t${item.post.videoUrl ? '' : (item.post.imageUrls?.[1] ?? '')}` : '';
     }
     if (item.type === 'hit') {
@@ -1920,11 +1921,11 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     if (item.type === 'post' && item.post.kind !== 'clip') {
       const post = item.post;
       if (!post.imageUrl && !post.videoUrl) return skeletonWritten;
-      // The same picture the built page shows first (a video's poster is its thumbnail only), so nothing swaps as it is built.
-      const uri = post.videoUrl ? post.thumbnailUrl : (post.imageUrl ?? post.thumbnailUrl);
+      // The same picture the built page shows first (a video's is its first frame: startPicture), so nothing swaps as it is built.
+      const uri = post.videoUrl ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
       return covered && uri ? postBones(uri) : skeletonPost;
     }
-    const uri = item.type === 'post' ? (item.post.videoUrl ? item.post.thumbnailUrl : (item.post.thumbnailUrl ?? item.post.imageUrl)) : item.type === 'hit' ? (item.story.videoUrl ? item.story.thumbnailUrl : item.story.imageUrl) : undefined;
+    const uri = item.type === 'post' ? (item.post.videoUrl ? startPicture(item.post) : (item.post.thumbnailUrl ?? item.post.imageUrl)) : item.type === 'hit' ? (item.story.videoUrl ? item.story.thumbnailUrl : item.story.imageUrl) : undefined;
     if (!covered || !uri) return skeletonClip;
     const wide = item.type === 'post' && item.post.orientation === 'landscape';
     return (
@@ -1951,7 +1952,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     const reach = connectionIsQuick() ? POSTERS_AHEAD : POSTERS_AHEAD_SLOW;
     for (let k = 1; k <= reach; k += 1) {
       const item = feed[base + k];
-      const url = item?.type === 'post' ? (item.post.thumbnailUrl ?? item.post.imageUrl) : item?.type === 'hit' ? (item.story.thumbnailUrl ?? item.story.imageUrl) : undefined;
+      const url = item?.type === 'post' ? (item.post.videoUrl ? startPicture(item.post) : (item.post.thumbnailUrl ?? item.post.imageUrl)) : item?.type === 'hit' ? (item.story.thumbnailUrl ?? item.story.imageUrl) : undefined;
       if (url) posterUrls.push(url);
     }
   }
@@ -2011,7 +2012,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // clip's or an Instant's with no cover picture). The Feed's windows give a picked card's picture way
   // only to a whole page (features/feed/FeedWindowsView).
   const showingCovered = showing?.type === 'post'
-    ? !inNow(showing.post.id) && (showing.post.kind !== 'clip' ? !!(showing.post.imageUrl || showing.post.videoUrl) : !!showing.post.videoUrl && !showing.post.thumbnailUrl)
+    ? !inNow(showing.post.id) && (showing.post.kind !== 'clip' ? !!(showing.post.imageUrl || showing.post.videoUrl) : !!showing.post.videoUrl && !startPicture(showing.post))
     : showing?.type === 'hit' ? !inNow(showing.story.id) && !!showing.story.videoUrl && !showing.story.thumbnailUrl : false;
   const showingWhole = ready && visit > 0 && (!feed.length || (!!activeKey && !showingCovered));
   // Whether the page on show had its placeholder up just now (it then takes a moment to fade).
@@ -2425,7 +2426,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                       pop={burst.id === post.id ? burst.n : 0}
                       onReady={(ok) => markReady(post.id, ok)}
                     />
-                    {post.videoUrl ? cover(post.id, skeletonPost, post.thumbnailUrl) : cover(post.id, postBones(post.imageUrl ?? post.thumbnailUrl ?? 'empty'))}
+                    {post.videoUrl ? cover(post.id, skeletonPost, startPicture(post)) : cover(post.id, postBones(post.imageUrl ?? post.thumbnailUrl ?? 'empty'))}
                     {removedOver(post)}
                   </View>
                 );
@@ -2480,7 +2481,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         <ClipPlayback
                           letterbox={post.orientation === 'landscape'}
                           uri={post.videoUrl}
-                          poster={post.thumbnailUrl}
+                          poster={startPicture(post)}
                           active={playing && active === index && warmed && playable}
                           onDeck={swipeFollow && playing && warmed && playable}
                           preload={near}
@@ -2602,7 +2603,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                   </Reanimated.View>
                   </ChromeLayer>
                  </Reanimated.View></PinchZone>
-                  {post.videoUrl ? cover(post.id, skeletonClip, post.thumbnailUrl) : null}
+                  {post.videoUrl ? cover(post.id, skeletonClip, startPicture(post)) : null}
                   {removedOver(post)}
                 </View>
               );

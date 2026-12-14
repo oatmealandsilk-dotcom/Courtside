@@ -1,4 +1,5 @@
 import type { Post } from '@/data/types';
+import { POST_VIDEOS_ON } from './postVideos';
 
 /**
  * What a clip shows until it moves (owner, Dec 14: "Videos on post should not display thumbnail they should display
@@ -9,4 +10,4 @@ import type { Post } from '@/data/types';
  * (or, on a post older than this and not looked at yet, the best there is).
  */
 export const startPicture = (post: Pick<Post, 'firstFrameUrl' | 'thumbnailUrl' | 'imageUrl'>): string | undefined =>
-  post.firstFrameUrl ?? post.thumbnailUrl ?? post.imageUrl;
+  (POST_VIDEOS_ON ? post.firstFrameUrl : undefined) ?? post.thumbnailUrl ?? post.imageUrl;

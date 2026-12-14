@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useNavigation } from 'expo-router';
 
 import type { InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
+import { createListMotion } from '@/features/activity/feedLooks/listMotion';
+import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 import { barCompact } from '@/features/navigation/barShrink';
 import { useBarInset } from '@/features/navigation/barInset';
 import { isPageDragging, subscribePageDragging } from '@/features/navigation/swipeLock';
@@ -69,14 +71,36 @@ export function PostsList({ feed, startKey }: PostsListProps) {
   // While a sideways swipe is under way the list stands down, as a page's own scroller does (Screen).
   const swiping = useSyncExternalStore(subscribePageDragging, isPageDragging, () => false);
   const last = useRef({ y: -1 });
+  // How the list moves, told to the card that plays by itself as PaneScroller tells it (postVideos): a clip scrolled to
+  // slowly starts under the finger, and the next one waits ready. Off, only "moving" and "stopped", as before.
+  const { onMoving, motionReports } = feed;
+  const tells = POST_VIDEOS_ON && motionReports;
+  const motion = useMemo(createListMotion, []);
+  const finger = useRef(false);
+  const coasting = useRef(false);
+  const onDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!tells) { onMoving?.(true); return; }
+    finger.current = true;
+    coasting.current = false;
+    onMoving?.(true, motion.start(e.nativeEvent.contentOffset.y, true));
+  }, [tells, motion, onMoving]);
+  // The lift says whether it coasts (where it will come to rest) and how fast, so it never reads as rest in between.
+  const onLift = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    finger.current = false;
+    const { contentOffset: { y }, targetContentOffset: to, velocity } = e.nativeEvent;
+    if (tells && to && Math.abs(to.y - y) > 0.5) {
+      coasting.current = true;
+      onMoving?.(true, motion.lift(y, to.y, Math.abs(velocity?.y ?? 0) * 1000));
+    } else onMoving?.(false);
+  }, [tells, motion, onMoving]);
+  const onRest = useCallback(() => { coasting.current = false; onMoving?.(false); }, [onMoving]);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
     duck(last.current, y, barCompact);
     sizes.current.y = y;
     if (roomRef.current && whole) fitRoom(false);
-  }, [whole, fitRoom]);
-  const { onMoving } = feed;
-  const moving = useCallback((now: boolean) => onMoving?.(now), [onMoving]);
+    if (finger.current || coasting.current) { const how = motion.move(y, finger.current); if (how) onMoving?.(true, how); }
+  }, [whole, fitRoom, motion, onMoving]);
   return (
     <FlatList
       style={styles.flex}
@@ -100,10 +124,10 @@ export function PostsList({ feed, startKey }: PostsListProps) {
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
       onScroll={onScroll}
-      onScrollBeginDrag={() => moving(true)}
-      onScrollEndDrag={() => moving(false)}
-      onMomentumScrollBegin={() => moving(true)}
-      onMomentumScrollEnd={() => moving(false)}
+      onScrollBeginDrag={onDrag}
+      onScrollEndDrag={onLift}
+      onMomentumScrollBegin={tells ? undefined : () => onMoving?.(true)}
+      onMomentumScrollEnd={onRest}
     />
   );
 }

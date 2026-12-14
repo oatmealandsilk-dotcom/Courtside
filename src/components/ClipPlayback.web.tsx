@@ -17,6 +17,7 @@ import { usePageHeading, usePageLeaving } from '@/features/feed/pageLeaving';
 import { TopBandContext } from '@/features/feed/topBand';
 import { noteClipLoad } from '@/lib/netSpeed';
 import { markFirstClipPlaying, useFirstClipPlayed } from '@/features/feed/firstPlay';
+import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 
 /** How long a clip on screen may wait on its cover before the loading disc shows (the phone's ClipPlayback: 2.2 s since Oct 28). */
 const SPIN_AFTER_MS = 2200;
@@ -266,6 +267,11 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     }
     return () => { if (place) el.removeEventListener('loadedmetadata', place); el.pause(); };
   }, [active, paused, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Waiting off screen, a trimmed clip waits on its first kept frame, the one its poster is: the file's own first frame
+  // (cut by its author) would show for a moment as it came on screen.
+  const waitAtStart = (el: HTMLVideoElement) => {
+    if (POST_VIDEOS_ON && trimStart > 0.05 && !onScreen.current && !started.current && !fromHere.current && el.currentTime < trimStart - 0.05) el.currentTime = trimStart;
+  };
   // Taken off the page while it was the clip on screen (the feed rebuilt its
   // pages): its spot is kept, so the page built in its place carries on from there.
   const latestUri = useRef(uri);
@@ -312,7 +318,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
 
   return <div style={{ position: 'absolute', inset: 0, background: letterbox ? '#000' : undefined, display: 'flex', alignItems: 'center' }}>
     <div style={{ ...cropCss(crop), display: 'flex', alignItems: 'center' }}>
-      <video ref={video} src={uri} poster={poster} loop muted={muted || silent} playsInline preload={fetchHint} onError={fail} onLoadedData={() => setReady(true)} onCanPlay={() => setReady(true)} onWaiting={(e) => { stalled(e.currentTarget); setReady(false); }} onPlaying={(e) => { played(e.currentTarget); setReady(true); if (onScreen.current) markFirstClipPlaying(); }} onPause={(e) => { if (e.currentTarget.paused) { waitFrom.current = 0; stallFrom.current = 0; } }} onProgress={(e) => steadyCheck(e.currentTarget)} onCanPlayThrough={(e) => steadyCheck(e.currentTarget)} onTimeUpdate={(e) => steadyCheck(e.currentTarget)} style={{ width: '100%', height: '100%', objectFit: letterbox ? 'contain' : fit, pointerEvents: 'none' }} />
+      <video ref={video} src={uri} poster={poster} loop muted={muted || silent} playsInline preload={fetchHint} onLoadedMetadata={(e) => waitAtStart(e.currentTarget)} onError={fail} onLoadedData={() => setReady(true)} onCanPlay={() => setReady(true)} onWaiting={(e) => { stalled(e.currentTarget); setReady(false); }} onPlaying={(e) => { played(e.currentTarget); setReady(true); if (onScreen.current) markFirstClipPlaying(); }} onPause={(e) => { if (e.currentTarget.paused) { waitFrom.current = 0; stallFrom.current = 0; } }} onProgress={(e) => steadyCheck(e.currentTarget)} onCanPlayThrough={(e) => steadyCheck(e.currentTarget)} onTimeUpdate={(e) => steadyCheck(e.currentTarget)} style={{ width: '100%', height: '100%', objectFit: letterbox ? 'contain' : fit, pointerEvents: 'none' }} />
       {failed ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}><span style={{ padding: '8px 14px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', color: 'white', font: `600 13px ${fontFamily.semibold}` }}>This video didn’t load</span></div> : null}
     </div>
     {/* Over the picture, under the disc: the top shade darkens the video, never the disc. */}
