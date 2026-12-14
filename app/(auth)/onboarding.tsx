@@ -201,7 +201,10 @@ function OnboardingSteps() {
   const [cardTown, setCardTown] = useState(location);
   const typedTown = useRef(location);
   // A tall phone (844pt and up, not an SE): the live card gets a little more room inside (round 2 review).
-  const tall = useWindowDimensions().height >= 780;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const tall = windowHeight >= 780;
+  // The narrowest phones (320): Hand and Backhand share the row evenly, or a browser cuts "Right" to "Ri…".
+  const narrow = windowWidth < 350;
   const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) setCardTown(next); };
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -883,7 +886,7 @@ function OnboardingSteps() {
                     <SegmentedControl<Handedness> calm value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
                   </Group>
                 </View>
-                <View style={{ flex: 1.3 }}>
+                <View style={{ flex: narrow ? 1 : 1.3 }}>
                   <Group label="Backhand">
                     <SegmentedControl<Backhand> calm value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
                   </Group>
