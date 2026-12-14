@@ -4754,11 +4754,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, activityId)) return;
     try { await doing.current.follow(`gone:${activityId}`, doing.current.follow(`gone:${gone?.id ?? activityId}`, remote.removeAutoLog(activityId))); } catch (e) {
-      setState((prev) => ({
+      // (Another account on this phone by now: the session is not theirs to get back.)
+      setState((prev) => (prev.currentUserId !== me ? prev : {
         ...prev,
         sessions: gone && !prev.sessions.some((x) => x.id === gone.id) ? [gone, ...prev.sessions] : prev.sessions,
         // Its card with it: the server still has that too.
-        posts: prev.currentUserId === me ? putBackPosts(prev.posts, before.posts, before.posts.filter((p) => isOwnAutoPostOf(p, me, activityId, gone?.id))) : prev.posts,
+        posts: putBackPosts(prev.posts, before.posts, before.posts.filter((p) => isOwnAutoPostOf(p, me, activityId, gone?.id))),
         detectedActivities: prev.detectedActivities.map((a) => (a.id === activityId ? before.detectedActivities.find((b) => b.id === a.id) ?? a : a)),
         notifications: [...before.notifications.filter((n) => n.kind === 'activity' && n.targetId === activityId && !prev.notifications.some((x) => x.id === n.id)), ...prev.notifications],
       }));
@@ -8755,8 +8756,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, conversationId)) return;
     void doing.current.follow(`gone:${conversationId}`, remote.leaveGroup(conversationId)).catch(() => false).then((ok) => {
-      if (ok) return;
-      setState((prev) => (prev.conversations.some((c) => c.id === conversationId) ? prev : {
+      // (Another account on this phone by now: the chat is not theirs to get back.)
+      if (ok || stateRef.current.currentUserId !== me) return;
+      setState((prev) => (prev.currentUserId !== me || prev.conversations.some((c) => c.id === conversationId) ? prev : {
         ...prev,
         conversations: [chat, ...prev.conversations],
         messages: [...prev.messages, ...kept.filter((m) => !prev.messages.some((p) => p.id === m.id))],
@@ -8916,8 +8918,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const audio = message.audio?.url;
     void doing.current.follow(`gone:${messageId}`, remote.unsendMessage(messageId)).catch(() => false).then((ok) => {
       if (!ok) {
+        if (stateRef.current.currentUserId !== me) return;
         // The server still has it: it comes back here too, rather than turning up again on the next open.
-        setState((prev) => restoreMessage(prev, message));
+        setState((prev) => (prev.currentUserId === me ? restoreMessage(prev, message) : prev));
         showToast({ title: 'Your message wasn’t unsent', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
         return;
       }
@@ -8952,7 +8955,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (ok || !message) return;
       // Not saved: it would turn up again on the next open, so it comes back now, with a note.
       hiddenFor(me).delete(messageId);
-      setState((prev) => restoreMessage(prev, message));
+      if (stateRef.current.currentUserId !== me) return;
+      setState((prev) => (prev.currentUserId === me ? restoreMessage(prev, message) : prev));
       showToast({ title: 'This message wasn’t deleted', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
