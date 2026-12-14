@@ -2123,12 +2123,23 @@ const STEPS = [
         fs.rmSync(folder, { recursive: true, force: true });
       }
       await pickFeedSection(page, 'Activities');
-      // A finger turns to the second photo and back, and the page under it stays where it is (its own sideways swipe took the flick until Dec 14).
+      // A finger turns to the second photo and back, and no page under it moves with the finger, read at every frame
+      // (the Feed's own sideways swipe took part of the flick until Dec 14, and a short one fell back to photo 1).
+      await page.eval(`(() => {
+        const pages = [...document.querySelectorAll('[data-swipe-surface="true"]')].map((el) => el.firstElementChild).filter(Boolean);
+        const at = (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+        const from = pages.map(at);
+        window.__slid = 0;
+        const look = () => { pages.forEach((el, i) => { window.__slid = Math.max(window.__slid, Math.abs(at(el) - from[i])); }); window.__look = requestAnimationFrame(look); };
+        look();
+      })()`);
       const photo = { label: /^Alex's photo, .+, 2 photos/ };
       for (const [way, now] of [[-1, 'Photo 2 of 2'], [1, 'Photo 1 of 2']]) {
         await page.flick(photo, way);
         await page.waitFor({ label: now, any: true });
       }
+      const slid = await page.eval('(cancelAnimationFrame(window.__look), Math.round(window.__slid))');
+      if (slid > 2) throw new Error(`the page under the photos moved ${slid}px with the finger that turned them`);
     },
     expect: [{ label: 'Photo 1 of 2', any: true }, { label: /^Alex's photo, .+, 2 photos/ }],
   }] : []),
