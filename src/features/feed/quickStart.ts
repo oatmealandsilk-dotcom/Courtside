@@ -21,15 +21,17 @@
  * phone), a heavy clip (a camera file the app never compressed), and every clip for the rest of
  * the session once one that started early stalled in its first seconds.
  *
- * None of it can be tried on an iPhone before it ships (no simulator here), so admins
- * (@oatmealandsilk, @mrdinosaur62) get it first. Turned on for everyone by setting this to true and
- * shipping an over-the-air update: no database change, no new native code. In the web demo,
- * ?admin=1 makes the demo's player an admin, though a browser has no such wait to begin with
- * (ClipVideo.web plays as soon as the browser can). The same pattern as PRELOAD_MORE_FOR_EVERYONE.
+ * None of it could be tried on an iPhone before it shipped, so admins (@oatmealandsilk,
+ * @mrdinosaur62) had it first. Everyone has it since Dec 14, 2026 (the owner, asked "Do clips start
+ * right away when you swipe?": "Yes, give it to everyone"). PRELOAD_MORE is still admins only, so
+ * everyone else has fewer openings on the phone already, and starts early mostly on a quick link.
+ * False: admins only again, with an over-the-air update, no database change and no new native code.
+ * A browser has no such wait to begin with (ClipVideo.web plays as soon as the browser can). The same
+ * pattern as PRELOAD_MORE_FOR_EVERYONE.
  *
  * Plain logic with no app imports, so scripts/start-check.mjs can run it as it is.
  */
-export const QUICK_START_FOR_EVERYONE = false;
+export const QUICK_START_FOR_EVERYONE = true;
 
 /** Seconds of a clip fetched before it counts as loaded, and before it starts under the three-second rule. */
 export const PRELOAD_SECONDS = 3;

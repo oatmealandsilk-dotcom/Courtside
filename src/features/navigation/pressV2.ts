@@ -10,13 +10,14 @@ import { makeMutable } from 'react-native-reanimated';
  * and the heavier pages drawing their lower parts once they have slid in (court page, a player's
  * other grids, Your sessions) with Message asked ahead on a player's or coach's page.
  *
- * None of it can be tried on an iPhone before it ships (no simulator here), and web checks have
- * missed iPhone breakage before, so admins (@oatmealandsilk, @mrdinosaur62) get it first. Turned
- * on for everyone by setting this to true and shipping an over-the-air update: no database
- * change. In the web demo, ?admin=1 makes the demo's player an admin. The same pattern as
- * COMMENTS_V2_RELEASED.
+ * None of it could be tried on an iPhone before it shipped, and web checks have missed iPhone
+ * breakage before, so admins (@oatmealandsilk, @mrdinosaur62) had it first. Everyone has it since
+ * Dec 14, 2026 (the owner, asked "Do hearts, Follow, opening a player and swiping back feel
+ * instant?": "Yes, give it to everyone"). False: admins only again, with an over-the-air update and
+ * no database change; in the web demo, ?admin=1 makes the demo's player an admin. The same pattern
+ * as COMMENTS_V2_RELEASED.
  */
-export const PRESS_V2_FOR_EVERYONE = false;
+export const PRESS_V2_FOR_EVERYONE = true;
 
 /**
  * Whether the signed-in person is an admin, as AppContext last said (setPressV2Admin), kept here
@@ -60,8 +61,8 @@ export function usePressV2(): boolean {
  *     Requested at once, with the follower count beside it on a player's page, and the app's own
  *     redraw for the follow goes on as background work (it used to wait for every page in the app
  *     to redraw first); on the pill and the map card's, that redraw is sent once their change has
- *     played (useQuickFollow's settleMs), as sent at once it stalled the fade part way. Known cost, to weigh
- *     before this goes to everyone: for those 0.34 to 0.38 s only the tapped button (and a player page's count)
+ *     played (useQuickFollow's settleMs), as sent at once it stalled the fade part way. Known cost,
+ *     everyone's since Dec 14: for those 0.34 to 0.38 s only the tapped button (and a player page's count)
  *     has changed; the rest of the screen (the same person in another row, first-move's "Follow all" count,
  *     follower counts elsewhere, the ••• menus) catches up after. What decides from whom you follow
  *     does not wait for it: the follow is sent at once (flushQuickFollows) on first-move's Continue and Follow
@@ -74,8 +75,9 @@ export function usePressV2(): boolean {
  *     clip's top, a Discussions card's fade) are iOS's own gradient (ShadeGradient), which iOS
  *     does not repaint by hand as a page opens over them, so the slide starts sooner.
  * Each of these changes when things happen on an iPhone, which no web check can see, so admins
- * (@oatmealandsilk, @mrdinosaur62) get them first, like the quicker press feel. Turned on for
- * everyone by setting this to true and shipping an over-the-air update: no database change.
+ * (@oatmealandsilk, @mrdinosaur62) had them first, like the quicker press feel. Everyone has them
+ * since Dec 14, 2026, with the same yes as the press feel's above ("Yes, give it to everyone").
+ * False: admins only again, with an over-the-air update and no database change.
  * Not here: a tab tapped on the bar. Setting the row off in the tap itself was tried (Nov 2) and
  * the Simulator showed it moving no sooner: the animation thread holds the row's frames while the
  * app's redraw for the new address lands, and set off before that redraw, the Feed's slide moved
@@ -83,7 +85,7 @@ export function usePressV2(): boolean {
  * under the one on show from being redrawn each time a page opened or closed over it (Screen's key
  * held to the address it opened on) was tried (Nov 2) and showed no measurable gain, so it came out.
  */
-export const TAP_FAST_FOR_EVERYONE = false;
+export const TAP_FAST_FOR_EVERYONE = true;
 
 /**
  * The simulator's proof only (simDriver's "tapfast on=0|1"): this build's answer, whoever is

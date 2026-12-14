@@ -441,7 +441,7 @@ export function NearbyMap(props: NearbyMapProps) {
     // Only the web view and the UI thread are told now, and nothing redraws on the JS thread this turn (the tab bar's slide
     // is the UI thread's own, the pages that listen hear of it on the next turn): a redraw now held the move's start back.
     // In step with the map (v7Lock): its frames' timing comes from the page once the move is handed to it.
-    const lock = v7NextLock();
+    const lock = v7NextLock(!!me.isAdmin);
     v7Lock.value = { at: 0, slot: lock, last: 0 };
     zoomWord(lock < 0 ? 'lockOff' : `lock${lock}`);
     layer.go(p);
@@ -534,7 +534,7 @@ export function NearbyMap(props: NearbyMapProps) {
    * are up to hit; none if not (a court lit shows the court, not you).
    */
   const v7LightUp = (court: LatLng): Promise<void> => {
-    zoomTap();
+    zoomTap(!!me.isAdmin);
     v7Finding();
     const t = v7Now.current;
     if (!t) return Promise.resolve();
@@ -560,10 +560,12 @@ export function NearbyMap(props: NearbyMapProps) {
       : expanded || growsHere ? { up: swoopOnUp, finding: growWarm, allowed: growReady, over: dropPrep }
         : undefined;
   const checkIn = useCheckIn(expanded ? 'map' : 'card', zoomHooks);
-  // The timing log's tap (v7, zoomTiming): a row begins as the card's Up to hit is turned on.
+  // The timing log's tap (v7, zoomTiming): a row begins as the card's Up to hit is turned on (an admin's only).
   const checkInNow = useRef(checkIn);
   checkInNow.current = checkIn;
-  const v7Press = useRef(() => { const c = checkInNow.current; if (!c.on && !c.busy) zoomTap(); c.press(); }).current;
+  const adminNow = useRef(!!me.isAdmin);
+  adminNow.current = !!me.isAdmin;
+  const v7Press = useRef(() => { const c = checkInNow.current; if (!c.on && !c.busy) zoomTap(adminNow.current); c.press(); }).current;
   const v7CheckIn = useMemo<CheckInControl>(() => ({ ...checkIn, press: v7Press }), [checkIn.on, checkIn.busy, checkIn.span, checkIn.until, checkIn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
   const cardCheckIn = v7On ? v7CheckIn : checkIn;
   // The simulator's proof (simDriver, demo builds only): its "uth" is a tap of this card's Up to hit.

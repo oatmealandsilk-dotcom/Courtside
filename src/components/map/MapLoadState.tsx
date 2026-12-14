@@ -33,11 +33,12 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
  */
 export const MAP_LOADING = 'D' as 'now' | 'A' | 'B' | 'C' | 'D';
 /**
- * The owner picked D (Oct 25: "Last map blurred"). Its blurred picture is new on the phone and this Mac
- * cannot run an iPhone simulator, so it goes to admin accounts first (the owner's own phone); everyone
- * else gets D without its picture, which is Plain (A). Turn this on once he has seen it on his phone.
+ * The owner picked D (Oct 25: "Last map blurred"). Its blurred picture was new on the phone, so admin
+ * accounts (the owner's own phone) had it first, and everyone else D without its picture, which is
+ * Plain (A). Everyone has it since Dec 14, 2026 (asked "Is the blurry map good while the real one
+ * loads?": "Yes, give it to everyone"). False: admins only again.
  */
-export const MAP_SOFT_FOR_EVERYONE = false;
+export const MAP_SOFT_FOR_EVERYONE = true;
 /** Whether this person's card may show D's softened picture. */
 export const softShotAllowed = (me: { isAdmin?: boolean } | null | undefined) => MAP_SOFT_FOR_EVERYONE || !!me?.isAdmin;
 

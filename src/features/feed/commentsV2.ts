@@ -7,13 +7,15 @@ import { useApp } from '@/store/AppContext';
  * always-there emoji row; a heart that pops; a calm send/photo swap; a
  * smoother open.
  *
- * Admins (@oatmealandsilk, @mrdinosaur62) get it first; everyone else keeps
- * the comments as they were (with the plain bug fixes). Turned on for
- * everyone by setting this to true and shipping an over-the-air update: no
- * database change. In the web demo, ?admin=1 makes the demo's player an
- * admin, so it shows there too. The same pattern as PAID_BOOKING_RELEASED.
+ * Admins (@oatmealandsilk, @mrdinosaur62) had it first. Everyone has it since
+ * Dec 14, 2026 (the owner, asked "In comments, do the keyboard and the box move
+ * together smoothly?", with "Your version also has the heart that pops." under it:
+ * "Yes, give it to everyone"). False: admins only again, everyone else on the
+ * comments as they were, with an over-the-air update and no database change;
+ * in the web demo, ?admin=1 makes the demo's player an admin. The same pattern
+ * as PAID_BOOKING_RELEASED.
  */
-export const COMMENTS_V2_RELEASED = false;
+export const COMMENTS_V2_RELEASED = true;
 
 /** Whether this person gets the new comments feel. A comments page reads it once as it opens (see comments). */
 export function useCommentsV2(): boolean {

@@ -34,18 +34,21 @@ import { useApp } from '@/store/AppContext';
  * so the houses (drawn from 15 in: look.ts) come in while the camera is still on its way down, not
  * all at once in the moment it comes to rest.
  *
- * Admins first (CHECKIN_ZOOM_FOR_EVERYONE), so the owner can try it on his own iPhone before anyone
- * else; for everyone by setting the switch to true and shipping an over-the-air update (no database
+ * Admins had it first, so the owner could try it on his own iPhone before anyone else. Everyone has
+ * it since Dec 14, 2026 (asked "When you tap Up to hit, is the zoom in to your spot smooth?": "Yes,
+ * give it to everyone"). Nobody else is on any map for now (mapPeople, Apple 5.1.2(i)), so it shows
+ * only you, courts and open hits, and the second ask that came with it stays silent (noOneReask).
+ * CHECKIN_ZOOM_FOR_EVERYONE false: admins only again, with an over-the-air update (no database
  * change, no new native code). In the web demo, ?admin=1 makes the demo's player an admin, and
  * ?swoop=dive|bank|takeoff (or localStorage courtside-swoop) picks the swoop to compare them.
  */
-export const CHECKIN_ZOOM_FOR_EVERYONE = false;
+export const CHECKIN_ZOOM_FOR_EVERYONE = true;
 
 /** Whether Up to hit zooms you in for this person: everyone once released, admins until then. */
 // Off on phones for now (Oct 28, owner on his iPhone: "It swipes to the side. Lags a bit then zooms in.
 // Terrible." / "It should never look anything different from the video I approved"): the iPhone path is
 // rebuilt as v7 (zoomV7: one camera move from a map drawn ahead, ZoomLayer). On since Oct 30, the owner having
-// watched its simulator video (zoom-v9): "Ship the zoom". Admins first (above). iPhone only: Android never gets it.
+// watched its simulator video (zoom-v9): "Ship the zoom". For everyone since Dec 14 (above). iPhone only: Android never gets it.
 export const ZOOM_ON_PHONES = true;
 // Off on the website too (Oct 29, owner on the admin website: "why the fuck is the raleigh not in the middle like before and the
 // zoom animation is fucking laggy and not what we asked for"): with it off the Community card is the plain card again, the city
