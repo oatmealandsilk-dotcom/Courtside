@@ -100,10 +100,14 @@ function Layer({ card }: { card: V7Card }) {
 
   // The move, on the UI thread: the page's scale from the one ease and the wall clock (the web view runs the same function),
   // the tab bar sliding away from the first frame, and the map's buttons sliding in over the last stretch.
-  const frame = useFrameCallback(() => {
+  // `at120`: the move (its t0) the phone has been seen drawing faster than the map's 60 a second in (by its first frames,
+  // which come V7.lead before the move starts).
+  const at120 = useSharedValue(0);
+  const frame = useFrameCallback((info) => {
     'worklet';
     const m = v7Move.value;
     if (!m.on) return;
+    if (info.timeSincePreviousFrame !== null && info.timeSincePreviousFrame < 12) at120.value = m.t0;
     const now = Date.now();
     const ms = now - m.t0;
     if (ms >= 0 && ms <= m.D) {
@@ -113,10 +117,11 @@ function Layer({ card }: { card: V7Card }) {
       v7Ui.value = { n: st.n + 1, gap: Math.max(st.gap, g), last: now, first: st.first < 0 ? ms : st.first, at: g > st.gap ? ms : st.at, gaps };
     }
     // In step with the map (v7Lock): on a phone drawing at 120, only on the map's frames (or the ones after), each to where
-    // the map's last frame put it. Never two frames running skipped (a phone at 60 moves every frame).
+    // the map's last frame put it. Never two frames running skipped. A phone at 60 moves every frame, each to its own time:
+    // its frames and the map's can begin within a millisecond of each other, and "the map's last" then flickered between two.
     let at = ms;
     const L = v7Lock.value;
-    if (L.slot >= 0 && L.at > 0) {
+    if (L.slot >= 0 && L.at > 0 && at120.value === m.t0) {
       const P60 = 1000 / 60;
       const d = (((now - L.at) % P60) + P60) % P60;
       const after = d > P60 / 4 && d < (P60 * 3) / 4;
