@@ -26,7 +26,7 @@ import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
-import { PLAYED_TODAY_GLOW, playedDot, todayClip } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedClip, playedDot, type PlayedDay } from '@/features/places/playedToday';
 import { joinedCount } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
@@ -1501,22 +1501,23 @@ function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles: number }) {
 /**
  * Played here today (features/places/playedToday): today's clip from this court at the top of its card. Its
  * picture, still (the card plays nothing on its own), with "Played here today" and who and when on it; a tap
- * opens it the way any clip at a court opens (openCourtReel), in the court's reel.
+ * opens it the way any clip at a court opens (openCourtReel), in the court's reel. A court last played on
+ * yesterday: yesterday's clip the same way, "Played here yesterday".
  */
-function TodayClip({ post, author, mine, onOpen }: { post: Post; author?: User; mine: boolean; onOpen: () => void }) {
+function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: PlayedDay; author?: User; mine: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
   // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
   const who = mine ? 'You' : author && mapPeopleOn ? `@${author.handle}` : '';
   const when = relativeTime(post.createdAt);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Played here today: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${day}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
       <View style={styles.todayClip}>
         {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={post.mediaLabel ?? 'Clip · 0:15'} seed={post.id} fill /></View>}
         <View style={styles.todayShade} />
         <View style={styles.todayTag}>
           <View style={[styles.todayDot, { backgroundColor: playedDot() }]} />
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>Played here today</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>{`Played here ${day}`}</Text>
         </View>
         <View style={styles.todayPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayWho} numberOfLines={1}>{[who, when].filter(Boolean).join(' · ')}</Text>
@@ -1537,7 +1538,7 @@ function TodayClip({ post, author, mine, onOpen }: { post: Post; author?: User; 
  * here: it is never suggested for a hit. Above the buttons, "I'm playing
  * here" (PlayingHereRow): one tap, a club's court too, never someone's home.
  */
-export function CourtSheet({ court, miles, ringed = false, today = false, onClose }: { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today (playedToday): today's clip from here at the top, when there is one. */ today?: boolean; onClose: () => void }) {
+export function CourtSheet({ court, miles, ringed = false, played, onClose }: { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one. */ played?: PlayedDay; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowH } = useWindowDimensions();
   const { currentUserId, users, actions, courtFacts, courtExtras } = useApp();
@@ -1562,13 +1563,13 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
   // The same posts, in the same order, as the court's own page and its reel.
   const place = useMemo(() => ({ id: mapCourt ? court.id : undefined, name: court.name, lat: court.lat, lng: court.lng }), [mapCourt, court.id, court.name, court.lat, court.lng]);
   const { posts: here, more } = useCourtPosts(place);
-  // Played here today (PLAYED_TODAY_GLOW): the most-liked public clip posted here today, at the top of the card.
+  // Played here today (PLAYED_TODAY_GLOW): the most-liked public clip posted here today, at the top of the card (or yesterday's: playedClip).
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u] as const)), [users]);
-  const todays = PLAYED_TODAY_GLOW && today ? todayClip(here, usersById, currentUserId) : null;
+  const onTop = PLAYED_TODAY_GLOW && played ? playedClip(here, usersById, currentUserId, played) : null;
   // The clips under it leave out the one already on top, so a court with one clip today does not show it twice;
   // when that clip is the court's only post, "Played here" is left out altogether.
-  const strip = here.filter((p) => (p.thumbnailUrl || p.imageUrl) && p.id !== todays?.id).slice(0, 12);
-  const onlyToday = !!todays && here.length === 1 && !more;
+  const strip = here.filter((p) => (p.thumbnailUrl || p.imageUrl) && p.id !== onTop?.post.id).slice(0, 12);
+  const onlyOnTop = !!onTop && here.length === 1 && !more;
   // Open hits here, the same ones the court's page lists: one beside the clips, two without them.
   const allHits = useCourtHits(place);
   // As Community's boxes (COURT_CARD_HIT_BOXES): every one of them, in a row that swipes. Not with people on the map off
@@ -1619,7 +1620,7 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
         </Pressable>
       </View>
       <GHScrollView style={{ maxHeight: middleMax, flexGrow: 0 }} contentContainerStyle={styles.courtMiddle} showsVerticalScrollIndicator={false} bounces={false}>
-      {todays ? <TodayClip post={todays} author={usersById.get(todays.authorId)} mine={todays.authorId === currentUserId} onOpen={() => openCourtReel(place, todays.id)} /> : null}
+      {onTop ? <PlayedClip post={onTop.post} day={onTop.day} author={usersById.get(onTop.post.authorId)} mine={onTop.post.authorId === currentUserId} onOpen={() => openCourtReel(place, onTop.post.id)} /> : null}
       {showTags ? (
         <View style={styles.courtTags}>
           <AccessTag access={access} bookUrl={bookUrl} />
@@ -1629,7 +1630,7 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
       {extras ? <View style={styles.courtBlock}><CourtFactsLine courtId={court.id} name={court.name} note={false} lines={1} /></View> : null}
       {/* People on the map off (mapPeople): no friends' faces and names on a card that stands over the map; the court's own page keeps them. */}
       {extras && mapPeopleOn ? <View style={styles.courtBlock}><RegularsRow court={{ id: court.id, name: court.name, lat: court.lat, lng: court.lng }} closed={closed} /></View> : null}
-      {here.length && !onlyToday ? (
+      {here.length && !onlyOnTop ? (
         <View style={styles.posted}>
           <View style={styles.postedHead}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedTitle}>Played here <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.postedCount}>· {countLabel(here, more)}</Text></Text>
@@ -2455,7 +2456,7 @@ const styleDefinitions = StyleSheet.create({
   // Upright, like the clips themselves, and a touch taller than the players' court photos above.
   postedThumb: { width: 66, height: 88, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   postedPressed: { opacity: PRESS_DIM },
-  // Played here today: today's clip, the card's width, a still picture with its play mark (TodayClip).
+  // Played here today: today's clip, the card's width, a still picture with its play mark (PlayedClip).
   todayWrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   todayClip: { height: 148, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
   todayShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.16)' },

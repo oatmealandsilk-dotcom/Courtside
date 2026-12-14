@@ -21,11 +21,19 @@ import { colors, pageIsDark } from '@/theme';
  * changes. The server answers for up to 50 courts at once (court_played_today, migration 205).
  *
  * Tapped, the court's card opens as it always does, with today's clip from that court at the top (the
- * most-liked public clip from today, the newest first on a tie; todayClip): its picture, still (the card
+ * most-liked public clip from today, the newest first on a tie; playedClip): its picture, still (the card
  * plays nothing on its own), and a tap opens it like any clip at a court (openCourtReel). A court whose
  * only public post today is a photo glows but adds nothing to the card.
  *
  * Off until the owner has seen the pictures: everything here is behind PLAYED_TODAY_GLOW.
+ *
+ * Played yesterday (Dec 14, the owner's Yes to "Keep a court gold the next day too, saying 'Played yesterday'? Today
+ * the glow ends at midnight."): a court whose latest there was yesterday stays gold through the end of today, by every
+ * rule above. The same court at the same size; its glow is calmer and keeps still (markers.ts YESTERDAY_GLOW), and it
+ * says "Played yesterday", with yesterday's clip on its card under "Played here yesterday". Played today wins over
+ * played yesterday, and a lit court over both. Both days come in one answer, asked from your midnight of yesterday
+ * (playedSince); its latest time says which day a court is (playedDay), so at your midnight today's turn into
+ * yesterday's where they stand, and yesterday's go out, with nothing new to ask. Behind PLAYED_YESTERDAY, below.
  */
 export const PLAYED_TODAY_GLOW = true;
 
@@ -42,6 +50,10 @@ export const PLAYED_TODAY_GLOW = true;
  */
 export type PlayedLook = 'today' | 'more' | 'gold' | 'floodlit';
 export const PLAYED_LOOK: PlayedLook = 'gold';
+/** Courts played on yesterday stay gold today (see the top). false: as it was before, what the app asks for too (only since your midnight today). */
+export const PLAYED_YESTERDAY: boolean = true;
+/** Which of your last two days a gold court was last played on. */
+export type PlayedDay = 'today' | 'yesterday';
 const LOOK_KEY = 'courtside-gold-look';
 const isLook = (v: unknown): v is PlayedLook => v === 'today' || v === 'more' || v === 'gold' || v === 'floodlit';
 let lookNow: PlayedLook | null = null;
@@ -132,35 +144,51 @@ export function playedLight(): { light: string; gold: string; deep: string; dim:
 /** The small dot before "Played today", beside the pin and on the court's card: the court's own gold, so the two always match. */
 export const playedDot = (): string => (playedLook() === 'today' ? playedTodayTone() : playedLight().gold);
 
-/** Your midnight today, as the server is asked from (the phone's own clock and time zone). */
+/** Your midnight today (the phone's own clock and time zone). */
 export function todayStart(now: Date = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+/** Your midnight yesterday, by the calendar: never 24 hours before today's, which a day of 23 or 25 hours (the clocks changing) would miss. */
+export function yesterdayStart(now: Date = new Date()): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+}
+
+/** Since when the app asks what was played on, both days in one question: at most 49 hours back. */
+export const playedSince = (now: Date = new Date()): Date => (PLAYED_YESTERDAY ? yesterdayStart(now) : todayStart(now));
+
 /** Whether a time falls in your own day today. */
 export const isToday = (iso: string, now: Date = new Date()): boolean => new Date(iso).toDateString() === now.toDateString();
 
-/** Which day an answer is about, so yesterday's never shows after midnight. */
+/** Which of your last two days a time falls in; null for one before them. */
+export function playedDay(iso: string, now: Date = new Date()): PlayedDay | null {
+  const t = Date.parse(iso);
+  return t >= todayStart(now).getTime() ? 'today' : t >= yesterdayStart(now).getTime() ? 'yesterday' : null;
+}
+
+/** Which day an answer was asked on. */
 export const dayKey = (now: Date = new Date()): string => now.toDateString();
 
 /**
- * The courts played on today that you may see, from the server's answers (or the demo's): those of today,
- * with at least one person behind them you have not blocked or muted (the server leaves out blocks; mutes
+ * The gold courts that you may see, each with its day, from the server's answers (or the demo's): by the latest there,
+ * so an answer held past midnight still says it right (without PLAYED_YESTERDAY: only today's answers, all of them
+ * today's); with at least one person behind them you have not blocked or muted (the server leaves out blocks; mutes
  * live in the app).
  */
-export function playedTodayIds(rows: Record<string, CourtToday>, hidden: Set<ID>, now: Date = new Date()): Set<string> {
-  const day = dayKey(now);
-  const out = new Set<string>();
+export function playedDays(rows: Record<string, CourtToday>, hidden: Set<ID>, now: Date = new Date()): Map<string, PlayedDay> {
+  const today = dayKey(now);
+  const out = new Map<string, PlayedDay>();
   for (const r of Object.values(rows)) {
-    if (r.day !== day || !(r.posts + r.hits)) continue;
+    const day = PLAYED_YESTERDAY ? playedDay(r.lastAt, now) : r.day === today ? 'today' : null;
+    if (!day || !(r.posts + r.hits)) continue;
     if (r.authorIds.length && r.authorIds.every((id) => hidden.has(id))) continue;
-    out.add(r.courtId);
+    out.set(r.courtId, day);
   }
   return out;
 }
 
-/** One short key for the set, for a memo's list (the pins redraw only when it changes). */
-export const playedTodayKey = (ids: Set<string> | null): string => (ids ? [...ids].sort().join(',') : '');
+/** One short key for them, for a memo's list (the pins redraw only when it changes). */
+export const playedTodayKey = (days: Map<string, PlayedDay> | null): string => (days ? [...days].map(([id, day]) => (day === 'today' ? id : `${id}:${day}`)).sort().join(',') : '');
 
 /** A post anyone may see: not to one group, not a session that logged itself, not taken down, not put away, and not a private account's (yours aside). */
 export function isPublicPost(p: Post, author: User | undefined, me: ID | null): boolean {
@@ -173,14 +201,19 @@ export function isPublicPost(p: Post, author: User | undefined, me: ID | null): 
 export const isClip = (p: Post): boolean => !!p.videoUrl || p.kind === 'clip';
 
 /**
- * Today's clip at a court, for the top of its card: from the court's own posts (useCourtPosts, already
+ * The clip for the top of a gold court's card, and its day: from the court's own posts (useCourtPosts, already
  * without anyone hidden, a teen's beyond the court rule, or a private account you do not follow), only the
- * public clips posted today, none an admin pushed to the bottom (demotedPosts, never your own: the top of the
- * card features a clip); the most-liked, the newest on a tie. Null when there is none.
+ * public clips posted that day, none an admin pushed to the bottom (demotedPosts, never your own: the top of the
+ * card features a clip); the most-liked, the newest on a tie. A court played on today: today's, or none. One last
+ * played on yesterday: yesterday's, unless one from today is in by now, which always wins. Null when there is none.
  */
-export function todayClip(posts: Post[], users: Map<ID, User>, me: ID | null, now: Date = new Date()): Post | null {
+export function playedClip(posts: Post[], users: Map<ID, User>, me: ID | null, day: PlayedDay, now: Date = new Date()): { post: Post; day: PlayedDay } | null {
   const down = demotedPosts();
-  const today = posts.filter((p) => isClip(p) && isToday(p.createdAt, now) && !down.has(p.id) && isPublicPost(p, users.get(p.authorId), me));
-  if (!today.length) return null;
-  return today.slice().sort((a, b) => b.likedBy.length - a.likedBy.length || b.createdAt.localeCompare(a.createdAt))[0];
+  const best = (that: (iso: string) => boolean): Post | undefined => posts
+    .filter((p) => isClip(p) && that(p.createdAt) && !down.has(p.id) && isPublicPost(p, users.get(p.authorId), me))
+    .sort((a, b) => b.likedBy.length - a.likedBy.length || b.createdAt.localeCompare(a.createdAt))[0];
+  const today = best((iso) => isToday(iso, now));
+  if (today) return { post: today, day: 'today' };
+  const before = day === 'yesterday' ? best((iso) => playedDay(iso, now) === 'yesterday') : undefined;
+  return before ? { post: before, day: 'yesterday' } : null;
 }
