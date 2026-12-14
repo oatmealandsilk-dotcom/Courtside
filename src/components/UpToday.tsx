@@ -14,6 +14,7 @@ import type { FillFace } from '@/features/cityBoard/fill';
 import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
+import { friendUp } from '@/features/players/friendUp';
 import { isOpenToHit, laterUntil, tillLabel } from '@/features/players/openToHit';
 import { isRoughSpot, type LatLng } from '@/features/players/positions';
 import { useOpenClock } from '@/features/players/useOpenClock';
@@ -21,6 +22,7 @@ import { learned, useTip } from '@/features/tips/tips';
 import { show as showToast } from '@/lib/toast';
 import { eatClickAfterHold } from '@/lib/eatClick';
 import * as haptics from '@/lib/haptics';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -56,20 +58,22 @@ const C_ITEM = 68;
 const B_FACE = 40;
 const B_ITEM = 64;
 
-/** Someone open to hit, near you: who, how far (if we know where you are), when they were last there, and until when they are open. */
+/** Someone open to hit, near you: who, how far (not for a friend who only tapped Up to hit), when they were last there, and until when they are open. */
 interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; until?: string; /** Free today in your town (not a friend's check-in): their profile's town, never a spot or a distance. */ town?: string }
 
 /**
  * The people near you who are up for a hit today, from the map's own pins
  * and nothing else: someone the map may not show you is never here, and
  * nobody is placed by the city on their profile. Up today means their own
- * "open to hit" is on (the map's `open_until`, or their profile). Nearest
+ * "open to hit" is on (the map's `open_until`, or their profile), or, for a
+ * friend, that they tapped Up to hit (friendUp; no distance for them). Nearest
  * first, as the distances read, within the map's "in town" reach of `from`:
  * the same spot Near you measures from (where you are, else your profile's
  * city), so the two never disagree. With no spot at all there is no "near",
  * so nobody is listed (and the row says how to fix that).
  */
 export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '', friendsOnly = false }: { users: User[]; lastSeen: Record<ID, LastSeen>; me: ID | null; from: LatLng | null; blockedIds: ID[]; /** Your profile's town ("Raleigh"), for players free today there. */ myTown?: string; /** A teen: friends only, never strangers. */ friendsOnly?: boolean }): Up[] {
+  const { followingIds } = useApp();
   // Every "open until" the row could show, so it looks again the moment the soonest one ends (someone's "till 6pm" goes at 6pm).
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const ends = useMemo(() => [...Object.values(lastSeen).flatMap((row) => (row.userId === me ? [] : [row.openUntil, byId.get(row.userId)?.openToHitUntil])), ...users.flatMap((u) => (u.id !== me && u.openToHitUntil ? [u.openToHitUntil] : []))], [lastSeen, byId, users, me]);
@@ -83,9 +87,11 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
       if (!user) continue;
       const mapUntil = row.openUntil && Date.parse(row.openUntil) > now ? row.openUntil : undefined;
       const up = isOpenToHit(user) || !!mapUntil;
-      if (!up) continue;
+      if (!up && !friendUp(row, followingIds)) continue;
       const miles = milesBetween(from, row);
       if (miles > IN_TOWN_MILES) continue;
+      // Only tapped Up to hit: up, as the button tells them friends will see, and no more than that (no distance).
+      if (!up) { list.push({ user, rough: true, seenAt: row.seenAt }); continue; }
       list.push({ user, miles, rough: isRoughSpot(row), seenAt: row.seenAt, until: laterUntil(isOpenToHit(user) ? user.openToHitUntil : undefined, mapUntil) });
     }
     // Free today in your town (Oct 26, owner: "free to hit in this city"): a player who turned on
@@ -105,9 +111,9 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
     }
     // Friends checked in first, in the order the distances read (a rough "~1 mi" never before "0.8 mi"); on a tie,
     // a pin on a court or exact first, then the most recent. Then those free today in town, soonest to end last.
-    return list.sort((a, b) => Number(!!a.town) - Number(!!b.town) || spotMilesKey(a.miles ?? 0, a.rough) - spotMilesKey(b.miles ?? 0, b.rough)
+    return list.sort((a, b) => Number(!!a.town) - Number(!!b.town) || Number(a.miles === undefined) - Number(b.miles === undefined) || spotMilesKey(a.miles ?? 0, a.rough) - spotMilesKey(b.miles ?? 0, b.rough)
       || Number(a.rough) - Number(b.rough) || (b.seenAt ?? '').localeCompare(a.seenAt ?? '') || (b.until ?? '').localeCompare(a.until ?? ''));
-  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, now, myTown, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, followingIds, now, myTown, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
