@@ -38,12 +38,12 @@ const FORMAT_LABEL: Record<HitRequest['format'], string> = { singles: 'Singles',
 /**
  * Looking for a hit: when (a day and an hour), where (a court near you, or
  * typed), what level, singles or doubles or just hitting, and how many spots.
- * It goes up on Find Players; whoever says "I'm in" lands in a chat with you.
+ * It goes up in Open hits; whoever says "I'm in" lands in a chat with you.
  * Once it is up, a note offers to send it into your chats and groups too,
  * for the friends who might want the spot. Opened from a court ("Play
  * here"), that court is already where. Opened from "Ask to hit" (?ask=…),
  * the hit also goes straight into your chat with each of those players; it
- * is still an open hit, on Find Players too: anyone nearby may take the
+ * is still an open hit, in Open hits too: anyone nearby may take the
  * spot first, unless "Who sees it" says otherwise (migration 76):
  * Invite first gives the players you tick (and, with My groups, the people
  * in your groups) the first go, and it opens to everyone an hour after
@@ -172,7 +172,7 @@ export default function NewHit() {
   const ready = !!where && !past && !saving && !needsInvite;
   // When an invite-first hit goes out to everyone, said as it will be.
   const opensAt = audience === 'invite_first' ? new Date(opensAtFor(start.toISOString())) : null;
-  // Starting within 3 hours, that time has already passed: it is on Find Players straight away (as the server opens it).
+  // Starting within 3 hours, that time has already passed: it is in Open hits straight away (as the server opens it).
   const opensNow = !!opensAt && opensAt.getTime() <= Date.now() + 60_000;
   // "at 5:30pm" today, "Sat at 5:30pm" another day: the same words as the times above.
   const opensText = opensAt ? `${opensAt.toDateString() === new Date().toDateString() ? '' : `${opensAt.toLocaleDateString([], { weekday: 'short' })} `}at ${clockWords(opensAt)}` : '';
@@ -226,8 +226,8 @@ export default function NewHit() {
       showToast({
         title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is up',
         body: audience === 'invite_only' ? 'Only the people you invited can see it'
-          : audience === 'invite_first' ? (opensNow ? 'It’s on Find Players too' : `It opens to everyone ${opensText}`)
-          : 'It’s on Find Players too',
+          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
+          : 'It’s in Open hits too',
         icon: 'paper-plane-outline',
         ...(one ? { action: { label: 'Open chat', onPress: () => router.push(`/messages/${actions.openConversationWith(one.id)}`) } } : {}),
       });
