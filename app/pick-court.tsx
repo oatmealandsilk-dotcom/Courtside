@@ -40,6 +40,7 @@ export default function PickCourt() {
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
   const [courts, setCourts] = useState<Court[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [query, setQuery] = useState('');
   const [closeSignal, setCloseSignal] = useState(0);
   // (The sheet takes the keyboard down with it as it goes, so the chat it uncovers is already at rest.)
@@ -48,9 +49,10 @@ export default function PickCourt() {
   useEffect(() => {
     if (!home) return;
     let on = true;
-    fetchCourts(home).then((list) => { if (on) setCourts(list); }).catch(() => { if (on) { setFailed(true); setCourts([]); } });
+    fetchCourts(home).then((list) => { if (on) { setFailed(false); setCourts(list); } }).catch(() => { if (on) { setFailed(true); setCourts([]); } });
     return () => { on = false; };
-  }, [home]);
+  }, [home, tries]);
+  const again = () => { setFailed(false); setCourts(null); setTries((n) => n + 1); };
   const term = plain(query);
   const nearby = useMemo(() => courtRows(courts ?? [], home), [courts, home]);
   // Two letters on, the courts loaded here and, a beat later, matching parks further away.
@@ -103,8 +105,8 @@ export default function PickCourt() {
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {courts === null ? (
           <View style={styles.loading}><CourtSpinner size={28} /></View>
-        ) : failed ? (
-          <EmptyState icon="cloud-offline-outline" title="Couldn’t find courts" body="Check your connection and try again." />
+        ) : failed && !list.length ? (
+          <EmptyState icon="cloud-offline-outline" title="Couldn’t find courts" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
         ) : list.length === 0 ? (
           <EmptyState icon="location-outline" title={term ? 'No courts by that name' : 'No courts found nearby'} body={term ? 'Try another word.' : 'Turn on Location in Settings for courts right where you are.'} />
         ) : (
