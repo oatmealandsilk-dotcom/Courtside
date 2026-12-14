@@ -10,6 +10,7 @@ import { LiveDot } from '@/components/LiveDot';
 import { Avatar, Button, Screen } from '@/components/ui';
 import type { CoachApplication, User } from '@/data/types';
 import { usePaidBooking } from '@/features/coaching/bookings';
+import { goToTab } from '@/features/navigation/startTab';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -147,7 +148,7 @@ export function ApplicationStatus({ application, me, justSent = false, onApplyAg
 
         {status !== 'approved' ? (
           <Reanimated.View entering={enter(2)}>
-            <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)/coaches')} style={({ pressed }) => [styles.meanwhile, pressed && { opacity: PRESS_DIM }]}>
+            <Pressable accessibilityRole="link" onPress={() => goToTab('/coaches')} style={({ pressed }) => [styles.meanwhile, pressed && { opacity: PRESS_DIM }]}>
               <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.brand} /></View>
               <View style={styles.whoWords}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meanwhileTitle}>While you wait</Text>
@@ -164,7 +165,7 @@ export function ApplicationStatus({ application, me, justSent = false, onApplyAg
           ) : status === 'rejected' ? (
             <Button label="Apply again" onPress={onApplyAgain} full />
           ) : (
-            <Button label="Back to coaching" variant="secondary" onPress={() => router.replace('/(tabs)/coaches')} full />
+            <Button label="Back to coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
           )}
         </Reanimated.View>
       </View>
