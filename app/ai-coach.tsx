@@ -3,7 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -250,6 +250,7 @@ type Line = AiMessage & { handoff?: AiCoachReply['handoff'] };
 function Train() {
   const styles = useThemedStyles(styleDefinitions);
   const live = useAiCoachLive();
+  const { fontScale } = useWindowDimensions();
   const { currentUser, healthHistory, integrations, coaches, users, actions } = useApp();
   // Prices are only given to the coach where paid booking is open; otherwise it suggests coaches without one.
   const paidBooking = usePaidBooking();
@@ -495,8 +496,8 @@ function Train() {
                   >
                     <Text style={[styles.dayColLabel, open && { color: colors.brand }]}>{day.label.slice(0, 3)}</Text>
                     <BlockIcon icon={meta ? meta.icon : 'moon-outline'} size={18} color={meta ? colors[meta.tint] : colors.textFaint} />
-                    <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.TITLE} style={styles.dayColTitle}>{day.restDay ? 'Rest' : main?.title}</Text>
-                    <Text style={styles.dayColMinutes}>{day.restDay ? '—' : duration(dayMinutes)}</Text>
+                    <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
+                    {day.restDay ? null : <Text style={styles.dayColMinutes}>{duration(dayMinutes)}</Text>}
                   </Pressable>
                 );
               })}
@@ -540,6 +541,20 @@ function Train() {
       )}</View>]} />
     </Screen>
   );
+}
+
+/** A day's card in the week strip: its width, and the room either side of its words. */
+const DAY_WIDTH = 104;
+const DAY_PAD = 8;
+/**
+ * A day's title a little smaller when its longest word would not fit on one line of the card ("Groundstroke" does),
+ * so it is never broken in half. `scale`: the phone's text size, which the title follows up to its cap.
+ */
+function wordFit(title: string, scale: number) {
+  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  // About 7.2 points a letter at this size and weight.
+  const fit = (DAY_WIDTH - DAY_PAD * 2) / (longest * 7.2 * Math.min(Math.max(scale, 1), TextScale.TITLE));
+  return fit < 1 ? { fontSize: typography.small.fontSize * Math.max(0.7, fit) } : null;
 }
 
 /** A new chat line, the thinking bubble or an opened day fades in rather than popping. */
@@ -629,7 +644,7 @@ const styleDefinitions = StyleSheet.create({
   handoffLine: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   error: { ...typography.small, color: colors.danger },
   footRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
-  fine: { flex: 1, ...typography.caption, color: colors.textFaint, lineHeight: 17 },
+  fine: { flex: 1, ...typography.small, color: colors.textFaint, lineHeight: 18 },
   remind: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, marginBottom: spacing.xl },
   remindTitle: { ...typography.bodyStrong, color: colors.text },
   remindBody: { ...typography.caption, color: colors.textMuted },
@@ -653,7 +668,7 @@ const styleDefinitions = StyleSheet.create({
   cautionTitle: { ...typography.smallStrong, color: colors.warning },
   caution: { ...typography.small, color: colors.text, lineHeight: 20 },
   week: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 2 },
-  dayCol: { width: 92, gap: 8, padding: spacing.md, borderRadius: corner(18), backgroundColor: colors.surface },
+  dayCol: { width: DAY_WIDTH, gap: 8, paddingVertical: spacing.md, paddingHorizontal: DAY_PAD, borderRadius: corner(18), backgroundColor: colors.surface },
   dayColOpen: { backgroundColor: colors.brandDim },
   dayColRest: { backgroundColor: colors.bgElevated },
   dayColLabel: { ...typography.smallStrong, color: colors.textMuted },
