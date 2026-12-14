@@ -12,7 +12,10 @@
  *            jus make it a bit better"): the same order, time and numbers,
  *            with no wide button, every zone in view at its opening height,
  *            names in normal words rather than tiny capitals, 1,199 with its
- *            comma, and the court's whole name.
+ *            comma, the court's whole name on its own line, units standing on
+ *            the numbers' baseline, one left edge, no pill behind "over your
+ *            usual", no "Zones 4–5" number (the zones' rows say it), and lines
+ *            only between the three groups.
  *
  * In all but 'button' sharing is a small round button beside the ×, on your
  * own session only: at the top, where it is seen ("right now it's kind of
@@ -34,6 +37,6 @@ export const labelWords = (caps: string, plain: string) => (BETTER ? plain : cap
 /**
  * How much of the screen it opens over, with heart rate zones on it: 64%, as
  * today; on a phone shorter than the 6.3-inch ones, as much as all five zones
- * need (the court's name takes a line of its own on those), never over 72%.
+ * need, never over 72%.
  */
-export const betterPeek = (height: number) => (height >= 870 ? 0.64 : Math.max(0.64, Math.min(0.72, 576 / Math.max(1, height))));
+export const betterPeek = (height: number) => (height >= 870 ? 0.64 : Math.max(0.64, Math.min(0.72, 558 / Math.max(1, height))));

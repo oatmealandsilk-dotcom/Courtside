@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
@@ -21,7 +21,7 @@ import { openCourt } from '@/features/players/courtLink';
 import { TipBubble } from '@/components/TipBubble';
 import { learned, useTip } from '@/features/tips/tips';
 import { colors, font, withAlpha } from '@/theme';
-import { Duration, Figure, seatedLine } from './Duration';
+import { Duration, Figure, inkPull, seatedLine } from './Duration';
 import { Pop } from './Pop';
 import { StatsGrid, type StatNumber } from './StatsGrid';
 import { ZoneRows } from './ZoneRows';
@@ -297,7 +297,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
       ) : null}
 
       {(activity || typed) && (owner.length || started || privateHr) ? (
-        <Pop delay={play ? 400 : 0} duration={260} from={1} rise={8} style={styles.only}>
+        <Pop delay={play ? 400 : 0} duration={260} from={1} rise={8} style={[styles.only, BETTER && zones && styles.onlyBelowZones]}>
           <View style={styles.onlyHead}>
             <Ionicons name="eye-off-outline" size={12} color={colors.textMuted} />
             <Text style={BETTER ? styles.words : styles.label} maxFontSizeMultiplier={1.2}>{labelWords('ONLY YOU', 'Only you')}</Text>
@@ -309,7 +309,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
             {started ? (
               <Column label={labelWords('STARTED', 'Started')}>
                 <View style={styles.clock}>
-                  {BETTER ? <Text style={[styles.clockTime, seatedLine(26, 29)]} maxFontSizeMultiplier={1.2}>{started.time}{started.mark ? <Text style={styles.clockMarkIn}> {started.mark}</Text> : null}</Text> : <><Text style={styles.clockTime} maxFontSizeMultiplier={1.2}>{started.time}</Text>
+                  {BETTER ? <Text style={[styles.clockTime, seatedLine(26, 29), { marginLeft: inkPull(started.time, 26) }]} maxFontSizeMultiplier={1.2}>{started.time}{started.mark ? <Text style={styles.clockMarkIn}> {started.mark}</Text> : null}</Text> : <><Text style={styles.clockTime} maxFontSizeMultiplier={1.2}>{started.time}</Text>
                   {started.mark ? <Text style={styles.clockMark} maxFontSizeMultiplier={1.2}>{started.mark}</Text> : null}</>}
                 </View>
               </Column>
@@ -407,11 +407,14 @@ const styleDefinitions = StyleSheet.create({
   words: { ...font('500'), fontSize: 13, lineHeight: 16, color: colors.textMuted },
   // A calm filled tile, no outline: the dashed edge read as unfinished (Oct 6, owner). 17 = the old 16 plus its 1pt border, so nothing moves.
   only: { borderRadius: corner(18), backgroundColor: colors.bgElevated, padding: 17, gap: 12, marginTop: 4 },
+  // 'better': past the bottom edge when it opens, so the zones end on calm space, not on a sliver of this box.
+  onlyBelowZones: { marginTop: 18 },
   onlyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   onlyRow: { flexDirection: 'row', gap: 26 },
   clock: { flexDirection: 'row', alignItems: 'flex-end' },
   clockTime: { ...font('600'), fontSize: 26, lineHeight: 29, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
   clockMark: { ...font('500'), fontSize: 11, color: colors.textMuted, marginLeft: 3, marginBottom: 3 },
-  clockMarkIn: { ...font('500'), fontSize: 11, letterSpacing: 0, color: colors.textMuted },
+  // Inside the time's own line, so it shares its baseline; a browser would let its inherited line push the row taller.
+  clockMarkIn: { ...font('500'), fontSize: 11, letterSpacing: 0, color: colors.textMuted, ...(Platform.OS === 'web' ? { lineHeight: 14 } : {}) },
   source: { ...font('600'), fontSize: 11, color: colors.textFaint, marginTop: 2 },
 });
