@@ -1607,9 +1607,9 @@ const STEPS = [
       // A session in it opens its stats straight away (Nov 28, owner: "it will just open the stats instead of taking
       // to nother screen"), not the post; closed, the row is still open where it was.
       await page.tap({ label: /^(Tomás|Nadia) .*, .+\. .+ on court/ });
-      await page.waitFor({ text: /^PRACTICE\b/ }, 15000);
+      await page.waitFor({ text: /^(PRACTICE|Practice) · / }, 15000);
       await page.tap({ label: 'Close' });
-      await page.gone({ text: /^PRACTICE\b/ }, 15000);
+      await page.gone({ text: /^(PRACTICE|Practice) · / }, 15000);
       await page.waitFor({ label: `${m[1]}, hide sessions` });
     },
     expect: [{ testId: 'who-item' }, { label: /played .+, hide sessions$/ }],
