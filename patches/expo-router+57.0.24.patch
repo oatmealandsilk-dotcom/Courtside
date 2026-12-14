@@ -1,0 +1,15 @@
+diff --git a/node_modules/expo-router/build/fork/createMemoryHistory.js b/node_modules/expo-router/build/fork/createMemoryHistory.js
+index c26fcb9..ab45025 100644
+--- a/node_modules/expo-router/build/fork/createMemoryHistory.js
++++ b/node_modules/expo-router/build/fork/createMemoryHistory.js
+@@ -169,6 +169,10 @@ function createMemoryHistory() {
+         // Here we normalize it so that only external changes (e.g. user pressing back/forward) trigger the listener
+         listen(listener) {
+             const onPopState = () => {
++                // CourtSide: the person's own Back or Forward moves this record's place too (the same line is in React
++                // Navigation's newer copy of this file, ../react-navigation/native). Left behind, the router's next step
++                // back was counted from a place too far on: from the site's first page it left the site, a blank page.
++                index = this.index;
+                 if (pending.length) {
+                     // This was triggered by `history.go(n)`, we shouldn't call the listener
+                     return;

@@ -1237,10 +1237,20 @@ const STEPS = [
     name: 'guest-community',
     title: 'Guest mode: Community is a courts-only map and open hits, no players map, no people',
     async run(page) {
-      await page.tap({ label: 'Go back' });
-      // (One page: Back is the Feed's Discussions, where the thread was opened.)
-      if (ONE_COMMUNITY) await page.waitFor({ text: /^\d+ threads?$/ });
-      await page.tap(ONE_COMMUNITY ? { label: 'Community' } : { text: 'Find Players' });
+      if (ONE_COMMUNITY) {
+        // One page: Back is the Feed's Discussions, where the thread was opened. By the browser's own Back here: the
+        // router used to lose its place after one, and Community, tapped next, left the site for a blank page
+        // (patches/expo-router+57.0.24.patch, which an older node_modules does not have yet).
+        await page.eval('void history.back()');
+        await page.waitFor({ text: /^\d+ threads?$/ });
+        await page.eval('window.smokeSameVisit = true');
+        await page.tap({ label: 'Community' });
+        await sleep(1000);
+        if (!await page.eval('window.smokeSameVisit === true')) throw new Error('after the browser’s own Back, tapping Community left the site (if this folder’s packages are older than patches/, run npx patch-package and try again)');
+      } else {
+        await page.tap({ label: 'Go back' });
+        await page.tap({ text: 'Find Players' });
+      }
       // The courts-only map (Oct 29): its own label, and one small round locate button on it that asks for Location
       // only on a tap (Nov 28: the 'Show courts near me' row under the map is gone; no 'Use my location' button either).
       await page.waitFor({ label: 'Map of courts near you', any: true });
