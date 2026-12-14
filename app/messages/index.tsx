@@ -15,6 +15,7 @@ import { PageSwipeBack, pageSwipeStrip } from '@/components/PageSwipeBack';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { friendUp } from '@/features/players/friendUp';
 import { Avatar, Chip, EmptyState, Screen } from '@/components/ui';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
@@ -80,7 +81,7 @@ interface Thread {
  */
 export default function Inbox() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, currentUserId, currentUser, blockedIds, hitRequests, actions, lastSeen } = useApp();
+  const { conversations, messages, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
   const [search, setSearch] = useState('');
   // Found the chats on your own: the "Your chats live here" tip on Profile is never needed.
   useEffect(() => { learned('messages'); }, []);
@@ -196,14 +197,14 @@ export default function Inbox() {
     if (!currentUserId) return [];
     const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
     const now = Date.now();
-    // Up for it by their own word today, or by the map's ring (the same "open" a player wears there).
-    const open = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now);
+    // Up for it by their own word today, or by the map's ring (the same "open" a player wears there), or a friend who tapped Up to hit (friendUp).
+    const open = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now);
     return users
       .filter((u) => u.id !== currentUserId && open(u) && !blockedIds.includes(u.id) && (talking.has(u.id) || actions.canMessage(u.id)))
       // The people you already talk to first.
       .sort((a, b) => Number(talking.has(b.id)) - Number(talking.has(a.id)))
       .slice(0, 12);
-  }, [users, all, currentUserId, blockedIds, actions, lastSeen]);
+  }, [users, all, currentUserId, blockedIds, followingIds, actions, lastSeen]);
   const openWith = (u: User) => {
     const chat = currentUserId ? findDirectChat(conversations, currentUserId, u.id) : undefined;
     router.push(`/messages/${chat ? chat.id : actions.openConversationWith(u.id)}`);

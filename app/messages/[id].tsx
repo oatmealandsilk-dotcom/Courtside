@@ -51,6 +51,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/features/voice/useVoiceRecorder';
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { friendUp } from '@/features/players/friendUp';
 import { COURT_CARD_W, CourtCard } from '@/features/messages/CourtCard';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPhoto } from '@/features/messages/ChatPhotoViews';
@@ -210,7 +211,7 @@ export default function Thread() {
   /** How far the header steps in on each side to sit in the messages' column (a computer only). */
   const [headerSide, setHeaderSide] = useState(0);
   const { width: winW } = useWindowDimensions();
-  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, lastSeen, remoteLoaded } = useApp();
+  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded } = useApp();
   // A new chat opened here that took the server's id with its first message
   // (the server already had one with them): followed to that id, and the
   // address changed to match, so a reload or a link opens the same chat.
@@ -700,7 +701,7 @@ export default function Thread() {
   const typingLine = typers.length ? (group ? `${firstName(faceOf(typers[0]))} is typing…` : 'typing…') : null;
   const seenThere = other ? lastSeen[other.id] : undefined;
   const atCourt = !group && seenThere?.place === 'court' && seenThere.courtName && (!seenThere.seenAt || Date.now() - Date.parse(seenThere.seenAt) < 3 * 3_600_000) ? seenThere.courtName : null;
-  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()));
+  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
     ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
       : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
