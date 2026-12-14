@@ -10612,7 +10612,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // person: that switch exists only once migration 107 keeps a week-old session as news, and it is tried
       // on the owner's iPhone before everyone has it.
       weekBack: flags.workoutsApple,
-      zoneMaxHr: zoneMaxHr(me) };
+      zoneMaxHr: zoneMaxHr(me),
+      // Health's ids of the workouts here already, so opening the app does not read and send two days of them again; and
+      // your log, so a hit that reached Health late and was logged by hand since is not logged twice (check.ts). Not a log
+      // that did not load: what is in it is not known.
+      appleHeld: new Set(stateRef.current.detectedActivities.flatMap((a) => (a.userId === me && a.source === 'apple-health' && a.externalId ? [a.externalId] : []))),
+      log: partsAgain.current.me === me && partsAgain.current.parts.includes('sessions') ? undefined : stateRef.current.sessions };
     if (!src.apple && !src.appleWorkouts && !src.whoop && !src.whoopWorkouts && !src.trackers.length) return;
     const looked = await checkForTennis(me!, src, force);
     // Once: zones for the Apple Health workouts handed over before the server kept any (fillAppleZones),
