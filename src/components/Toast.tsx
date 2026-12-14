@@ -44,6 +44,12 @@ const LONG_SCREEN_READER_MS = 15000;
 const PILL_TOP = 2;
 /** Past the screen's edge by at least this much, so the card slides in from out of sight. */
 const OFF_MIN = 120;
+/**
+ * For this long from when it starts to drop in, a tap goes to what is under it: the finger was on its way there before
+ * the note could be seen. ("You're in Silver Lake sunrise" came down over Back just as it was tapped, and opened the
+ * group instead: the auto-tester, Dec 14.)
+ */
+const LANDS_MS = 500;
 /** Where a look picked in theme/look.ts (TOAST_LOOK) waits, well out of sight, for its height before it slides in. */
 const HOLD_OFF = 1000;
 /** If its height never comes, it comes in anyway after this long, from the usual distance. */
@@ -77,6 +83,8 @@ export function Toast() {
   // something is only counted as asked once it has been seen.
   const live = useRef<ToastMessage | null>(null);
   const shownAt = useRef(0);
+  // Which toast has come to rest (its id), and takes taps from then on (LANDS_MS).
+  const [landed, setLanded] = useState<number | null>(null);
   const settle = (how: ToastClosed) => {
     const was = live.current;
     live.current = null;
@@ -157,12 +165,14 @@ export function Toast() {
       y.value = withTiming(0, { duration: note ? 380 : 320, easing: IN });
       shown.value = withTiming(1, { duration: 260, easing: IN });
     }
+    const lands = setTimeout(() => setLanded(incoming.id), LANDS_MS);
     const reader = screenReader.current;
     // VoiceOver doesn't read a toast that slides in, so one that says why
     // something was refused is spoken on an iPhone (TalkBack reads it by itself).
     if (incoming.long && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(incoming.body ? `${incoming.title}. ${incoming.body}` : incoming.title);
     timer.current = setTimeout(() => hide('timeout'), incoming.holdMs ?? (incoming.long ? (reader ? LONG_SCREEN_READER_MS : LONG_MS) : incoming.action ? (reader ? ACTION_SCREEN_READER_MS : ACTION_MS) : SHOW_MS));
     return () => {
+      clearTimeout(lands);
       if (timer.current) clearTimeout(timer.current);
       if (holdMax.current) clearTimeout(holdMax.current);
     };
@@ -192,12 +202,13 @@ export function Toast() {
   }));
 
   if (!toast) return null;
+  const taps = landed === toast.id ? 'box-none' : 'none';
   if (toast.look && toast.person) {
     // Over the page's title row itself.
     const place = { top: insets.top + PILL_TOP };
     const note = (
       <GestureDetector gesture={flick}>
-        <Animated.View pointerEvents="box-none" style={[styles.wrap, place, slide]}>
+        <Animated.View pointerEvents={taps} style={[styles.wrap, place, slide]}>
           <HitNote toast={toast} hide={hide} />
         </Animated.View>
       </GestureDetector>
@@ -223,7 +234,7 @@ export function Toast() {
   const look = lookOf(toast);
   const card = (
     <GestureDetector gesture={flick}>
-      <Animated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
+      <Animated.View pointerEvents={taps} style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
         {/* One per toast (key), so each is laid out afresh and says its height (measured) before it comes in. */}
         {look === 'banner' ? <Banner key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} />
           : look === 'line' ? <Line key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} /> : (
