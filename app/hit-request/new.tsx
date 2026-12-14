@@ -65,7 +65,8 @@ export default function NewHit() {
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
   const nextHour = Math.min(21, Math.max(6, new Date().getHours() + 1));
-  const [hour, setHour] = useState(nextHour);
+  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
+  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
   const [half, setHalf] = useState(false);
@@ -235,7 +236,8 @@ export default function NewHit() {
     showToast({
       title: 'Your hit is up',
       // Short enough to sit beside "Send to a chat" on a phone without being cut off.
-      body: forFriends ? 'Friends who follow you back can see it.' : 'Players can see it at its court.',
+      // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
+      body: forFriends ? 'Friends who follow you back can see it.' : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
       icon: 'checkmark-circle-outline',
       action: { label: 'Send to a chat', onPress: () => router.push({ pathname: '/share', params: { kind: 'hit-request', id } }) },
     });
