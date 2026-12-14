@@ -1768,6 +1768,12 @@ export interface ReportedItem {
 const missingFunction = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883' || /could not find the function|function .* does not exist/i.test(error.message);
 
+/**
+ * Whether a read failed for want of an answer (no signal, the server busy or down), rather than because it was turned
+ * down: only then is nothing known about what was asked for. An answer of the database's own carries a code.
+ */
+const unanswered = (error: { code?: string }, status: number) => !error.code || status >= 500 || status === 408 || status === 429;
+
 /** Hard, Clay or Grass as the database says it (migration 186), or null. */
 const votedSurface = (v: unknown): 'hard' | 'clay' | 'grass' | null => (v === 'hard' || v === 'clay' || v === 'grass' ? v : null);
 
@@ -3288,7 +3294,8 @@ export const remote = {
   /** One post by id, for a page opened from a link before the feed has it. */
   async fetchPost(id: ID): Promise<{ posts: Post[]; comments: Comment[] } | null> {
     if (!UUID_RE.test(id)) return null;
-    const { data, error } = await need().from('posts').select(POST_SELECT).eq('id', id).limit(1);
+    const { data, error, status } = await need().from('posts').select(POST_SELECT).eq('id', id).limit(1);
+    if (error && unanswered(error, status)) throw new Error(`post not read: ${error.message}`);
     if (error || !data?.length) return null;
     return toPostsHeld(data as FullPostRow[]);
   },
@@ -3672,8 +3679,11 @@ export const remote = {
   },
 
   /** One thread by its id, for a link to one older than the first load brought. */
+  /** One thread; null when there is none (or not for you). Throws when the server could not be asked. */
   async fetchQuestion(questionId: ID): Promise<Question | null> {
-    const { data, error } = await need().from('questions').select('*').eq('id', questionId).maybeSingle();
+    if (!UUID_RE.test(questionId)) return null;
+    const { data, error, status } = await need().from('questions').select('*').eq('id', questionId).maybeSingle();
+    if (error && unanswered(error, status)) throw new Error(`thread not read: ${error.message}`);
     if (error || !data) return null;
     return toQuestion(data as QuestionRow, []);
   },
@@ -6149,10 +6159,11 @@ export async function guestFeed(before?: string | null, limit = 20): Promise<Gue
   };
 }
 
-/** One post a shared link points to, with the comments a guest may read (guest_post). Null when it is not one they may see. */
+/** One post a shared link points to, with the comments a guest may read (guest_post). Null when it is not one they may see; throws when the server could not be asked. */
 export async function guestPostPage(id: string): Promise<GuestPage | null> {
   if (!UUID_RE.test(id)) return null;
-  const { data, error } = await need().rpc('guest_post', { p_id: id });
+  const { data, error, status } = await need().rpc('guest_post', { p_id: id });
+  if (error && unanswered(error, status)) throw new Error(`post not read: ${error.message}`);
   if (error || !data || typeof data !== 'object' || !(data as { post?: unknown }).post) return null;
   const row = (data as { post: GuestPostRow }).post;
   return { users: guestPeople(listOf(data, 'people')), posts: [guestPost(row)], comments: (row.comments ?? []).map(guestComment), questions: [], answers: [], coaches: [] };
@@ -6173,10 +6184,11 @@ export async function guestThreads(topic?: string | null, before?: string | null
   };
 }
 
-/** One thread and the replies a guest may read. Null when it is not one they may see (or could not be asked). */
+/** One thread and the replies a guest may read. Null when it is not one they may see; throws when the server could not be asked. */
 export async function guestThreadPage(id: string): Promise<GuestPage | null> {
   if (!UUID_RE.test(id)) return null;
-  const { data, error } = await need().rpc('guest_thread', { p_id: id });
+  const { data, error, status } = await need().rpc('guest_thread', { p_id: id });
+  if (error && unanswered(error, status)) throw new Error(`thread not read: ${error.message}`);
   if (error || !data || typeof data !== 'object' || !(data as { thread?: unknown }).thread) return null;
   const answers = listOf<AnswerRow>(data, 'answers');
   const thread = guestThread((data as { thread: GuestThreadRow }).thread, answers);

@@ -1408,7 +1408,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /**
    * Every reply in a thread, loaded when it is opened. With `applyAfter` (the thread page, with taps that answer sooner),
    * they are asked for at once and put in once it settles (the page has landed), so the app's redraw for them never
-   * lands in the page's slide. Will throw on a connection error (plan item H, 1.11), so every caller catches:
+   * lands in the page's slide. Throws when the server could not be asked (no signal), so every caller catches:
    * after it resolves, a thread the app still does not hold is really gone.
    */
   loadThread: (questionId: ID, applyAfter?: Promise<unknown>) => Promise<void>;
@@ -1449,7 +1449,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   searchPosts: (term: string) => Promise<void>;
   /**
    * Brings one post into memory (a page opened from a link). Resolves true when it exists, false only when it is
-   * really gone: it will throw on a connection error (plan item H, 1.11; until then that is false too), so every caller catches.
+   * really gone: it throws when the server could not be asked (no signal), so every caller catches.
    */
   loadPost: (postId: ID) => Promise<boolean>;
   /** Everything bookmarked, loaded when Saved is opened. Resolves true when it is all here, false when it, or some of it, could not be read (see loadPostsOf). */
@@ -5575,7 +5575,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ? await remote.fetchCityPage(cityId, month)
           : await demoApi.cityPage({ cityId, month, me, users: now.users, posts: now.posts, sessions: now.sessions, followingIds: now.followingIds, followEdges: now.followEdges, blockedIds: now.blockedIds, mutedIds: now.mutedIds });
         // The clip's post, so the page can play it (it may be older than anything the feed holds).
-        if (page?.clip && live(me)) void loadPost(page.clip.postId);
+        if (page?.clip && live(me)) void loadPost(page.clip.postId).catch(() => undefined);
         setState((prev) => ({ ...prev, cityPages: { ...prev.cityPages, [at]: { page, at: Date.now(), failed: false, key } } }));
         return page;
       } catch (err) {
@@ -7639,7 +7639,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saving = new Set(answerSaves.current.keys());
     const asked = Date.now();
     const replies = await remote.fetchThreadAnswers(questionId);
-    if (!replies) return;
+    // (Its replies could not be read: said, never taken for a thread with none.)
+    if (!replies) throw new Error('thread replies not read');
     if (applyAfter) await applyAfter;
     setState((prev) => {
       // What the server sends is the thread now: its votes and pictures, and
@@ -11369,7 +11370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addGuest(page);
         return page.posts;
       },
-      loadThread: async (id: ID) => { const got = await fetchGuestThread(id).catch(() => null); if (got) addGuest(got); },
+      loadThread: async (id: ID) => { const got = await fetchGuestThread(id); if (got) addGuest(got); },
       // The Question of the week comes with the guest's home page (guest_threads' first page).
       loadPinnedQuestion: async () => undefined, pinQuestionOfWeek: async () => false, canPinQuestion: async () => false,
       // Discussions (found in review, Oct 17: one page of 30, and the topics only filtered those):
@@ -11393,7 +11394,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A post from a link (a clip on Reddit, say): the real post, so the clip plays (guest_post).
       loadPost: async (id: ID) => {
         if (guestRef.current?.posts.some((p) => p.id === id)) return true;
-        const got = await fetchGuestPost(id).catch(() => null);
+        const got = await fetchGuestPost(id);
         if (!got) return false;
         addGuest(got);
         return true;
