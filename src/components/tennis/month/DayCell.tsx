@@ -13,8 +13,8 @@ import type { MonthTones } from './tones';
 
 /** A day's circle; on a phone too narrow for seven of them it gives up what the column is short of. */
 export const DISC = 46;
-/** Where a small photo is cut: people stand with their heads near the top of a tall one, so a fifth of what is lost comes off the top and the rest off the foot. */
-export const PHOTO_SPOT = { top: '20%', left: '50%' } as const;
+/** Where a small photo is cut: people stand with their heads near the top of a tall one, so a tenth of what is lost comes off the top and the rest off the foot. */
+export const PHOTO_SPOT = { top: '10%', left: '50%' } as const;
 /** The calendar's words grow a little with the phone's Text Size: seven to a row, "Today" has no more room than this. */
 const GROW = 1.15;
 
