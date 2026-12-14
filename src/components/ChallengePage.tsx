@@ -26,7 +26,7 @@ export const enterChallenge = (challenge: Challenge) => router.push({ pathname: 
  * This week's challenge, as a page of the Home feed: the prompt, the top
  * three entries so far, and a way in. Its top clips follow it in the feed.
  */
-export function ChallengePage({ challenge }: { challenge: Challenge }) {
+export function ChallengePage({ challenge, snug = false }: { challenge: Challenge; /** As TipPage's: as tall as its words, with even air. */ snug?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { posts, users } = useApp();
   // One an admin pushed to the bottom stands after all the others (never your own: the list leaves those out).
@@ -47,7 +47,7 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
   return (
     <View style={styles.page}>
       <Wash height={460} />
-      <View style={styles.center}>
+      <View style={[styles.center, snug && styles.snug]}>
         <View style={styles.column}>
           <View style={styles.head}>
             <View style={styles.eyebrow}>
@@ -104,6 +104,7 @@ export function ChallengePage({ challenge }: { challenge: Challenge }) {
 const styleDefinitions = StyleSheet.create({
   page: { flex: 1, alignSelf: 'stretch', backgroundColor: colors.bg, overflow: 'hidden' },
   center: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xl },
+  snug: { paddingVertical: spacing.xl },
   column: { alignSelf: 'center', width: '100%', maxWidth: 460, gap: spacing.lg },
   head: { gap: spacing.sm },
   eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
