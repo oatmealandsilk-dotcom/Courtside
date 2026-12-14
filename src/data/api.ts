@@ -9,6 +9,7 @@
 import { achievements } from './mock/achievements';
 import { SIM_NO_ONE_OPEN } from './mock/simTown';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
+import { coachingDemo } from './mock/coachingDemo';
 import { answers, questions } from './mock/discussions';
 import { simClips, simLongThread } from '@/lib/simSeed';
 import { coachQuestions, coachReplies } from './mock/coachQuestions';
@@ -206,7 +207,8 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
   // A watch with nothing in from it yet: its sessions are logged by hand only.
   const ownSessions = watchOnly ? demoSessions.map(({ activityId: _a, autoLogged: _l, ...x }) => x) : demoSessions;
   return delay(
-    clone({
+    // coachingDemo (?coaching=…): the states the Coaching tab can be in, for the auto-tester and its pictures. Nothing with a server.
+    clone(coachingDemo({
       // ?admin=1: the demo's own player is an admin (demoAdmin), to try the admin pages without a database.
       users: demoAdmin() ? users.map((u) => (u.id === CURRENT_USER_ID ? { ...u, isAdmin: true } : u)) : users,
       // The demo reels are gone: real clips and hits come from people now.
@@ -242,7 +244,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // Only without a database: with one, these come from the server, and an
       // account's real hits must never be covered by the demo's.
       ...(supabase ? {} : { hitRequests: fresh ? demoHits.filter((h) => !DEMO_HITS_OF_YOURS.includes(h.id)) : demoHits, lastSeen: fresh ? {} : demoLastSeen, followingIds: fresh ? [] : DEMO_FOLLOWING, followEdges: fresh ? [] : DEMO_FOLLOWERS.map((id) => ({ followerId: id, followingId: CURRENT_USER_ID })), sessions: ownSessions, sessionTags: demoSessionTags }),
-    }),
+    })),
   );
 }
 

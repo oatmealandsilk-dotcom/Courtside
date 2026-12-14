@@ -18,6 +18,8 @@ import { isAuthRetryableFetchError, type Session as AuthSession, type User as Au
 import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
+import { stillMark } from '@/lib/clipStill';
+import { framesAt } from '@/features/compose/frames';
 import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
 import { tooBigReason } from '@/lib/uploads';
 import { blankVideoLocation } from '@/lib/videoLocation';
@@ -5597,6 +5599,30 @@ async function roomForSmallCover(me: ID): Promise<boolean> {
 }
 
 /**
+ * A picture out of the middle of a coach question's clip, sent just before the clip itself under the same name (see
+ * clipStill.ts). Gives back what the clip's name then ends in, or nothing when there is no picture to point at: near
+ * the daily limit, a clip that gives none, or a slow line (it is waited for six seconds, never longer). Never throws:
+ * the clip goes up either way.
+ */
+async function sendClipStill(base: string, me: ID, clip: string, seconds: number): Promise<string> {
+  const mark = stillMark(seconds);
+  const work = (async () => {
+    if (!(await roomForSmallCover(me))) return '';
+    const frame = (await framesAt(clip, [seconds > 0 ? seconds / 2 : 0.5], 720))[0]?.uri;
+    const small = frame ? await shrinkCover(frame) : null;
+    if (!small) return '';
+    const target = `${base}${mark}.jpg`;
+    await uploadWithProgress(target, small, 'image/jpeg').catch(async () => {
+      const bytes = await (await fetch(small)).arrayBuffer();
+      const { error } = await need().storage.from('media').upload(target, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
+      if (error && !alreadyStored(error)) throw error;
+    });
+    return mark;
+  })().catch((error) => { console.warn('[remote] clip still not sent', error); return ''; });
+  return Promise.race([work, new Promise<string>((resolve) => setTimeout(() => resolve(''), 6_000))]);
+}
+
+/**
  * Sends a picked file to the bucket and returns its public address. Throws
  * with a plain-words message if it cannot — a post must never be saved
  * pointing at a file that only exists on one phone. With `smallCover`, a
@@ -5615,7 +5641,7 @@ function phoneError(message: string): string {
   return 'That didn’t go through. Try again.';
 }
 
-export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean }): Promise<string> {
+export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean; /** A coach question's clip: a picture out of it goes up beside it (how long it runs, in seconds; 0 when not known). */ still?: number }): Promise<string> {
   try {
     const db = need();
     // A photo goes up at the size a feed shows it (1440 on its long edge),
@@ -5646,7 +5672,9 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     const ext = contentType.split('/')[1] || (kind === 'video' ? 'mp4' : 'jpg');
     // A cover that gets a small copy says so in its name, which is how tiles know to ask for it.
     const withSmall = kind === 'photo' && !!options?.smallCover;
-    const path = `${me}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${withSmall ? COVER_MARK : ''}.${ext}`;
+    const base = `${me}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const mark = withSmall ? COVER_MARK : kind === 'video' && options?.still !== undefined ? await sendClipStill(base, me, uri, options.still) : '';
+    const path = `${base}${mark}.${ext}`;
     // Where a video was filmed is blanked before any of it goes up (see
     // videoLocation.ts): phones write the spot into the file, often a
     // player's home, and every video the app uploads comes through here.

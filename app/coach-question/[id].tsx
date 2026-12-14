@@ -32,8 +32,9 @@ import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
 import type { CoachQuestion, CoachReply } from '@/data/types';
 import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
-import { colors, radius, spacing, typography, font } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { useModalSheetBottom } from '@/lib/modalSheet';
+import { useAnswerSeen } from '@/features/coaching/coachesFirst/seen';
 
 /**
  * One Ask-a-Coach thread: the player's question and every coach reply. An
@@ -51,6 +52,8 @@ export default function CoachQuestionDetail() {
   const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
   const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
   const [menuOpen, setMenuOpen] = useState(false);
+  // Yours, with an answer: opened now, so its green dot goes from the Coaching tab (coachesFirst).
+  useAnswerSeen(String(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   // A link opened cold waits for the data before saying the question is gone;
@@ -221,7 +224,8 @@ export default function CoachQuestionDetail() {
         <RichText style={styles.body}>{question.body}</RichText>
 
         {question.videoUrl ? (
-          <ClipVideo uri={question.videoUrl} />
+          // The clip fills whatever holds it, so it has a place of its own under the words.
+          <View style={styles.clip}><ClipVideo uri={question.videoUrl} /></View>
         ) : question.mediaLabel ? (
           <MediaPlaceholder label={question.mediaLabel} seed={question.id} />
         ) : null}
@@ -430,6 +434,7 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, color: colors.textFaint },
   title: { ...typography.title, color: colors.text, lineHeight: 29 },
   body: { ...typography.body, color: colors.text, lineHeight: 23 },
+  clip: { width: '100%', maxWidth: 420, aspectRatio: 4 / 3, borderRadius: radius.md, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingVertical: spacing.lg },
   reply: {

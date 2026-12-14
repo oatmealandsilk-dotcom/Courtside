@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,16 +8,18 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { useFormKeyboard } from '@/lib/keyboardScroll';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { MediaPicker, type PickedMedia } from '@/components/MediaPicker';
+import { MediaPicker, pickFromDevice, type PickedMedia } from '@/components/MediaPicker';
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { hintOf } from '@/features/coaching/coachesFirst/askBox';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty } from '@/data/types';
-import { buttonShape, colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { TextScale, oneLine } from '@/theme/textScale';
 
 const SPECIALTIES: { value: CoachSpecialty; label: string }[] = [
   { value: 'serve', label: 'Serve' },
@@ -56,7 +58,10 @@ export default function AskCoach() {
   // On a phone this runs on the animation thread; in a browser the browser's
   // own compositor runs it (a scale, not a resize), so it never waits for the
   // page to finish drawing.
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  // `box`: which box it grows out of, the grey one of the new Coaching tab (coachesFirst), so it starts in that box's
+  // look; `clip`: its camera was tapped, so your videos come up as soon as the page is open.
+  const { from, box, clip: camera } = useLocalSearchParams<{ from?: string; box?: string; clip?: string }>();
+  const hint = hintOf(box);
   const origin = typeof from === 'string' ? from.split(',').map(Number) : null;
   const hero = !!origin && origin.length === 4 && origin.every((n) => Number.isFinite(n) && n >= 0) && origin[2] > 0 && origin[3] > 0;
   const web = Platform.OS === 'web';
@@ -69,7 +74,7 @@ export default function AskCoach() {
   const [body, setBody] = useState(unsent?.body ?? '');
   const [specialty, setSpecialty] = useState<CoachSpecialty>(unsent?.specialty ?? 'serve');
   const [media, setMedia] = useState<PickedMedia | null>(null);
-  const [footage, setFootage] = useState(false);
+  const [footage, setFootage] = useState(camera === '1');
   const bodyBox = useRef<TextInput>(null);
   // On a phone the line being typed stays above the keys, as on every other form (a browser does this by itself).
   const keyboard = useFormKeyboard();
@@ -108,6 +113,18 @@ export default function AskCoach() {
   const veilRef = useRef<View>(null);
   const el = (r: React.RefObject<View | null>) => r.current as unknown as HTMLElement | null;
   const focusTitle = () => titleBox.current?.focus();
+  // The page is open: the cursor is in the question, or, opened by the camera, your videos come up first and then it
+  // is. Only once, and nothing is asked again if they were closed: "Choose a clip" is on the page.
+  const clipAsked = useRef(false);
+  const opened = () => {
+    if (camera !== '1' || clipAsked.current) { focusTitle(); return; }
+    clipAsked.current = true;
+    pickFromDevice('video').then((picked) => {
+      if (!picked || gone.current) return;
+      setMedia(picked);
+      focusTitle();
+    }).catch((e: unknown) => showToast({ title: e instanceof Error ? e.message : 'Could not open your videos.', icon: 'alert-circle-outline' }));
+  };
   // In a browser the question's box grows with the words, as a phone's does (a browser's box stays two lines
   // tall otherwise, and a longer question scrolled its first line out of sight).
   useEffect(() => {
@@ -117,8 +134,10 @@ export default function AskCoach() {
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight}px`;
   }, [title, web]);
-  /** The browser's version: keyframes on the compositor, forwards or backwards. */
-  const playWeb = (a: { x: number; y: number; w: number; h: number }, rw: number, rh: number, backwards: boolean, done: () => void) => {
+  /** How far the box's words travel to the question's line, in a browser: they leave for the line they become. */
+  const drop = useRef(0);
+  /** The browser's version: keyframes on the compositor, forwards or backwards. Hands back what it started. */
+  const playWeb = (a: { x: number; y: number; w: number; h: number }, rw: number, rh: number, backwards: boolean, done: () => void): (Animation | undefined)[] => {
     const sx = a.w / rw, sy = a.h / rh;
     // Only transform and opacity: the two things a browser animates on its
     // graphics layer, smooth even while the page underneath is still drawing.
@@ -129,10 +148,13 @@ export default function AskCoach() {
     if (card) card.style.transformOrigin = '0 0';
     const opts = (ms: number, delay = 0) => ({ duration: ms, delay, easing: backwards ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: 'both' as const });
     const run = card?.animate(backwards ? [big, small] : [small, big], opts(backwards ? 300 : 420));
-    el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : 190));
-    el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : 0));
-    el(veilRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 300 : 420));
+    const form = el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : 190));
+    const words = el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : 0));
+    const away = { transform: `translateY(${drop.current}px)` }, here = { transform: 'translateY(0px)' };
+    const path = drop.current ? el(ghostRef)?.animate(backwards ? [away, here] : [here, away], opts(backwards ? 300 : 420)) : undefined;
+    const veiled = el(veilRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 300 : 420));
     if (run) run.onfinish = done; else done();
+    return [run, form, words, path, veiled];
   };
   const onRootLayout = () => {
     if (!hero || placed) return;
@@ -142,16 +164,28 @@ export default function AskCoach() {
       start.value = a;
       setStartRect(a);
       setPlaced(true);
+      if (web) return; // the effect below
       // Two frames' grace, so the form finishes drawing before the growth starts.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         // Closed already: opening now would stop it closing, and it closes only once.
         if (closing.current) return;
-        if (web) playWeb(a, rw, rh, false, focusTitle);
-        else grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(focusTitle)(); });
+        grow.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, (done) => { if (done) runOnJS(opened)(); });
       }));
     });
   };
-  useEffect(() => { if (!hero) { const t = setTimeout(focusTitle, 350); return () => clearTimeout(t); } }, [hero]);
+  // In a browser the growth is set up before the page is first drawn and held on its first frame, so the whole form
+  // never shows for a moment before it starts from the box; then the same two frames' grace.
+  useLayoutEffect(() => {
+    if (!web || !hero || !startRect) return;
+    const line = el(titleBox as unknown as React.RefObject<View | null>)?.getBoundingClientRect(), top = el(root)?.getBoundingClientRect().top ?? 0;
+    if (hint && line) drop.current = Math.round(line.top - top + line.height / 2 - (startRect.y + startRect.h / 2));
+    const parts = playWeb(startRect, home.value.w, home.value.h, false, opened);
+    parts.forEach((p) => p?.pause());
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!closing.current) parts.forEach((p) => p?.play()); }));
+  }, [startRect]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!hero) { const t = setTimeout(opened, 350); return () => clearTimeout(t); } }, [hero]);
+  // The corners of the box it grows from: the new tab's field, or today's pill.
+  const round = hint ? radius.md : 26;
   const card = useAnimatedStyle(() => {
     if (slide) return { transform: [{ translateY: (1 - rise.value) * screenH }] };
     if (!hero || web) return {};
@@ -163,7 +197,7 @@ export default function AskCoach() {
       top: a.y + (b.y - a.y) * p,
       width: a.w + (b.w - a.w) * p,
       height: a.h + (b.h - a.h) * p,
-      borderRadius: 26 * (1 - p),
+      borderRadius: round * (1 - p),
       overflow: 'hidden',
     };
   });
@@ -242,7 +276,7 @@ export default function AskCoach() {
       }
       // Only a video goes with the question (coaches see clips, not photos), and its name only with it.
       const clip = media?.kind === 'video' ? media : null;
-      const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label });
+      const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label, clipSeconds: clip ? secondsOf(clip) : undefined });
       noteCoachQuestionAsked(id);
       // The success tick a post gives, as the page hands over to the question.
       haptics.reward();
@@ -288,7 +322,7 @@ export default function AskCoach() {
             value={title}
             onChangeText={setTitle}
             // The same words as the Coaching tab's box this page grows out of, so the hand-off reads as one box.
-            placeholder="Your question"
+            placeholder={hint ?? 'Your question'}
             placeholderTextColor={colors.textFaint}
             multiline
             // A browser's box starts one line tall (it grows with the words in the effect above).
@@ -349,12 +383,22 @@ export default function AskCoach() {
     </Reanimated.View>
     {/* The box it grew from, fading as the page opens out of it. */}
     {hero && startRect ? (
-      <Reanimated.View ref={ghostRef} pointerEvents="none" style={[styles.ghost, { left: startRect.x, top: startRect.y, width: startRect.w, height: startRect.h }, ghost]}>
-        <Text style={styles.ghostText}>Your question</Text>
+      <Reanimated.View ref={ghostRef} pointerEvents="none" style={[styles.ghost, { left: startRect.x, top: startRect.y, width: startRect.w, height: startRect.h }, hint && styles.ghostField, ghost]}>
+        {hint ? <>
+          <Text {...oneLine(TextScale.TITLE)} style={styles.ghostHint}>{hint}</Text>
+          <Ionicons name="videocam-outline" size={22} color={colors.text} style={styles.ghostCamera} />
+        </> : <Text style={styles.ghostText}>Your question</Text>}
       </Reanimated.View>
     ) : null}
     </View>
   );
+}
+
+/** How long a picked clip runs: said by the phone, or on the end of its label in a browser ("Serve · 0:24"). */
+function secondsOf(clip: PickedMedia): number | undefined {
+  if (clip.seconds) return clip.seconds;
+  const said = clip.label.match(/(\d+):(\d{2})$/);
+  return said ? Number(said[1]) * 60 + Number(said[2]) : undefined;
 }
 
 /** The card and the fill at rest once the page is in: after the animated styles, so they win at rest. */
@@ -365,6 +409,10 @@ const styleDefinitions = StyleSheet.create({
   page: { paddingBottom: spacing.xxl },
   ghost: { position: 'absolute', justifyContent: 'center', paddingLeft: spacing.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   ghostText: { ...typography.body, fontSize: 16, color: colors.textFaint },
+  // The new Coaching tab's grey field (coachesFirst/AskField), to the point.
+  ghostField: { borderRadius: radius.md, borderWidth: 0, backgroundColor: colors.surfaceAlt, paddingRight: 50 },
+  ghostHint: { ...font('400'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.textFaint },
+  ghostCamera: { position: 'absolute', right: 14, top: 13 },
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   topicsWrap: { flexGrow: 0 },
   topics: { flexDirection: 'row', gap: 6, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
