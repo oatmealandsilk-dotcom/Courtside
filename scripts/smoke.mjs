@@ -2611,6 +2611,11 @@ function report(results, page) {
     const extra = (page?.warnings ?? []).map((w) => `- warning: ${w}\n`).join('');
     try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Auto-tester\n\n${line}\n\n${extra}`); } catch { /* not important */ }
   }
+  // Why it failed, as a note on the run itself, which anyone can read: the log and the summary ask for a GitHub login.
+  if (failed && process.env.GITHUB_ACTIONS) {
+    const note = [line, ...(failed.problems ?? []).map((p) => `${p.kind}: ${p.text}`)].join('\n');
+    console.log(`::error title=Auto-tester::${note.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
+  }
   return failed ? 1 : 0;
 }
 
