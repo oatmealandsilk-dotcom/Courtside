@@ -95,28 +95,29 @@ export function bookingItem(request: CoachingRequest, { coach, title, status, wh
 /** A booking, kept with what the order needs to know about it. */
 export interface Booking { item: QuestionItem; at: string; waiting: boolean }
 
-type Lists = Known & { questions: CoachQuestion[]; bookings: Booking[] };
+type Lists = Known & { questions: CoachQuestion[]; bookings: Booking[]; held?: ReadonlySet<ID> };
 
 /**
  * Every question in the order it reads: a coach's answer to you that you have not opened (the newest first), yours
  * still waiting, yours that are answered, then other players' that a coach has answered, then the rest of theirs.
+ * One you opened since the app started keeps its place (`held`), so the list you come back to is the one you left.
  */
-function inOrder({ questions, bookings, ...known }: Lists) {
+function inOrder({ questions, bookings, held, ...known }: Lists) {
   const { me } = known;
   const kept = questions.filter((q) => !q.removed).sort(newest);
   const rows = kept.map((q) => {
     const item = questionItem(q, known);
     const last = q.authorId === me ? newestReply(q, known.replies, me) : undefined;
-    return { mine: q.authorId === me, item, at: last?.createdAt ?? q.createdAt };
+    return { mine: q.authorId === me, item, at: last?.createdAt ?? q.createdAt, top: item.state === 'new' || (item.state === 'said' && !!held?.has(q.id)) };
   });
-  const mine = [...rows.filter((r) => r.mine), ...bookings.map((b) => ({ mine: true, item: b.item, at: b.at, waits: b.waiting }))]
+  const mine = [...rows.filter((r) => r.mine), ...bookings.map((b) => ({ mine: true, item: b.item, at: b.at, top: false, waits: b.waiting }))]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const waits = (r: (typeof mine)[number]) => r.item.state === 'waiting' || ('waits' in r && !!r.waits);
   const theirs = rows.filter((r) => !r.mine);
   return {
-    fresh: mine.filter((r) => r.item.state === 'new'),
+    fresh: mine.filter((r) => r.top),
     waiting: mine.filter(waits),
-    opened: mine.filter((r) => r.item.state !== 'new' && !waits(r)),
+    opened: mine.filter((r) => !r.top && !waits(r)),
     answered: theirs.filter((r) => r.item.state === 'said'),
     others: theirs.filter((r) => r.item.state === 'waiting'),
   };

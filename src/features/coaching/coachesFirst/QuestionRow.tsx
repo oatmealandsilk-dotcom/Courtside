@@ -46,7 +46,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
       style={({ pressed }) => [styles.row, !first && styles.line, pressed && styles.pressed]}
     >
       <View style={styles.words}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title} numberOfLines={2}>{item.title}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title} numberOfLines={3}>{item.title}</Text>
         <View style={styles.answer}>
           <View aria-hidden style={styles.face}><Avatar name={item.face.name} seed={item.face.seed} uri={item.face.uri} size={FACE} /></View>
           <View style={styles.said}>
@@ -67,7 +67,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
           </View>
         </View>
       </View>
-      {clip ? <ClipStill clip={clip} /> : null}
+      {clip ? <View style={styles.still}><ClipStill clip={clip} /></View> : null}
       {item.state === 'private' ? <Ionicons name="lock-closed-outline" size={LOCK} color={colors.textFaint} style={styles.lock} /> : null}
     </SwipePressable>
   );
@@ -88,5 +88,6 @@ const styleDefinitions = StyleSheet.create({
   fresh: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9 },
   new: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
+  still: { marginTop: 3 },
   lock: { alignSelf: 'center' },
 });

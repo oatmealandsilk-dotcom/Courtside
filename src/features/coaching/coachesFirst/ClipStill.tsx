@@ -45,7 +45,7 @@ export function ClipStill({ clip }: { clip: Clip }) {
 
 const SHADOW = { textShadowColor: colors.overlay, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 3 } as const;
 const styleDefinitions = StyleSheet.create({
-  frame: { width: 76, height: 57, borderRadius: 8, overflow: 'hidden', marginTop: 3, backgroundColor: colors.surfaceAlt },
+  frame: { width: 76, height: 57, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   length: { position: 'absolute', right: 5, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 2 },
   play: { ...SHADOW },
   time: { ...font('600'), fontSize: 12, lineHeight: 15, color: colors.onMedia, fontVariant: ['tabular-nums'], ...SHADOW },

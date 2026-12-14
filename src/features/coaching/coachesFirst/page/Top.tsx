@@ -54,8 +54,8 @@ export function Top({ coach, user }: { coach: Coach; user: User }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingTop: spacing.sm },
-  facts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm, minWidth: 0 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingTop: 6 },
+  facts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm, minWidth: 0, maxWidth: 320 },
   fact: { flexGrow: 1, flexShrink: 1, paddingRight: spacing.xs },
   label: { ...font('400'), fontSize: 12, lineHeight: 16, color: colors.textMuted },
   figure: { ...typography.title, lineHeight: 26, color: colors.text, fontVariant: ['tabular-nums'] },

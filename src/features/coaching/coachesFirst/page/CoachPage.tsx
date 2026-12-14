@@ -116,6 +116,7 @@ export function CoachPage() {
               <LinkRow
                 key={r.id}
                 title={r.question}
+                lines={2}
                 line={`${coach.services.find((s) => s.id === r.serviceId)?.title ?? 'Booking'} · ${statusLabel(r)} · ${relativeTime(r.createdAt)}`}
                 href={`/coach-request/${r.id}`}
               />
@@ -154,7 +155,7 @@ function Place() {
 }
 
 const place = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingTop: spacing.sm },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingTop: 6 },
   fact: { flex: 1, gap: spacing.sm },
   words: { paddingTop: 18, gap: 10 },
   pair: { flexDirection: 'row', gap: spacing.sm, paddingTop: 20 },

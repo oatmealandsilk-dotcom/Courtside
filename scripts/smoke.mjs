@@ -1629,7 +1629,37 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Coaching' });
     },
-    expect: [{ text: 'Ask a coach' }, { label: 'AI coach' }],
+    // The coaches first (Dec 14): their faces, the box to ask in, the AI coach, then the questions.
+    expect: [{ label: /^Tomás Herrera, / }, { label: 'Ask a coach a question' }, { label: 'AI coach' }, { text: 'Questions' }],
+  },
+  {
+    name: 'coach-page',
+    title: 'Coaching: a coach’s page',
+    async run(page) {
+      await page.tap({ label: /^Tomás Herrera, / });
+    },
+    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Results' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+  },
+  {
+    name: 'coach-ask',
+    title: 'Coaching: ask a question',
+    async run(page) {
+      await page.tap({ label: 'Ask a coach a question' });
+      await page.waitFor({ label: 'Post to coaches', any: true });
+    },
+    expect: [{ placeholder: 'Your question' }, { label: 'Add a clip' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+  },
+  {
+    name: 'coach-question',
+    title: 'Coaching: a question and its answer',
+    async run(page) {
+      await page.reveal({ label: /^Second serve collapses under pressure/ });
+      await page.tap({ label: /^Second serve collapses under pressure/ });
+    },
+    expect: [{ text: /^Neither, usually/ }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: /^Second serve collapses under pressure/ }); },
   },
   {
     name: 'profile',

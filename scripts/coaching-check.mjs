@@ -97,6 +97,15 @@ check('opened: no longer "answered you", and new again with a later answer', () 
   assert.equal(model.tabQuestions(lists([ask('back', ME, 20 * DAY, ['r1'])], [say('r1', 'back', 'tomas', 15 * DAY)]))[0].state, 'said');
 });
 
+check('opened just now: the dot goes, the place stays', () => {
+  const questions = [ask('back', ME, 4 * DAY, ['r1']), ask('waits', ME, 2 * HOUR)];
+  const opened = { opened: { back: NOW }, held: new Set(['back']) };
+  const rows = model.tabQuestions(lists(questions, [say('r1', 'back', 'tomas', HOUR)], opened));
+  assert.deepEqual(keys(rows), ['back', 'waits']);
+  assert.equal(rows[0].state, 'said');
+  assert.deepEqual(keys(model.tabQuestions(lists(questions, [say('r1', 'back', 'tomas', HOUR)], { opened: opened.opened }))), ['waits', 'back']);
+});
+
 check('someone with years of questions: four rows, and one of them is another player’s answer', () => {
   const questions = [...Array.from({ length: 40 }, (_, i) => ask(`mine${i}`, ME, (i + 1) * HOUR)), ask('theirs', 'dev', 300 * DAY, ['r1'])];
   const rows = model.tabQuestions(lists(questions, [say('r1', 'theirs', 'mira', 299 * DAY)]));

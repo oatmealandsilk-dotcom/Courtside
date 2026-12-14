@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { CoachQuestion, CoachReply, ID, Notification } from '@/data/types';
 import { isDemo } from '@/features/activity/flags';
 import { useApp } from '@/store/AppContext';
-import { NEW_FOR_MS, newestReply } from './model';
+import { NEW_FOR_MS, isNew, newestReply } from './model';
 import { useCoachesFirst } from './reach';
 
 /*
@@ -23,6 +23,8 @@ const state = new Map<ID, Opened | null>();
 /** Opened before the phone's copy had been read. */
 const early = new Map<ID, Opened>();
 const loading = new Set<ID>();
+/** New answers opened since the app started, per account: those questions keep their place in the lists (model). */
+const held = new Map<ID, Set<ID>>();
 let version = 0;
 const listeners = new Set<() => void>();
 const emit = () => { version += 1; listeners.forEach((fn) => fn()); };
@@ -80,6 +82,9 @@ export function useOpenedQuestions(): Opened | null {
   return kept ?? null;
 }
 
+/** The questions that keep their place though you have opened them (read beside useOpenedQuestions, which says when it changes). */
+export const heldQuestions = (me: ID | null | undefined): ReadonlySet<ID> | undefined => (me ? held.get(me) : undefined);
+
 /** A question's page is open: what coaches said on it has been opened, so its dot goes (Coaching, the coach's page). */
 export function useAnswerSeen(questionId: string | undefined) {
   const { coachQuestions, coachReplies, currentUserId: me } = useApp();
@@ -90,6 +95,8 @@ export function useAnswerSeen(questionId: string | undefined) {
   const said = question ? newestReply(question, coachReplies, me)?.createdAt : undefined;
   useEffect(() => {
     // The answer's own time too: a phone whose clock runs behind the server's has still opened it.
-    if (on && me && question?.id && said) noteOpened(me, question.id, Math.max(Date.now(), Date.parse(said)));
+    if (!on || !me || !question?.id || !said) return;
+    if (isNew(question.id, said, state.get(me) ?? null, Date.now())) held.set(me, new Set(held.get(me)).add(question.id));
+    noteOpened(me, question.id, Math.max(Date.now(), Date.parse(said)));
   }, [on, me, question?.id, said]);
 }

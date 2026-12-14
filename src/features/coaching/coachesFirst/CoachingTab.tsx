@@ -55,7 +55,7 @@ export function CoachingTab() {
   const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
 
   const top = studio ? <LinkRow title="Coach studio" line={studio.line} href="/coach-studio" spoken={`Coach studio. ${studio.line}`} />
-    : currentUser?.isCoach ? <LinkRow title={`${unanswered} ${unanswered === 1 ? 'question needs' : 'questions need'} an answer`} href="/coach-inbox" />
+    : currentUser?.isCoach ? <LinkRow title={unanswered ? `${unanswered} ${unanswered === 1 ? 'question needs' : 'questions need'} an answer` : 'Questions from players'} href="/coach-inbox" />
     : applied ? <LinkRow title={application.lead} line={application.link} href="/coach-apply?from=app" />
     // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page.
     : isGuest && !faces.length ? <GuestJoinCard body="Make a free account to ask a coach about your game and see coaches near you." />

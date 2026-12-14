@@ -42,6 +42,9 @@ const CLIP = 'https://clip.invalid/storage/v1/object/public/media/demo/mux1abc2-
 const BIG = ask('cq-big', 'u-dev', 30, 'How do you actually practice returning a big serve when nobody you play has one?', ['cr-big']);
 const BIG_SAID = say('cr-big', 'cq-big', 'u-mira', 28, 'Move up. Seriously. Stand two feet inside where you normally return and have your practice partner serve from the service line. The ball reaches you in the same time a big serve would.');
 
+const OLD = ask('cq-old', 'u-june', 190, 'My toss drifts left when I am tired. How do I stop it?', ['cr-old']);
+const OLD_SAID = say('cr-old', 'cq-old', 'u-nadia', 186, 'Let go of the ball later, at eye height, with a straight arm. Ten tosses before every practice, no swing.');
+
 const NAMES = ['Bartholomew Featherstonehaugh', 'Anastasia Papadopoulou-Konstantinidis', 'Li Wei', 'Jo', 'María de los Ángeles Fernández', 'Christopher Vandenberg'];
 const TOPICS: CoachSpecialty[] = ['serve', 'footwork', 'mental', 'volleys', 'juniors', 'backhand'];
 
@@ -50,8 +53,8 @@ export function coachingDemo<T extends Demo>(all: T): T {
   if (!state) return all;
   // Nobody can book until paid lessons open, so a player has no private bookings.
   const base: T = { ...all, coachingRequests: [], notifications: all.notifications };
-  const questions = [...base.coachQuestions, BIG].map((q) => (q.id === 'cq-2' && clip ? { ...q, videoUrl: CLIP } : q));
-  const replies = [...base.coachReplies, BIG_SAID];
+  const questions = [...base.coachQuestions, BIG, OLD].map((q) => (q.id === 'cq-2' && clip ? { ...q, videoUrl: CLIP } : q));
+  const replies = [...base.coachReplies, BIG_SAID, OLD_SAID];
   const mine = questions.map((q) => (q.id === 'cq-2' ? { ...q, authorId: CURRENT_USER_ID, resolved: false } : q));
   switch (state) {
     case 'answered': {

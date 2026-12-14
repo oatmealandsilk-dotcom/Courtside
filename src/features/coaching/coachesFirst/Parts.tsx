@@ -28,13 +28,13 @@ export function Head({ title, close = false, action }: { title: string; close?: 
 /** The words are 18 points tall: 44 to the finger. */
 const SLOP = 13;
 
-/** A row that opens a page: its name, a line under it, an arrow, a hairline below. */
-export function LinkRow({ title, line, href, spoken, testID }: { title: string; line?: string; href: string; spoken?: string; testID?: string }) {
+/** A row that opens a page: its name (`lines` at most), a line under it, an arrow, a hairline below. */
+export function LinkRow({ title, line, lines, href, spoken, testID }: { title: string; line?: string; lines?: number; href: string; spoken?: string; testID?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <SwipePressable testID={testID} accessibilityRole="link" accessibilityLabel={spoken ?? (line ? `${title}. ${line}` : title)} onPress={() => router.push(href as never)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.words}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{title}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={lines}>{title}</Text>
         {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{line}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

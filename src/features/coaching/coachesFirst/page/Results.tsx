@@ -54,7 +54,8 @@ export function Results({ results, owner }: { results: CoachResult[]; owner: boo
             <Reanimated.View key={r.id} entering={ARRIVE} accessible accessibilityLabel={`${r.focus}, from ${r.before} to ${r.after}. ${r.clientName}, ${weeks}.${r.note ? ` ${r.note}` : ''}`} style={[styles.row, i > 0 && styles.line]}>
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{r.focus}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{r.clientName} · {weeks}{r.note ? ` · ${r.note}` : ''}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{r.clientName} · {weeks}</Text>
+                {r.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{r.note}</Text> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{r.before}{'  '}<Ionicons name="arrow-forward" size={14} color={colors.textFaint} />{'  '}{r.after}</Text>
             </Reanimated.View>

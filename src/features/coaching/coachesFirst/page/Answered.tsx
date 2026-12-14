@@ -38,7 +38,7 @@ export function Answered({ first, answer }: { first: string; answer: AnsweredYou
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{ago}</Text>
             </View>
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.question]} numberOfLines={2}>{answer.question.title}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.question]} numberOfLines={3}>{answer.question.title}</Text>
         </View>
         {clip ? <ClipStill clip={clip} /> : null}
       </View>

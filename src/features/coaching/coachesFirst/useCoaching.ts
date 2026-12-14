@@ -9,7 +9,7 @@ import { useApp } from '@/store/AppContext';
 import { spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { allQuestions, bookingItem, tabQuestions, type Booking } from './model';
-import { useOpenedQuestions } from './seen';
+import { heldQuestions, useOpenedQuestions } from './seen';
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -24,6 +24,7 @@ export function useLine(): { width: number; scale: number } {
 function useLists() {
   const { coaches, users, coachQuestions, coachReplies, coachingRequests, currentUserId: me } = useApp();
   const opened = useOpenedQuestions();
+  const held = heldQuestions(me);
   const byId = useMemo(() => new Map<string, User>(users.map((u) => [u.id, u])), [users]);
   // Your private bookings; one still at Stripe's pay page is not a booking yet.
   const bookings = useMemo(() => coachingRequests.filter((r) => r.userId === me && r.status !== 'awaiting-payment').map((r): Booking => {
@@ -34,7 +35,7 @@ function useLists() {
       waiting: r.status === 'submitted' || r.status === 'in-review',
     };
   }), [coachingRequests, coaches, byId, me]);
-  return useMemo(() => ({ questions: coachQuestions, replies: coachReplies, users: byId, bookings, me, opened, when }), [coachQuestions, coachReplies, byId, bookings, me, opened]);
+  return useMemo(() => ({ questions: coachQuestions, replies: coachReplies, users: byId, bookings, me, opened, held, when }), [coachQuestions, coachReplies, byId, bookings, me, opened, held]);
 }
 
 /** The tab's few questions, and whether See all would show more than them. */

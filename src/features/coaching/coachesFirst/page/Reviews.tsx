@@ -84,25 +84,26 @@ export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; f
           afterReport(actions.reportUser(r.authorId, `coach-review:${r.id}`, r.body.slice(0, 300)), author, actions);
         }) : undefined;
         return (
-          <Reanimated.View key={r.id} entering={ARRIVE}>
-            <Pressable
-              disabled={!report}
-              accessibilityHint={report ? 'Hold to report' : undefined}
-              accessibilityActions={report ? [{ name: 'longpress', label: 'Report review' }] : undefined}
-              onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') report?.(); }}
-              onLongPress={report}
-              delayLongPress={400}
-              style={({ pressed }) => [styles.review, i > 0 && styles.line, pressed && styles.held]}
-            >
-              <View style={styles.who}>
-                <PlayerName userId={author?.id} style={styles.name}>{mine ? 'You' : firstOf(author?.name, 'A player')}</PlayerName>
-                <View accessible accessibilityLabel={`${r.rating} ${r.rating === 1 ? 'star' : 'stars'}`} style={styles.rated}>
-                  <Ionicons name="star" size={11} color={colors.text} />
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rating}>{r.rating}</Text>
-                </View>
+          <Reanimated.View key={r.id} entering={ARRIVE} style={[styles.review, i > 0 && styles.line]}>
+            <View style={styles.who}>
+              <PlayerName userId={author?.id} style={styles.name}>{mine ? 'You' : firstOf(author?.name, 'A player')}</PlayerName>
+              <View accessible accessibilityLabel={`${r.rating} ${r.rating === 1 ? 'star' : 'stars'}`} style={styles.rated}>
+                <Ionicons name="star" size={11} color={colors.text} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rating}>{r.rating}</Text>
               </View>
-              {r.body ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.body}>{r.body}</Text> : null}
-            </Pressable>
+            </View>
+            {r.body ? (report ? (
+              <Pressable
+                accessibilityHint="Hold to report"
+                accessibilityActions={[{ name: 'longpress', label: 'Report review' }]}
+                onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') report(); }}
+                onLongPress={report}
+                delayLongPress={400}
+                style={({ pressed }) => pressed && styles.held}
+              >
+                <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.body}>{r.body}</Text>
+              </Pressable>
+            ) : <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.body}>{r.body}</Text>) : null}
           </Reanimated.View>
         );
       })}
