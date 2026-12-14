@@ -1476,7 +1476,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // faces at rest, the full list a pull or See all away; All keeps the bare map and its pill.
   const pickFilter = (next: MapFilter) => {
     model.setFilter(next);
-    if (next === 'all') return;
+    // From Open hits, All puts its cards away too: left open, the nearest courts came up in their place.
+    if (next === 'all') { if (model.filter === 'hits') setListOpen(false); return; }
     setMeOpen(false);
     model.select(null);
     model.selectCourt(null);
