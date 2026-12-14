@@ -547,6 +547,12 @@ export interface Post {
   videoUrl?: string;
   /** Cover image shown before a clip plays and in every grid tile. */
   thumbnailUrl?: string;
+  /**
+   * A clip's own first kept frame, only when it is not the cover (a cover picked from further in): what a post shows until
+   * the clip moves (owner, Dec 14: "Videos on post should not display thumbnail they should display first frame and
+   * immediately play"). Unset: the cover is that frame. Read it through features/feed/startPicture, never on its own.
+   */
+  firstFrameUrl?: string;
   /** How the clip was shot. Landscape plays letterboxed so nothing is cropped. */
   orientation?: 'portrait' | 'landscape';
   /** A trim, in seconds, honoured at playback rather than cut into the file. */
