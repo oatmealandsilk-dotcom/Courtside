@@ -315,6 +315,12 @@ export const NativeBar = React.memo(function NativeBar({
   if (wanted && !picked.current && wanted !== request.selectedScreenKey) {
     setRequest({ selectedScreenKey: wanted, baseProvenance: provenance.current });
   }
+  // A tap the app did not follow (Edit profile asks "Discard changes?", and Keep editing stays): the address never changes, so
+  // nothing above would run again. Past the wait, the bar is told to show the app's own tab once more.
+  const wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
+  const unfollowed = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (unfollowed.current) clearTimeout(unfollowed.current); }, []);
   const onHold = useCallback(() => { simLog('[bar] feed hold'); holdFeedTab(); }, []);
   const now = useRef({ onTab, onCreate });
   now.current = { onTab, onCreate };
@@ -325,6 +331,14 @@ export const NativeBar = React.memo(function NativeBar({
     // Only a finger on the bar opens a tab; the bar following the app is the app's own doing.
     if (actionOrigin !== 'user') return;
     picked.current = { key, at: Date.now() };
+    if (unfollowed.current) clearTimeout(unfollowed.current);
+    unfollowed.current = setTimeout(() => {
+      unfollowed.current = null;
+      const tab = wantedNow.current;
+      if (picked.current?.key !== key || !tab || tab === key) return;
+      picked.current = null;
+      setRequest({ selectedScreenKey: tab, baseProvenance: provenance.current });
+    }, PICK_WAIT_MS);
     // A tap on the tab already on show too: back to the top, as today.
     now.current.onTab(key);
   }, []);
