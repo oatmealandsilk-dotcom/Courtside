@@ -751,6 +751,17 @@ class Page {
     for (let i = 1; i <= 12; i += 1) { await sleep(14); await touch('touchMove', from + way * i * 18); }
     try { await held?.(); } finally { await touch('touchEnd'); }
   }
+  /** A finger's slow drag sideways (`by` pixels, less than 0 to the left), held still for a moment and let go: never a flick. */
+  async drag(spec, by, timeout) {
+    const at = await this.waitForStill(spec, timeout);
+    log('drag', describe(spec), by);
+    const touch = (type, x) => this.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+    const from = at.x - by / 2;
+    await touch('touchStart', from);
+    for (let i = 1; i <= 15; i += 1) { await sleep(20); await touch('touchMove', from + (by * i) / 15); }
+    await sleep(300);
+    await touch('touchEnd');
+  }
   /** Picks these files in the file box that `open` brings up, as a person would (Chrome hands the box to the tester instead of showing it). */
   async chooseFiles(files, open) {
     let box = null;
@@ -1310,16 +1321,34 @@ const STEPS = [
     name: 'guest-old-address',
     title: 'Guest mode: an old address of Community’s Discussions opens the Feed’s, on its topic',
     async run(page) {
-      // The guest's one thread is about Gear: on Mental there is none, and All brings it back.
+      const onDiscussions = async (what) => {
+        const tab = await page.eval(`document.querySelector('[role="tab"][aria-label="Discussions"]')?.getAttribute('aria-selected')`);
+        if (tab !== 'true') throw new Error(`${what} did not open the Feed’s Discussions (its word says selected: ${tab})`);
+      };
+      // The guest's one thread is about Gear: on Mental there is none. Mental is the last topic in the row, off a phone's
+      // screen until the row slides to it.
+      const onMental = async (what) => {
+        await page.waitFor({ label: 'Log in' }, 45000);
+        await page.waitFor({ text: 'No questions here' });
+        await sleep(1500);
+        if (await page.find({ text: /^Full poly at 4\.0/ })) throw new Error(`${what} opened Discussions on every topic, not the one it names`);
+        const topic = await page.find({ text: 'Mental' });
+        if (!topic || topic.covered) throw new Error(`${what} opened Discussions with the topic it names out of sight in the row of topics`);
+        await onDiscussions(what);
+      };
       await page.goto('/discuss?section=discussions&topic=mental');
+      await onMental('the old address');
+      // The address names them now, so a refresh opens them again (a page loaded since the refresh: the old one is marked).
+      const address = await page.eval('window.smokeBefore = 1, location.pathname + location.search');
+      if (address !== '/?section=discussions&topic=mental') throw new Error(`after an old address of Discussions the browser's address is ${address}`);
+      await page.send('Page.reload', {});
+      await page.waitUntil(() => page.eval('!window.smokeBefore && document.readyState === "complete"'), 30000, 'the page to load again');
+      await onMental('a refresh');
+      // One with its topic left empty opens them too, on All: the thread about Gear is there.
+      await page.goto('/discuss?section=discussions&topic=');
       await page.waitFor({ label: 'Log in' }, 45000);
-      await page.waitFor({ text: 'No questions here' });
-      await sleep(1500);
-      if (await page.find({ text: /^Full poly at 4\.0/ })) throw new Error('the old address opened Discussions on every topic, not the one it names');
-      await page.tap({ text: 'All' });
       await page.waitFor({ text: /^Full poly at 4\.0/ });
-      const tab = await page.eval(`document.querySelector('[role="tab"][aria-label="Discussions"]')?.getAttribute('aria-selected')`);
-      if (tab !== 'true') throw new Error(`the old address did not open the Feed’s Discussions (its word says selected: ${tab})`);
+      await onDiscussions('an old address with its topic left empty');
     },
     expect: [{ label: 'Posts' }, { label: 'Discussions' }, { text: /^\d+ threads?$/ }],
   }] : []),
@@ -1743,6 +1772,11 @@ const STEPS = [
       await page.waitForStill(ON_COMMUNITY);
       await communityIsOnePage(page);
       const marked = await page.eval(`(() => { const c = document.querySelector('canvas.maplibregl-canvas'); if (!c) return false; c.dataset.smokeSwiped = '1'; return true; })()`);
+      // A slow drag let go short of half way stays on the map; the next page is another tab, and those turn sooner (Dec 14).
+      await page.drag({ label: MAP_CARD }, -150);
+      await sleep(700);
+      const stayed = await page.eval('location.pathname');
+      if (stayed !== '/discuss') throw new Error(`a slow drag over the map, let go well short of half way, turned the page (${stayed})`);
       await page.flick({ label: MAP_CARD }, -1);
       await page.waitFor({ label: 'Activities' }, 20000);
       const section = await page.eval(`document.querySelector('[role="tab"][aria-selected="true"][aria-label="Activities"]') ? 'Activities' : [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((e) => e.getAttribute('aria-label')).join(', ')`);
