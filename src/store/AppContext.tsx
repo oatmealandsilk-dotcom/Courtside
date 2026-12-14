@@ -91,7 +91,7 @@ import { forgetPushToken, registerForPush } from '@/features/push/push';
 import { ALERTS_WHY, askForAlertsAt } from '@/features/push/alertsWhy';
 import { stopWorkoutWatch } from '@/features/health/workoutWatch';
 import { framesAt } from '@/features/compose/frames';
-import { noteStep, replaceStep, reportError } from '@/lib/crashReporting';
+import { crashScreen, noteStep, replaceStep, reportError } from '@/lib/crashReporting';
 import { noteAppOpen } from '@/features/usage/appOpens';
 import { noteTimeZone } from '@/features/recap/timeZone';
 import { learned as learnedTip } from '@/features/tips/tips';
@@ -7060,10 +7060,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // says why for the first; this one for the rest.
       const saveQuestion = (q: CoachQuestion) => remote.upsertCoachQuestion(q).catch(() => 'failed' as const).then((r) => {
         if (r === 'blocked' || r === 'failed') setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.filter((x) => x.id !== q.id) }));
+        // What was typed is kept: Ask a coach opens with it filled in ("Ask again", or the next time).
+        if (r === 'blocked' || r === 'failed') keepUnsentCoachQuestion({ title: q.title, body: q.body, specialty: q.specialty }, q.authorId);
         if (r === 'failed') {
-          // What was typed is kept: "Ask again" opens Ask a coach with it filled in.
-          keepUnsentCoachQuestion({ title: q.title, body: q.body, specialty: q.specialty }, q.authorId);
-          showToast({ title: 'Your question didn’t post', body: 'Your words are kept. Check your connection, then ask again.', icon: 'alert-circle-outline', action: { label: 'Ask again', onPress: () => router.push('/ask-coach') } });
+          // Over the question's own page, which has nothing left to show, it takes that page's place: Back goes to where you asked from.
+          const ask = () => (crashScreen() === `/coach-question/${q.id}` ? router.replace('/ask-coach') : router.push('/ask-coach'));
+          showToast({ title: 'Your question didn’t post', body: 'Your words are kept. Check your connection, then ask again.', icon: 'alert-circle-outline', action: { label: 'Ask again', onPress: ask } });
         }
         return r;
       });
