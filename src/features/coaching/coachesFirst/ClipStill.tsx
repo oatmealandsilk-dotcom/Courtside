@@ -39,7 +39,7 @@ export function ClipStill({ clip }: { clip: Clip }) {
       {clip.length || plain ? (
         <View style={styles.length}>
           <Ionicons name="play" size={10} color={plain ? colors.textMuted : colors.onMedia} style={plain ? null : styles.play} />
-          {clip.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.time, plain && styles.timePlain]}>{clip.length}</Text> : null}
+          {clip.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.time, plain ? styles.timePlain : styles.play]}>{clip.length}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -51,6 +51,6 @@ const styleDefinitions = StyleSheet.create({
   frame: { width: 76, height: 57, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   length: { position: 'absolute', right: 5, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 2 },
   play: { ...SHADOW },
-  time: { ...font('600'), fontSize: 12, lineHeight: 15, color: colors.onMedia, fontVariant: ['tabular-nums'], ...SHADOW },
-  timePlain: { color: colors.textMuted, textShadowRadius: 0, textShadowColor: 'transparent' },
+  time: { ...font('600'), fontSize: 12, lineHeight: 15, color: colors.onMedia, fontVariant: ['tabular-nums'] },
+  timePlain: { color: colors.textMuted },
 });
