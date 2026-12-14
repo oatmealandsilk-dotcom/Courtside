@@ -935,8 +935,8 @@ function OnboardingSteps() {
             <>
               <Field label="Next tournament" value={tournamentName} onChangeText={setTournamentName} />
               <Group label="Starts in">
-                {/* Not the calm look: its larger words cut "2 months" short in a phone's browser. */}
-                <SegmentedControl<string>
+                {/* The smaller words: the calm look's own cut "2 months" short in a phone's browser. */}
+                <SegmentedControl<string> calm small
                   value={String(tournamentDays)}
                   onChange={(v) => pick(setTournamentDays)(Number(v))}
                   segments={WINDOWS.map((w) => ({ value: String(w.value), label: w.label }))}
