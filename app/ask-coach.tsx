@@ -212,7 +212,7 @@ export default function AskCoach() {
   // A quick second tap would post it twice.
   const sent = useRef(false);
   // Left before posting, however it was left (the arrow, Android's Back, a browser's own Back): the words are kept for
-  // whoever wrote them, and are there when Ask a coach opens again. Not after a post, which keeps its own if it fails.
+  // whoever wrote them, and are there when Ask a coach opens again (one that didn't post still comes back first). Not after a post, which keeps its own if it fails.
   const gone = useRef(false);
   const writer = useRef(currentUserId);
   if (!writer.current) writer.current = currentUserId;
@@ -220,7 +220,7 @@ export default function AskCoach() {
   words.current = { title, body, specialty };
   const keepWords = useRef(() => {
     const now = words.current;
-    if (writer.current && (now.title.trim() || now.body.trim())) keepUnsentCoachQuestion(now, writer.current);
+    if (writer.current && (now.title.trim() || now.body.trim())) keepUnsentCoachQuestion(now, writer.current, unsent?.draft ?? true);
   }).current;
   useEffect(() => {
     gone.current = false;

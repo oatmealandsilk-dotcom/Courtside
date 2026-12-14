@@ -96,7 +96,7 @@ export default function CoachQuestionDetail() {
     // Yours, just posted from here and already shown on this page: the save failed, so nobody deleted it. (Deleting or
     // reporting one keeps the page as it was on its way out, so it never gets here.) The message on top says why.
     const unposted = shown.current?.question.authorId === currentUserId && coachQuestionAskedHere(String(id));
-    const kept = unposted && !!peekUnsentCoachQuestion(currentUserId);
+    const kept = unposted && peekUnsentCoachQuestion(currentUserId)?.draft === false;
     return (
       <Screen title="Question" compactTitle onBack={() => goBack()} onRefresh={refresh}>
         {loading
