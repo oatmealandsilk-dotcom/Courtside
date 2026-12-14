@@ -26,6 +26,7 @@ import { askForCommunityMap, isStartTab, isTabPage } from '@/features/navigation
 import { askedSection } from '@/features/navigation/swipeOrder';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { launchSettle, useCurtainDown } from '@/features/feed/warmup';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useApp } from '@/store/AppContext';
@@ -310,8 +311,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The Tennis profile is Profile's only when it is your own; someone else's keeps the tab it was opened from.
   const { userId: shownUserId } = useGlobalSearchParams<{ userId?: string }>();
   const ownTennisProfile = shown === '/profile-details' && (!shownUserId || shownUserId === currentUserId);
-  // A thread is Discussions', which is Discover's on the iPhone with DISCOVER (communityMapLook), Community's elsewhere.
-  if (shown === paths.index || (DISCOVER && shown.startsWith('/question/'))) { selected.current = TAB_ORDER.indexOf(paths.index); placed.current = true; }
+  // A thread is Discussions', which is Discover's on the iPhone with DISCOVER (communityMapLook), the Feed's on the website
+  // (DISCUSSIONS_IN_FEED), Community's with either switched back.
+  if (shown === paths.index || (DISCUSSIONS_IN_FEED && shown.startsWith('/question/'))) { selected.current = TAB_ORDER.indexOf(paths.index); placed.current = true; }
   else if (shown === paths.discuss || shown.startsWith('/question/')) { selected.current = TAB_ORDER.indexOf(paths.discuss); placed.current = true; }
   else if (shown === paths.coaches || shown.startsWith('/coach/') || shown.startsWith('/coach-') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
   else if (shown === paths.profile || ownTennisProfile || ['/settings', '/edit-profile', '/change-handle', '/your-sessions', '/workouts', '/weekly-recap'].includes(shown)) { selected.current = TAB_ORDER.indexOf(paths.profile); placed.current = true; }

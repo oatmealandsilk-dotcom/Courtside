@@ -1,9 +1,10 @@
 import { DISCOVER } from '@/features/community/communityMapLook';
-import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
+import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
 
 /**
  * Every page a sideways swipe stops at, left to right: Community's two
- * sections (Find Players, where the app opens, then Discussions), Home,
+ * sections (Find Players, where the app opens, then Discussions; one page,
+ * Find Players alone, where Discussions is the next tab's), Home,
  * Coaching, and Profile's four (All, Clips, Activity, Tagged). The phone's TabsPager and the bar follow
  * the same order.
  */
@@ -24,10 +25,11 @@ export const SWIPE_STOPS: readonly { pathname: string; section: string }[] = DIS
   { pathname: '/coaches', section: '' },
   ...PROFILE_STOPS,
 ] : WEB_DISCOVER ? [
-  // The website with its Feed as Discover (features/feed/webNewFeed): Community's two, then the Feed's three (a guest's
-  // Feed has no Activities: a swipe that would land there lands on its Posts).
+  // The website with its Feed as Discover (features/feed/webNewFeed): Community's one page (its two while
+  // WEB_COMMUNITY_DISCUSSIONS is 'today'), then the Feed's three (a guest's Feed has no Activities: a swipe that would
+  // land there lands on its Posts).
   { pathname: '/discuss', section: 'players' },
-  { pathname: '/discuss', section: 'discussions' },
+  ...(DISCUSSIONS_IN_FEED ? [] : [{ pathname: '/discuss', section: 'discussions' }]),
   { pathname: '/', section: 'activities' },
   { pathname: '/', section: 'posts' },
   { pathname: '/', section: 'discussions' },

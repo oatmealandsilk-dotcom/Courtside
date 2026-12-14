@@ -1,15 +1,15 @@
-import { DISCOVER } from '@/features/community/communityMapLook';
-import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
+import { DISCOVER_FEED, DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { goToTab, type TabPath } from './startTab';
 import { requestSection } from './swipeOrder';
 
 /*
  * Where Discussions lives (Nov 28, owner: "Discover tab and full screen map"): on the iPhone with communityMapLook's
- * APP_LAYOUT 'discover', the Discover tab ('/', "Posts | Discussions"); everywhere else (the website, and the iPhone with
- * 'today' or 'map-feed'), Community ('/discuss', "Find Players | Discussions"), exactly as before. Every link that opens
- * Discussions, a topic or a thread's way back goes through here, so it lands where Discussions is.
+ * APP_LAYOUT 'discover', the Discover tab ('/', "Posts | Discussions"); on the website with webNewFeed's
+ * WEB_COMMUNITY_DISCUSSIONS 'off', the Feed tab ('/' too, "Activities | Posts | Discussions"); with either switched back,
+ * Community ('/discuss', "Find Players | Discussions"), exactly as before. Every link that opens Discussions, a topic or
+ * a thread's way back goes through here, so it lands where Discussions is.
  */
-export const DISCUSSIONS_TAB: TabPath = DISCOVER ? '/' : '/discuss';
+export const DISCUSSIONS_TAB: TabPath = DISCUSSIONS_IN_FEED ? '/' : '/discuss';
 
 /** Where a tab's topic asks come (openTopic, a post's category label): '/discuss#topic', or '/#topic' on Discover. */
 export const topicChannel = (tab: string) => `${tab}#topic`;

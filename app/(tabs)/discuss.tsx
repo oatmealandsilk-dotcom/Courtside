@@ -41,6 +41,7 @@ import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/Court
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
@@ -182,8 +183,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Unless a page asked for a section before this tab was built (a thread
   // opened from a link, then swiped back): that ask was kept for it.
   const [localSection, setLocalSection] = useState<Section>(() => asSection((!previewSection && askedSection('/discuss')) || START_SECTION));
-  // Community as one page (DISCOVER): the map's page only, no Discussions here (it is Discover's).
-  const section: Section = DISCOVER ? 'players' : previewSection ? asSection(previewSection) : localSection;
+  // Community as one page (DISCUSSIONS_IN_FEED: the iPhone, and the website): the map's page only, no Discussions here
+  // (it is Discover's, or the website's Feed's).
+  const section: Section = DISCUSSIONS_IN_FEED ? 'players' : previewSection ? asSection(previewSection) : localSection;
   // A section asked for out of sight whose redraw is still on its way (background work, below):
   // the row and the line are already on it, so a tap reads it as the section on show.
   const comingSection = useRef<Section | null>(null);
@@ -1097,6 +1099,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       slots={homeSlots}
     >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
   ) : null;
+  // Find Players as a page of its own: the iPhone's list above, or a plain scroller (the website's).
+  const playersPane = homePane ?? (
+    <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>
+  );
   return (
     <Reanimated.View style={[styles.growHost, growStyle]}>
     <View ref={growRef} collapsable={false} style={styles.growHost}>
@@ -1113,7 +1119,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           <InboxButton size={27} />
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={DISCOVER ? 'Search players' : 'Search discussions and players'}
+            accessibilityLabel={DISCUSSIONS_IN_FEED ? 'Search players' : 'Search discussions and players'}
             // From Find Players the search opens on players; from Discussions on everything.
             onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')}
             hitSlop={8}
@@ -1125,8 +1131,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     >
       {/* First, so everything else covers it: where a phone draws Courts near you's little maps, one at a time, while this page is on show (the chat's own way). */}
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
-      {/* Community as one page (DISCOVER): the map's page alone, with no row over it (Discussions is Discover's). */}
-      {DISCOVER ? <View style={styles.onePage}>{homePane}</View> : <>
+      {/* Community as one page (DISCUSSIONS_IN_FEED): the map's page alone, with no row over it (Discussions is
+          Discover's, or the website's Feed's). */}
+      {DISCUSSIONS_IN_FEED ? <View style={styles.onePage}>{playersPane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1147,7 +1154,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         keepMounted
         index={sectionIndex}
         panes={[
-          HOME_FEED ? homePane : <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>,
+          playersPane,
           <PaneScroller key="discussions" memoryKey="discuss:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh} column={column}>{content('discussions')}</PaneScroller>,
         ]}
         progress={underline.progress}
@@ -1328,7 +1335,7 @@ function FeedHeading({ onPress, onLayout }: { onPress: () => void; onLayout: (e:
 }
 
 const styleDefinitions = StyleSheet.create({
-  // Community as one page (DISCOVER): the map's page under the header, no row.
+  // Community as one page (DISCUSSIONS_IN_FEED): the map's page under the header, no row.
   onePage: { flex: 1 },
   // The "Friends' activity" heading (FeedHeading): plain, left, a small chevron at its end; a finger's height.
   feedHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, paddingBottom: 6 },
