@@ -14,7 +14,7 @@ import { learned } from '@/features/tips/tips';
 import { afterLanding, swoopAsks, swoopFinding, swoopFound } from '@/features/players/checkInZoom';
 import type { LatLng } from '@/features/players/positions';
 import { appleLocationFirst, locationAllowed } from '@/lib/geo';
-import { mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 import { askForAlertsAt } from '@/features/push/alertsWhy';
 
 /**
@@ -262,7 +262,10 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       const own = opened ? zoomRef.current?.landed?.() ?? null : null;
       const landing = own ?? (swoopAsks() !== asks ? new Promise<void>((done) => afterLanding(done)) : null);
       // Standing at a court: it lights up too, from this same tap (courts lighting up, admins first).
-      const court = spot ? await lightUpCourtHere(spot, { me: currentUser, accessOf: (id) => courtFacts[id]?.access, checkIn: actions.checkInAtCourt }) : null;
+      const lit = spot ? await lightUpCourtHere(spot, { me: currentUser, accessOf: (id) => courtFacts[id]?.access, checkIn: actions.checkInAtCourt }) : null;
+      // People on the map off (mapPeople): a court shows others only a count, once 2 or more are there (court-now's own words),
+      // so "Rowena Courts shows you’re here too" is not true then. The note says what it says anywhere else.
+      const court = mapPeopleOn ? lit : null;
       const say = () => {
         if (turn.current !== tap) return;
         const span = litSpan();
