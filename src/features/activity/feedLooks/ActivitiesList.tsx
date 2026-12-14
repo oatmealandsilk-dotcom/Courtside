@@ -569,6 +569,8 @@ const PLAY_MAKE_SPEED = 150;
 /** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
 const AHEAD_ROWS = 2;
 const PLAY_REST_MS = 2000;
+/** (INSTANT) An iPhone's card whose turn is over is held on its frame while this much of its row is on screen: less, and it is its words and an edge of picture, and the next clip's player takes its place. */
+const KEPT_SHOWN = 25;
 /** (INSTANT) A list not on show yet (another section, a tab behind) fetches its first clip's opening this long after its posts are in: the one in front goes first. */
 const HIDDEN_FIRST_MS = 1500;
 /** (INSTANT) A clip's opening in within this long says the link is quick, when nothing else has yet. */
@@ -2170,6 +2172,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const motion = useRef<PaneMotion & { at: number }>({ speed: 0, down: true, finger: false, fast: false, at: 0 });
   const stillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibleKeys = useRef<string[]>([]);
+  const keepable = useRef<string[]>([]);
   // (INSTANT) Whether the list says how it moves (PaneScroller with `motionReports`): a list that only says "moving" and
   // "stopped" (the Posts page's FlatList) never tells a flying list from a still finger, so its cards keep the old rule
   // (a new one only at rest). Learned from its first "moving"; until then (at rest) either rule is the same.
@@ -2276,7 +2279,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       const id = c === was.id ? c : c && level !== 'fast' && (made(c) || canMake) ? c : null;
       // The card that was playing, its turn over but part of it still on screen: held on its frame till it has gone.
       const last = was.id && was.id !== id ? was.id : was.kept;
-      const kept = POST_VIDEOS_ON && last && last !== id && rowsSeenNow().includes(last) ? last : null;
+      const kept = POST_VIDEOS_ON && last && last !== id && (WEB ? visibleKeys : keepable).current.includes(last) ? last : null;
       const want = aheadOf(id ?? kept);
       // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once); with no main card, once the list
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
@@ -2297,14 +2300,15 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         // to be the one that plays: its player itself, made once rather than its opening fetched twice.)
         const atTop = firstDue() && rowsRef.current[0]?.key === want;
         const link = linkState();
-        if (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current))) ahead = want; else primeAhead(want);
+        // (Two players at most: while the one before is still in sight, this one's opening is only fetched.)
+        if (!(id && kept) && (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
       }
       // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
       else if (!canMake && was.ahead && was.ahead !== id) ahead = was.ahead;
-      // Its own player fetches it from here on: never both at once.
-      if (POST_VIDEOS_ON && id && priming.current?.id === id) { priming.current.stop(); priming.current = null; primed.current.delete(id); }
-      // (Two players at most: the one ahead waits till the one before has gone from sight.)
       next = { id, live: !!id, ahead: ahead === id || ahead === kept || (id && kept) ? null : ahead, kept };
+      // Its own player fetches it from here on: never both at once.
+      const fetching = priming.current;
+      if (POST_VIDEOS_ON && fetching && (fetching.id === next.id || fetching.id === next.ahead)) { fetching.stop(); priming.current = null; primed.current.delete(fetching.id); }
     }
     else if (lookingRef.current && !underReel) {
       stopRest();
@@ -2395,6 +2399,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // (Autoplay off: nothing to weigh; the pair stays only because FlatList takes its pairs once.)
     if (autoplayRef.current) settlePlay();
   }, [settlePlay]);
+  /** (INSTANT, an iPhone) The rows KEPT_SHOWN% on screen (the list's fourth pair): a card whose turn is over is held while it is among them. */
+  const onKeepable = useCallback((keys: string[]) => {
+    keepable.current = keys;
+    if (autoplayRef.current && cardPlay.get().kept) settlePlay();
+  }, [cardPlay, settlePlay]);
   told.current = { onVisible, onPlayable, onMoving };
   settleRef.current = settlePlay;
   useEffect(() => () => {
@@ -2473,7 +2482,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers, empty]);
-  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, quiet, end, cardW, autoplay };
+  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, onKeepable, quiet, end, cardW, autoplay };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -2720,7 +2729,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   onShow?: (keys: string[]) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -2880,6 +2889,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   playableRef.current = onPlayable;
   const visibleRef = useRef(onVisible);
   visibleRef.current = onVisible;
+  const keepableRef = useRef(onKeepable);
+  keepableRef.current = onKeepable;
   const viewabilityPairs = useRef(Platform.OS === 'ios' ? [
     { viewabilityConfig, onViewableItemsChanged },
     {
@@ -2893,6 +2904,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       viewabilityConfig: { itemVisiblePercentThreshold: 1 },
       onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
         visibleRef.current(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' ? [t.item.key] : [])));
+      },
+    }] : []),
+    // (Dec 14) A fourth: the rows still well on screen, for the card whose turn is over, held on its frame.
+    ...(INSTANT && POST_VIDEOS_ON ? [{
+      viewabilityConfig: { itemVisiblePercentThreshold: KEPT_SHOWN },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
+        keepableRef.current(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' ? [t.item.key] : [])));
       },
     }] : []),
   ] : undefined).current;
