@@ -3598,7 +3598,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const again = partsAgain.current;
     if (again.me !== me || again.told || stateRef.current.currentUserId !== me) return;
     again.told = true;
-    showToast({ title: 'Not everything loaded', body: 'Check your connection, then pull down to try again.', icon: 'cloud-offline-outline' });
+    showToast({ title: 'Not everything loaded', body: 'Pull down to try again.', icon: 'cloud-offline-outline' });
   };
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
     // Your settings as the server was known to have them when the load that landed set off.
@@ -4446,7 +4446,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       mine.timer = null;
       if (!mine.again.size || stateRef.current.currentUserId !== me) return;
       showToast({
-        title: 'Couldn’t save your profile', body: 'Check your connection and try again.', icon: 'cloud-offline-outline',
+        title: 'Couldn’t save your profile', body: 'Check your connection.', icon: 'cloud-offline-outline',
         action: { label: 'Try again', onPress: () => { const all = [...mine.again.values()]; mine.again.clear(); if (stateRef.current.currentUserId === me) all.forEach((one) => one.send()); } },
         // Put away without it: what could not be saved is let go, not sent along with some later change.
         onClosed: (how) => { if (how === 'action' || how === 'replaced') return; mine.again.forEach((one) => one.drop?.()); mine.again.clear(); },
