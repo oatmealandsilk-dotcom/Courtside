@@ -1,5 +1,6 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import React, { startTransition, useEffect, useRef, useState } from 'react';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 import Discuss from './discuss';
 import Home from './index';
 import Coaches from './coaches';
@@ -243,8 +244,9 @@ function TabsLayoutBody() {
       // (The Feed as Discover, WEB_DISCOVER: a picture of the section it lands on.)
       if (next.pathname === '/') return <TabFocus active={false}>{WEB_DISCOVER ? <Home previewSection={next.section || 'posts'}/> : <Home/>}</TabFocus>;
       // Community as one page (DISCUSSIONS_IN_FEED) slides in on its map: a picture of it too, so its map is drawn as it
-      // last was (cardShot), never seen loading beside the finger, and it counts as no visit.
-      if (next.pathname === '/discuss') return DISCUSSIONS_IN_FEED ? <TabFocus active={false}><Discuss previewSection={next.section}/></TabFocus> : <Discuss previewSection={next.section}/>;
+      // last was (cardShot), never seen loading beside the finger, and it counts as no visit. Its Open to hit faces are
+      // there from the start as well: they fade in as someone turns up, not on the way in.
+      if (next.pathname === '/discuss') return DISCUSSIONS_IN_FEED ? <TabFocus active={false}><LayoutAnimationConfig skipEntering><Discuss previewSection={next.section}/></LayoutAnimationConfig></TabFocus> : <Discuss previewSection={next.section}/>;
       if (next.pathname === '/coaches') return <Coaches/>;
       return <Profile previewSection={next.section}/>;
     }}>
