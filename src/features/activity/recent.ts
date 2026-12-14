@@ -108,8 +108,9 @@ export function numbersOf(pick: SessionPick): HealthNumbers | undefined {
  */
 export function statsOf(pick: SessionPick, share: HealthShareKey[]): SessionDetail {
   if (pick.type === 'logged') return sessionFromLogged(pick.session, share);
-  const stats = sessionFromActivity(pick.activity, numbersOf(pick) ? share : []);
-  return lengthSet(pick.session) ? { ...stats, minutes: sessionMinutes(pick.activity, pick.session) } : stats;
+  const has = numbersOf(pick);
+  const stats = sessionFromActivity(pick.activity, has ? share : []);
+  return lengthSet(pick.session) ? { ...stats, minutes: sessionMinutes(pick.activity, pick.session), ...(has ? {} : { whole: {} }) } : stats;
 }
 
 /** "Tennis" or "Run" (what the tracker called it), "Match · Won", "Run" (a fitness session logged from a run). */

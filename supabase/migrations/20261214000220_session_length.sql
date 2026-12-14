@@ -39,6 +39,8 @@
 --      by inside it meanwhile ("whole", which no page shows). Nobody can read
 --      more there than before: only people who can open that post, and only
 --      the numbers its player chose to share on it. They go with the post.
+--      If the session is taken off the log while it is shorter, its post stays
+--      that long, without them.
 --   5. A friend tagged in it is asked to confirm again, as they already are when
 --      the length of one logged by hand changes; when they say yes, the copy in
 --      their log (and their post of it) says the new length too.
@@ -54,11 +56,13 @@
 --   practice_sessions: new column tracker_minutes int (5 to 600, or empty), and
 --     a trigger, keep_tracker_minutes, that keeps it.
 --   put_session_with (154's): the length and the numbers on a post.
+--   post_session_stats (154's): a post keeps that length after its session is
+--     taken off the log.
 --   record_activity (185's): a length the player set is never overwritten.
 --   replace_auto_log (185's): nor replaced by a late "Log it".
 --   respond_session_tag (77's): a friend's copy follows when they say yes again.
 --
--- Stops without changing anything if any of the four has changed since.
+-- Stops without changing anything if any of the five has changed since.
 
 begin;
 
@@ -76,6 +80,7 @@ begin
   -- As live on Dec 14, or this file's own (run again).
   for f in select * from (values
     ('put_session_with(jsonb,uuid)', '645dadf7bb32daccd8946c6173d7bb01', '20680629d146920ddb353565d24a4aff'),
+    ('post_session_stats()', 'd561fb9e21e84a2c4d298bb9f72fd835', 'f287c28056c0f21e1826f431ce34d52e'),
     ('record_activity(uuid,text,text,jsonb,boolean)', 'be86a0c3b9b708784d420575f42cdd48', '8c66c20721db1b6a50674ea3a5dc6fc8'),
     ('replace_auto_log()', '0a214f57016f1731e7202588dc8d5fda', '9fc3e5392381893abaeca094935d1e5a'),
     ('respond_session_tag(uuid,boolean,boolean)', '974d2e708042ab226a5b7e4823ffebab', 'ee9d640671ac5b5b848bfd3c008d539f')
@@ -299,6 +304,54 @@ begin
   return v_out;
 end $function$;
 
+-- 154's, word for word but for the lines marked 220.
+CREATE OR REPLACE FUNCTION public.post_session_stats()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_a public.detected_activities; v_adult boolean; v_src text; v_s jsonb; v_share text[];
+begin
+  if new.session is null or jsonb_typeof(new.session) <> 'object' then return new; end if;
+  if tg_op = 'UPDATE' and old.session is not null and jsonb_typeof(old.session) = 'object'
+     and (new.session - 'with') is not distinct from (old.session - 'with') then
+    -- Nothing changed but (at most) the list of players: keep the stats, work the list out again.
+    if new.session is distinct from old.session then new.session := public.put_session_with(new.session, new.author_id); end if;
+    if new.session ? 'activityId' then new.feature_ok := false; end if;
+    return new;
+  end if;
+  if pg_column_size(new.session) > 4000 then raise exception 'session too large'; end if;
+  if not (new.session ? 'activityId') then
+    new.session := public.put_session_with(new.session - 'source' - 'avgHr' - 'maxHr' - 'kcal' - 'strain' - 'startedAt' - 'device' - 'show' - 'with' - 'workout' - 'distanceM', new.author_id);
+    return new;
+  end if;
+  select * into v_a from public.detected_activities where id::text = new.session->>'activityId' and user_id = new.author_id;
+  if not found then
+    new.session := public.put_session_with(new.session - 'activityId' - 'source' - 'avgHr' - 'maxHr' - 'kcal' - 'strain' - 'startedAt' - 'device' - 'show' - 'with' - 'workout' - 'distanceM', new.author_id);
+    return new;
+  end if;
+  v_src := case v_a.source when 'apple-health' then case when v_a.device ~ '^Watch[0-9]+,[0-9]+$' then 'apple-watch' else 'apple-health' end else v_a.source end;
+  v_s := jsonb_build_object('focus', case when v_a.sport = 'tennis' then 'Tennis' else public.workout_name(v_a.sport) end, 'minutes', v_a.minutes, 'drills', '[]'::jsonb, 'activityId', v_a.id, 'source', v_src);
+  -- (220) Its player set it shorter, then took the session off their log: nothing but the post says so
+  -- any more. It stays that long, and put_session_with keeps the recording's numbers off it.
+  if tg_op = 'UPDATE' and jsonb_typeof(old.session->'whole') = 'object' and lower(old.session->>'activityId') = v_a.id::text then
+    v_s := v_s || jsonb_build_object('minutes', old.session->'minutes', 'whole', '{}'::jsonb);
+  end if;
+  v_share := public.health_share_list(new.session->'share');
+  if v_share is not null then
+    -- Chosen on the post (72): any age. put_session_with reads the numbers.
+    v_s := v_s || jsonb_build_object('share', to_jsonb(v_share));
+  else
+    v_adult := public.known_adult(new.author_id);
+    if v_adult and new.session ? 'maxHr' then v_s := v_s || jsonb_strip_nulls(jsonb_build_object('maxHr', v_a.max_hr, 'avgHr', v_a.avg_hr)); end if;
+  end if;
+  if (new.session->>'intensity') in ('1', '2', '3', '4', '5') then v_s := v_s || jsonb_build_object('intensity', (new.session->>'intensity')::int); end if;
+  new.session := public.put_session_with(v_s, new.author_id);
+  new.feature_ok := false;
+  return new;
+end $function$;
+
 -- ------------------------------------------- 3. the tracker sends it again
 -- 185's, word for word but for the line marked 220.
 create or replace function public.record_activity(u uuid, src text, ext text, p jsonb, quiet boolean default false) returns jsonb
@@ -494,6 +547,7 @@ end $$;
 -- ------------------------------------------------------------ 6. who may call
 -- Server only, as before.
 revoke all on function public.put_session_with(jsonb, uuid) from public, anon, authenticated;
+revoke all on function public.post_session_stats() from public, anon, authenticated;
 revoke all on function public.record_activity(uuid, text, text, jsonb, boolean) from public, anon, authenticated;
 grant execute on function public.record_activity(uuid, text, text, jsonb, boolean) to service_role;
 revoke all on function public.replace_auto_log() from public, anon, authenticated;
@@ -510,6 +564,7 @@ begin
   for f in select * from (values
     ('keep_tracker_minutes()', 'c996faa284cbb42a2552d7a8aaa0b26a'),
     ('put_session_with(jsonb,uuid)', '20680629d146920ddb353565d24a4aff'),
+    ('post_session_stats()', 'f287c28056c0f21e1826f431ce34d52e'),
     ('record_activity(uuid,text,text,jsonb,boolean)', '8c66c20721db1b6a50674ea3a5dc6fc8'),
     ('replace_auto_log()', '9fc3e5392381893abaeca094935d1e5a'),
     ('respond_session_tag(uuid,boolean,boolean)', 'ee9d640671ac5b5b848bfd3c008d539f')
@@ -572,6 +627,7 @@ commit;
 --   s public.practice_sessions;
 --   d public.detected_activities;
 --   v_post uuid;
+--   v_own uuid;
 --   v_was jsonb;
 --   v_now jsonb;
 --   v_min int;
@@ -625,20 +681,35 @@ commit;
 --     raise exception 'REHEARSAL FAILED at 5: % was %. Nothing was kept.', v_now, v_was;
 --   end if;
 --
---   -- 6. A month on, its recording is gone: set to 20 minutes and put back, the card still has its numbers.
+--   -- 6. A post of the player's own, the session set to 20 minutes and then taken off the log: it stays 20, without
+--   --    the numbers, also once what it shares is changed. (Taken back at once, so step 7 has the session.)
+--   begin
+--     insert into public.posts (author_id, kind, body, session) values (s.user_id, 'note', 'Rehearsal', v_was) returning id into v_own;
+--     update public.practice_sessions set day = s.day, minutes = 20 where id = s.id;
+--     delete from public.practice_sessions where id = s.id;
+--     update public.posts set session = session || '{"share": ["kcal"], "minutes": 600}'::jsonb where id = v_own;
+--     select q.session into v_now from public.posts q where q.id = v_own;
+--     if (v_now->>'minutes')::int is distinct from 20 or (v_now ?| array['avgHr', 'maxHr', 'zones', 'strain', 'kcal']) then
+--       raise exception 'REHEARSAL FAILED at 6: %. Nothing was kept.', v_now;
+--     end if;
+--     raise exception 'Step 6 taken back.' using errcode = 'RB220';
+--   exception when sqlstate 'RB220' then null;
+--   end;
+--
+--   -- 7. A month on, its recording is gone: set to 20 minutes and put back, the card still has its numbers.
 --   delete from public.detected_activities where id = d.id;
 --   update public.practice_sessions set day = s.day, minutes = 20 where id = s.id;
 --   select q.session into v_now from public.posts q where q.id = v_post;
 --   if (v_now->>'minutes')::int <> 20 or (v_now ?| array['avgHr', 'maxHr', 'zones', 'strain', 'kcal']) then
---     raise exception 'REHEARSAL FAILED at 6: %. Nothing was kept.', v_now;
+--     raise exception 'REHEARSAL FAILED at 7: %. Nothing was kept.', v_now;
 --   end if;
 --   update public.practice_sessions set day = s.day, minutes = d.minutes where id = s.id;
 --   select q.session into v_now from public.posts q where q.id = v_post;
 --   if (v_now->>'minutes')::int <> d.minutes or v_now->'kcal' is distinct from v_was->'kcal' or v_now->'maxHr' is distinct from v_was->'maxHr' then
---     raise exception 'REHEARSAL FAILED at 6, put back: % was %. Nothing was kept.', v_now, v_was;
+--     raise exception 'REHEARSAL FAILED at 7, put back: % was %. Nothing was kept.', v_now, v_was;
 --   end if;
 --
---   raise exception 'REHEARSAL WENT WELL: all six steps. Nothing was kept.';
+--   raise exception 'REHEARSAL WENT WELL: all seven steps. Nothing was kept.';
 -- end $$;
 
 -- ------------------------------------------------------------------ 10. UNDO
@@ -660,6 +731,7 @@ declare
 begin
   for f in select * from (values
     ('put_session_with(jsonb,uuid)', '20680629d146920ddb353565d24a4aff', '645dadf7bb32daccd8946c6173d7bb01'),
+    ('post_session_stats()', 'f287c28056c0f21e1826f431ce34d52e', 'd561fb9e21e84a2c4d298bb9f72fd835'),
     ('record_activity(uuid,text,text,jsonb,boolean)', '8c66c20721db1b6a50674ea3a5dc6fc8', 'be86a0c3b9b708784d420575f42cdd48'),
     ('replace_auto_log()', '9fc3e5392381893abaeca094935d1e5a', '0a214f57016f1731e7202588dc8d5fda'),
     ('respond_session_tag(uuid,boolean,boolean)', 'ee9d640671ac5b5b848bfd3c008d539f', '974d2e708042ab226a5b7e4823ffebab')
@@ -809,6 +881,48 @@ begin
     if v_with is not null then v_out := v_out || jsonb_build_object('with', v_with); end if;
   end if;
   return v_out;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.post_session_stats()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_a public.detected_activities; v_adult boolean; v_src text; v_s jsonb; v_share text[];
+begin
+  if new.session is null or jsonb_typeof(new.session) <> 'object' then return new; end if;
+  if tg_op = 'UPDATE' and old.session is not null and jsonb_typeof(old.session) = 'object'
+     and (new.session - 'with') is not distinct from (old.session - 'with') then
+    -- Nothing changed but (at most) the list of players: keep the stats, work the list out again.
+    if new.session is distinct from old.session then new.session := public.put_session_with(new.session, new.author_id); end if;
+    if new.session ? 'activityId' then new.feature_ok := false; end if;
+    return new;
+  end if;
+  if pg_column_size(new.session) > 4000 then raise exception 'session too large'; end if;
+  if not (new.session ? 'activityId') then
+    new.session := public.put_session_with(new.session - 'source' - 'avgHr' - 'maxHr' - 'kcal' - 'strain' - 'startedAt' - 'device' - 'show' - 'with' - 'workout' - 'distanceM', new.author_id);
+    return new;
+  end if;
+  select * into v_a from public.detected_activities where id::text = new.session->>'activityId' and user_id = new.author_id;
+  if not found then
+    new.session := public.put_session_with(new.session - 'activityId' - 'source' - 'avgHr' - 'maxHr' - 'kcal' - 'strain' - 'startedAt' - 'device' - 'show' - 'with' - 'workout' - 'distanceM', new.author_id);
+    return new;
+  end if;
+  v_src := case v_a.source when 'apple-health' then case when v_a.device ~ '^Watch[0-9]+,[0-9]+$' then 'apple-watch' else 'apple-health' end else v_a.source end;
+  v_s := jsonb_build_object('focus', case when v_a.sport = 'tennis' then 'Tennis' else public.workout_name(v_a.sport) end, 'minutes', v_a.minutes, 'drills', '[]'::jsonb, 'activityId', v_a.id, 'source', v_src);
+  v_share := public.health_share_list(new.session->'share');
+  if v_share is not null then
+    -- Chosen on the post (72): any age. put_session_with reads the numbers.
+    v_s := v_s || jsonb_build_object('share', to_jsonb(v_share));
+  else
+    v_adult := public.known_adult(new.author_id);
+    if v_adult and new.session ? 'maxHr' then v_s := v_s || jsonb_strip_nulls(jsonb_build_object('maxHr', v_a.max_hr, 'avgHr', v_a.avg_hr)); end if;
+  end if;
+  if (new.session->>'intensity') in ('1', '2', '3', '4', '5') then v_s := v_s || jsonb_build_object('intensity', (new.session->>'intensity')::int); end if;
+  new.session := public.put_session_with(v_s, new.author_id);
+  new.feature_ok := false;
+  return new;
 end $function$;
 
 create or replace function public.record_activity(u uuid, src text, ext text, p jsonb, quiet boolean default false) returns jsonb

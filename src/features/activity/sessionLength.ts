@@ -41,6 +41,14 @@ export const cutShort = (log: Length | undefined, recorded?: number): boolean =>
   log?.trackerMinutes != null && log.minutes < Math.min(log.trackerMinutes, recorded ?? log.trackerMinutes);
 
 /**
+ * The same for a post of it: what its log entry says or, once the session is
+ * taken off the log, what the post does (`whole`, the server's mark). Such a
+ * post keeps its time and stays without the numbers.
+ */
+export const postCutShort = (s: SessionDetail | undefined, log: Length | undefined, recorded?: number): boolean =>
+  (lengthSet(log) ? cutShort(log, recorded) : !!s?.whole);
+
+/**
  * A session with a new length, as the server will have it (its trigger
  * keep_tracker_minutes does the same): one that logged itself remembers how
  * long the recording is. One that only follows its recording stays unset.
