@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { iosBuild } from '@/lib/splashLook';
+import { LAST_OLD_LIGHT_IOS_BUILD, iosBuild } from '@/lib/splashLook';
+import { givePicturesLook, picturesCarry } from '@/lib/launchPictures';
 
 /*
  * The launch screen in the look the player picked (Nov 2, owner: "if someone selects night, then the
@@ -61,6 +62,17 @@ export const LAUNCH_SNAPSHOTS: 'off' | 'same' | 'png' = 'same';
  * is on screen, rather than changing at the curtain a second later.
  */
 export const LAUNCH_DISSOLVE_MS = 250;
+
+/**
+ * The last iPhone build whose module cannot put the look in iOS's saved pictures: from the green launch look
+ * on (builds after LAST_OLD_LIGHT_IOS_BUILD) its check takes both for pictures it does not know, and leaves
+ * them (Dec 14; src/lib/launchPictures.ts). Raise it if a store build is made before the check is fixed.
+ */
+export const LAST_STUCK_PICTURES_BUILD = 31;
+/** This build is one of those: the app's code puts the look in iOS's pictures itself. */
+const PICTURES_BY_CODE = Platform.OS === 'ios' && iosBuild() > LAST_OLD_LIGHT_IOS_BUILD && iosBuild() <= LAST_STUCK_PICTURES_BUILD;
+/** How long after the look is saved the code does that: once the app has opened and settled. */
+const PICTURES_AFTER_MS = 2000;
 
 /** The browser's storage key the website's loader reads (public/index.html, before any of the app runs). */
 export const WEB_LAUNCH_KEY = 'courtside-launch-look';
@@ -124,7 +136,21 @@ export function saveLaunchLook(setting: LaunchLookSetting) {
       if (look) window.localStorage.setItem(WEB_LAUNCH_KEY, look);
       else window.localStorage.removeItem(WEB_LAUNCH_KEY);
     } else if (native) {
-      native.setLook(look, look ? LAUNCH_SNAPSHOTS : 'off', LAUNCH_DISSOLVE_MS);
+      const mode = look ? LAUNCH_SNAPSHOTS : 'off';
+      // The look iOS's pictures are to carry (null: each its own).
+      const inPictures = mode === 'off' ? null : look;
+      // The module still starts its own copy in the phone's look on these builds: with iOS's picture already in
+      // the look picked, it changes at once, under that picture, where a fade would show through it.
+      const carried = PICTURES_BY_CODE && !!inPictures && picturesCarry(inPictures);
+      native.setLook(look, mode, carried ? 0 : LAUNCH_DISSOLVE_MS);
+      if (PICTURES_BY_CODE && !carried) {
+        setTimeout(() => {
+          if (latest !== look) return;
+          void givePicturesLook(inPictures).then((done) => {
+            if (done && inPictures && latest === look) native.setLook(look, mode, 0);
+          });
+        }, PICTURES_AFTER_MS);
+      }
     }
   } catch {
     // Not saved: the next open follows the phone, as before.
