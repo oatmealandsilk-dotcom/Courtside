@@ -431,7 +431,11 @@ export default function Health() {
         </View>
       ) : null}
 
-      <Text style={styles.sectionTitle}>Your trackers</Text>
+      {/* From the Tennis profile's Health tab (Dec 14, monthLook): under your numbers, as it was there, and above the long
+          list of trackers and food, where nobody would find it. Its own line says who sees it. */}
+      {monthLook.mine && app.currentUser ? <Limits user={app.currentUser} coachOn={coachOn} /> : null}
+
+      <Text style={[styles.sectionTitle, monthLook.mine && app.currentUser && styles.sectionGap]}>Your trackers</Text>
       {/* Rows there on arrival just show; what changes afterwards fades and glides. */}
       <LayoutAnimationConfig skipEntering>
       <View style={styles.list}>
@@ -465,9 +469,6 @@ export default function Health() {
             ? `${seenBy !== 'private' ? sharing : 'Tennis sessions stay private until you post one.'} Disconnecting stops new numbers; what was already read stays until you delete your account.`
             : 'Disconnecting stops new numbers; what was already read stays until you delete your account.'}
       </Text>
-
-      {/* From the Tennis profile's Health tab (Dec 14, monthLook). Under its own line, not the one above: that one is about the numbers. */}
-      {monthLook.mine && app.currentUser ? <Limits user={app.currentUser} coachOn={coachOn} /> : null}
     </Screen>
   );
 }
@@ -486,7 +487,7 @@ function Limits({ user, coachOn }: { user: User; coachOn: boolean }) {
     </Pressable>
   );
   return (
-    <View style={styles.sectionGap}>
+    <View>
       <Text accessibilityRole="header" style={styles.sectionTitle}>Injuries and limits</Text>
       <View style={styles.list}>
         {shown.map((c, i) => row(c.id, c.label, [c.kind === 'injury' ? 'Injury' : 'Time limit', c.note].filter(Boolean).join(' · '), `${c.kind === 'injury' ? 'Injury' : 'Time limit'}: ${c.label}${c.note ? `. ${c.note}` : ''}. Edit or remove`, { kind: 'limit', id: c.id }, i === 0))}
