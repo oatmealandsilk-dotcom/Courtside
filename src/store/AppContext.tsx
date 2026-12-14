@@ -3168,16 +3168,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           return;
         }
+        // Whoever wrote is asked for alongside the chat, not after it: both are waited for before it shows.
+        void meet([message.senderId]);
         void remote.fetchConversation(me, message.conversationId).then(async (fetched) => {
           if (!fetched) return;
           const got = chatUnhidden(me, fetched);
           await meet(got.conversation.participantIds);
           if (stateRef.current.currentUserId !== me) return;
-          setState((prev) => prev.conversations.some((c) => c.id === got.conversation.id) ? prev : {
-            ...prev,
-            conversations: [got.conversation, ...prev.conversations],
-            messages: [...prev.messages, ...got.messages.filter((m) => !prev.messages.some((p) => p.id === m.id))],
-          });
+          // Two written one after the other each bring the chat: the second finds it here and adds only its own message.
+          setState((prev) => applyFetchedChat(prev, got, me));
           // A chat someone has just started with you: its first message gets a banner too (not one your Hidden words hid).
           if (message.senderId !== me && message.kind !== 'system' && !message.hiddenByWords) heardMessage(message);
         });
