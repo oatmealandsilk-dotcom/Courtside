@@ -18,7 +18,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { money } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
-import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePayments } from '@/features/coaching/bookings';
+import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -65,6 +65,7 @@ export default function CoachStudio() {
   // Opened cold (back from Stripe, a link): wait for the account before pitching the application.
   const loading = useStillLoading() && !loadError;
   const payments = usePayments();
+  const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
 
   // The form starts from the saved page, so it opens with nothing to save.
@@ -163,7 +164,8 @@ export default function CoachStudio() {
     },
   ];
   // Payouts are needed to take bookings, not to be listed: a coach can appear with “booking opens soon” first.
-  const canList = steps[0].done && steps[1].done;
+  // While lessons are free to ask for and nobody can book, no player sees a service: the page is enough.
+  const canList = setup.page && (setup.services || !paidBooking);
   const { doneCount } = setup;
 
   const run = async (key: string, work: () => Promise<unknown>) => {
@@ -323,7 +325,7 @@ export default function CoachStudio() {
             <View style={[styles.tick, coach.listed && styles.tickDone]}>{coach.listed ? <Ionicons name="checkmark" size={14} color={colors.brandInk} /> : <Text style={styles.tickNum}>4</Text>}</View>
             <View style={styles.rowWords}>
               <Text style={styles.rowTitle}>Listed</Text>
-              <Text style={styles.meta}>{coach.listed ? (coach.payoutsReady ? 'Players can find and book you.' : 'Players can find you. Booking opens once payouts are set up.') : canList ? 'Turn on to appear on the Coaching tab.' : 'Opens once your page and a service are done.'}</Text>
+              <Text style={styles.meta}>{coach.listed ? (coach.payoutsReady ? 'Players can find and book you.' : 'Players can find you. Booking opens once payouts are set up.') : canList ? 'Turn on to appear on the Coaching tab.' : paidBooking ? 'Opens once your page and a service are done.' : 'Opens once your page is done.'}</Text>
             </View>
             <Toggle
               value={!!coach.listed}
