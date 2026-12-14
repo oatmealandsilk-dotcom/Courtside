@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { remote } from '@/data/remote';
-import type { DetectedActivity, ID, TrackerId } from '@/data/types';
+import type { DetectedActivity, ID, PracticeSession, TrackerId } from '@/data/types';
 import { appleHealthAvailable, readWorkouts, type HealthWorkout } from '@/features/health/appleHealth';
 import { dismissWorkoutAlerts, presentedWorkoutAlerts } from '@/features/health/workoutWatch';
+import { localDay } from '@/features/practice/stats';
 
 /*
  * The check for new tennis sessions and (since Oct 5) other workouts, run
@@ -64,6 +65,20 @@ const RECENT = 6 * 3_600_000;
 
 /** How far back an Apple Health look reads: two days behind the last one; the first (and the week's) a week and six hours. */
 export const appleSince = (last: number | null, week: boolean, now: number) => (week || last === null ? now - WEEK - RECENT : last - LAG);
+
+/** The server takes a hand log saved this soon after a hit ended for that hit (auto_log_activity, migration 193), and never logs it again. */
+const HAND_LOG = 12 * 3_600_000;
+
+/**
+ * Whether tennis that reached Health late may be logged already, by hand: there is a tennis session of that day, not from
+ * a tracker, saved too long after the hit for the server to know it as the same one. Handed over, the hit would be logged
+ * a second time and count twice. `log` not known: taken for logged, so it stays in Past workouts, where Log it is.
+ */
+export function loggedLaterByHand(log: readonly PracticeSession[] | undefined, startedAt: number, endedAt: number): boolean {
+  if (!log) return true;
+  const day = localDay(startedAt);
+  return log.some((s) => !s.activityId && !s.autoLogged && s.kind !== 'fitness' && s.day === day && Date.parse(s.createdAt) > endedAt + HAND_LOG);
+}
 
 /** What a look found: the ids just filed (each with its row in Notifications), and whether anything new reached the server at all. */
 export type CheckResult = { filed: ID[]; news: boolean };
@@ -153,8 +168,10 @@ async function noteLook(key: string, at: number) {
  * against (appleZones.ts, from the player's age). `appleHeld`: Health's ids of
  * the workouts the app holds already, so a look does not read and send two days
  * of them again each time the app is opened.
+ * `log`: the player's own log, so a hit that came late and was logged by hand since is not
+ * logged twice (loggedLaterByHand); left out while the log has not loaded.
  */
-export type CheckSources = { apple: boolean; appleWorkouts?: boolean; whoop: boolean; whoopWorkouts?: boolean; whoopEmpty?: boolean; trackers?: TrackerId[]; weekBack?: boolean; zoneMaxHr?: number; appleHeld?: ReadonlySet<string> };
+export type CheckSources = { apple: boolean; appleWorkouts?: boolean; whoop: boolean; whoopWorkouts?: boolean; whoopEmpty?: boolean; trackers?: TrackerId[]; weekBack?: boolean; zoneMaxHr?: number; appleHeld?: ReadonlySet<string>; log?: readonly PracticeSession[] };
 
 /** New tennis sessions and workouts: Apple Health read on this phone, WHOOP and the other trackers asked of the server. Never throws. */
 export function checkForTennis(me: ID, src: CheckSources, force = false): Promise<CheckResult> {
@@ -181,6 +198,8 @@ export function checkForTennis(me: ID, src: CheckSources, force = false): Promis
         // Held already and no longer recent: nothing new to say about it.
         const recent = last === null || week ? from : last - RECENT;
         const known = (id: string, endedAt: number) => !!src.appleHeld?.has(id) && endedAt < recent;
+        // Tennis only this longer look back finds: not when the player logged it by hand meanwhile.
+        const byHand = (sport: string, startedAt: number, endedAt: number) => sport === 'tennis' && endedAt < recent && loggedLaterByHand(src.log, startedAt, endedAt);
         const sports: ('tennis' | 'other')[] = [...(src.apple ? ['tennis' as const] : []), ...(src.appleWorkouts ? ['other' as const] : [])];
         let failed = false;
         // The phone's own alerts still showing (build 15): their workouts get no in-app note on top.
@@ -188,7 +207,7 @@ export function checkForTennis(me: ID, src: CheckSources, force = false): Promis
         for (const a of shown) openingFromAlert(a.workoutId);
         // At most 40 a look (the newest not handed over yet), well inside the server's 60 a day.
         // What the WHOOP app copied into Health is left out when WHOOP sends its own (tennis, and every workout once that is on).
-        const fresh = await readWorkouts(since, { sports, skipWhoopTennis: src.whoop, skipWhoopOther: !!src.whoopWorkouts, limit: 40, skip: (id, endedAt) => handed.has(`${me}:${id}`) || known(id, endedAt), zoneMaxHr: src.zoneMaxHr,
+        const fresh = await readWorkouts(since, { sports, skipWhoopTennis: src.whoop, skipWhoopOther: !!src.whoopWorkouts, limit: 40, skip: (id, endedAt, startedAt, sport) => handed.has(`${me}:${id}`) || known(id, endedAt) || byHand(sport, startedAt, endedAt), zoneMaxHr: src.zoneMaxHr,
           // Health could not be read (not the same as no workouts): this look does not count, and the next one goes as far back.
           onFail: () => { failed = true; } });
         for (const w of fresh) {
