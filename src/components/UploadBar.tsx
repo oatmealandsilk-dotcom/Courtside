@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -18,15 +18,22 @@ import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
- * Pages where something is being made, with Next, Share or Save along the top. A post waiting for its Try again stays up
- * until it is dealt with, and there it would sit right on those buttons: it steps aside, and is back once the page closes.
+ * A post that failed and is waiting for its Try again. Its strip stays up on the two pages you look for a post on, Feed
+ * and your own profile, and is back each time one of them opens. Anywhere else it goes by itself after a while, as any
+ * failed strip does: up there it sits over Back, Share and Community's buttons.
  */
-const MAKING = new Set(['/compose', '/edit-post', '/ask', '/log-session', '/new-session', '/start-session', '/live-session', '/hit-request/new', '/messages/new', '/edit-profile']);
-/** Follows the page only while a post is waiting, so the strip is not drawn again at every page the rest of the time. */
-function StepsAside({ onChange }: { onChange: (aside: boolean) => void }) {
-  const aside = MAKING.has(usePathname());
-  useEffect(() => { onChange(aside); }, [aside, onChange]);
-  useEffect(() => () => onChange(false), [onChange]);
+const LOOKED_FOR = new Set(['/', '/profile']);
+/** Long enough to read it and tap, as the trim's is (finishUpload). */
+const READ_MS = 12_000;
+/** Follows the page and the clock only while a post is waiting, so the strip is not drawn again at every page the rest of the time. */
+function Waiting({ onChange, onOpen }: { onChange: (up: boolean) => void; onOpen: () => void }) {
+  const path = usePathname();
+  const here = LOOKED_FOR.has(path);
+  const [read, setRead] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setRead(true), READ_MS); return () => clearTimeout(t); }, []);
+  useEffect(() => { onChange(here || !read); }, [here, read, onChange]);
+  useEffect(() => { if (here) onOpen(); }, [path, here, onOpen]);
+  useEffect(() => () => onChange(true), [onChange]);
   return null;
 }
 
@@ -40,11 +47,11 @@ export function UploadBar() {
   const insets = useSafeAreaInsets();
   const jobs = useUploads();
   const actions = useActions();
-  const [making, setMaking] = useState(false);
-  const waiting = jobs.some((j) => j.state === 'failed' && !!j.retry);
-  // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows, one
-  // waiting to be tried again as soon as no page has something being made on it.
-  const job = jobs.filter((j) => (j.state === 'failed' ? !(making && j.retry) : !j.aside)).pop();
+  // Whether one waiting to be tried again is up just now (Waiting).
+  const [up, setUp] = useState(true);
+  const waiting = jobs.filter((j) => j.state === 'failed' && !!j.retry).pop()?.id;
+  // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows.
+  const job = jobs.filter((j) => (j.state === 'failed' ? up || !j.retry : !j.aside)).pop();
   // The strip stays mounted for the exit animation after the job is gone.
   const [shown, setShown] = useState<UploadJob | null>(null);
   // The strip's place, kept on the animation thread so a swipe never waits on the busy JS thread.
@@ -66,28 +73,23 @@ export function UploadBar() {
   // lands or fails, so the end is never missed.
   const [away, setAway] = useState<string | null>(null);
   const awayKey = job ? `${job.id}:${job.state}` : null;
-  // One waiting to be tried again has nothing more to come: put away, it is let go for good.
-  const putAway = () => {
-    const now = jobRef.current;
-    setAway(awayRef.current);
-    if (now?.state === 'failed' && now.retry) cancelUpload(now.id);
-  };
-  const up = upFor(shown);
+  // One waiting to be tried again is only moved out of the way: it is back when Feed or your profile opens, and its × lets it go.
+  const putAway = () => setAway(awayRef.current);
+  const bringBack = useCallback(() => setAway((was) => (was ? 'back' : was)), []);
+  const off = upFor(shown);
   const swipe = Gesture.Pan()
     .activeOffsetY(-6)
     .failOffsetX([-14, 14])
     .onUpdate((e) => { if (e.translationY < 0) slide.value = e.translationY; })
     .onEnd((e) => {
       if (e.translationY < -24 || e.velocityY < -500) {
-        slide.value = withTiming(up, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
+        slide.value = withTiming(off, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
       } else {
         slide.value = withTiming(0, { duration: 220, easing: REasing.out(REasing.cubic) });
       }
     });
   const awayRef = useRef<string | null>(null);
   awayRef.current = awayKey;
-  const jobRef = useRef(job);
-  jobRef.current = job;
 
   const hide = () => setShown(null);
   const [displayed, setDisplayed] = useState(0);
@@ -131,7 +133,7 @@ export function UploadBar() {
     return () => clearInterval(tick);
   }, [shown, fill]);
 
-  const watch = waiting ? <StepsAside onChange={setMaking} /> : null;
+  const watch = waiting ? <Waiting key={waiting} onChange={setUp} onOpen={bringBack} /> : null;
   if (!shown || (job && awayKey === away)) return <>{watch}</>;
   const pct = Math.round(displayed * 100);
   const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : `Posting… ${pct}%`;
