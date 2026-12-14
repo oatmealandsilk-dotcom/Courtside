@@ -22,8 +22,8 @@ export type Loads = {
 /** Whole answers this run, by what was asked: the store hands back the same promise while its answer still stands, so a page opened again starts settled (no flash of tiles). */
 const whole = new Map<string, Promise<boolean>>();
 
-/** Asks once per `key` (null: nobody to ask for yet), and again on `retry`, on `again`, and on coming back to the page after a failure. */
-function useLoads(key: string | null, ask: () => Promise<boolean>): Loads {
+/** Asks once per `key` (null: nobody to ask for yet), and again on `retry`, on `again`, and on coming back to the page after a failure. `kept`: the store keeps a whole answer for the session. */
+function useLoads(key: string | null, ask: () => Promise<boolean>, kept = true): Loads {
   const [answer, setAnswer] = useState<{ key: string; state: Loads['state'] } | null>(null);
   const state: Loads['state'] = !isSupabaseConfigured ? 'done' : answer && answer.key === key ? answer.state : key && whole.has(key) ? 'done' : 'loading';
   const now = useRef({ key, ask, state });
@@ -39,7 +39,7 @@ function useLoads(key: string | null, ask: () => Promise<boolean>): Loads {
     whole.delete(asked);
     if (was !== 'loading' && (show || was === 'done')) setAnswer({ key: asked, state: 'loading' });
     void asking.catch(() => false).then((ok) => {
-      if (ok) whole.set(asked, asking);
+      if (ok && kept) whole.set(asked, asking);
       // As background work, after the posts themselves are in (the store may write those as background work too): never "none" a moment before they show.
       if (mounted.current && now.current.key === asked) startTransition(() => setAnswer({ key: asked, state: ok ? 'done' : 'failed' }));
     });
@@ -64,4 +64,10 @@ export function usePostsOf(userId: ID | null | undefined): Loads {
 export function useSavedPosts(): Loads {
   const { currentUserId, actions } = useApp();
   return useLoads(currentUserId ? `${currentUserId}:saved` : null, () => actions.loadSavedPosts());
+}
+
+/** Who someone follows and who follows them: the store's loadFollowsOf, which asks afresh each time. */
+export function useFollowsOf(userId: ID | null | undefined): Loads {
+  const { currentUserId, actions } = useApp();
+  return useLoads(userId && currentUserId ? `${currentUserId}:${userId}:follows` : null, () => actions.loadFollowsOf(userId!), false);
 }

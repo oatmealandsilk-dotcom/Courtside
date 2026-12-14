@@ -28,6 +28,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
+import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { InboxButton, UnreadBadge } from '@/components/InboxButton';
 import { unseenCount } from '@/features/activity/found';
@@ -48,7 +49,6 @@ import { useFirstWeek } from '@/features/onboarding/FirstWeek';
 import { notKnownAdult } from '@/features/players/age';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { useResponsive } from '@/lib/useResponsive';
-import { isTaggedIn } from '@/features/activity/sessionTags';
 import { studioLine } from '@/features/coaching/studioSummary';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -84,7 +84,7 @@ function inSection(p: Post, section: string): boolean {
 
 function Profile({ previewSection }: { previewSection?: string } = {}) {
   const styles = useThemedStyles(styleDefinitions);
- const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, isGuest } = useApp();
+ const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
  // A coach's studio, first of your links: what is waiting there, or how far setup has got.
  const myCoach = coaches.find((c) => c.userId === currentUserId);
  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
@@ -143,13 +143,14 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const underline = useTabUnderline(tabIndex, TABS.length, tabWidth);
  // A post shared to a group lives in that group's feed only (migration 67).
  const own = posts.filter(p => p.authorId === user?.id && !p.archived && !p.groupId);
- const shown = (tab === 'Tagged' ? posts.filter(p => !!user && isTaggedIn(p, user.id) && !p.archived && !p.groupId) : own.filter(p => inSection(p, tab))).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt));
+ const tagged = user ? taggedPosts(posts, user.id, blockedIds, mutedIds) : [];
+ const shown = (tab === 'Tagged' ? tagged : own.filter(p => inSection(p, tab))).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt));
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
    Posts: own.filter(p => inSection(p, 'Posts')).length,
    Clips: own.filter(p => p.kind === 'clip').length,
    Activity: own.filter(p => inSection(p, 'Activity')).length,
-   Tagged: user ? posts.filter(p => isTaggedIn(p, user.id) && !p.archived && !p.groupId).length : 0,
+   Tagged: tagged.length,
  };
  // People asking to join the groups you run.
  const groupsAsking = feedGroups.reduce((n, g) => n + (g.members.some((m) => m.id === currentUserId && m.admin) ? g.requests.length : 0), 0);
@@ -179,7 +180,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
-   const items = (selected === 'Tagged' ? posts.filter(p => isTaggedIn(p, user.id) && !p.archived && !p.groupId) : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: 320, backgroundColor: colors.bg }}>
      <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
@@ -206,7 +207,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // The four grids are rebuilt only when the posts change, so switching
  // section (which re-renders this page) does not rebuild every tile.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state]);
+ const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
    return <Screen memoryKey="profile" title="Profile" wash right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
@@ -506,7 +507,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
      <View style={[styles.linkRow, PROFILE_POLISH && styles.linkRowPolished]}>{linkParts(styles, false, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>)}</View>
    </View>
-   <View style={styles.tabs}>{['All', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={[styles.tab, PROFILE_POLISH && styles.tabSkeleton]}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
+   <View style={styles.tabs}>{['Posts', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={[styles.tab, PROFILE_POLISH && styles.tabSkeleton]}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
    <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]}>{[0, 1, 2].map((i) => <Reanimated.View key={i} style={[styles.tile, PROFILE_POLISH && [styles.tilePolished, styles.tileSkeleton], pulse]} />)}</View>
   </>;
 }

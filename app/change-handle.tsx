@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Screen } from '@/components/ui';
@@ -77,7 +76,8 @@ export default function ChangeHandle() {
         try {
           await actions.changeHandle(handle);
           showToast({ title: `You're @${handle} now`, icon: 'at-outline' });
-          router.back();
+          // Reloaded or opened from a link there is no page behind this one: Edit profile, then.
+          goBack('/edit-profile');
         } catch (e) {
           setError(e instanceof Error ? e.message : 'That did not save. Try again.');
           setBusy(false);

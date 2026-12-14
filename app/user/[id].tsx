@@ -34,6 +34,7 @@ import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
+import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -48,7 +49,6 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ProfileSkeleton } from '@/components/Skeleton';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { isTaggedIn } from '@/features/activity/sessionTags';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
@@ -126,9 +126,9 @@ function UserProfile() {
       Posts: own.filter((p) => !sessionOnly(p)).sort(newestFirst),
       Clips: own.filter((p) => p.kind === 'clip').sort(newestFirst),
       Activity: own.filter((p) => !!p.session && hasSessionStats(p.session)).sort(newestFirst),
-      Tagged: posts.filter((p) => isTaggedIn(p, userId) && !p.archived && !p.groupId).sort(newestFirst),
+      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort(newestFirst),
     } as Record<(typeof TABS)[number], Post[]>;
-  }, [posts, userId]);
+  }, [posts, userId, blockedIds, mutedIds]);
 
   // The grid you open on is built with the page; the other three once it has slid in (useArrived),
   // off screen beside it, so nothing shows filling in. Each stays built once it has been.

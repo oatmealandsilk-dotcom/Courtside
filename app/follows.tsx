@@ -13,6 +13,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { Avatar, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
+import { useFollowsOf } from '@/features/posts/useLoads';
 import { confirmUnfollow } from '@/lib/confirm';
 import { compactNumber } from '@/lib/format';
 import { colors, spacing, typography } from '@/theme';
@@ -43,17 +44,9 @@ export default function Follows() {
     setOpened((was) => (was.has(tab) ? was : new Set([...was, tab])));
   }, [tab]);
   const subject = users.find((u) => u.id === userId);
-  // Their followers and following come in when the list opens.
-  const loadFollowsOf = actions.loadFollowsOf;
-  // Until they have come in, a spinner: never "No followers yet" over someone with 9.1k.
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    if (!userId) return undefined;
-    let current = true;
-    setLoaded(false);
-    void loadFollowsOf(userId).catch(() => undefined).then(() => { if (current) setLoaded(true); });
-    return () => { current = false; };
-  }, [loadFollowsOf, userId]);
+  // Their followers and following come in when the list opens. Until they have, a spinner, and a list that could not
+  // be read says so with Try again: never "No followers yet" over someone with 9.1k.
+  const loads = useFollowsOf(userId);
 
   // Your own Following keeps someone you unfollow here in their place, now offering "Follow", until
   // you leave the page (Oct 22, as Instagram does): the row no longer vanishes and the list no longer jumps.
@@ -89,11 +82,13 @@ export default function Follows() {
     const list = opened.has(tab) ? whole : whole.slice(0, PEEK);
     return (
       <View>
-        {list.length === 0 && !loaded ? (
+        {list.length === 0 && loads.state === 'loading' ? (
           <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>
         ) : list.length === 0 && search.trim() !== '' && idsOf[tab].length > 0 ? (
           // A search that matches nobody says so, not that the list itself is empty.
           <EmptyState icon="search-outline" title={`No one matches “${search.trim()}”`} />
+        ) : list.length === 0 && loads.state === 'failed' ? (
+          <EmptyState icon="cloud-offline-outline" title="Couldn’t load this list" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
         ) : list.length === 0 ? (
           // Your own empty list says how to change that; someone else's simply says it is empty.
           userId === currentUserId ? (
