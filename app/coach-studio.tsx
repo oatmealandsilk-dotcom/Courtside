@@ -314,9 +314,10 @@ export default function CoachStudio() {
 
   return (
     <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} onRefresh={refresh}>
-      {/* The green pill slides to the tab tapped (Oct 22 sweep), as Profile's and Community's do. */}
+      {/* The pill slides to the tab tapped (Oct 22 sweep), as Profile's and Community's do, in the one calm look the switches share. */}
       <SegmentedControl
         slide
+        calm
         value={shownTab}
         onChange={setTab}
         segments={[
