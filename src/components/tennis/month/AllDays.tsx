@@ -51,10 +51,12 @@ export function AllDays({ user, asked, offsetY }: { user: User; asked?: string; 
   const { height } = useWindowDimensions();
   const tall = useSharedValue(0);
   const more = useCallback(() => setDrawn((n) => n + MORE), []);
+  const whole = drawn >= months.length;
   useAnimatedReaction(
-    () => tall.value > 0 && offsetY.value + height * 2 > tall.value,
-    (near, was) => { if (near && !was) runOnJS(more)(); },
-    [height, more],
+    // The height itself, while its end is near: more are asked for once at each height, until the end is out of reach.
+    () => (tall.value > 0 && offsetY.value + height * 2 > tall.value ? tall.value : 0),
+    (near, was) => { if (near && near !== was && !whole) runOnJS(more)(); },
+    [height, more, whole],
   );
   const shown = months.slice(0, Math.max(drawn, down));
   if (loading && !days.things.size) return null;

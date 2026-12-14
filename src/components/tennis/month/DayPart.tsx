@@ -20,12 +20,12 @@ import { useActions } from '@/store/AppContext';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, typography } from '@/theme';
-import { TextScale } from '@/theme/textScale';
+import { TextScale, useLargeText } from '@/theme/textScale';
 import type { MonthTones } from './tones';
 import type { Days, Told } from './useDays';
 
-/** The log sheet, open on a day (today when none is said). */
-export const logOn = (day?: string) => router.push(day ? { pathname: '/log-session', params: { day } } : '/log-session');
+/** The log sheet. On a day of its own it opens ready to fill in (`hand`), past the list of what a tracker found: none of that is from this day, or the day would not be empty. */
+export const logOn = (day?: string) => router.push(day ? { pathname: '/log-session', params: { day, hand: '1' } } : '/log-session');
 
 /** What a session opens, as everywhere else: the tag it came from, its own sheet to change, or (the gym, a copy whose tag is gone) its picture to share. */
 function openSession({ session: s, from }: Told) {
@@ -183,6 +183,8 @@ function WaitingRow({ activity: a, tones }: { activity: DetectedActivity; tones:
 function TagRow({ tag, tagger, tones }: { tag: SessionTag; tagger: User; tones: MonthTones }) {
   const styles = useThemedStyles(styleDefinitions);
   const actions = useActions();
+  // With larger text the two buttons go under the words, so neither is squeezed.
+  const large = useLargeText();
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
   const first = firstName(tagger.name);
   const sub = `${yourResult(tag)} · ${shortLength(tag.minutes)}`;
@@ -198,15 +200,15 @@ function TagRow({ tag, tagger, tones }: { tag: SessionTag; tagger: User; tones: 
     }
   };
   return (
-    <View style={styles.item}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${tagger.name} tagged you. ${sub}. Open`} onPress={() => router.push({ pathname: '/session-tag', params: { tag: tag.id } })} style={({ pressed }) => [styles.tagged, pressed && styles.pressed]}>
+    <View style={[styles.item, large && styles.itemLarge]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${tagger.name} tagged you. ${sub}. Open`} onPress={() => router.push({ pathname: '/session-tag', params: { tag: tag.id } })} style={({ pressed }) => [styles.tagged, large && styles.taggedLarge, pressed && styles.pressed]}>
         <Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={36} />
         <View style={styles.grow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.name}>{first} tagged you</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.name}>{first} tagged you</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.sub]}>{sub}</Text>
         </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${first}’s tag`} accessibilityState={{ busy: busy === 'accept' }} disabled={!!busy} hitSlop={6} onPress={() => { void answer(true); }} style={({ pressed }) => [styles.accept, pressed && styles.shrink]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${first}’s tag`} accessibilityState={{ busy: busy === 'accept' }} disabled={!!busy} hitSlop={6} onPress={() => { void answer(true); }} style={({ pressed }) => [styles.accept, large && styles.acceptLarge, pressed && styles.shrink]}>
         {busy === 'accept' ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.wordText, { color: tones.linkOnField }]}>Accept</Text>}
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}’s tag`} accessibilityState={{ busy: busy === 'decline' }} disabled={!!busy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 8 }} onPress={() => { void answer(false); }} style={({ pressed }) => [styles.decline, pressed && styles.shrink]}>
@@ -247,6 +249,9 @@ const styleDefinitions = StyleSheet.create({
   name: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
   sub: { marginTop: 1 },
   tagged: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemLarge: { flexWrap: 'wrap', rowGap: 10 },
+  taggedLarge: { flex: 0, flexBasis: '100%' },
+  acceptLarge: { marginLeft: 48 },
   word: { minHeight: 44, justifyContent: 'center', paddingLeft: 12, marginVertical: -8 },
   wordText: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1 },
   thumb: { width: 40, height: 40, borderRadius: 8, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.surfaceAlt },

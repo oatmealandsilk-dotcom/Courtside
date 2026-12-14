@@ -59,7 +59,8 @@ function tones(): MonthTones {
     onCourt: reading(colors.brand, courtOn),
     courtDot: mixHex(colors.brandDim, colors.brand, 0.035),
     courtEdge: mixHex(colors.brandDim, colors.brand, 0.37),
-    gym: colors.surfaceAlt,
+    // The page's own ink, faintly: London's and Paris's own second shade would read as one more time on court.
+    gym: mixHex(colors.bg, colors.text, pageIsDark() ? 0.12 : 0.065),
     next: reading(mixHex(colors.textFaint, colors.bg, 0.09), colors.bg),
     tile,
     link: reading(colors.brand, colors.bg),

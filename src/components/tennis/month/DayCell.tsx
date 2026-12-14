@@ -11,7 +11,7 @@ import { colors, font } from '@/theme';
 import type { MonthTones } from './tones';
 
 /** A day's circle; on a phone too narrow for seven of them it gives up what the column is short of. */
-const DISC = 46;
+export const DISC = 46;
 /** The calendar's words grow a little with the phone's Text Size: seven to a row, "Today" has no more room than this. */
 const GROW = 1.15;
 
@@ -38,7 +38,7 @@ export interface DayView {
  * other time on court, pale grey the gym; a photo stands in for the mark, with the match's ring round it. Today says
  * so, over a plus while nothing is on it.
  */
-export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, onPick, onToday }: { view: DayView; chosen: boolean; tones: MonthTones; onPick: (day: string) => void; /** Today, with nothing on it yet. */ onToday: () => void }) {
+export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, tuck, onPick, onToday }: { view: DayView; chosen: boolean; tones: MonthTones; /** How far out the waiting dot sits on a narrow phone, clear of the number (WeekRow). */ tuck: number; onPick: (day: string) => void; /** Today, with nothing on it yet. */ onToday: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   // A photo that would not load: the day as it is without one.
   const [failed, setFailed] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, onP
           ) : null}
         </View>
       ) : null}
-      {v.dot ? <View style={[styles.dot, over ? styles.dotClear : null, { backgroundColor: tones.won, borderColor: chosen ? tones.tile : colors.bg }]} /> : null}
+      {v.dot ? <View style={[styles.dot, over ? styles.dotClear : tuck ? { top: 1 - tuck, right: 1 - tuck } : null, { backgroundColor: tones.won, borderColor: chosen ? tones.tile : colors.bg }]} /> : null}
     </View>
   );
   // A day still to come is only a number: nothing to press, and nothing for a screen reader to stop at.

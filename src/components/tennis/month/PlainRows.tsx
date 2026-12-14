@@ -38,7 +38,7 @@ export function GoRow({ name, value, end = '', onPress, spoken }: { name: string
   const words = value ? (
     <View style={[styles.value, large && styles.valueUnder]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.valueText, styles.shrink]}>{value}</Text>
-      {end ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.valueText}>{end}</Text> : null}
+      {end ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.valueText, styles.whole]}>{end}</Text> : null}
     </View>
   ) : null;
   return (
@@ -105,6 +105,8 @@ export function Part({ title, children, first = false }: { title?: string; child
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
   shrink: { flexShrink: 1 },
+  // Said, because a browser shrinks words that a phone does not.
+  whole: { flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
   // Taller than its line on purpose, and giving the room back, so the header keeps its height.
   headerWord: { minHeight: 40, paddingLeft: 16, justifyContent: 'center', marginVertical: -10 },

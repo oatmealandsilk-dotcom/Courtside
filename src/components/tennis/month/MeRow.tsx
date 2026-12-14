@@ -59,7 +59,7 @@ const styleDefinitions = StyleSheet.create({
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
   name: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text, flexShrink: 1 },
   small: { ...typography.small, lineHeight: 18, color: colors.textMuted, marginTop: 1 },
-  level: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.textMuted },
+  level: { flexShrink: 0, fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.textMuted },
   figure: { ...font('600'), color: colors.text },
   askText: { ...font('600'), fontSize: 15, lineHeight: 21, letterSpacing: -0.1 },
 });

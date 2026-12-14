@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors } from '@/theme';
+import { colors, spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { DayCell, NoDay } from './DayCell';
+import { DISC, DayCell, NoDay } from './DayCell';
 import type { MonthTones } from './tones';
 import type { Days } from './useDays';
 
@@ -36,10 +36,13 @@ export const WeekRow = React.memo(function WeekRow({ week, days, today, chosen, 
   months?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  // A seventh of a narrow phone's page is less than a full circle: the dot moves out by what the circle gives up.
+  const { width } = useWindowDimensions();
+  const tuck = Math.max(0, DISC + 5 - (width - spacing.lg * 2) / 7) * 0.6;
   const views = useMemo(() => week.map((day) => (day ? days.view(day, { next: day > today, month: months && (day === first || day.endsWith('-01')) }) : null)), [week, days, today, first, months]);
   return (
     <View style={styles.week}>
-      {views.map((v, i) => (v ? <DayCell key={v.day} view={v} chosen={v.day === chosen} tones={tones} onPick={onPick} onToday={onToday} /> : <NoDay key={i} />))}
+      {views.map((v, i) => (v ? <DayCell key={v.day} view={v} chosen={v.day === chosen} tones={tones} tuck={tuck} onPick={onPick} onToday={onToday} /> : <NoDay key={i} />))}
     </View>
   );
 });

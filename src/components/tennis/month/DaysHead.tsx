@@ -44,7 +44,7 @@ export function KeyLine({ parts, tones }: { parts: KeyPart[]; tones: MonthTones 
 
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { ...typography.title, lineHeight: 26.33, color: colors.text, flexShrink: 1 },
   link: { minHeight: 44, justifyContent: 'center', paddingLeft: 12, marginVertical: -8.8 },
   linkText: { ...typography.small, ...font('600'), lineHeight: 18 },
