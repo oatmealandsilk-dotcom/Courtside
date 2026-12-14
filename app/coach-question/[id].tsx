@@ -230,7 +230,7 @@ export default function CoachQuestionDetail() {
               : replies.length
                 ? `${replies.length} coach ${replies.length === 1 ? 'reply' : 'replies'}`
                 // Only a reply your Hidden words hid: a coach did reply, it is under Hidden replies.
-                : hiddenReplies.length ? 'A coach replied' : 'Waiting on a coach'}
+                : hiddenReplies.length ? 'A coach replied' : 'Waiting for a coach'}
           </Text>
           </Reanimated.View>
           {question.authorId === currentUserId && replies.length ? (

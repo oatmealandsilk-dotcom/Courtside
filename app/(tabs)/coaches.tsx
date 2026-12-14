@@ -240,10 +240,10 @@ function Coaching() {
                       <View style={styles.rowWords}>
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{question.title}</Text>
                         <View style={styles.metaRow}>
-                          {waiting ? <LiveDot size={7} /> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
+                          {waiting ? <View style={styles.dotSlot}><LiveDot size={7} /></View> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
                           {/* The whole row is the question; the name is not a second door. */}
                           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
-                            {waiting ? 'Awaiting a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · @{author?.handle ?? 'player'} · {relativeTime(question.createdAt)}
+                            {waiting ? 'Waiting for a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · {question.authorId === currentUserId ? 'You' : `@${author?.handle ?? 'player'}`} · {relativeTime(question.createdAt)}
                           </Text>
                         </View>
                       </View>
@@ -261,7 +261,7 @@ function Coaching() {
                     <View style={styles.rowWords}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{r.question || service?.title || 'Coaching request'}</Text>
                       <View style={styles.metaRow}>
-                        {waiting ? <LiveDot size={7} /> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
+                        {waiting ? <View style={styles.dotSlot}><LiveDot size={7} /></View> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>
                           {statusLabel(r)} · Private, with {coachUser?.name ?? 'a coach'} · {relativeTime(r.createdAt)}
                         </Text>
@@ -324,6 +324,8 @@ const styleDefinitions = StyleSheet.create({
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowWords: { flex: 1, gap: 5, minWidth: 0 },
   rowTitle: { ...typography.body, ...font('500'), color: colors.text, lineHeight: 21 },
+  // The dot takes the tick's room, so the words after either start at the same place.
+  dotSlot: { width: 13, alignItems: 'center' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   section: { gap: 3, paddingTop: spacing.xxl, paddingBottom: spacing.md },
