@@ -2725,14 +2725,18 @@ const demoActivityToast: 'tennis' | 'workout' | null = (() => {
  * opens their list (app/workouts-found), as their one row in Notifications
  * does. Your own numbers, for you only: the lock-screen push never carries
  * them (migration 58).
+ *
+ * Several that the server has logged by itself already (migration 185) say
+ * "logged", as one does: "ready to log" made them look like they still had to be.
  */
 function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: number, seenBy?: (a: DetectedActivity) => string) {
+  const allLogged = newestFirst.length === count && newestFirst.every((a) => a.status === 'logged' && isTennisActivity(a));
   if (count > FOLD_OVER) {
     const ids = newestFirst.map((a) => a.id);
     const href = ids.length ? foundHref(ids) : '/workouts-found';
     showToast({
-      title: foundTitle(count, newestFirst.length === count && allTennisFound(ids, [], newestFirst)),
-      body: ids.length ? `${foundLine(ids, [], newestFirst)}. Tap to log.` : 'Tap to log them.',
+      title: allLogged ? `${count} tennis sessions logged` : foundTitle(count, newestFirst.length === count && allTennisFound(ids, [], newestFirst)),
+      body: allLogged ? foundLine(ids, [], newestFirst) : ids.length ? `${foundLine(ids, [], newestFirst)}. Tap to log.` : 'Tap to log them.',
       glyph: 'session',
       href,
       action: { label: 'See them', onPress: () => router.push(href as never) },
@@ -2743,8 +2747,8 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
   if (count > 1) {
     const allTennis = newestFirst.length === count && newestFirst.every(isTennisActivity);
     showToast({
-      title: `${count} ${allTennis ? 'tennis sessions' : 'workouts'} picked up`,
-      body: 'Each one is in Notifications, ready to log.',
+      title: allLogged ? `${count} tennis sessions logged` : `${count} ${allTennis ? 'tennis sessions' : 'workouts'} picked up`,
+      body: allLogged ? 'Open one to add a photo or the score.' : 'Each one is in Notifications, ready to log.',
       glyph: 'session',
       href: '/notifications',
       action: { label: 'See them', onPress: () => router.push('/notifications') },
