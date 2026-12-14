@@ -50,6 +50,7 @@ import { PhoneAppWelcome } from '@/features/phoneApp/PhoneAppCard';
 import { recoverChatPick } from '@/features/messages/pendingPick';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { SECOND_TAP_TOUCHES } from '@/lib/oneTap';
 import { TERMS_VERSION } from '@/lib/legal';
 import { colors } from '@/theme';
 import { stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
@@ -564,7 +565,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     else router.navigate(destination);
   };
   const nav = <NavBar state={barState} feedUnder={barOver.current === paths.index} tabsUnder={TAB_ORDER.includes(barOver.current)} navigation={navigation} />;
-  return <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.bg, flexDirection: isPhone ? 'column' : 'row' }} {...TAP_TOUCHES}>
+  return <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.bg, flexDirection: isPhone ? 'column' : 'row' }} {...TAP_TOUCHES} {...SECOND_TAP_TOUCHES}>
     {showNav && !isPhone && nav}
     {/* While the tour is up, TalkBack reads only the tour, not the page under the dim. */}
     <Reanimated.View importantForAccessibility={tourOpen ? 'no-hide-descendants' : 'auto'} style={[{ flex: 1, minWidth: 0, minHeight: 0 }, settle]}>{isGuest && Platform.OS === 'web' && !hideEverywhere && !onSplash && !guestOwnPage ? <GetAppBar /> : null}<RouteTransition>{children}</RouteTransition>{/* The check-in zoom's layer (v7, iPhone admins): over the pages, under the toasts. */}{currentUserId ? <ZoomLayer /> : null}{liveBarOn && !isPhone ? <LiveBar phone={false} /> : null}<ToastLayer /><UploadLayer /></Reanimated.View>

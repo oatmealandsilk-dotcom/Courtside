@@ -507,7 +507,8 @@ section('A tap');
     // The router's own outer holder, as in the running app.
     setRootNavigation({ isReady: () => true, getRootState: () => ({ index: 0, routes: [{ name: '__root', state: { index: routes.length - 1, routes } }] }) });
     const { goTo } = take('src/features/notifications/goTo');
-    return { tap: (to, options) => { goTo(to, options); return did; }, did, front: () => pageInFront(), answer: () => asked?.onConfirm(), spot: (at) => court.wait?.(at), later: (ms) => { clock += ms; routes.push(...coming.splice(0)); } };
+    const heldBack = () => take('src/lib/oneTap').SECOND_TAP_TOUCHES.onStartShouldSetResponderCapture();
+    return { heldBack, tap: (to, options) => { goTo(to, options); return did; }, did, front: () => pageInFront(), answer: () => asked?.onConfirm(), spot: (at) => court.wait?.(at), later: (ms) => { clock += ms; routes.push(...coming.splice(0)); } };
   }
   const is = (what, got, want) => ok(asJson(got) === asJson(want), `${what}: ${asJson(want)} (got ${asJson(got)})`);
 
@@ -517,6 +518,8 @@ section('A tap');
   { const a = app({ over: ['/reel?start=p-other&of=me'], posts: ['p-mine'] }); a.later(2_000); a.tap('/post/p-mine'); is('the clip you are watching', a.did, []); a.later(2_000); a.tap('/post/p-sam'); is('another clip than the one you swiped to', a.did, ['post p-sam']); }
   { const a = app(); a.later(2_000); a.tap('/post/p-mine', { launch: true }); is('a tap that opened the app goes by the address alone', a.did, ['push /post/p-mine']); }
   { const a = app({ over: ['/messages/chat-sam'] }); a.later(2_000); a.tap('/messages/chat-sam'); is('a message in the chat you are in', a.did, []); a.later(2_000); a.tap('/messages/chat-hit'); is('a message in another chat', a.did, ['push /messages/chat-hit']); }
+  { const a = app(); a.later(2_000); ok(!a.heldBack(), 'a touch is the page’s own'); a.tap('/comments?kind=post&id=p-mine'); a.later(250); ok(a.heldBack(), 'but not the second of two quick taps on what opened it'); a.later(400); ok(!a.heldBack(), 'and a moment later they are again'); a.later(2_000); a.tap('/comments?kind=post&id=p-mine'); ok(!a.heldBack(), 'nothing new opened: nothing is held back'); }
+  { const a = app(); a.later(2_000); a.tap('/messages/chat-sam'); a.later(-3_600_000); ok(!a.heldBack(), 'the phone’s clock put back an hour: touches still land'); a.tap('/messages/chat-hit'); is('and a tap still opens', a.did, ['push /messages/chat-sam', 'push /messages/chat-hit']); }
   { const a = app({ over: ['/comments?kind=post&id=p-mine'] }); a.later(2_000); a.tap({ href: '/comments?kind=post&id=p-mine&at=c-sam' }); is('a comment on the post whose comments are open', a.did, ['move {"at":"c-sam"}']); a.later(2_000); a.tap({ href: '/comments?kind=post&id=p-mine', look: { said: 'New one' } }); is('and one that has not loaded', a.did, ['move {"at":"c-sam"}', 'tell /comments:post:p-mine: New one']); }
   { const a = app(); a.later(2_000); a.tap({ href: '/question/q-mine', look: { said: 'New one' } }); is('a reply that has not loaded', a.did, ['word for /question/q-mine: New one', 'push /question/q-mine']); }
   { const a = app({ over: ['/your-sessions'] }); a.later(2_000); a.tap('/your-sessions?session=s-1'); is('"Saved", on Your sessions', a.did, ['move {"session":"s-1"}']); }

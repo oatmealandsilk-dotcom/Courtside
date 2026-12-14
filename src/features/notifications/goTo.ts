@@ -10,6 +10,7 @@ import { holdsWords } from '@/features/navigation/writing';
 import { showCourtOnMap } from '@/features/players/courtLink';
 import { confirm } from '@/lib/confirm';
 import { goHome, openedFromSetup, pageInFront, pagesOpen } from '@/lib/goBack';
+import { noteOpened } from '@/lib/oneTap';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { held } from './held';
 import { leaveWord, tellPage } from './lookFor';
@@ -22,7 +23,8 @@ import { FIND_PLAYERS, MAP, onSamePage, pageKey, readHref, toCourt, type Place }
  *
  *   - It opens on top of the page you are on, so Back comes back to it, and
  *     nothing half-written underneath is lost.
- *   - Two quick taps open it once.
+ *   - Two quick taps open it once, and the second one never lands on what the
+ *     first one opened (lib/oneTap).
  *   - The page it is about already in front: nothing new opens; it only moves
  *     to the comment, the reply or the session it is about.
  *   - A tab (the Feed, Community) is moved to, never opened a second time.
@@ -44,8 +46,9 @@ let asking: { id: ID; since: number } | null = null;
 export function goTo(to: Place | string, { launch = false }: { launch?: boolean } = {}) {
   const place: Place = typeof to === 'string' ? { href: to } : to;
   const now = Date.now();
-  if (now - lastTap < ONE_TAP_MS) return;
-  if (place.court && asking?.id === place.court.id && now - asking.since < ASK_MS) return;
+  // Either way round, so a phone whose clock is put back never goes deaf.
+  if (Math.abs(now - lastTap) < ONE_TAP_MS) return;
+  if (place.court && asking?.id === place.court.id && Math.abs(now - asking.since) < ASK_MS) return;
   lastTap = now;
   tap += 1;
   if (place.court) void openCourt(place.court, place.href);
@@ -63,6 +66,7 @@ function open({ href, look }: Place, launch = false) {
     const postId = decodeURIComponent(id);
     // On it already, in a reel or on somebody's posts; or its own page, still loading or saying it has gone.
     if (isPostInFront(postId) ?? !!same) return;
+    noteOpened();
     if (launch) router.push(href as Href);
     else openPost(held().posts?.find((p) => p.id === postId), postId);
     return;
@@ -72,6 +76,7 @@ function open({ href, look }: Place, launch = false) {
     else if (Object.keys(same).length) router.setParams(same);
     return;
   }
+  noteOpened();
   // A court on the map: back to that map when it is open just beneath (courtLink).
   if (path === MAP && params.court && !params.hit && params.lat && params.lng && Number.isFinite(Number(params.lat)) && Number.isFinite(Number(params.lng))) {
     showCourtOnMap({ ...(params.court === 'near' ? {} : { id: params.court }), name: params.name || COURT, lat: Number(params.lat), lng: Number(params.lng) });
@@ -88,6 +93,7 @@ const COURT = 'Tennis courts';
 function toTab(path: string) {
   // From setup there is no app to go to yet: it opens by itself once setup is done.
   if (openedFromSetup()) return;
+  noteOpened();
   if (!pagesOpen().some((p) => holdsWords(p.path))) { if (path === '/') goHome(); else goToStart(); return; }
   // Something half-written is open over the tabs. Community's players and open hits are on the map too, which opens on top.
   if (path !== '/') { open({ href: MAP }); return; }
