@@ -21,6 +21,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, typography } from '@/theme';
 import { TextScale, useLargeText } from '@/theme/textScale';
+import { PHOTO_SPOT } from './DayCell';
 import type { MonthTones } from './tones';
 import type { Days, Told } from './useDays';
 
@@ -109,7 +110,7 @@ function WithPhoto({ told, post, picture, date, onFailed }: { told: Told; post: 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.where]}>{sub}</Text>
       </Pressable>
       <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} onPress={() => openPost(post, post.id)} style={({ pressed }) => [styles.picture, pressed && styles.shrink]}>
-        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={StyleSheet.absoluteFill} />
+        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={StyleSheet.absoluteFill} />
       </Pressable>
     </View>
   );
@@ -147,7 +148,7 @@ function NextStep({ told, title, today, tones, checked, failed }: { told: Told; 
     if (picture && picture !== failed) {
       return (
         <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} hitSlop={2} onPress={open} style={({ pressed }) => [styles.thumb, pressed && styles.shrink]}>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" recyclingKey={picture} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
         </Pressable>
       );
     }
