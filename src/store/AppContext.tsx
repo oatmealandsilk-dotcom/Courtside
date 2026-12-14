@@ -772,6 +772,8 @@ const PEOPLE_RETRY_MS = 15_000;
 const PEOPLE_RETRY_MAX_MS = 10 * 60_000;
 /** A part of the opening load that did not come, with nothing of it on the phone: the load is asked once more this much later. */
 const PARTS_AGAIN_MS = 2500;
+/** A change to your own profile that did not save is sent once more by itself this much later, before anything is said. */
+const PROFILE_AGAIN_MS = 2000;
 
 /**
  * An account's own settings as a new account starts with them: what logging
@@ -4370,36 +4372,102 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Parts of your own profile that did not save, said once with one Try again: the words and the rating of one Save fail together.
+  const unsavedMine = useRef<{ me: ID; again: Map<'words' | 'profile', () => void>; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  useEffect(() => () => { if (unsavedMine.current?.timer) clearTimeout(unsavedMine.current.timer); }, []);
+  const sayUnsaved = useCallback((me: ID, what: 'words' | 'profile', again: () => void) => {
+    if (unsavedMine.current?.me !== me) unsavedMine.current = { me, again: new Map(), timer: null };
+    const mine = unsavedMine.current;
+    mine.again.set(what, again);
+    if (mine.timer) return;
+    mine.timer = setTimeout(() => {
+      mine.timer = null;
+      if (!mine.again.size || stateRef.current.currentUserId !== me) return;
+      showToast({
+        title: 'Couldn’t save your profile', body: 'Check your connection and try again.', icon: 'cloud-offline-outline',
+        action: { label: 'Try again', onPress: () => { const sends = [...mine.again.values()]; mine.again.clear(); if (stateRef.current.currentUserId === me) sends.forEach((send) => send()); } },
+        // Put away without it: what could not be saved is let go, not sent along with some later change.
+        onClosed: (how) => { if (how !== 'action' && how !== 'replaced') mine.again.clear(); },
+      });
+    }, 400);
+  }, []);
+  // Your rating, goals, limits and gear: one piece of the account, saved whole. What the server has not taken yet is kept
+  // here, so the next change, or Try again, carries it too, whatever a load has laid over it meanwhile.
+  const profileUnsaved = useRef<{ me: ID; patch: Partial<PlayerProfile> } | null>(null);
+  const savePlayerProfile = useCallback((patch: Partial<PlayerProfile>) => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const was = profileUnsaved.current;
+    const unsaved = { me: me!, patch: { ...(was?.me === me ? was.patch : {}), ...patch } };
+    profileUnsaved.current = unsaved;
+    // A later change carries this one as well: then that one is the one to send, and to speak up.
+    const mine = () => profileUnsaved.current === unsaved && stateRef.current.currentUserId === me;
+    const send = async () => {
+      const self = stateRef.current.users.find((u) => u.id === me);
+      if (!self) return 'failed' as const;
+      return remote.saveProfile(me!, { profile: { ...self.profile, ...unsaved.patch } }).catch(() => 'failed' as const);
+    };
+    void (async () => {
+      let r = await send();
+      if (r === 'failed' && mine()) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); if (mine()) r = await send(); }
+      if (!mine()) return;
+      if (r !== 'failed') { profileUnsaved.current = null; unsavedMine.current?.again.delete('profile'); return; }
+      sayUnsaved(me!, 'profile', () => {
+        patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...unsaved.patch } }));
+        savePlayerProfile({});
+      });
+    })();
+  }, [patchCurrentUser, sayUnsaved]);
+
   const completeOnboarding = useCallback(
     (input: PlayerProfile) => {
       // Stamped and saved with the account, so no device asks again.
       const profile: PlayerProfile = { ...input, onboardedAt: input.onboardedAt ?? new Date().toISOString() };
       patchCurrentUser((u) => ({ ...u, profile }));
       setState((prev) => ({ ...prev, onboardingComplete: true }));
-      const me = stateRef.current.currentUserId;
-      if (live(me)) remote.updateProfile(me!, { profile });
+      savePlayerProfile(profile);
     },
-    [patchCurrentUser],
+    [patchCurrentUser, savePlayerProfile],
   );
 
+  // Your name, bio and town on their way to the server: how many changes are, and what it was last known to have. An
+  // older one that failed never goes out, or back, over a newer one.
+  const wordsOut = useRef<{ me: ID; turn: number; left: number; has: Pick<User, 'name' | 'bio' | 'location' | 'cityAt'> } | null>(null);
   const updateIdentity = useCallback((patch: Partial<Pick<User, 'name' | 'bio' | 'location'>> & { avatarUrl?: string; cityAt?: { lat: number; lng: number } | null }) => {
     const self = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId);
     const before = self?.avatarUrl;
-    // Words refused (migration 117): your name, bio and town go back to what they were (the toast says why).
-    const putBack = (r: 'ok' | 'blocked' | 'failed') => {
-      if (r !== 'blocked' || !self) return;
-      patchCurrentUser((u) => ({ ...u, name: patch.name !== undefined && u.name === patch.name ? self.name : u.name, bio: patch.bio !== undefined && u.bio === patch.bio ? self.bio : u.bio, location: patch.location !== undefined && u.location === patch.location ? self.location : u.location }));
+    // Not saved: your name, bio and town go back to what they were (the toast says why).
+    const putBack = (had: Pick<User, 'name' | 'bio' | 'location' | 'cityAt'>) => {
+      const spot = patch.cityAt ?? undefined;
+      patchCurrentUser((u) => ({ ...u, name: patch.name !== undefined && u.name === patch.name ? had.name : u.name, bio: patch.bio !== undefined && u.bio === patch.bio ? had.bio : u.bio, location: patch.location !== undefined && u.location === patch.location ? had.location : u.location, cityAt: patch.cityAt !== undefined && u.cityAt?.lat === spot?.lat && u.cityAt?.lng === spot?.lng ? had.cityAt : u.cityAt }));
     };
     patchCurrentUser(u => ({ ...u, ...patch, cityAt: patch.cityAt === null ? undefined : patch.cityAt ?? u.cityAt }));
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
+    const saveWords = async (words: typeof patch) => {
+      if (!self) return;
+      if (wordsOut.current?.me !== me) wordsOut.current = { me: me!, turn: 0, left: 0, has: self };
+      const out = wordsOut.current!;
+      const turn = ++out.turn;
+      out.left += 1;
+      const latest = () => out.turn === turn && stateRef.current.currentUserId === me;
+      unsavedMine.current?.again.delete('words');
+      let r = await remote.saveProfile(me!, words).catch(() => 'failed' as const);
+      if (r === 'failed' && latest()) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); if (latest()) r = await remote.saveProfile(me!, words).catch(() => 'failed' as const); }
+      if (!(out.left -= 1) && wordsOut.current === out) wordsOut.current = null;
+      if (r === 'ok') { out.has = { name: words.name ?? out.has.name, bio: words.bio ?? out.has.bio, location: words.location ?? out.has.location, cityAt: words.cityAt === undefined ? out.has.cityAt : words.cityAt ?? undefined }; return; }
+      if (stateRef.current.currentUserId !== me || (r === 'failed' && !latest())) return;
+      putBack(out.has);
+      // Words refused (migration 117) have their own toast; no signal has this one, whose Try again writes the same words once more.
+      if (r === 'failed') sayUnsaved(me!, 'words', () => updateIdentity(words));
+    };
     (async () => {
       let avatarUrl = patch.avatarUrl;
       if (isLocalMedia(patch.avatarUrl)) {
         // Any words in the same change go now, and the photo on its own once it is up: a slow
         // upload never carries older words over newer ones saved meanwhile (Save changes).
         const { avatarUrl: _photo, ...rest } = patch;
-        if (Object.values(rest).some((v) => v !== undefined)) void remote.saveProfile(me!, rest).then(putBack, () => undefined);
+        if (Object.values(rest).some((v) => v !== undefined)) void saveWords(rest);
         // A new photo is shown at once but only exists on this phone until it uploads. If the
         // upload fails, say so and put the old photo back: before, the failure was silent, the
         // owner kept seeing the new photo and everyone else saw their initials.
@@ -4416,13 +4484,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         release();
         if (avatarUrl && avatarUrl !== patch.avatarUrl) patchCurrentUser(u => ({ ...u, avatarUrl }));
-        showToast({ title: 'Profile photo updated', icon: 'checkmark-circle-outline' });
-        await remote.updateProfile(me!, { avatarUrl });
+        // Up, but nobody sees it until your profile says so: only then is it said.
+        let saved = await remote.updateProfile(me!, { avatarUrl }).catch(() => false);
+        if (!saved && stateRef.current.currentUserId === me) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); saved = await remote.updateProfile(me!, { avatarUrl }).catch(() => false); }
+        if (stateRef.current.currentUserId !== me) return;
+        if (saved) { showToast({ title: 'Profile photo updated', icon: 'checkmark-circle-outline' }); return; }
+        patchCurrentUser((u) => (u.avatarUrl === avatarUrl ? { ...u, avatarUrl: before } : u));
+        showToast({ title: 'Couldn’t save your photo', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
         return;
       }
-      putBack(await remote.saveProfile(me!, patch));
+      await saveWords(patch);
     })();
-  }, [patchCurrentUser]);
+  }, [patchCurrentUser, sayUnsaved]);
   const checkHandle = useCallback(async (raw: string): Promise<HandleStatus | null> => {
     const wanted = raw.trim().toLowerCase();
     if (!/^[a-z0-9_]{3,24}$/.test(wanted)) return 'invalid';
@@ -4451,20 +4524,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [requireUser, patchCurrentUser]);
   const setReadReceiptsEnabled = useCallback((enabled: boolean) => {
     const me = requireUser();
+    const was = stateRef.current.users.find((u) => u.id === me)?.readReceiptsEnabled !== false;
     saveReceiptPreference(me, enabled);
     patchCurrentUser(user => ({...user, readReceiptsEnabled: enabled}));
     // Kept with the account, so the people you chat with see the change too.
-    if (live(me)) void remote.updateProfile(me, { readReceipts: enabled });
-  }, [requireUser, patchCurrentUser]);
+    if (live(me)) saveSwitch(`receipts:${me}`, me, was, enabled, () => remote.updateProfile(me, { readReceipts: enabled }), (has) => {
+      // Not saved: the people you chat with see no change.
+      saveReceiptPreference(me, has);
+      patchCurrentUser((u) => ({ ...u, readReceiptsEnabled: has }));
+      showToast({ title: enabled ? 'Couldn’t turn on read receipts' : 'Couldn’t turn off read receipts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+    });
+  }, [requireUser, patchCurrentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateProfile = useCallback(
     (patch: Partial<PlayerProfile>) => {
       patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...patch } }));
-      const me = stateRef.current.currentUserId;
-      const self = stateRef.current.users.find((u) => u.id === me);
-      if (live(me) && self) remote.updateProfile(me!, { profile: { ...self.profile, ...patch } });
+      savePlayerProfile(patch);
     },
-    [patchCurrentUser],
+    [patchCurrentUser, savePlayerProfile],
   );
 
   const logSession = useCallback(async (input: { minutes: number; kind: PracticeSession['kind']; won?: boolean; sets?: MatchSet[]; opponent?: string; note?: string; day?: string; activityId?: ID; workout?: string; courtId?: string; kcal?: number; avgHr?: number }) => {
@@ -5694,6 +5771,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then((ok) => { over(ok); if (!ok && writes.current.get(key) === run) failed(); }, () => { over(false); if (writes.current.get(key) === run) failed(); });
     writes.current.set(key, run);
     void run.finally(() => { if (writes.current.get(key) === run) writes.current.delete(key); });
+  };
+
+  // A switch of yours kept with the account (private, read receipts): saved in the order it was tapped, and when the last
+  // tap did not save, back to what the server has (`back`), so it never claims what nobody else sees. `was`: what it said before this tap.
+  const switchHas = useRef(new Map<string, boolean>());
+  const saveSwitch = (key: string, me: ID, was: boolean, on: boolean, save: () => Promise<boolean>, back: (has: boolean) => void, saved?: () => void) => {
+    if (!writes.current.has(key)) switchHas.current.set(key, was);
+    inTurn(key, async () => {
+      const ok = await save();
+      if (ok) switchHas.current.set(key, on);
+      if (ok && stateRef.current.currentUserId === me) saved?.();
+      return ok;
+    }, () => {
+      const has = switchHas.current.get(key);
+      if (has === undefined || has === on || stateRef.current.currentUserId !== me) return;
+      haptics.untap();
+      back(has);
+    });
   };
 
   const toggleLike = useCallback(
@@ -9696,15 +9791,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setPrivateAccount = useCallback((enabled: boolean) => {
     const me = requireUser();
+    const was = !!stateRef.current.users.find((u) => u.id === me)?.isPrivate;
     haptics.commit();
     patchCurrentUser((u) => ({ ...u, isPrivate: enabled || undefined }));
-    if (live(me)) remote.updateProfile(me, { isPrivate: enabled });
     // Public now: everyone still waiting on a follow request is let in, the
     // way Instagram does it, rather than left on "Requested" with nothing to wait for.
-    if (!enabled) {
+    const letIn = () => {
+      if (enabled) return;
       for (const r of stateRef.current.followRequests) if (r.toId === me) acceptFollowRequest(r.fromId);
-    }
-  }, [requireUser, patchCurrentUser, acceptFollowRequest]);
+    };
+    if (!live(me)) { letIn(); return; }
+    // (Only once it is saved, and unless it was turned back on since.)
+    saveSwitch(`private:${me}`, me, was, enabled, () => remote.updateProfile(me, { isPrivate: enabled }), (has) => {
+      // Not saved: to everyone else the account is as it was.
+      patchCurrentUser((u) => ({ ...u, isPrivate: has || undefined }));
+      showToast({ title: enabled ? 'Couldn’t make your account private' : 'Couldn’t make your account public', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+    }, () => { if (!stateRef.current.users.find((u) => u.id === me)?.isPrivate) letIn(); });
+  }, [requireUser, patchCurrentUser, acceptFollowRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOpenToHit = useCallback((on: boolean) => {
     const me = requireUser();
