@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
+import { EmptyState } from '@/components/ui';
 import type { DiscoverGroup, FeedGroup, ID } from '@/data/types';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
@@ -87,14 +88,26 @@ export default function FindGroups() {
   const [contentH, setContentH] = useState(0);
   const [rows, setRows] = useState<DiscoverGroup[] | null | undefined>(undefined);
   const asked = useRef(0);
+  const look = async () => {
+    const ask = ++asked.current;
+    const got = await actions.discoverFeedGroups(search);
+    if (ask === asked.current) setRows(got);
+  };
   useEffect(() => {
     if (off) return;
-    const ask = ++asked.current;
-    const t = setTimeout(() => {
-      void actions.discoverFeedGroups(search).then((got) => { if (ask === asked.current) setRows(got); });
-    }, search ? 250 : 0);
+    // (Counted now, not when it goes out: an older search's answer is already late.)
+    asked.current += 1;
+    const t = setTimeout(() => { void look(); }, search ? 250 : 0);
     return () => clearTimeout(t);
   }, [search, off]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Your groups, or the list, could not be read (no signal): asked for again.
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    if (retrying) return;
+    setRetrying(true);
+    void (off ? actions.loadFeedGroups() : look()).catch(() => undefined).finally(() => setRetrying(false));
+  };
+  const failed = <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />;
 
   // Where you stand with each group: the app's own copy of your groups and requests wins over the list's.
   const listed = useMemo<Listed[]>(() => (rows ?? [])
@@ -180,7 +193,7 @@ export default function FindGroups() {
 
   const list = () => {
     if (rows === undefined) return <ActivityIndicator style={styles.loading} color={colors.textFaint} />;
-    if (rows === null) return <Text style={styles.note}>Finding groups isn’t switched on yet. You can still start one, or join with an invite link.</Text>;
+    if (rows === null) return failed;
     const parts: { title: string; rows: Listed[] }[] = [];
     if (near.length) parts.push({ title: 'Near you', rows: near });
     if (rest.length) parts.push({ title: searching ? 'Groups' : 'Popular', rows: rest });
@@ -214,9 +227,7 @@ export default function FindGroups() {
         keyboardDismissMode="on-drag"
         onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}
       >
-        {off ? (
-          <Text style={styles.note}>Groups aren’t switched on yet. Check back soon.</Text>
-        ) : (
+        {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
             {!searchOpen ? <GroupInvitesSection onOpen={go} /> : null}
