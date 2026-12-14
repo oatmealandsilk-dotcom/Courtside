@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import type { User } from '@/data/types';
+import { isDemo } from '@/features/activity/flags';
 import { WEEKS_SHOWN, countDays, firstDay, lastOnCourt, lastWeeks, openingDay, weeksFor } from '@/features/players/month/month';
 import { daysTitle, gearValue, goalsValue, healthValue, keyParts, tournamentValue } from '@/features/players/month/words';
 import { localDay } from '@/features/practice/stats';
@@ -61,6 +62,9 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
   const logToday = useCallback(() => logOn(), []);
   useJustLogged(user.id, sessions, (day) => { if (shown.includes(day)) setPicked(day); });
 
+  // Your trackers come down by their own request: until it has answered, the row says nothing rather than "Connect a tracker".
+  const healthKnown = !!healthIsReal || isDemo(user.id);
+
   const settled = count === WEEKS_SHOWN;
   const numbers = settled && !waiting ? lineNumbers(user) : [];
   const next = upcoming(user)[0];
@@ -97,7 +101,7 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
           <Hairline />
         </>
       ) : null}
-      <GoRow name="Health" value={waiting ? undefined : healthValue(healthHistory[0], integrations)} onPress={go('/health')} />
+      <GoRow name="Health" value={healthKnown ? healthValue(healthHistory[0], integrations) : undefined} onPress={go('/health')} />
       <Hairline />
       <GoRow name="Next tournament" value={waiting && !next ? undefined : trip.text} end={trip.end} onPress={next ? go('/tournaments') : go({ pathname: '/onboarding', params: { from: 'edit', step: '4' } })} />
       <Hairline />
