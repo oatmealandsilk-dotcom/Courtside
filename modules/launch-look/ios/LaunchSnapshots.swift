@@ -283,7 +283,8 @@ final class LaunchSnapshots {
     }
     for file in files {
       var record: Record
-      if let known = records[file.rel], same(known, file) {
+      // One noted as not a launch picture is looked at again: builds 30 and 31 noted all of them so (classify).
+      if let known = records[file.rel], same(known, file), known.mode != "other" {
         record = known
       } else if let before = records[file.rel], before.mode == "light" || before.mode == "dark",
                 let image = decode(file.url), case let found = classify(image, light: lightGrid, dark: darkGrid),
@@ -366,6 +367,11 @@ final class LaunchSnapshots {
   /**
    * Which of the two drawings a picture is: "light" or "dark" only when it is close to one (the
    * same launch screen, the same look) and far from the other; anything else is "other".
+   *
+   * How much nearer it must be goes by the two looks: 40, or half of how far apart they are where that is
+   * less. White and dark are 235 apart; the green look (Nov 27) and dark only 39, so a plain 40 let no
+   * picture through, iOS's were never given the look, and Clean on a phone in Dark Mode opened near-black
+   * before it turned green (builds 30 and 31; owner, Dec 14).
    */
   static func classify(_ image: CGImage, light: Grid, dark: Grid) -> String {
     // Only the upright launch picture: the app is portrait only, and its drawings are upright.
@@ -376,7 +382,7 @@ final class LaunchSnapshots {
     let toDark = grid.distance(to: dark)
     let near = min(toLight, toDark)
     let far = max(toLight, toDark)
-    guard near < 14, far - near > 40 else { return "other" }
+    guard near < 14, far - near > min(40, light.distance(to: dark) / 2) else { return "other" }
     return toLight < toDark ? "light" : "dark"
   }
 
