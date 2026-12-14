@@ -233,8 +233,9 @@ export default function CoachDetail() {
         <>
           {LESS_AI ? null : <Text style={styles.sectionTitle}>Ask {first}</Text>}
           <View style={styles.freeRow}>
-            <View style={{ flex: 1 }}><Button label={`Message ${first}`} variant="secondary" onPress={() => { void message(); }} full /></View>
-            <View style={{ flex: 1 }}><Button label="Ask for free" variant="secondary" onPress={() => router.push('/ask-coach')} full /></View>
+            <View style={{ flex: 1 }}>{/* A long first name would not fit beside the other button; the heading above has it. */}
+              <Button label={first.length > 9 ? 'Message' : `Message ${first}`} accessibilityLabel={`Message ${first}`} single variant="secondary" onPress={() => { void message(); }} full /></View>
+            <View style={{ flex: 1 }}><Button label="Ask for free" single variant="secondary" onPress={() => router.push('/ask-coach')} full /></View>
           </View>
           {LESS_AI ? null : <Text style={styles.muted}>Questions are public, and any coach can answer.</Text>}
         </>

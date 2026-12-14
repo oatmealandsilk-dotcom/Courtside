@@ -35,6 +35,8 @@ interface Props {
    * profile, where full-size buttons wrap and weigh it down.
    */
   size?: 'md' | 'sm';
+  /** A full-size button beside another: its words stay on one line at large text, a little smaller, rather than wrapping. */
+  single?: boolean;
   /** What a screen reader says, where the word alone is not enough ("Follow back Rosa Diaz"). Left out: the label. */
   accessibilityLabel?: string;
 }
@@ -49,6 +51,7 @@ export function Button({
   style,
   full = false,
   size = 'md',
+  single = false,
   accessibilityLabel,
 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
@@ -77,7 +80,7 @@ export function Button({
       {variant === 'primary' ? <BrandWash radius={size === 'sm' ? buttonShape.smallRadius : buttonShape.radius} curve /> : null}
       <View style={styles.inner}>
         {loading ? <CourtSpinner size={size === 'sm' ? 15 : 18} ink={palette.fg} /> : null}
-        <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, { color: palette.fg }]} numberOfLines={size === 'sm' ? 1 : undefined}>{label}</Text>
+        <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</Text>
       </View>
     </Tappable>
   );
@@ -116,4 +119,5 @@ const styleDefinitions = StyleSheet.create({
   liftDark: { ...brandShadow },
   inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   label: { ...typography.bodyStrong },
+  singleLabel: { flexShrink: 1 },
 });
