@@ -236,7 +236,7 @@ export default function CoachDetail() {
             <View style={{ flex: 1 }}><Button label={`Message ${first}`} variant="secondary" onPress={() => { void message(); }} full /></View>
             <View style={{ flex: 1 }}><Button label="Ask for free" variant="secondary" onPress={() => router.push('/ask-coach')} full /></View>
           </View>
-          {LESS_AI ? null : <Text style={styles.muted}>Questions are public and free: a verified coach answers, usually within a day.</Text>}
+          {LESS_AI ? null : <Text style={styles.muted}>Questions are public, and any coach can answer.</Text>}
         </>
       ) : null}
       {isOwner || paidBooking ? <Text style={styles.sectionTitle}>{isOwner ? 'Your services' : `Book ${first}`}</Text> : null}

@@ -319,7 +319,7 @@ export default function CoachQuestionDetail() {
       {!replies.length && !hiddenReplies.length ? (
         <Reanimated.Text exiting={FadeOut.duration(160)} style={styles.waiting}>
           {/* Only the asker is told when a coach replies; anyone else reading is not promised a notification. */}
-          {mine ? 'Coaches usually reply within a day. You will get a notification when they do.' : 'Coaches usually reply within a day.'}
+          {mine ? 'Your question stays up until a coach answers. You’ll get an alert when one does.' : 'No coach has answered yet.'}
         </Reanimated.Text>
       ) : null}
 

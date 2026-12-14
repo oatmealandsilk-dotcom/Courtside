@@ -250,7 +250,8 @@ export default function AskCoach() {
       if (!gone.current) router.replace(`/coach-question/${id}`);
     });
   };
-  const watching = coaches.length;
+  // Only coaches players can find count (a coach also holds their own page before it is listed).
+  const watching = coaches.some((c) => c.listed !== false);
 
   return (
     <View ref={root} onLayout={onRootLayout} style={StyleSheet.absoluteFill}>
@@ -267,7 +268,7 @@ export default function AskCoach() {
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'} contentContainerStyle={styles.page}
         ref={keyboard.scroller} onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
         {/* The two things worth knowing; no count of coaches, which said little. */}
-        <Text style={styles.lead}>{watching ? 'Free and public. Coaches usually answer within a day.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
+        <Text style={styles.lead}>{watching ? 'Free and public. You get an alert when a coach answers.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
 
         {/* What it is about: one scrolling row, no heading — the words say it.
             It hands taps on to the topics, so one tap picks one even with the keyboard up. */}
