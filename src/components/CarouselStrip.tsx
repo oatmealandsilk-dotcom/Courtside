@@ -42,7 +42,8 @@ export function CarouselStrip({ photos, max, onRemove, onAdd, adding = false }: 
       <Text style={styles.count}>{`${photos.length} photos · swipes like a carousel`}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
         {photos.map((photo, i) => (
-          <View key={`${photo.uri}-${i}`} style={styles.tile}>
+          // Named by its photo, not its place: taking one out only moves the ones after it along, never draws them again.
+          <View key={photo.uri ?? i} style={styles.tile}>
             <Image accessibilityIgnoresInvertColors source={{ uri: photo.thumbnailUrl ?? photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel={i === 0 ? 'Photo 1, the cover' : `Photo ${i + 1}`} />
             {i === 0 ? <View pointerEvents="none" style={styles.coverTag}><Text style={styles.coverText}>Cover</Text></View> : null}
             <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={styles.remove}>

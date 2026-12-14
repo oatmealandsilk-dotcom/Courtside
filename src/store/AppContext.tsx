@@ -186,7 +186,7 @@ interface NewPostInput {
   session?: SessionDetail;
   mediaLabel?: string;
   imageUrl?: string;
-  /** A carousel's photos in order, the cover (imageUrl) first. Plain posts only. */
+  /** A carousel's photos in order, the cover (imageUrl) first: a plain post's or, since Dec 14, a session post's. Never a clip's. */
   imageUrls?: string[];
   videoUrl?: string;
   thumbnailUrl?: string;

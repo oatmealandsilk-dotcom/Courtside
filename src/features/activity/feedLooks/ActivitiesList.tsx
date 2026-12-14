@@ -266,7 +266,13 @@ function Photos({ urls, label, onPage, turnRef }: { urls: string[]; label: strin
     return () => { turnRef.current = null; };
   }, [turnRef, urls.length, box.w, onPage]);
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    // In a browser the page's own sideways swipe leaves the photos alone, as it does PhotoCarousel's (SwipeSurface.web):
+    // without this a flick moved the page a little and put the photo back where it was.
+    <View
+      {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})}
+      style={StyleSheet.absoluteFill}
+      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
       {box.w ? (
         <FlatList
           ref={listRef}

@@ -1048,7 +1048,7 @@ function Compose() {
   // A quick second tap on Share would post it twice.
   const sent = useRef(false);
   const submit = () => {
-    if (!canSubmit || groupWaiting || groupGone || sent.current) return;
+    if (!canSubmit || groupWaiting || groupGone || photosComing || sent.current) return;
     sent.current = true;
     // Words CourtSide refuses (migration 117) are said here, before a photo or
     // clip starts going up, and the draft stays as it is.
@@ -1251,11 +1251,14 @@ function Compose() {
     whenLanded(postId, () => next.flyby(600 + (firstPost ? 4800 : record ? 5500 : 3000)));
   };
 
+  // Each pick's number, so photos still on their way for one pick never land on the next (addPhotos).
+  const pickNo = useRef(0);
   const pick = (next: PickedMedia | null, rest: PickedMedia[] = []) => {
     if (!next) return;
     // A challenge entry is a clip. The phone's library shows only videos for
     // it; a browser's file box can still offer a photo, which is turned away.
     if (entering && next.kind !== 'video') { setPickError(`The ${challenge.title.toLowerCase()} challenge takes a clip. Pick a video.`); return; }
+    pickNo.current += 1;
     addToBank(next);
     rest.forEach(addToBank);
     // A fresh pick starts a fresh carousel (or none: a single pick clears it).
@@ -1292,36 +1295,42 @@ function Compose() {
     if (photos.length < list.length) showToast({ title: 'Videos left out', body: 'A carousel is photos only, so just the photos were kept. Post a video on its own.', icon: 'images-outline' });
     pick(photos[0], photos.slice(1, CAROUSEL_MAX));
   };
-  // The carousel's own ✕: the cover out makes the next photo the cover, uncut, as it was picked.
+  // These photos, the first of them the cover, uncut, as it was picked.
+  const leadWith = ([first, ...rest]: PickedMedia[]) => {
+    if (!first) return;
+    // Its own copy, so the editor knows it as one already chosen: Back there keeps it (a fresh pick's Back drops it).
+    setMedia({ ...first });
+    setPicked(first);
+    setOrientation(first.orientation ?? 'portrait');
+    setEdit({});
+    setAlbum(rest);
+  };
+  // The carousel's own ✕: the cover out makes the next photo the cover.
   const removePhoto = (index: number) => {
-    if (index === 0) {
-      const [next, ...rest] = album;
-      if (!next) return;
-      // Its own copy, so the editor knows it as one already chosen: Back there keeps it (a fresh pick's Back drops it).
-      setMedia({ ...next });
-      setPicked(next);
-      setOrientation(next.orientation ?? 'portrait');
-      setEdit({});
-      setAlbum(rest);
-      return;
-    }
+    if (index === 0) { leadWith(album); return; }
     setAlbum((was) => was.filter((_, k) => k !== index - 1));
   };
   // Its +: straight to your photos (photos only) for as many as are left of the ten. On a phone, one library at a
   // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); a
   // browser's file box holds the page by itself and converts nothing.
   const [adding, setAdding] = useState(false);
+  const mediaNow = useRef(media);
+  mediaNow.current = media;
   const addPhotos = () => {
     const room = CAROUSEL_MAX - 1 - album.length;
     const phone = Platform.OS !== 'web';
     if (room <= 0 || (phone && picking.current)) return;
     if (phone) picking.current = true;
     const hold = phone ? setTimeout(() => setAdding(true), 600) : null;
+    const forPick = pickNo.current;
     pickPostMedia(room, { photosOnly: true })
       .then((list) => {
         const photos = (list ?? []).filter((m) => m.kind === 'photo' && !!m.uri);
-        if (!photos.length) return;
+        // Something else picked while these were being got ready: they were for the photo before it.
+        if (!photos.length || pickNo.current !== forPick) return;
         photos.forEach(addToBank);
+        // The one photo there was taken out meanwhile (✕): these are the post's photos now, the first its cover.
+        if (!mediaNow.current) { leadWith(photos); return; }
         setAlbum((was) => [...was, ...photos].slice(0, CAROUSEL_MAX - 1));
       })
       .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
@@ -1332,6 +1341,10 @@ function Compose() {
         setAdding(false);
       });
   };
+  // Photos picked and not on the page yet: getting several ready takes the phone seconds, and a Post tapped meanwhile
+  // would go up without them, so Post waits (its button is off while the ring turns). Not for a clip, which posts as it
+  // always did; a browser's photos are there at once.
+  const photosComing = SEVERAL_PHOTOS_EVERYWHERE && (adding || ((preparing === 'photo' || preparing === 'all') && !prepDone));
   // Where from first: "Take photo", "Record video" or "Choose from library" (see askMediaSource).
   // `many` is only ever set by "Create a post" (and its own way back to the
   // library) and, since Dec 14, by a session's post; never read from `mode`,
@@ -1589,7 +1602,7 @@ function Compose() {
             bar={false}
             onBack={leaveLog}
             // The dock has Post session; while the keyboard hides the dock, Post is up here.
-            right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || !!busy || !!ticked} /> : undefined}
+            right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || photosComing || !!busy || !!ticked} /> : undefined}
           >
             {/* Several photos: each one small and in order, over the post as it will show (whose picture runs on past the foot of the screen). */}
             {photoList && media ? (
@@ -1603,7 +1616,8 @@ function Compose() {
                 waiting={!opened && !liveOnly}
                 media={media}
                 replay={ticked ? 1 : 0}
-                preparing={preparing}
+                // Photos still coming with the one before them taken out: the ring is on the Photo tile, where they will show.
+                preparing={adding && !media ? 'photo' : preparing}
                 prepDone={prepDone}
                 onPhoto={() => { void openDevice('photo', SEVERAL_PHOTOS_EVERYWHERE); }}
                 onClip={() => { void openDevice('video'); }}
@@ -1755,7 +1769,7 @@ function Compose() {
               // Logged for you already: Keep private just closes (asked first when something was written or added).
               onJustLog={autoOpen ? keepPrivate : justLog}
               onShare={submit}
-              shareDisabled={!(opened || liveOnly) || !postsChecked}
+              shareDisabled={!(opened || liveOnly) || !postsChecked || photosComing}
               label="Post session"
               quietLabel={autoOpen ? (autoSeen === 'private' ? 'Keep private' : 'Done') : 'Save privately'}
               quietIcon={autoOpen && autoSeen !== 'private' ? 'checkmark' : undefined}
@@ -1774,7 +1788,7 @@ function Compose() {
   // Share is the big green button along the foot, as on a session's post ("Log it"): one look on every
   // posting screen (owner, Oct 6). While the phone's keyboard covers the foot, it is up in the corner, still green.
   const shareLabel = mode === 'story' || mode === 'hit' ? 'Post Instant' : 'Share';
-  const shareOff = !canSubmit || groupWaiting || groupGone;
+  const shareOff = !canSubmit || groupWaiting || groupGone || photosComing;
   // The picture, small, beside the caption (Instagram's), so Share to, the people, the place and the
   // stats show without scrolling: about 68 wide at the post's own shape, a landscape one a touch wider.
   const thumb = orientation === 'landscape'
