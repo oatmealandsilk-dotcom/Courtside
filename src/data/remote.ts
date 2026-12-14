@@ -1882,9 +1882,9 @@ function confirmLinkHome(base: string): string {
  * the order they were tapped: a quick vote-then-take-back must not land as a
  * take-back-then-vote and leave a vote you took back.
  */
-const pollQueue = new Map<ID, Promise<void>>();
-function inPollOrder(questionId: ID, job: () => Promise<void>): Promise<void> {
-  const next = (pollQueue.get(questionId) ?? Promise.resolve()).then(job).catch(() => {});
+const pollQueue = new Map<ID, Promise<boolean>>();
+function inPollOrder(questionId: ID, job: () => Promise<boolean>): Promise<boolean> {
+  const next = (pollQueue.get(questionId) ?? Promise.resolve()).then(job).catch(() => false);
   pollQueue.set(questionId, next);
   void next.then(() => { if (pollQueue.get(questionId) === next) pollQueue.delete(questionId); });
   return next;
@@ -1994,19 +1994,22 @@ export const remote = {
     if (error) fail('poll')(error);
     return refusedFor(error);
   },
+  /** Your pick. Resolves false when it did not go through, as the other votes do. */
   votePoll(questionId: ID, option: number) {
     return inPollOrder(questionId, async () => {
       const { error } = await need().from('poll_votes').upsert({ question_id: questionId, option }, { onConflict: 'question_id,user_id' });
       if (error) fail('poll vote')(error);
+      return !error;
     });
   },
   /** Your vote taken back (tap your pick again): your row goes, and the server recounts (migration 41). */
   unvotePoll(questionId: ID) {
     return inPollOrder(questionId, async () => {
       const me = (await need().auth.getSession()).data.session?.user.id;
-      if (!me) return;
+      if (!me) return false;
       const { error } = await need().from('poll_votes').delete().eq('question_id', questionId).eq('user_id', me);
       if (error) fail('poll vote')(error);
+      return !error;
     });
   },
   async upsertQuestion(q: Question) {
@@ -2043,8 +2046,12 @@ export const remote = {
     // As for a thread: 'blocked' for its words, 'failed' for anything else.
     return refusedFor(error) ?? (error ? 'failed' as const : undefined);
   },
-  async voteQuestion(questionId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); },
-  async voteAnswer(answerId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); },
+  /**
+   * A vote: the same direction again takes it back, so the server's own vote decides what one does. Never sent twice by
+   * itself: one that did land would be flipped back. Resolves false when it did not go through.
+   */
+  async voteQuestion(questionId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); return !error; },
+  async voteAnswer(answerId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); return !error; },
   async upsertCoachQuestion(q: CoachQuestion) {
     const { error } = await need().from('coach_questions').upsert({
       id: q.id, author_id: q.authorId, title: q.title, body: q.body, specialty: q.specialty, video_url: q.videoUrl ?? null, media_label: q.mediaLabel ?? null, resolved: q.resolved, created_at: q.createdAt,
@@ -2082,7 +2089,7 @@ export const remote = {
     // As upsertCoachQuestion: 'blocked' for its words, 'failed' for anything else.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
   },
-  async toggleReplyHelpful(replyId: ID) { const { error } = await need().rpc('toggle_reply_helpful', { r: replyId }); if (error) fail('helpful')(error); },
+  async toggleReplyHelpful(replyId: ID): Promise<boolean> { const { error } = await need().rpc('toggle_reply_helpful', { r: replyId }); if (error) fail('helpful')(error); return !error; },
   async insertCoachingRequest(r: CoachingRequest) {
     const { error } = await need().from('coaching_requests').upsert({
       id: r.id, coach_id: r.coachId, user_id: r.userId, service_id: r.serviceId, question: r.question, video_label: r.videoLabel ?? null, status: r.status, created_at: r.createdAt,
@@ -4941,7 +4948,7 @@ export const remote = {
     fail('tip')(error);
     return 'failed' as const;
   },
-  async voteTip(tipId: ID, dir: 1 | -1) { const { error } = await need().rpc('vote_tip', { t: tipId, dir }); if (error) fail('tip vote')(error); },
+  async voteTip(tipId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_tip', { t: tipId, dir }); if (error) fail('tip vote')(error); return !error; },
   /** Your own tip, off the board. Throws when it was not deleted (before migration 128 nobody could delete one). */
   async deleteTip(id: ID) {
     const { data, error } = await need().from('tips').delete().eq('id', id).select('id');
@@ -5273,13 +5280,14 @@ export const remote = {
   },
 
   /** A heart on a comment; `onHit` picks the table, since hit comments live apart. */
-  async setCommentLike(commentId: ID, me: ID, liked: boolean, onHit: boolean) {
+  async setCommentLike(commentId: ID, me: ID, liked: boolean, onHit: boolean): Promise<boolean> {
     const db = need();
     const table = onHit ? 'story_comment_likes' : 'comment_likes';
     const { error } = liked
       ? await db.from(table).upsert({ comment_id: commentId, user_id: me }, { ignoreDuplicates: true })
       : await db.from(table).delete().match({ comment_id: commentId, user_id: me });
     if (error) fail('comment like')(error);
+    return !error;
   },
 
   async insertStoryComment(comment: Comment): Promise<'blocked' | 'failed' | undefined> {

@@ -5835,20 +5835,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void run.finally(() => { if (writes.current.get(key) === run) writes.current.delete(key); });
   };
 
-  // A switch of yours kept with the account (private, read receipts, following someone): saved in the order it was tapped,
-  // and when the last tap did not save, back to what the server has (`back`), so it never claims what nobody else sees.
-  // `was`: what it said before this tap.
-  const switchHas = useRef(new Map<string, boolean>());
-  const saveSwitch = (key: string, me: ID, was: boolean, on: boolean, save: () => Promise<boolean>, back: (has: boolean) => void, saved?: () => void) => {
-    if (!writes.current.has(key)) switchHas.current.set(key, was);
+  // Something of yours the server keeps one answer to (private, read receipts, following someone, a vote, a comment's
+  // heart): saved in the order it was tapped, and when the last tap did not save, back to what the server has (`back`), so
+  // it never claims what nobody else sees. `was`: what it said before this tap. `save` is told what the server has.
+  const serverHas = useRef(new Map<string, unknown>());
+  const saveSwitch = <T,>(key: string, me: ID, was: T, want: T, save: (has: T) => Promise<boolean>, back: (has: T) => void, saved?: () => void) => {
+    if (!writes.current.has(key)) serverHas.current.set(key, was);
     inTurn(key, async () => {
-      const ok = await save();
-      if (ok) switchHas.current.set(key, on);
+      const ok = await save(serverHas.current.get(key) as T);
+      if (ok) serverHas.current.set(key, want);
       if (ok && stateRef.current.currentUserId === me) saved?.();
       return ok;
     }, () => {
-      const has = switchHas.current.get(key);
-      if (has === undefined || has === on || stateRef.current.currentUserId !== me) return;
+      const has = serverHas.current.get(key) as T;
+      if (has === want || stateRef.current.currentUserId !== me) return;
       back(has);
     });
   };
@@ -6533,7 +6533,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       liking ? haptics.reward() : haptics.untap();
       if (live(me, commentId)) {
         const onHit = stateRef.current.stories.some((st) => st.id === comment.postId);
-        inTurn(key, async () => { await remote.setCommentLike(commentId, me, liking, onHit); return true; }, () => asked.current.delete(key));
+        saveSwitch(key, me, !liking, liking, () => remote.setCommentLike(commentId, me, liking, onHit), (has) => {
+          asked.current.delete(key);
+          setState((prev) => ({ ...prev, comments: prev.comments.map((c) => (c.id === commentId ? { ...c, likedBy: withOrWithout(c.likedBy, me, has) } : c)) }));
+        });
       }
       setState((prev) => {
         const c0 = prev.comments.find((c) => c.id === commentId);
@@ -6794,48 +6797,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     lastPollTap.current.set(questionId, { vote: after, seen: onScreen });
     if (takeBack) haptics.untap(); else haptics.tap();
     // The screen follows the same decision the server is sent, whatever the poll held a moment before.
-    setState((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q) => {
-        if (q.id !== questionId || !q.poll) return q;
-        if (q.poll.myVote === after) return q;
-        const counts = [...q.poll.counts];
-        if (q.poll.myVote !== undefined) counts[q.poll.myVote] = Math.max(0, (counts[q.poll.myVote] ?? 0) - 1);
-        if (after === undefined) {
-          const { myVote: _gone, ...rest } = q.poll;
-          return { ...q, poll: { ...rest, counts } };
-        }
-        counts[after] = (counts[after] ?? 0) + 1;
-        return { ...q, poll: { ...q.poll, counts, myVote: after } };
-      }),
-    }));
-    if (live(me, questionId)) void doing.current.follow(`poll:${questionId}`, Promise.resolve(takeBack ? remote.unvotePoll(questionId) : remote.votePoll(questionId, option)));
-  }, [requireUser]);
+    const show = (vote: number | undefined) => setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId ? withPollVote(q, vote) : q)) }));
+    show(after);
+    if (live(me, questionId)) saveSwitch(`poll:${questionId}`, me, before, after, () => (takeBack ? remote.unvotePoll(questionId) : remote.votePoll(questionId, option)), (has) => {
+      lastPollTap.current.delete(questionId);
+      show(has);
+    });
+  }, [requireUser]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A vote up or down on a thread, a reply or a tip. The same arrow again takes it back, and two taps faster than the
+  // screen redraws go by what the first decided, as a poll's do. One that did not save goes back to the vote the server has;
+  // never sent again by itself, and never blind: the server flips by direction, so what is sent is the step from its vote to yours.
+  const lastVote = useRef(new Map<ID, { vote: Vote; seen: unknown }>());
+  const castVote = (id: ID, on: { votedBy: Record<ID, 1 | -1> } | undefined, direction: 1 | -1, send: (dir: 1 | -1) => Promise<boolean>, show: (me: ID, vote: Vote) => void) => {
+    haptics.tap();
+    const me = requireUser();
+    if (!on) return;
+    const tapped = lastVote.current.get(id);
+    const was = tapped && tapped.seen === on ? tapped.vote : on.votedBy[me];
+    const want = was === direction ? undefined : direction;
+    lastVote.current.set(id, { vote: want, seen: on });
+    show(me, want);
+    if (live(me, id)) saveSwitch<Vote>(`vote:${id}`, me, was, want, async (has) => (has === want ? true : send((want ?? has)!)), (has) => {
+      lastVote.current.delete(id);
+      show(me, has);
+    });
+  };
 
   const voteQuestion = useCallback(
-    (questionId: ID, direction: 1 | -1) => {
-      haptics.tap();
-      const me = requireUser();
-      setState((prev) => ({
-        ...prev,
-        questions: prev.questions.map((q) => (q.id === questionId ? applyVote(q, me, direction) : q)),
-      }));
-      if (live(me, questionId)) void doing.current.follow(`vote:${questionId}`, remote.voteQuestion(questionId, direction));
-    },
-    [requireUser],
+    (questionId: ID, direction: 1 | -1) => castVote(questionId, stateRef.current.questions.find((q) => q.id === questionId), direction, (dir) => remote.voteQuestion(questionId, dir),
+      (me, vote) => setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId ? withVote(q, me, vote) : q)) }))),
+    [requireUser], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const voteAnswer = useCallback(
-    (answerId: ID, direction: 1 | -1) => {
-      haptics.tap();
-      const me = requireUser();
-      setState((prev) => ({
-        ...prev,
-        answers: prev.answers.map((a) => (a.id === answerId ? applyVote(a, me, direction) : a)),
-      }));
-      if (live(me, answerId)) void doing.current.follow(`vote:${answerId}`, remote.voteAnswer(answerId, direction));
-    },
-    [requireUser],
+    (answerId: ID, direction: 1 | -1) => castVote(answerId, stateRef.current.answers.find((a) => a.id === answerId), direction, (dir) => remote.voteAnswer(answerId, dir),
+      (me, vote) => setState((prev) => ({ ...prev, answers: prev.answers.map((a) => (a.id === answerId ? withVote(a, me, vote) : a)) }))),
+    [requireUser], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // A reply is saved in the background, its picture or clip going up first.
@@ -7104,25 +7102,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleReplyHelpful = useCallback(
     (replyId: ID) => {
       const me = requireUser();
-      if (live(me, replyId)) void remote.toggleReplyHelpful(replyId);
+      const on = stateRef.current.coachReplies.find((r) => r.id === replyId);
+      if (!on) return;
+      const key = `helpful:${replyId}`;
+      const was = intended(key, on.helpfulBy.includes(me));
+      const marking = !was;
+      asked.current.set(key, { on: marking, at: Date.now() });
+      marking ? haptics.tap() : haptics.untap();
+      const mark = (prev: AppState, helpful: boolean): AppState => ({ ...prev, coachReplies: prev.coachReplies.map((r) => (r.id === replyId ? { ...r, helpfulBy: withOrWithout(r.helpfulBy, me, helpful) } : r)) });
+      // (The server flips it, so it is only ever sent as the step from what it has to what was tapped.)
+      if (live(me, replyId)) saveSwitch(key, me, was, marking, async (has) => (has === marking ? true : remote.toggleReplyHelpful(replyId)), (has) => {
+        asked.current.delete(key);
+        setState((prev) => mark(prev, has));
+      });
       setState((prev) => {
         const reply = prev.coachReplies.find((r) => r.id === replyId);
-        const marking = !!reply && !reply.helpfulBy.includes(me);
-        marking ? haptics.tap() : haptics.untap();
-        const next: AppState = {
-          ...prev,
-          coachReplies: prev.coachReplies.map((r) =>
-            r.id === replyId
-              ? {
-                  ...r,
-                  helpfulBy: r.helpfulBy.includes(me)
-                    ? r.helpfulBy.filter((id) => id !== me)
-                    : [...r.helpfulBy, me],
-                }
-              : r,
-          ),
-        };
-        return marking && reply
+        const next = mark(prev, marking);
+        return marking && reply && !reply.helpfulBy.includes(me)
           ? withNotification(next, {
               userId: reply.coachUserId,
               actorId: me,
@@ -10037,12 +10033,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     haptics.reject();
     throw new Error(result === 'blocked' ? 'It has words that break CourtSide’s rules. Change them and send it again.' : 'That didn’t send. Check your connection and try again.');
   }, [requireUser]);
-  const voteTip = useCallback((tipId: ID, direction: 1 | -1) => {
-    haptics.tap();
-    const me = requireUser();
-    setState((prev) => ({ ...prev, tips: prev.tips.map((t) => (t.id === tipId ? applyVote(t, me, direction) : t)) }));
-    if (live(me, tipId)) void doing.current.follow(`vote:${tipId}`, remote.voteTip(tipId, direction));
-  }, [requireUser]);
+  const voteTip = useCallback((tipId: ID, direction: 1 | -1) => castVote(tipId, stateRef.current.tips.find((t) => t.id === tipId), direction, (dir) => remote.voteTip(tipId, dir),
+    (me, vote) => setState((prev) => ({ ...prev, tips: prev.tips.map((t) => (t.id === tipId ? withVote(t, me, vote) : t)) }))), [requireUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const deleteTip = useCallback((tipId: ID) => {
     const me = requireUser();
     const tip = stateRef.current.tips.find((t) => t.id === tipId);
@@ -11626,27 +11618,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}>{children}</MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
-function applyVote<T extends { votes: number; votedBy: Record<ID, 1 | -1> }>(
-  item: T,
-  userId: ID,
-  direction: 1 | -1,
-): T {
-  const existing = item.votedBy[userId];
-  const votedBy: Record<ID, 1 | -1> = { ...item.votedBy };
-  let delta = 0;
+/** Your vote on something: up, down or none. */
+type Vote = 1 | -1 | undefined;
+/** Something voted on, with someone's vote as given and the count to match: as it is when it already says so. */
+function withVote<T extends { votes: number; votedBy: Record<ID, 1 | -1> }>(item: T, userId: ID, vote: Vote): T {
+  const had = item.votedBy[userId];
+  if (had === vote) return item;
+  const { [userId]: _had, ...others } = item.votedBy;
+  return { ...item, votes: item.votes + (vote ?? 0) - (had ?? 0), votedBy: vote ? { ...others, [userId]: vote } : others };
+}
 
-  if (existing === direction) {
-    delete votedBy[userId];
-    delta = -direction;
-  } else if (existing) {
-    votedBy[userId] = direction;
-    delta = 2 * direction;
-  } else {
-    votedBy[userId] = direction;
-    delta = direction;
-  }
-
-  return { ...item, votes: item.votes + delta, votedBy };
+/** A poll with your pick as given (none: undefined), and the counts to match. */
+function withPollVote(q: Question, vote: number | undefined): Question {
+  if (!q.poll || q.poll.myVote === vote) return q;
+  const { myVote: had, ...rest } = q.poll;
+  const counts = [...q.poll.counts];
+  if (had !== undefined) counts[had] = Math.max(0, (counts[had] ?? 0) - 1);
+  if (vote === undefined) return { ...q, poll: { ...rest, counts } };
+  counts[vote] = (counts[vote] ?? 0) + 1;
+  return { ...q, poll: { ...rest, counts, myVote: vote } };
 }
 
 /**
