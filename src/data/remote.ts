@@ -3909,9 +3909,11 @@ export const remote = {
     }
     return { scoreDropped: !!s.sets?.length && (!row.sets || keptSets == null) };
   },
-  async deleteSession(id: ID) {
+  /** Resolves false when it did not go through: the session is still in your log. */
+  async deleteSession(id: ID): Promise<boolean> {
     const { error } = await need().from('practice_sessions').delete().eq('id', id);
     if (error) fail('session delete')(error);
+    return !error;
   },
   /**
    * Your own sessions by id: the ones the server logged for you (migration
@@ -4340,10 +4342,11 @@ export const remote = {
     if (error) return missingFunction(error) ? 'missing' : 'error';
     return data === true;
   },
-  /** "Not tennis": hides a session you have not logged, and its notification. */
-  async dismissActivity(id: ID) {
+  /** "Not tennis": hides a session you have not logged, and its notification. Resolves false when it did not go through. */
+  async dismissActivity(id: ID): Promise<boolean> {
     const { error } = await need().rpc('dismiss_activity', { a: id });
     if (error) fail('dismiss activity')(error);
+    return !error;
   },
   /** Your notifications newer than `since`, newest first: what came in while the app was in the background. Empty when they could not be read. */
   async fetchNotificationsSince(me: ID, since: string): Promise<Notification[]> {

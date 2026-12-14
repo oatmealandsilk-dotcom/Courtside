@@ -2463,11 +2463,14 @@ function postFailure(error: unknown): { reason: string; retry: boolean } {
   return { reason: /^Your (post|Instant) could not be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
 }
 
+/** A session that would not go, back in the log. */
+const NOT_REMOVED = { title: 'That didn’t remove', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' };
+
 /** Every file a post carries from this phone. */
 const postFiles = (post: Post): string[] => [...new Set([post.imageUrl, post.videoUrl, post.thumbnailUrl, ...(post.imageUrls ?? [])])].filter((uri): uri is string => !!uri && isLocalMedia(uri));
 
-/** Posts taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
-function putBackPosts(now: Post[], was: Post[], off: Post[]): Post[] {
+/** Posts (or sessions) taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
+function putBackPosts<T extends { id: ID }>(now: T[], was: T[], off: T[]): T[] {
   const have = new Set(now.map((p) => p.id));
   const back = off.filter((p) => !have.has(p.id));
   if (!back.length) return now;
@@ -4589,8 +4592,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [requireUser]);
 
   const deleteSession = useCallback((id: ID) => {
-    const me = stateRef.current.currentUserId;
-    const gone = stateRef.current.sessions.find((x) => x.id === id);
+    const before = stateRef.current;
+    const me = before.currentUserId;
+    const gone = before.sessions.find((x) => x.id === id);
     const autoLogged = gone?.autoLogged && gone.activityId ? gone.activityId : null;
     setState((prev) => ({
       ...prev,
@@ -4609,9 +4613,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .map((t) => (t.mirroredSessionId === id ? { ...t, mirroredSessionId: undefined } : t)),
     }));
     if (live(me)) {
-      const deleted = doing.current.follow(`gone:${id}`, remote.deleteSession(id));
+      const deleted = doing.current.follow(`gone:${id}`, remote.deleteSession(id).catch(() => false));
       // Its own post goes by the workout it came from (store/sinceLoad).
       if (autoLogged) void doing.current.follow(`gone:${autoLogged}`, deleted);
+      void deleted.then((ok) => {
+        if (ok || !gone || stateRef.current.currentUserId !== me) return;
+        // Still in your log on the server: back here too, piece by piece, only what this took off and nothing has changed since.
+        const had = before.detectedActivities.find((a) => a.sessionId === id && a.status === 'logged');
+        const tags = before.sessionTags.filter((t) => t.sessionId === id && t.taggerId === me);
+        const copied = new Set(before.sessionTags.filter((t) => t.mirroredSessionId === id).map((t) => t.id));
+        const off = gone.autoLogged ? before.posts.filter((p) => isOwnAutoPostOf(p, me!, gone.activityId, gone.id)) : [];
+        const told = new Map(before.posts.flatMap((p) => (p.authorId === me && p.session?.sessionId === id ? [[p.id, p.session] as const] : [])));
+        setState((prev) => ({
+          ...prev,
+          sessions: putBackPosts(prev.sessions, before.sessions, [gone]),
+          posts: putBackPosts(prev.posts.map((p) => (told.has(p.id) && p.session && !p.session.sessionId ? { ...p, session: told.get(p.id) } : p)), before.posts, off),
+          detectedActivities: !had ? prev.detectedActivities : prev.detectedActivities.map((a) => (a.id === had.id && !a.sessionId ? { ...a, status: had.status, sessionId: id } : a)),
+          notifications: autoLogged ? putBackPosts(prev.notifications, before.notifications, before.notifications.filter((n) => n.kind === 'activity' && n.targetId === autoLogged)) : prev.notifications,
+          sessionTags: [...prev.sessionTags.map((t) => (copied.has(t.id) && !t.mirroredSessionId ? { ...t, mirroredSessionId: id } : t)), ...tags.filter((t) => !prev.sessionTags.some((x) => x.id === t.id))],
+        }));
+        showToast(NOT_REMOVED);
+      });
     }
   }, []);
 
@@ -10520,7 +10542,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const dismissActivity = useCallback((id: ID) => {
-    const me = stateRef.current.currentUserId;
+    const before = stateRef.current;
+    const me = before.currentUserId;
     haptics.tap();
     // Only one still waiting can be hidden; its "Tennis detected" row goes with it.
     setState((prev) => ({
@@ -10528,7 +10551,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       detectedActivities: prev.detectedActivities.map((a) => (a.id === id && (a.status === 'new' || a.status === 'duplicate') ? { ...a, status: 'dismissed' } : a)),
       notifications: prev.notifications.filter((n) => !(n.kind === 'activity' && n.targetId === id)),
     }));
-    if (live(me)) void remote.dismissActivity(id);
+    if (!live(me)) return;
+    void remote.dismissActivity(id).catch(() => false).then((ok) => {
+      const had = before.detectedActivities.find((a) => a.id === id);
+      if (ok || stateRef.current.currentUserId !== me || !had || (had.status !== 'new' && had.status !== 'duplicate')) return;
+      // Still waiting on the server: back here, with its "Tennis detected" row.
+      setState((prev) => ({
+        ...prev,
+        detectedActivities: prev.detectedActivities.map((a) => (a.id === id && a.status === 'dismissed' ? { ...a, status: had.status } : a)),
+        notifications: putBackPosts(prev.notifications, before.notifications, before.notifications.filter((n) => n.kind === 'activity' && n.targetId === id)),
+      }));
+      showToast({ ...NOT_REMOVED, title: 'That didn’t hide' });
+    });
   }, []);
 
   const pastWorkouts = useCallback(async (): Promise<PastWorkout[] | null> => {
