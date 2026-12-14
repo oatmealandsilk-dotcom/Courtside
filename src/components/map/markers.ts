@@ -6,7 +6,7 @@ import { initials } from '@/lib/format';
 import { colors, surfaceColorFor, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
 import { surfaceKind } from '@/features/places/courtSurface';
-import { PLAYED_TODAY_GLOW, playedTodayTone } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedDot, playedLight, playedLook, playedTodayTone, type PlayedLook } from '@/features/places/playedToday';
 
 /**
  * A court pin's colour by what it is played on (Oct 24, owner: "the courts near me hard grass
@@ -139,6 +139,23 @@ const TODAY_CSS = `
 .cs-still .cs-today-glow{animation:none}
 @media (prefers-reduced-motion:reduce){.cs-today-glow{animation:none}}
 `;
+/** How much smaller a court played on today is drawn zoomed out (below FAR_ZOOM): as a lit one, where a quiet court goes to .72. */
+export const PLAYED_FAR = 0.84;
+/**
+ * The looks after 'today' (PLAYED_LOOK, Dec 14): the same slow breath, a little shallower so the wider glow never fades to
+ * nothing, and zoomed out the court steps down only as far as a lit one does (PLAYED_FAR). Only the court is bigger: its
+ * words stay the size a quiet court's are there (.72), and its "+2" badge is scaled back to full size, as everywhere.
+ */
+const PLAYED_CSS = `
+.cs-played .cs-today-glow{animation-name:cs-played}
+@keyframes cs-played{0%{opacity:.68}100%{opacity:1}}
+.cs-still .cs-played .cs-today-glow{animation:none}
+@media (prefers-reduced-motion:reduce){.cs-played .cs-today-glow{animation:none}}
+.cs-far .cs-court.cs-played{transform:scale(${PLAYED_FAR})}
+.cs-far .cs-court.cs-played:active{transform:scale(.79)}
+.cs-far .cs-court.cs-played .cs-hits{scale:1.19;translate:-1px -1px}
+.cs-far .cs-played .cs-court-tag,.cs-far .cs-played .cs-court-name{scale:${(0.72 / PLAYED_FAR).toFixed(3)};transform-origin:0 0}
+`;
 
 /**
  * Styles the pins share, and what the map's zoom switches on: court names
@@ -241,7 +258,7 @@ export const MAP_PIN_CSS = `
 .cs-still .cs-pf{transition:none;animation-name:cs-fade-in}
 .cs-still .cs-spring{animation:none}
 @media (prefers-reduced-motion:reduce){.cs-pf{transition:none;animation-name:cs-fade-in}.cs-move.cs-spring{animation:none;transition:translate .4s cubic-bezier(.2,.8,.2,1),transform .15s ease-out}}
-${LIT_CSS}${PLAYED_TODAY_GLOW ? TODAY_CSS : ''}`;
+${LIT_CSS}${PLAYED_TODAY_GLOW ? TODAY_CSS : ''}${PLAYED_TODAY_GLOW && playedLook() !== 'today' ? PLAYED_CSS : ''}`;
 
 /**
  * The check-in zoom (mapGrow): as the Community card grows into the full map, its pins step aside with its words, a quick
@@ -373,14 +390,18 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
   const size = on ? 28 : 22;
   const closed = isClosedCourt(court);
   const nameText = court.name && court.name !== 'Tennis courts' ? `${esc(court.name)}${closed ? ` · ${court.access === 'private' ? 'private' : 'members'}` : ''}` : '';
-  const pill = `position:absolute;left:calc(100% + ${live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
   const glowing = (!!live || glowOnly) && !plain;
   const warm = today && !glowing;
+  const played = warm ? playedSize(on) : null;
+  const pill = `position:absolute;left:calc(100% + ${played ? playedGap() : live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
   const dot = plain ? colors.brand : colors.open;
   const name = live
     ? `<span class="cs-court-tag" style="${pill};color:${colors.text}"><i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${dot}"></i>${nameText ? `<span class="cs-court-nm" style="color:${colors.textMuted};font-weight:500">${nameText} · </span>` : ''}${esc(live)}</span>`
-    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill};left:calc(100% + 9px);color:${colors.text}">${todayWords()}Played today${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
+    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill}${played ? '' : ';left:calc(100% + 9px)'};color:${colors.text}">${todayWords()}Played today${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
     : nameText && !glowOnly ? `<span class="cs-court-name" style="${pill};color:${closed ? colors.textMuted : colors.text}">${nameText}</span>` : '';
+  if (played) {
+    return `<div class="cs-court cs-pin cs-played${on ? ' cs-on' : ''}" style="position:relative;width:${played[0]}px;height:${played[1]}px;cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${playedCourt(court, on, closed, played)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
+  }
   const glow = glowing ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.open},0 0 12px 4px ${colors.open}66,` : warm ? todayRing() : ring ? storyRing(2, 2.5) : '';
   const tint = courtTone(court);
   const tone = closed ? colors.borderStrong : tint;
@@ -407,7 +428,69 @@ const todayHalo = (size: number) => {
   return `<i class="cs-today-glow" style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(tone, 0.34)} 0%,${withAlpha(tone, 0.16)} 55%,${withAlpha(tone, 0)} 100%)"></i>`;
 };
 /** "Played today" before a court's name, zoomed in (or picked), so a long name never cuts it off: a small warm dot before it. */
-const todayWords = () => `<i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${playedTodayTone()}"></i>`;
+const todayWords = () => `<i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${playedDot()}"></i>`;
+
+/* --------------------------------------------- played today, after 'today' */
+
+/** A court played on today, by look (PLAYED_LOOK): its width and height. A quiet court is 22 square; a lit one 40 by 57 at its least. */
+const PLAYED_SIZE: Record<Exclude<PlayedLook, 'today'>, readonly [number, number]> = { more: [27, 27], gold: [26, 37], floodlit: [32, 45] };
+/**
+ * How far its glow reaches past it on every side ('today': 12), and how strong the glow is near the court and half way out.
+ * 'gold' ends 72 by 83 in all, inside the quietest lit court's 72 by 89 (litFloodlit), so a live court is always the bigger light.
+ */
+const PLAYED_GLOW: Record<Exclude<PlayedLook, 'today'>, readonly [number, number, number]> = { more: [20, 0.55, 0.32], gold: [23, 0.61, 0.35], floodlit: [26, 0.78, 0.46] };
+/** That court's size here (4 px wider and 6 taller when picked, as a lit court grows); null in the 'today' look, whose court is a quiet court's square. */
+export function playedSize(on: boolean): readonly [number, number] | null {
+  const look = playedLook();
+  if (look === 'today') return null;
+  const [w, h] = PLAYED_SIZE[look];
+  return on ? [w + 4, h + (w === h ? 4 : 6)] : [w, h];
+}
+/** The room between it and the words beside it: past the ring of 'more'. */
+const playedGap = () => (playedLook() === 'more' ? 10 : 7);
+
+/**
+ * A court played on today (Dec 14, owner: the glow "should be expanded", "the court should also be a little bigger maybe
+ * even a little bit more gold and yellow"): a floodlit court at dusk once the players have left. 'gold' and 'floodlit':
+ * the court from above, standing up as the lit ones do but clearly smaller, in the theme's gold (playedLight) with its
+ * lines in the page's colour, framed by the page, and a wide soft glow of the same light round it. 'more': the quiet
+ * court's square, a little bigger, in a gold ring with the same kind of glow. The glow is a layer of its own behind the
+ * court, so only it breathes (opacity alone: TODAY_CSS, PLAYED_CSS). Nothing on it ever says who played. A members-only
+ * or private court keeps its grey, the glow round it dimmed with it.
+ */
+function playedCourt(court: Court, on: boolean, closed: boolean, [w, h]: readonly [number, number]): string {
+  const look = playedLook() as Exclude<PlayedLook, 'today'>;
+  const k = playedLight();
+  const [reach, near, far] = PLAYED_GLOW[look];
+  const glow = `<i class="cs-today-glow" style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(k.light, near * k.dim)} 0%,${withAlpha(k.light, far * k.dim)} 52%,${withAlpha(k.light, far * k.dim * 0.32)} 76%,${withAlpha(k.light, 0)} 100%)"></i>`;
+  if (look === 'more') {
+    const tint = closed ? colors.borderStrong : courtTone(court);
+    return `${glow}<div style="position:absolute;inset:0;border-radius:${on ? 8 : 7}px;box-sizing:border-box;background:${on ? (closed ? colors.borderStrong : k.gold) : colors.bg};border:${on ? `2px solid ${colors.bg}` : `1.5px solid ${tint}`};display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px ${colors.bg},0 0 0 4px ${k.gold},0 2px 6px rgba(0,0,0,.2)">${courtGlyph(on ? colors.bg : closed ? colors.textMuted : tint, 15)}</div>`;
+  }
+  const rim = 2;
+  const r = Math.round(w * 0.22);
+  return `${glow}<div style="position:absolute;inset:0;border-radius:${r}px;background:${colors.bg};box-shadow:${on ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.text},` : ''}0 2px 7px rgba(0,0,0,.24)">`
+    + `<div style="position:absolute;inset:${rim}px;border-radius:${r - rim}px;overflow:hidden;background:${closed ? colors.surfaceAlt : `linear-gradient(170deg,${k.light} 0%,${k.gold} 100%)`};box-shadow:inset 0 0 0 1px ${closed ? colors.borderStrong : withAlpha(k.deep, 0.5)}">`
+    + smallCourt(w - rim * 2, h - rim * 2, closed ? colors.textMuted : colors.bg)
+    + '</div></div>';
+}
+
+/**
+ * courtFromAbove for a court this small: the same court (its side lines, service boxes and net) in finer lines a little
+ * nearer its edge, so the two side lines stay apart.
+ */
+function smallCourt(w: number, h: number, ink: string): string {
+  const x0 = w * 0.14;
+  const x1 = w - x0;
+  const y0 = h * 0.1;
+  const y1 = h - y0;
+  const alley = (x1 - x0) * 0.135;
+  const box = (y1 - y0) * 0.235;
+  const f = (n: number) => n.toFixed(1);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="position:absolute;left:0;top:0"><g fill="none" stroke="${ink}" stroke-linecap="square">`
+    + `<path stroke-width="1" d="M${f(x0)} ${f(y0)}H${f(x1)}V${f(y1)}H${f(x0)}ZM${f(x0 + alley)} ${f(y0)}V${f(y1)}M${f(x1 - alley)} ${f(y0)}V${f(y1)}M${f(x0 + alley)} ${f(y0 + box)}H${f(x1 - alley)}M${f(x0 + alley)} ${f(y1 - box)}H${f(x1 - alley)}M${f(w / 2)} ${f(y0 + box)}V${f(y1 - box)}"/>`
+    + `<path stroke-width="1.8" stroke-linecap="round" d="M${f(x0 - 1.8)} ${f(h / 2)}H${f(x1 + 1.8)}"/></g></svg>`;
+}
 
 /* --------------------------------------------------------------- lit courts */
 
@@ -567,12 +650,13 @@ export function litFootprint(court: Court, pin: LitPin, /** Close in (CLOSE_ZOOM
  * words to its right, as litFootprint's boxes. `glowing`: the words sit a little further out, past its glow. `named`: close
  * in, where its words start with its name.
  */
-export function tagFootprint(court: Court, on: boolean, tag: string, glowing: boolean, named = false): number[] {
-  const half = (on ? 28 : 22) / 2;
-  const left = half + (glowing ? 10 : 5);
+export function tagFootprint(court: Court, on: boolean, tag: string, glowing: boolean, named = false, /** A court played on today (playedSize): its own size, not the square's. */ played: readonly [number, number] | null = null): number[] {
+  const half = (played ? played[0] : on ? 28 : 22) / 2;
+  const tall = played ? played[1] / 2 : half;
+  const left = half + (played ? playedGap() : glowing ? 10 : 5);
   const nameText = (on || named) && court.name && court.name !== 'Tennis courts' ? `${court.name} · ` : '';
-  const words = Math.min(glowing ? 190 : 150, 24 + textAcross(nameText + tag));
-  return [-half, -half, half, half, left, -10, left + words, 10];
+  const words = Math.min(glowing || played ? 190 : 150, 24 + textAcross(nameText + tag));
+  return [-half, -tall, half, tall, left, -10, left + words, 10];
 }
 
 /** Who is there, each circle across, by level: bigger on a bigger court (Oct 28, owner: "make the icons a bit bigger"). */

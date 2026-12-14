@@ -26,7 +26,7 @@ import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
-import { PLAYED_TODAY_GLOW, playedTodayTone, todayClip } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedDot, todayClip } from '@/features/places/playedToday';
 import { joinedCount } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
@@ -1515,7 +1515,7 @@ function TodayClip({ post, author, mine, onOpen }: { post: Post; author?: User; 
         {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={post.mediaLabel ?? 'Clip · 0:15'} seed={post.id} fill /></View>}
         <View style={styles.todayShade} />
         <View style={styles.todayTag}>
-          <View style={[styles.todayDot, { backgroundColor: playedTodayTone() }]} />
+          <View style={[styles.todayDot, { backgroundColor: playedDot() }]} />
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>Played here today</Text>
         </View>
         <View style={styles.todayPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View>
@@ -2460,7 +2460,7 @@ const styleDefinitions = StyleSheet.create({
   todayClip: { height: 148, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
   todayShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.16)' },
   todayTag: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 24, borderRadius: radius.pill, backgroundColor: colors.bg },
-  // Its colour is the pins' played-today tone (playedTodayTone), set where it is drawn.
+  // Its colour is the pins' played-today gold (playedDot), set where it is drawn.
   todayDot: { width: 7, height: 7, borderRadius: 4 },
   todayTagText: { ...typography.smallStrong, fontSize: 12, color: colors.text },
   todayPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },

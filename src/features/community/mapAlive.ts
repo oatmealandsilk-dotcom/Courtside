@@ -170,6 +170,13 @@ function personBox(r: { ds?: number; fw?: number; fws?: number }): Box {
 const FLAG: Box = [-46, -40 + HIT_LIFT + 10, 46, HIT_LIFT];
 /** A quiet court far out (scaled .72), its ring or glow round it. */
 const QUIET: Box = [-13, -13, 13, 13];
+/** A court's room there: one played on today stands taller than a quiet court's square, so its own (CanvasMarker cw and ch), at the size it is drawn far out. */
+const courtBox = (m: CanvasMarker): Box => {
+  if (!m.ch) return QUIET;
+  const s = m.ls ?? 1;
+  const half = (m.cw ?? 14) * s;
+  return [-half, -m.ch * s, half, m.ch * s];
+};
 /**
  * What the card's list shows that must never be held back once it has gone (useHeldCardList): every pin (a lit court
  * as lit), every friend's face (their own pin, or on a lit court's corner), and each lit court's count.
@@ -257,7 +264,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
     if (m.k === 'c' && m.solo) later.push({ m, box: at(o.x, o.y, whole(m.lb ?? [-11, -11, 11, 11], m.ls ?? 0.72)), rank: 0 });
     else if (m.k === 'h') later.push({ m, box: at(o.x, o.y, FLAG), rank: 1 });
     // C: a quiet court with life this week (its green ring) or today (its warm glow), shown far out as the full map shows it from a city in.
-    else if (look === 'C' && m.k === 'c' && (model.ringed.has(m.id.slice(2)) || !!today?.has(m.id.slice(2)))) later.push({ m: { ...m, mz: undefined }, box: at(o.x, o.y, QUIET), rank: 2 });
+    else if (look === 'C' && m.k === 'c' && (model.ringed.has(m.id.slice(2)) || !!today?.has(m.id.slice(2)))) later.push({ m: { ...m, mz: undefined }, box: at(o.x, o.y, courtBox(m)), rank: 2 });
   }
   // 3. Then courts with an open hit, flags (the soonest first), and (C) the courts played on: each where it has room,
   //    never under the town's name.

@@ -1,6 +1,6 @@
 import type { CourtToday, ID, Post, User } from '@/data/types';
 import { demotedPosts } from '@/features/feed/demoted';
-import { colors } from '@/theme';
+import { colors, pageIsDark } from '@/theme';
 
 /*
  * Played here today (Oct 29, owner: "Played here today glow looks good, maybe if someone taps the played here
@@ -12,9 +12,9 @@ import { colors } from '@/theme';
  *
  * On the full map, a court with something PUBLIC there today, in your own day (from your midnight): a post
  * tagged at that court (a clip, a photo, a session someone posted) or an open hit there that everyone may
- * see and that has started today (one later today is not "played" yet; it shows as its own hit tag), wears a soft glow (markers.ts courtPinHtml `today`): a faint ring and halo in the palette's warm
+ * see and that has started today (one later today is not "played" yet; it shows as its own hit tag), wears a soft glow (markers.ts courtPinHtml `today`) in the palette's warm
  * gold (colors.sun), or its rose where the gold would look like a lit court (playedTodayTone), breathing very slowly, and "Played today" beside its name once you
- * are zoomed in. Much quieter than a live lit court, and a lit court always wins when both apply (pinList).
+ * are zoomed in. How big and how golden it is: PLAYED_LOOK, below. Much quieter than a live lit court, and a lit court always wins when both apply (pinList).
  * Never from a private session, a session that logged itself (its audience is mutuals or only you), a post
  * shared to one group, a post an admin pushed to the bottom (post_demotions), a private account's post, someone blocked either way or muted, a teen's post (beyond
  * the court rules already in place, shows_at_court), or a taken-down post. Nothing public today: nothing
@@ -28,6 +28,38 @@ import { colors } from '@/theme';
  * Off until the owner has seen the pictures: everything here is behind PLAYED_TODAY_GLOW.
  */
 export const PLAYED_TODAY_GLOW = true;
+
+/**
+ * How a court played on today is drawn (Dec 14, owner: the glow "should be expanded", "the court should also be a
+ * little bigger maybe even a little bit more gold and yellow"). markers.ts draws each one; a lit court stays bigger and
+ * brighter than any of them.
+ *  'today'    the small square as it was, a thin ring and a faint halo round it. The way back: set PLAYED_LOOK to it.
+ *  'more'     the same square, a little bigger, with a wider, yellower halo.
+ *  'gold'     the court itself from above, standing up like the lit ones but clearly smaller, in gold, its glow wide and soft.
+ *  'floodlit' the same nearer a lit court's size, with the strongest glow.
+ * The app wears PLAYED_LOOK. Only in the web demo (no database) can a picture switch it: ?gold=more once, or
+ * localStorage "courtside-gold-look".
+ */
+export type PlayedLook = 'today' | 'more' | 'gold' | 'floodlit';
+export const PLAYED_LOOK: PlayedLook = 'gold';
+const LOOK_KEY = 'courtside-gold-look';
+const isLook = (v: unknown): v is PlayedLook => v === 'today' || v === 'more' || v === 'gold' || v === 'floodlit';
+let lookNow: PlayedLook | null = null;
+/** The look courts played on today wear here: PLAYED_LOOK, or in the web demo the one a picture asked for. */
+export function playedLook(): PlayedLook {
+  if (lookNow) return lookNow;
+  lookNow = PLAYED_LOOK;
+  if (process.env.EXPO_PUBLIC_SUPABASE_URL) return lookNow;
+  try {
+    const asked = typeof window !== 'undefined' && typeof window.location?.search === 'string' ? new URLSearchParams(window.location.search).get('gold') : null;
+    if (isLook(asked)) localStorage.setItem(LOOK_KEY, asked);
+    const kept = typeof localStorage !== 'undefined' ? localStorage.getItem(LOOK_KEY) : null;
+    if (isLook(kept)) lookNow = kept;
+  } catch {
+    // No storage here: PLAYED_LOOK.
+  }
+  return lookNow;
+}
 
 /** A `#RRGGBB` colour's hue in degrees (0–360), null for anything else or a grey. */
 function hueOf(hex: string): number | null {
@@ -60,6 +92,45 @@ export function playedTodayTone(): string {
   }
   return colors.textMuted;
 }
+
+/** The same hue at another lightness and saturation (0 to 1 each); `lean` turns it that share of the way to `to` degrees. */
+function relit(hex: string, l: number, s: number, lean = 0, to = 0): string {
+  const own = hueOf(hex);
+  if (own == null) return hex;
+  const h = own + (to - own) * lean;
+  const a = s * Math.min(l, 1 - l);
+  const at = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${at(0)}${at(8)}${at(4)}`;
+}
+
+/**
+ * The light of a court played on today, made from its tone above in the theme on now, the way a lamp warms a
+ * colour: `light` (its glow, and the court where the light falls), `gold` (the rest of the court), `deep` (its
+ * edge, so it still stands off a pale map). The tone itself is a deep ink, made for words: as a light it reads
+ * brown, so here the same hue is relit, leaning a little to yellow (Dec 14, owner: "maybe even a little bit more
+ * gold and yellow"). The rose (New York, Paris) is relit the same way, calmer, and keeps its own hue. On a dark
+ * page everything lit stands out far more, so there the gold is deeper and its glow weaker (`dim`): a live lit
+ * court stays the brightest thing on the map.
+ */
+export function playedLight(): { light: string; gold: string; deep: string; dim: number } {
+  const tone = playedTodayTone();
+  const gold = tone === colors.sun;
+  if (!gold) {
+    return pageIsDark()
+      ? { light: relit(tone, 0.68, 0.55), gold: relit(tone, 0.6, 0.48), deep: relit(tone, 0.4, 0.4), dim: 0.7 }
+      : { light: relit(tone, 0.6, 0.46), gold: relit(tone, 0.53, 0.42), deep: relit(tone, 0.4, 0.42), dim: 1 };
+  }
+  const at = (l: number, s: number) => relit(tone, l, s, 0.5, 48);
+  return pageIsDark()
+    ? { light: at(0.56, 0.68), gold: at(0.47, 0.66), deep: at(0.33, 0.6), dim: 0.8 }
+    : { light: at(0.57, 0.88), gold: at(0.5, 0.82), deep: at(0.37, 0.82), dim: 1 };
+}
+
+/** The small dot before "Played today", beside the pin and on the court's card: the court's own gold, so the two always match. */
+export const playedDot = (): string => (playedLook() === 'today' ? playedTodayTone() : playedLight().gold);
 
 /** Your midnight today, as the server is asked from (the phone's own clock and time zone). */
 export function todayStart(now: Date = new Date()): Date {
