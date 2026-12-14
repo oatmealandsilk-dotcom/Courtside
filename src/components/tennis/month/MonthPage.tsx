@@ -6,8 +6,9 @@ import { upcoming } from '@/components/tennis/PlayerCard';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import type { User } from '@/data/types';
 import { isDemo } from '@/features/activity/flags';
-import { WEEKS_SHOWN, countDays, firstDay, lastOnCourt, lastWeeks, openingDay, weeksFor } from '@/features/players/month/month';
-import { daysTitle, gearValue, goalsValue, healthValue, keyParts, tournamentValue } from '@/features/players/month/words';
+import { firstName } from '@/features/activity/sessionTags';
+import { WEEKS_SHOWN, countDays, firstDay, lastOnCourt, lastWeeks, openingDay, waitingBefore, weeksFor } from '@/features/players/month/month';
+import { daysTitle, gearValue, goalsValue, healthValue, keyParts, olderWords, tournamentValue } from '@/features/players/month/words';
 import { localDay } from '@/features/practice/stats';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
@@ -67,6 +68,9 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
 
   const settled = count === WEEKS_SHOWN;
   const numbers = settled && !waiting ? lineNumbers(user) : [];
+  // A tag to answer or a session to log from before these weeks, which no dot on the calendar can say.
+  const { usersById } = days;
+  const older = useMemo(() => olderWords(waitingBefore(things, shown[0]), today, (id) => firstName(usersById.get(id)?.name ?? '')), [things, shown, today, usersById]);
   const next = upcoming(user)[0];
   const trip = tournamentValue(next);
   const medals = evaluateAchievements(user);
@@ -92,6 +96,12 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
       {chosen ? (
         <>
           <HeightGlide><DayPart key={chosen} day={chosen} today={today} days={days} tones={tones} checked={checked} /></HeightGlide>
+          <Hairline />
+        </>
+      ) : null}
+      {older ? (
+        <>
+          <GoRow name={older.name} value={older.value} onPress={go('/your-sessions')} />
           <Hairline />
         </>
       ) : null}

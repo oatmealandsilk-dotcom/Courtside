@@ -19,6 +19,8 @@ const date = (day: string) => new Date(`${day}T12:00:00`);
 export function dayName(day: string, today: string): string {
   return date(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 }
+/** "November 4", with the year only when it is another one. */
+const dayShort = (day: string, today: string) => date(day).toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 /** "Nov", over the first day shown and each first of a month. */
 export const monthShort = (day: string) => date(day).toLocaleDateString(undefined, { month: 'short' });
 /** "December", or "December 2025" in another year. */
@@ -48,7 +50,7 @@ export function keyParts(c: DayCounts, weeks: number, lastDay: string | undefine
     // Only the gym in these weeks: the line says what its grey marks are, instead of reading as if nothing counted.
     const gym: KeyPart[] = c.gym ? [{ mark: 'gym', text: n(c.gym, 'workout') }] : [];
     if (!lastDay && gym.length) return [{ text: SPAN[weeks] ?? SPAN[WEEKS_SHOWN] }, ...gym];
-    return [{ text: lastDay ? `You last played ${date(lastDay).toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...(lastDay.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}` : 'The days you play fill in here.' }, ...gym];
+    return [{ text: lastDay ? `You last played ${dayShort(lastDay, today)}` : 'The days you play fill in here.' }, ...gym];
   }
   // A first day or two: what the page is for says more than a count of one.
   if (weeks < WEEKS_SHOWN && c.days === 1) return [{ text: 'The days you play fill in here.' }];
@@ -84,6 +86,16 @@ export function sessionScore(s: Pick<PracticeSession, 'sets' | 'ended' | 'kind'>
 export const waitingTitle = (a: DetectedActivity) => activityTitle(a);
 
 /* ------------------------------------ rows ------------------------------------ */
+
+/** What still waits from before the weeks shown: "Sam tagged you", "Tennis to log", each with its day, or how many there are. `first`: a player's first name. */
+export function olderWords(days: DayThings[], today: string, first: (id: string) => string): { name: string; value: string } | null {
+  const tags = days.flatMap((d) => d.tags);
+  const found = days.flatMap((d) => d.waiting);
+  const many = tags.length + found.length;
+  if (!many) return null;
+  if (many > 1) return { name: 'To do', value: `${many} from earlier` };
+  return { name: tags.length ? `${first(tags[0].taggerId)} tagged you` : `${waitingTitle(found[0])} to log`, value: dayShort(days[0].day, today) };
+}
 
 /**
  * Health's value: your recovery while it is from today or yesterday, else last night's sleep, else the name of what is

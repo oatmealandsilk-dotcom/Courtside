@@ -64,6 +64,9 @@ export function lookOf(d: DayThings | undefined): DayLook | undefined {
 /** Something waits for you on that day: a tag to answer or a tracker's session to log. */
 export const waits = (d: DayThings | undefined): boolean => !!d && (d.tags.length > 0 || d.waiting.length > 0);
 
+/** Days further back than `from` that still wait for you, the newest first. */
+export const waitingBefore = (things: Map<string, DayThings>, from: string): DayThings[] => [...things.values()].filter((d) => d.day < from && waits(d)).sort((a, b) => b.day.localeCompare(a.day));
+
 /* --------------------------------- counts --------------------------------- */
 
 export interface DayCounts {

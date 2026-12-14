@@ -183,6 +183,14 @@ check('rows: yesterday’s recovery is fine, last week’s is not said', () => {
   assert.equal(words.goalsValue([]), 'Set one');
   assert.equal(words.gearValue({ strings: ' RPM Blast ' }), 'RPM Blast');
 });
+check('what waits from before the weeks shown is said, by name when it is one thing', () => {
+  const from = month.lastWeeks(TODAY, 4)[0][0];
+  const say = (d) => words.olderWords(month.waitingBefore(d, from), TODAY, () => 'Sam');
+  assert.equal(say(things([ses('2026-11-04', 'match')], [tag('2026-12-12')])), null);
+  assert.deepEqual(say(things([], [tag('2026-11-04')])), { name: 'Sam tagged you', value: 'November 4' });
+  assert.deepEqual(say(things([], [], [tracked('2026-11-04')])), { name: 'Tennis to log', value: 'November 4' });
+  assert.deepEqual(say(things([], [tag('2026-11-04')], [tracked('2026-10-04')])), { name: 'To do', value: '2 from earlier' });
+});
 check('a day said aloud', () => {
   const d = things([ses('2026-12-12', 'practice')], [tag('2026-12-12')]);
   assert.equal(words.daySpoken({ day: '2026-12-12', today: TODAY, things: d.get('2026-12-12'), photo: false, titles: ['Practice'] }), 'Saturday, December 12. Practice. A tag to answer');
