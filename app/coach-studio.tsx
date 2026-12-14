@@ -191,12 +191,12 @@ export default function CoachStudio() {
           // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
           <PlainPage center>
-            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply') } : undefined} />
+            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply?from=app') } : undefined} />
           </PlainPage>
         ) : (
           <>
             <EmptyState spot={45} icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." />
-            {!currentUser?.isCoach ? <Button label="Apply to coach" onPress={() => router.push('/coach-apply')} full /> : null}
+            {!currentUser?.isCoach ? <Button label="Apply to coach" onPress={() => router.push('/coach-apply?from=app')} full /> : null}
           </>
         )}
       </Screen>

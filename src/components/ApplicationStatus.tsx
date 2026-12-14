@@ -55,27 +55,29 @@ const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(
  * waiting. The one button is whatever the next step really is.
  *
  * The "you're approved" and "not approved" alerts open it, and an answer only
- * comes with a fresh load: one still waiting asks for it first, and draws what
- * it has if that is slow. `justSent`: sent this moment, so it shows at once.
+ * comes with a fresh load: one still waiting asks for it. Opened by an alert it
+ * asks first, and draws what it has if that is slow; opened from a page of the
+ * app (`fromApp`) it shows at once and changes if the answer has. `justSent`:
+ * sent this moment, so there is nothing to ask.
  */
-export function ApplicationStatus({ application, me, justSent = false, onApplyAgain }: { application?: CoachApplication; me?: User | null; justSent?: boolean; onApplyAgain: () => void }) {
+export function ApplicationStatus({ application, me, justSent = false, fromApp = false, onApplyAgain }: { application?: CoachApplication; me?: User | null; justSent?: boolean; fromApp?: boolean; onApplyAgain: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const status: Status = application?.status ?? 'submitted';
   const { actions } = useApp();
   const refresh = actions.refresh;
   const undecided = status === 'submitted' || status === 'in-review';
-  const [asking, setAsking] = useState(undecided && !justSent);
+  const [asking, setAsking] = useState(undecided && !justSent && !fromApp);
   // Opened with the app itself, the account's own load is on its way and is the newest there is: that is waited for.
   const still = useStillLoading();
   const wasLoading = useRef(still);
+  const asked = useRef(!undecided || justSent);
   useEffect(() => {
-    if (!asking || still) return undefined;
-    let here = true;
-    const drawn = () => { if (here) setAsking(false); };
+    if (asked.current || still) return;
+    asked.current = true;
+    const drawn = () => setAsking(false);
     if (wasLoading.current) drawn();
     else void refresh({ quiet: true }).catch(() => false).then(drawn);
-    return () => { here = false; };
-  }, [asking, still, refresh]);
+  }, [still, refresh]);
   useEffect(() => {
     if (!asking) return undefined;
     const slow = setTimeout(() => setAsking(false), ASK_MS);

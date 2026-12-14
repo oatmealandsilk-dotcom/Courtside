@@ -159,7 +159,7 @@ function Coaching() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noneBody}>We’re approving the first ones now.</Text>
           {/* Applying to coach needs an account: a visitor isn't asked before having one (Nov 27). */}
           {currentUser?.isCoach || isGuest ? null : (
-            <Button label="Apply to coach" variant="secondary" onPress={() => router.push('/coach-apply')} />
+            <Button label="Apply to coach" variant="secondary" onPress={() => router.push('/coach-apply?from=app')} />
           )}
         </View>
       ) : (
@@ -286,11 +286,11 @@ function Coaching() {
         </SwipePressable>
       ) : shown.length === 0 ? null : LESS_AI ? (
         // A plain text link, not a card (Oct 24).
-        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply')} hitSlop={8} style={({ pressed }) => [styles.applyLink, pressed && styles.pressed]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} hitSlop={8} style={({ pressed }) => [styles.applyLink, pressed && styles.pressed]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Coach? <Text style={styles.applyLinkWord}>Apply to get listed</Text></Text>
         </SwipePressable>
       ) : (
-        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
           <View style={styles.rowWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footTitle}>Coach on CourtSide</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Apply to get listed.</Text>

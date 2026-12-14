@@ -355,7 +355,7 @@ export default function CoachQuestionDetail() {
       ) : (
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.push('/coach-apply')}
+          onPress={() => router.push('/coach-apply?from=app')}
           style={styles.applyPrompt}
         >
           <Ionicons name="ribbon-outline" size={19} color={colors.brand} />

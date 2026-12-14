@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
@@ -74,6 +74,8 @@ export default function CoachApply() {
   // The newest one: a second try after a "no" stands in front of the first.
   const existing = coachApplications.filter((a) => a.userId === currentUserId)
     .reduce<(typeof coachApplications)[number] | undefined>((best, a) => (best && Date.parse(best.createdAt) >= Date.parse(a.createdAt) ? best : a), undefined);
+  // 'app': opened from one of the app's own pages, not from an alert about the answer.
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [submitted, setSubmitted] = useState(false);
   const [reapplying, setReapplying] = useState(false);
   // Opened cold (the alert, a reload): the account comes first, so someone who applied never sees the empty form.
@@ -84,7 +86,7 @@ export default function CoachApply() {
   // Already applied (or just did): where it stands, instead of the form. A
   // turned-down applicant can start a fresh one.
   if ((submitted || existing) && !reapplying) {
-    return <ApplicationStatus application={existing} me={currentUser} justSent={submitted} onApplyAgain={() => { setReapplying(true); setSubmitted(false); }} />;
+    return <ApplicationStatus application={existing} me={currentUser} justSent={submitted} fromApp={from === 'app'} onApplyAgain={() => { setReapplying(true); setSubmitted(false); }} />;
   }
   if (loading && formFor.current !== currentUserId) {
     return <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
