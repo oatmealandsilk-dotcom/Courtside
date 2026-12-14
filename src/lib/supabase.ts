@@ -24,7 +24,7 @@ const AUTH_STORAGE_KEY = 'sb-cgitvbnvchmofqkhtlml-auth-token';
 /**
  * How long one read from the database may go without an answer. A request stuck on a dead connection used to hold the
  * opening load, and the bare logo with it, for as long as the phone would wait: a minute on an iPhone, no limit in a
- * browser. Long enough for an honest slow signal, where a read is only done once all of it has arrived.
+ * browser. Only the wait for an answer to begin is limited: one that is coming, however slowly, is let come.
  */
 export const READ_LIMIT_MS = 30_000;
 const READ_LIMIT = 'no answer in time';
