@@ -4428,6 +4428,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const add = got.filter((x) => x.userId === me && !have.has(x.id));
         return add.length ? { ...prev, sessions: [...add, ...prev.sessions] } : prev;
       });
+      // One the server logged for you has its own card there too (migration 193): read once, with it, so "Tennis logged" and
+      // the session on your profile and in Activities come together. Not when a post of it is here already.
+      const mine = stateRef.current.posts.filter((p) => p.authorId === me && p.session);
+      if (got.some((x) => x.userId === me && x.autoLogged && !mine.some((p) => p.session!.sessionId === x.id || (!!x.activityId && p.session!.activityId === x.activityId)))) void mySessionPosts.current?.();
     }).catch(askAgain);
   }, [state.currentUserId, state.remoteLoaded, state.detectedActivities, state.sessions, logsRetry]);
 
