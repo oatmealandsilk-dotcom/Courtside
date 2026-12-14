@@ -320,7 +320,7 @@ function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only
   if (!a) return undefined;
   const what = isTennisActivity(a) ? 'Tennis' : 'Activity';
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
-  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add the score or post it.`, opens: true };
+  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.`, opens: true };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.', opens: true };
   // The tracker only said "Sport" (Fitbit, migration 185).
   if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.', opens: true };
