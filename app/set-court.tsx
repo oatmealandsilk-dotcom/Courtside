@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
-import { CourtSearch, type ChosenPlace } from '@/components/CourtSearch';
+import { CourtSearch, type ChosenPlace, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { isFlexibleHit } from '@/features/hits/flexible';
@@ -39,10 +39,12 @@ export default function SetCourt() {
   const { town, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
   const [courts, setCourts] = useState<Court[]>([]);
+  // So an empty Where says why: still on their way, or couldn't load.
+  const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   useEffect(() => {
     if (!home) return undefined;
     let on = true;
-    fetchCourts(home).then((list) => { if (on) setCourts(list.filter((c) => !isClosedCourt(c))); }).catch(() => { if (on) setCourts([]); });
+    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
   }, [home]);
   const [place, setPlace] = useState<ChosenPlace | null>(null);
@@ -87,7 +89,7 @@ export default function SetCourt() {
       <View style={styles.body}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Section strong title="Where">
-            {open ? <CourtSearch home={home} nearby={courts} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : null}
+            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : null}
           </Section>
         </ScrollView>
         <View style={styles.footer}>

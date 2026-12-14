@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
-import { CourtSearch } from '@/components/CourtSearch';
+import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
@@ -106,6 +106,8 @@ export default function NewHit() {
   });
   const [typed, setTyped] = useState('');
   const [courts, setCourts] = useState<Court[]>([]);
+  // So an empty Where says why: still on their way, or couldn't load.
+  const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
   // Not known to be an adult: a hit reaches only the people who follow you (hits/visible), and the sheet says so.
   const forFriends = !!currentUser && notKnownAdult(currentUser);
@@ -133,7 +135,7 @@ export default function NewHit() {
   useEffect(() => {
     if (!home) return undefined;
     let on = true;
-    fetchCourts(home).then((list) => { if (on) setCourts(list.filter((c) => !isClosedCourt(c))); }).catch(() => { if (on) setCourts([]); });
+    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
   }, [home]);
   // Asking one player who'd rather hit nearer than you are (migration 120): the same friendly line as their card, where you pick the court.
@@ -275,7 +277,7 @@ export default function NewHit() {
           </Section>
 
           <Section strong title="Where" hint={farLine ?? undefined}>
-            <CourtSearch home={home} nearby={courts} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+            <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
           </Section>
 
           <Section strong title="Game">
