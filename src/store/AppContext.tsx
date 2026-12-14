@@ -1339,7 +1339,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   askCoach: (input: NewCoachQuestionInput) => ID;
   /** Resolves 'blocked' when its words were refused (migration 117), as addComment does, and 'failed' when it did not save for any other reason; either way it comes off the question. */
   replyToCoachQuestion: (questionId: ID, body: string) => Promise<'blocked' | 'failed' | undefined>;
-  /** One coach question and its replies, read again as its page opens. Says nothing about how it went: what is here stays when it could not. */
+  /** One coach question and its replies, read again as its page opens. Throws when the server could not be asked (no connection), so a question not held here is never taken for a deleted one; what is here stays either way. */
   loadCoachQuestion: (questionId: ID) => Promise<void>;
   toggleReplyHelpful: (replyId: ID) => void;
   /** The asker deletes their question, and the coaches' answers with it. Puts it back with a toast if the server refuses. */
@@ -7120,8 +7120,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me || !live(me, questionId)) return;
     const at = Date.now();
     const saving = new Set(coachRepliesSaving.current);
-    const got = await remote.fetchCoachQuestion(questionId).catch(() => null);
-    // Not answered, or not there any more: what is here stays as it is.
+    // (No answer: thrown, for the page to say it could not load. What is here stays as it is, also when it is gone.)
+    const got = await remote.fetchCoachQuestion(questionId);
     if (!got) return;
     await meet([got.question.authorId, ...got.replies.map((r) => r.coachUserId)]);
     if (stateRef.current.currentUserId !== me) return;
