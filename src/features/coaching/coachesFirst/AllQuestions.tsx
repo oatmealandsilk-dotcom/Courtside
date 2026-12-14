@@ -8,15 +8,15 @@ import { isPageDragging, subscribePageDragging } from '@/features/navigation/swi
 import { duck } from '@/features/posts/postsListShared';
 import { goBack } from '@/lib/goBack';
 import { LAYOUT } from '@/lib/useResponsive';
-import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing } from '@/theme';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { QuestionItem } from './model';
 import { Note } from './Parts';
 import { QuestionRow } from './QuestionRow';
-import { useAllQuestions } from './useCoaching';
+import { useAllQuestions, useNotHere } from './useCoaching';
 
+const NONE: QuestionItem[] = [];
 const keyOf = (q: QuestionItem) => q.key;
 const render = ({ item, index }: { item: QuestionItem; index: number }) => <QuestionRow item={item} first={index === 0} />;
 
@@ -24,8 +24,9 @@ const render = ({ item, index }: { item: QuestionItem; index: number }) => <Ques
 export function AllQuestions() {
   useTheme();
   const { actions, error } = useApp();
-  const questions = useAllQuestions();
-  const loading = useStillLoading() && !error;
+  const all = useAllQuestions();
+  const notHere = useNotHere();
+  const questions = notHere ? NONE : all;
   const barInset = useBarInset();
   const swiping = useSyncExternalStore(subscribePageDragging, isPageDragging, () => false);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,7 +50,7 @@ export function AllQuestions() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.page, { paddingBottom: barInset + spacing.xxxl }]}
         refreshControl={Platform.OS === 'web' ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} />}
-        ListEmptyComponent={loading ? <View /> : <Note title="No questions yet" line="Yours shows here once you ask one." />}
+        ListEmptyComponent={!notHere ? <Note title="No questions yet" line="Yours shows here once you ask one." /> : error ? <Note title="Couldn’t load the questions" line="Check your connection and try again." /> : <View />}
       />
     </Screen>
   );

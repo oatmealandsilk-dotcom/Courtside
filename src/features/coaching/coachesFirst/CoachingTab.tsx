@@ -12,7 +12,6 @@ import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSimTrace } from '@/lib/simTrace';
-import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing } from '@/theme';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -23,7 +22,7 @@ import { ApplyLine, Head, LinkRow, Note } from './Parts';
 import { Places } from './Places';
 import { QuestionRow } from './QuestionRow';
 import { useShape } from './shape';
-import { useTabQuestions } from './useCoaching';
+import { useNotHere, useTabQuestions } from './useCoaching';
 
 /**
  * The Coaching tab with the coaches first (owner, Dec 14, from the pictures: "coaching-C"; switch in ./reach): the
@@ -33,13 +32,13 @@ import { useTabQuestions } from './useCoaching';
 export function CoachingTab() {
   useSimTrace('Coaching');
   useTheme();
-  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, snapshotShown, remoteLoaded, error } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
-  const stillLoading = useStillLoading();
+  const notHere = useNotHere();
   const { shown: questions, more } = useTabQuestions();
 
   // Everyone sees listed coaches, in the order they come.
-  const faces = useMemo(() => coaches.filter((c) => c.listed !== false).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) })), [coaches, users]);
+  const faces = useMemo(() => (notHere ? [] : coaches.filter((c) => c.listed !== false).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) }))), [notHere, coaches, users]);
   const myCoach = coaches.find((c) => c.userId === me);
   const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, me) : null;
   const unanswered = unansweredCount(coachQuestions);
@@ -48,12 +47,11 @@ export function CoachingTab() {
   // An application on its way is at the top; any other time its line is the last one.
   const applied = !currentUser?.isCoach && (application.link === 'Received' || application.link === 'In review');
 
-  const nothing = !faces.length && !coachQuestions.length;
   // On its way: the page keeps its places. It did not come (no signal): said below, never "No coaches yet".
-  const waiting = nothing && !error && (isGuest ? !guestLoaded : stillLoading && !snapshotShown);
-  const failed = nothing && !isGuest && !!error && !remoteLoaded && !snapshotShown;
+  const waiting = !error && (isGuest ? !guestLoaded && !faces.length && !coachQuestions.length : notHere);
+  const failed = notHere && !!error;
   // The AI coach's row asks the server whether it is on: until that is known, as it was the last time.
-  const shape = useShape(me, aiCoachOn === undefined || (nothing && (waiting || error)) ? null : { first: !asked, top: !!studio || !!currentUser?.isCoach || applied, faces: faces.length > 0, ai: aiCoachOn });
+  const shape = useShape(me, aiCoachOn === undefined || waiting || error ? null : { first: !asked, top: !!studio || !!currentUser?.isCoach || applied, faces: faces.length > 0, ai: aiCoachOn });
   const aiOn = aiCoachOn ?? shape.ai;
   const [retrying, setRetrying] = useState(false);
   const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
@@ -91,7 +89,7 @@ export function CoachingTab() {
           {aiOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
             : !faces.length && !join ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
-          {questions.length ? (
+          {questions.length && !failed ? (
             <>
               <Head title="Questions" close={aiOn && faces.length > 0} action={more ? { label: 'See all', spoken: 'See all questions', onPress: () => router.push('/coach-questions') } : undefined} />
               {questions.map((item, i) => <QuestionRow key={item.key} item={item} first={i === 0} />)}

@@ -5,6 +5,7 @@ import type { User } from '@/data/types';
 import { statusLabel } from '@/features/coaching/bookings';
 import { relativeTime } from '@/lib/format';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -18,6 +19,15 @@ export function useLine(): { width: number; scale: number } {
   const { width } = useResponsive();
   const { fontScale } = useWindowDimensions();
   return { width: Math.min(width, LAYOUT.soloColumn) - spacing.lg * 2, scale: Math.min(Math.max(fontScale || 1, 0.5), TextScale.CARD) };
+}
+
+/**
+ * Nothing of this account's is here yet (a first open, a browser that kept nothing). What the app holds meanwhile is
+ * its own sample people, never to be shown as real coaches and questions.
+ */
+export function useNotHere(): boolean {
+  const { snapshotShown, isGuest } = useApp();
+  return useStillLoading() && !snapshotShown && !isGuest;
 }
 
 /** What both lists of questions are made from. */
