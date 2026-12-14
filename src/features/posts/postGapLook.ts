@@ -5,7 +5,7 @@
  *  - 'none': as before Dec 14: Discover's posts and a person's posts run on with nothing between them, Community's have
  *    their thin grey bands.
  *  - 'band' (A): a soft grey band edge to edge between two posts, as Strava and Facebook have.
- *  - 'line' (B): one thin line edge to edge, with more air above and below it.
+ *  - 'line' (B): one thin line edge to edge, with more air above and below it. His pick (Dec 14).
  *  - 'space' (C): only more space, about twice as much as before.
  *
  * The same one in every list of the gallery's cards (ActivitiesList: Discover's Posts, a person's, a court's and a
@@ -14,10 +14,10 @@
  * under a row that has another under it (never at a row's top), so there are never two in a row, none above the first
  * post (a person's posts open with the tapped one right at the top) and none under the last.
  *
- * The switch is this one line.
+ * The switch is this one line; 'none' undoes it.
  */
 export type PostGapLook = 'none' | 'band' | 'line' | 'space';
 
-export const POST_GAP: PostGapLook = 'none';
+export const POST_GAP: PostGapLook = 'line';
 
 export const postGapOn = (POST_GAP as PostGapLook) !== 'none';

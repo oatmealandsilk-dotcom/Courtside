@@ -27,8 +27,9 @@ export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) =
   return (
     <View style={styles.page}>
       <Wash height={460} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={[styles.center, snug && styles.snug]}>
-        <View style={styles.column}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.center}>
+        {/* (The air on the column: on iPhone KeyboardAvoidingView sets its own bottom padding, 0 with no keyboard.) */}
+        <View style={[styles.column, snug && styles.snug]}>
           <View style={styles.head}>
             <Text style={styles.title}>Submit a tip</Text>
             <Text style={styles.lead}>You’re one of the first people on CourtSide, so what you say now counts more than it ever will again. Tell us what you’d add or change.</Text>

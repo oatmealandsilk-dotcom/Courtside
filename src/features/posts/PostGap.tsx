@@ -15,9 +15,11 @@ export function PostGap({ overPicture = false }: { /** A picture comes right und
 
 // The rows keep their own air above and below (a card's 16 over its header, about as much under its last line), so the
 // band needs none of its own.
+// The line is one whole point, as in the picture he picked (a browser's thinnest line), never an iPhone's hairline: a third
+// of that, in this pale grey it would all but vanish.
 const styleDefinitions = StyleSheet.create({
   band: { height: 8, backgroundColor: colors.surfaceAlt },
-  line: { height: StyleSheet.hairlineWidth, marginTop: spacing.sm, marginBottom: spacing.xs, backgroundColor: colors.border },
+  line: { height: 1, marginTop: spacing.sm, marginBottom: spacing.xs, backgroundColor: colors.border },
   lineOverPicture: { marginBottom: 0 },
   space: { height: 30 },
 });
