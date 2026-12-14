@@ -85,6 +85,7 @@ export function DragSheet({
   handOverSignal = 0,
   plain = false,
   slideOpen = false,
+  bleed = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -124,14 +125,16 @@ export function DragSheet({
   smoothOpen?: boolean;
   /** A phone's sheet slides up whole and back down, an iPhone's new-post sheet (see the native twin). The box, the side panel and the stage ignore it. */
   slideOpen?: boolean;
+  /** A phone's sheet: what is in it runs to the screen's bottom edge and leaves the home bar's room itself (see the native twin). The box and the side panel have no home bar. */
+  bleed?: boolean;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
   const dialog = typeof window !== 'undefined' && isDesktopBrowser() && window.innerWidth >= 700;
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
   if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain}>{children}</DialogBox>;
-  if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen}>{children}</Sheet>;
+  if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed}>{children}</Sheet>;
 }
 
 /** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
@@ -323,6 +326,7 @@ function Sheet({
   handOverSignal = 0,
   plain = false,
   slideOpen = false,
+  bleed = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -337,6 +341,7 @@ function Sheet({
   handOverSignal?: number;
   plain?: boolean;
   slideOpen?: boolean;
+  bleed?: boolean;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -398,7 +403,7 @@ function Sheet({
       const fullHeight = Math.max(1, vh - insets.top - 20);
       const peek = Math.min(fullHeight, Math.round(vh * peekFraction));
       const headH = head.current?.offsetHeight ?? 0;
-      const peekHeight = fit.current && headH ? Math.min(peek, Math.round(headH + fit.current + insets.bottom)) : peek;
+      const peekHeight = fit.current && headH ? Math.min(peek, Math.round(headH + fit.current + (bleed ? 0 : insets.bottom))) : peek;
       geometry.current = { fullHeight, openOffset: fullHeight - peekHeight };
     };
     measureRef.current = measure;
@@ -541,7 +546,7 @@ function Sheet({
           <div ref={headWords} style={{ display: 'flex', flexDirection: 'column' }}>{header}</div>
         </div>
         {/* Clear of a phone's home bar, the same as the app's own sheet. */}
-        <div ref={body} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: insets.bottom }}>{children}</div>
+        <div ref={body} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: bleed ? 0 : insets.bottom }}>{children}</div>
       </div>
     </div>
   );
@@ -570,6 +575,7 @@ function StageSheet({
   geo,
   stageOverlay,
   active,
+  bleed = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -579,6 +585,7 @@ function StageSheet({
   geo: StageGeo;
   stageOverlay?: React.ReactNode;
   active: boolean;
+  bleed?: boolean;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -882,7 +889,7 @@ function StageSheet({
           {header}
         </div>
         {/* Clear of a phone's home bar, the same as the app's own sheet. */}
-        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: insets.bottom }}>{children}</div>
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: bleed ? 0 : insets.bottom }}>{children}</div>
       </div>
     </div>
   );
