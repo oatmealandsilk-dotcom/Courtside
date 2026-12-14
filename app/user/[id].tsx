@@ -36,7 +36,7 @@ import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
-import { useStillLoading } from '@/lib/useStillLoading';
+import { usePerson } from '@/features/players/usePerson';
 import { useArrived } from '@/lib/useArrived';
 import { usePressV2, useTapFast } from '@/features/navigation/pressV2';
 import { useQuickFollow, type FollowShown } from '@/components/FollowPill';
@@ -69,7 +69,7 @@ function UserProfile() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, alertIds, actions } = useApp();
-  const loading = useStillLoading();
+  const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
   useEffect(() => { if (id) void actions.loadPostsOf(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -177,7 +177,10 @@ function UserProfile() {
   if (!user) {
     return (
       <Screen title="Player" compactTitle onBack={() => goBack()}>
-        {loading ? <ProfileSkeleton /> : <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />}
+        {/* "No such player" only once the server has said so: someone who joined since the app opened is asked for first (usePerson). */}
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />
+          : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
+          : <ProfileSkeleton />}
       </Screen>
     );
   }
