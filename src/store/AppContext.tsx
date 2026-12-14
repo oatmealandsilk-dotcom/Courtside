@@ -1827,6 +1827,16 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   return { ...prev, messages, conversations };
 }
 
+/** Messages gone from everywhere in the app: their chats' lists too. */
+function withoutMessages(prev: AppState, gone: Set<ID>): AppState {
+  if (!gone.size || !prev.messages.some((m) => gone.has(m.id))) return prev;
+  return {
+    ...prev,
+    messages: prev.messages.filter((m) => !gone.has(m.id)),
+    conversations: prev.conversations.map((c) => (c.messageIds.some((id) => gone.has(id)) ? { ...c, messageIds: c.messageIds.filter((id) => !gone.has(id)) } : c)),
+  };
+}
+
 /** People just read from the server, added to the ones held (a copy already here stays as it is). */
 function addPeople(prev: AppState, got: User[]): AppState {
   const have = new Set(prev.users.map((u) => u.id));
@@ -2973,6 +2983,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me) return null;
     // Nothing to ask (the demo): it is here or it is not.
     if (!live(me, conversationId)) return stateRef.current.conversations.some((c) => c.id === conversationId) ? 'ok' : 'gone';
+    // What others had written here as this set off: only these can have been unsent since (yours go through this phone).
+    const theirs = stateRef.current.messages.filter((m) => m.conversationId === conversationId && m.senderId !== me && m.kind !== 'system');
     const got = await remote.fetchConversationState(me, conversationId).catch(() => null);
     if (!got || stateRef.current.currentUserId !== me) return null;
     if (got === 'gone') {
@@ -2990,7 +3002,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const kept = chatUnhidden(me, got);
     // A chat with one person is nothing without them: someone new to this phone comes first.
     if (!isGroupChat(got.conversation)) { await meet(got.conversation.participantIds); if (stateRef.current.currentUserId !== me) return null; }
-    setState((prev) => applyFetchedChat(prev, kept, me, open ? conversationId : undefined));
+    // Unsent while this phone slept (the live word of it was missed): not in the newest messages the server has, though it
+    // is as new as they are. It went on being readable here until the next full load.
+    const since = got.page.since ? Date.parse(got.page.since) : -Infinity;
+    const unsent = new Set(theirs.filter((m) => !got.page.ids.has(m.id) && Date.parse(m.createdAt) > since).map((m) => m.id));
+    unsent.forEach((id) => heardUnsent(id));
+    setState((prev) => applyFetchedChat(withoutMessages(prev, unsent), kept, me, open ? conversationId : undefined));
     return 'ok';
   }, []);
   // The newest message time the server itself gave, from the first load, the

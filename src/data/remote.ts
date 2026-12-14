@@ -2603,8 +2603,10 @@ export const remote = {
    * mute and its newest messages. 'gone' when the database answered and it
    * is not there for you (you were taken out of the group, or everyone left);
    * null when there was no answer (no signal), which says nothing either way.
+   * `page`: which messages came, before any is left out for being deleted on
+   * this phone, and how far back they reach (null: that is all the chat has).
    */
-  async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[] } | 'gone' | null> {
+  async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[]; page: { ids: Set<ID>; since: string | null } } | 'gone' | null> {
     const db = need();
     const chat = (members: string) => db.from('conversations').select(`*, ${members}`).eq('id', conversationId).maybeSingle();
     const [first, msgs, pref] = await Promise.all([
@@ -2623,7 +2625,8 @@ export const remote = {
     const heldIds = new Set(theirs.length ? await heldMessageIdsOf(theirs).catch(() => [] as ID[]) : []);
     const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows, toMutes(pref.error ? [] : pref.data), heldIds);
     const messages = heldIds.size ? dm.messages.map((m) => (heldIds.has(m.id) ? { ...m, hiddenByWords: true } : m)) : dm.messages;
-    return dm.conversations[0] ? { conversation: dm.conversations[0], messages } : null;
+    const page = { ids: new Set(rows.map((m) => m.id)), since: rows.length < MESSAGE_PAGE ? null : rows[0].created_at };
+    return dm.conversations[0] ? { conversation: dm.conversations[0], messages, page } : null;
   },
 
   /**
