@@ -111,6 +111,9 @@ export type TennisWorkout = { id: string; startedAt: string; endedAt: string; mi
  */
 export type HealthWorkout = TennisWorkout & { sport: string; distanceM?: number };
 
+/** When a workout ended, as a number; NaN when its time cannot be read. */
+const endOf = (s: string) => { try { return Date.parse(isoOf(s)); } catch { return NaN; } };
+
 /** Miles as the library hands them over → whole metres, or nothing for a workout with no distance. */
 const metresOf = (miles: number | undefined) => (typeof miles === 'number' && Number.isFinite(miles) && miles > 0 ? Math.round(miles * 1609.344) : undefined);
 
@@ -123,11 +126,12 @@ const metresOf = (miles: number | undefined) => (typeof miles === 'number' && Nu
  * (migration 135); until then they are kept. `heartRate:
  * false` skips the heart-rate read (one ask of Health per workout, the slow
  * part), for a plain list. `skip` leaves out workouts by Health's id (ones
- * already handed to the server), before their heart rate is read and before
- * `limit` counts them. `zoneMaxHr`: the maximum heart rate the zones are
+ * already handed to the server), told when each ended too, before their heart
+ * rate is read and before `limit` counts them. `onFail`: Health could not be
+ * read at all, so the empty answer does not mean there was nothing. `zoneMaxHr`: the maximum heart rate the zones are
  * shares of (from the player's age; a 30-year-old's when not given). Never throws.
  */
-export async function readWorkouts(sinceIso: string, opts: { sports?: ('tennis' | 'other')[]; skipWhoopTennis?: boolean; skipWhoopOther?: boolean; limit?: number; heartRate?: boolean; untilIso?: string; skip?: (id: string) => boolean; zoneMaxHr?: number } = {}): Promise<HealthWorkout[]> {
+export async function readWorkouts(sinceIso: string, opts: { sports?: ('tennis' | 'other')[]; skipWhoopTennis?: boolean; skipWhoopOther?: boolean; limit?: number; heartRate?: boolean; untilIso?: string; skip?: (id: string, endedAt: number) => boolean; zoneMaxHr?: number; onFail?: () => void } = {}): Promise<HealthWorkout[]> {
   const h = load();
   if (!h) return [];
   const settle = async <T,>(p: Promise<T>) => { try { return await p; } catch { return null; } };
@@ -135,11 +139,12 @@ export async function readWorkouts(sinceIso: string, opts: { sports?: ('tennis' 
   try {
     // getSamples, not getAnchoredWorkouts: the anchored query drops any workout saved without metadata.
     const all = await settle(call<AppleWorkout[]>((cb) => h.getSamples({ type: 'Workout', startDate: sinceIso, endDate: opts.untilIso ?? new Date().toISOString(), ascending: false }, cb)));
+    if (!all) opts.onFail?.();
     const picked = (all ?? [])
       .map((w) => ({ w, sport: slugOfAppleWorkout(w.activityId, w.activityName) }))
       .filter(({ sport }) => sports.includes(sport === 'tennis' ? 'tennis' : 'other'))
       .filter(({ w, sport }) => !((sport === 'tennis' ? opts.skipWhoopTennis : opts.skipWhoopOther) && /whoop/i.test(`${w.sourceName} ${w.sourceId}`)))
-      .filter(({ w }) => !opts.skip?.(w.id))
+      .filter(({ w }) => !opts.skip?.(w.id, endOf(w.end)))
       .slice(0, opts.limit ?? 40);
     const out: HealthWorkout[] = [];
     for (const { w, sport } of picked) {
@@ -184,6 +189,7 @@ export async function readWorkouts(sinceIso: string, opts: { sports?: ('tennis' 
     }
     return out;
   } catch {
+    opts.onFail?.();
     return [];
   }
 }
