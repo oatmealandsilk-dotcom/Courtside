@@ -31,6 +31,7 @@ import { cityBoardOn } from '@/features/cityBoard/flag';
 import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
+import { comingBack } from '@/store/comingBack';
 import { Doing, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
@@ -72,7 +73,7 @@ import * as haptics from '@/lib/haptics';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import * as toast from '@/lib/toast';
-import { anyUploading, cancelUpload, endSaving, filesStillHere, finishUpload, holdQuietUpload, offersTrim, setUploadProgress, showFailed, simulateUpload, startSaving, startUpload, subscribeUploads, waitingToRetry } from '@/lib/uploads';
+import { anyUploading, cancelUpload, endSaving, filesStillHere, finishUpload, holdQuietUpload, offersTrim, setUploadProgress, showFailed, simulateUpload, sinceLastPost, startSaving, startUpload, subscribeUploads, waitingToRetry } from '@/lib/uploads';
 import { requestFeedRefresh } from '@/features/feed/feedBus';
 import { loadFeedScores } from '@/features/feed/feedScores';
 import { demotedPosts, markDemoted } from '@/features/feed/demoted';
@@ -779,6 +780,8 @@ const PARTS_AGAIN_MS = 2500;
 const LOAD_KEPT_MS = 10 * 60_000;
 /** The lists an opening load brings that can each be missing (LoadedData): with all of them in it, it is a whole one. */
 const LOAD_LISTS = ['followRequests', 'conversations', 'messages', 'questions', 'answers', 'coachQuestions', 'coachReplies', 'coachingRequests', 'notifications', 'tips', 'coachApplications', 'coaches', 'coachReviews', 'coachResults', 'sessions', 'hitRequests'] as const;
+/** The saved copy is not written again for a glance away ('inactive') this soon after the last time (keepCopy). */
+const COPY_GLANCE_MS = 60_000;
 /** A change to your own profile that did not save is sent once more by itself this much later, before anything is said. */
 const PROFILE_AGAIN_MS = 2000;
 
@@ -3062,9 +3065,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refreshChat]);
   useEffect(() => {
     if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
-    // Back to the front (a phone woken, a browser tab looked at again): reconnect and catch up.
+    // Back to the front (a phone woken, a browser tab looked at again): reconnect and catch up. Not for a glance at
+    // Control Center or the notification shade (comingBack): the app never left, and its connections are still up.
+    // (One that did die meanwhile says so itself, and is tried again: `dropped`, below.)
     const wake = () => setLiveEpoch((n) => n + 1);
-    const sub = DeviceState.addEventListener('change', (st) => { if (st === 'active') wake(); });
+    const back = comingBack(DeviceState.currentState);
+    const sub = DeviceState.addEventListener('change', (st) => { if (back(st)) wake(); });
     const onVisible = () => { if (typeof document !== 'undefined' && document.visibilityState === 'visible') wake(); };
     if (Platform.OS === 'web' && typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => { sub.remove(); if (Platform.OS === 'web' && typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible); };
@@ -3459,17 +3465,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { on = false; };
   }, [remoteLoaded, currentUserForLive, liveEpoch, takeServerSettings]);
 
+  // What was last kept, and when: writing it out is work on the app's own thread, so the same screen is not written twice.
+  const copyKept = useRef<{ me: ID; state: AppState; base: string | null; at: number } | null>(null);
   /**
    * Keeps the copy of what is on screen for the next open (data/snapshot), with anything in it the server does not have yet
    * marked as such. Only for an account whose own data is up: loaded, or its saved copy opened with no connection.
+   * Leaving says so twice on an iPhone ('inactive', then 'background'), and Control Center once: nothing changed since the
+   * last one is not kept again, and neither is a `glance` ('inactive') within a minute of it, unless something is only on
+   * this phone (the app may be swiped away from there, and then that moment is the last one).
    */
-  const keepCopy = useCallback((me: ID) => {
+  const keepCopy = useCallback((me: ID, glance = false) => {
     const s = stateRef.current;
     if (s.currentUserId !== me || !UUID.test(me) || !(s.remoteLoaded || copyUp.current?.currentUserId === me)) return;
-    const kept = settingsKept.current?.who === me && settingsKept.current.json !== settingsJson(s) ? { settingsBase: settingsKept.current.json } : null;
-    void saveSnapshot(me, { ...snapshotOf(s, me), ...kept });
+    const base = settingsKept.current?.who === me && settingsKept.current.json !== settingsJson(s) ? settingsKept.current.json : null;
+    const was = copyKept.current?.me === me ? copyKept.current : null;
+    if (was && was.state === s && was.base === base) return;
+    if (glance && was && Date.now() - was.at < COPY_GLANCE_MS && base === null && sinceLastPost() >= COPY_GLANCE_MS && !s.messages.some((m) => m.sending || m.failed)) return;
+    copyKept.current = { me, state: s, base, at: Date.now() };
+    void saveSnapshot(me, { ...snapshotOf(s, me), ...(base === null ? null : { settingsBase: base }) });
   }, []);
   keepCopyRef.current = keepCopy;
+  /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
+  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); }, []);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3869,7 +3886,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const s = stateRef.current;
       // Leaving the app: keep a copy of what is on screen for the next open (one opened with no connection too: what was
       // done on it is only here).
-      if (status !== 'active' && s.currentUserId) keepCopy(s.currentUserId);
+      if (status !== 'active' && s.currentUserId) keepCopy(s.currentUserId, status === 'inactive');
       // Back, after opening offline on the saved copy: try the real load again.
       if (status === 'active' && s.currentUserId && s.snapshotShown && !s.remoteLoaded) void loadRemote(s.currentUserId);
       if (Platform.OS === 'web') return;
@@ -4325,7 +4342,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Nor the pictures of its map card, or where that card was (cardShot), as Log out.
     clearCardShots();
     setState((prev) => ({ ...signedOut(prev), savedAccounts }));
-    if (me) void clearSnapshot(me);
+    if (me) dropCopy(me);
   }, []);
 
   const switchAccount = useCallback(async (id: ID) => {
@@ -4370,7 +4387,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Nor the pictures of its map card, or where that card was (cardShot), as Log out.
     clearCardShots();
     setState((prev) => ({ ...signedOut(prev), savedAccounts }));
-    if (me) void clearSnapshot(me);
+    if (me) dropCopy(me);
   }, []);
   const retryLoad = useCallback(async () => {
     const me = stateRef.current.currentUserId;
@@ -4413,7 +4430,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const checkedOut = options.keepLogin ? Promise.resolve() : endCheckInFor(leaving);
     // And any setting still to send (a block that has not saved) has its last try.
     const settingsSent = lastSettingsSave(leaving);
-    if (leaving) void clearSnapshot(leaving);
+    if (leaving) dropCopy(leaving);
     // Nor the pictures of its map card, or where that card was (cardShot).
     clearCardShots();
     // Nor the cards of the links in its chats.
@@ -8920,7 +8937,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const savedAccounts = await forgetAccount(me).catch(() => stateRef.current.savedAccounts);
     clearCardShots();
     setState((prev) => ({ ...signedOut(prev), savedAccounts }));
-    void clearSnapshot(me);
+    dropCopy(me);
   }, []);
   const confirmBirthDate = useCallback(async (birthDate: string): Promise<AgeGroup | 'under13'> => {
     const me = requireUser();
