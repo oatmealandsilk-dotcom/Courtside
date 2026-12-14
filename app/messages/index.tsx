@@ -434,6 +434,7 @@ function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActi
   // The flame after the name: a one-to-one chat's other player only, never a group (3 days or more).
   const { currentUserId } = useApp();
   const streak = group ? 0 : shownStreak(other, currentUserId);
+  const notSent = !!last?.failed && !last.sending && last.senderId === currentUserId;
   return (
     <Pressable
       accessibilityRole="link"
@@ -461,7 +462,10 @@ function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActi
         </View>
         <View style={styles.rowBottom}>
           <Text numberOfLines={1} style={[styles.preview, loud && styles.unreadPreview, typing && styles.typingPreview]} accessibilityLiveRegion="polite">
-            {typing ?? line(said)}
+            {typing ?? (notSent
+              // Yours that never went out says so here too, not only inside the chat (its words when it is words; else just that).
+              ? <><Text style={styles.notSent}>Not sent</Text>{last?.kind === 'text' && last.body.trim() && said === last.body ? `: ${said}` : ''}</>
+              : line(said))}
           </Text>
           {unread ? <View style={[styles.dot, muted && styles.dotMuted]} /> : null}
         </View>
@@ -499,6 +503,7 @@ const styleDefinitions = StyleSheet.create({
   unreadTime: { color: colors.brand, ...font('600') },
   preview: { ...typography.small, fontSize: 14, color: colors.textMuted, flex: 1 },
   typingPreview: { color: colors.brand, fontStyle: 'italic' },
+  notSent: { color: colors.danger },
   unreadPreview: { color: colors.text, ...font('500') },
   dot: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.brand },
   dotMuted: { backgroundColor: colors.textFaint },
