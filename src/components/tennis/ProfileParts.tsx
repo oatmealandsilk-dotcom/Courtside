@@ -214,18 +214,19 @@ export function Chip({ label, icon, on = false }: { label: string; icon?: IconNa
 /**
  * A card's first line: what it adds up to ("1 of 3 done", "2 of 10
  * unlocked"), small and upper-case, with a thin bar in the brand colour
- * filling the rest of the line when there is a share to show.
+ * filling the rest of the line once there is a share to show: at nothing an
+ * empty bar reads as a broken divider, so there is none.
  */
 export function Summary({ label, share }: { label: string; share?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   useTheme();
-  const pct = share === undefined ? undefined : Math.round(Math.max(0, Math.min(1, share)) * 100);
+  const pct = share === undefined ? 0 : Math.round(Math.max(0, Math.min(1, share)) * 100);
   return (
     <View style={styles.summary} accessible accessibilityLabel={label}>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.eyebrow}>{label}</Text>
-      {pct !== undefined ? (
+      {pct > 0 ? (
         <View style={styles.summaryTrack}>
-          {pct > 0 ? <View style={[styles.summaryFill, { width: `${pct}%`, backgroundColor: colors.brand }]} /> : null}
+          <View style={[styles.summaryFill, { width: `${pct}%`, backgroundColor: colors.brand }]} />
         </View>
       ) : null}
     </View>
