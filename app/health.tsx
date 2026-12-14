@@ -22,13 +22,14 @@ import { WHOOP_WORKOUTS_ASK, WORKOUTS_ASK, askWithSharing } from '@/features/act
 import { consentLine, onConnect, savesOnConnect, shownTo } from '@/features/activity/autoLogSharing';
 import { isTracker, useTrackerStatus } from '@/features/activity/trackers';
 import { WATCH_TIP, useWatchTip } from '@/features/activity/watchTip';
+import { useMonthLook } from '@/features/players/month/monthLook';
 import { confirm } from '@/lib/confirm';
 import { withCatalog } from '@/lib/integrations';
 import { agoInWords, hoursAndMinutes } from '@/lib/format';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
-import type { Integration } from '@/data/types';
+import type { Integration, User } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
 /** What each source is, in a line, and how it connects. */
@@ -94,6 +95,7 @@ const foodCardCovers = (i: Integration) => (i.provider === 'cronometer' || i.pro
  */
 export default function Health() {
   const styles = useThemedStyles(styleDefinitions);
+  const monthLook = useMonthLook();
   const app = useApp();
   const { healthHistory, actions, currentUserId } = app;
   // Who sees the tennis that logs itself (migration 193), said before a source connects. Apple Health's sheet never
@@ -463,7 +465,36 @@ export default function Health() {
             ? `${seenBy !== 'private' ? sharing : 'Tennis sessions stay private until you post one.'} Disconnecting stops new numbers; what was already read stays until you delete your account.`
             : 'Disconnecting stops new numbers; what was already read stays until you delete your account.'}
       </Text>
+
+      {/* From the Tennis profile's Health tab (Dec 14, monthLook). Under its own line, not the one above: that one is about the numbers. */}
+      {monthLook.mine && app.currentUser ? <Limits user={app.currentUser} coachOn={coachOn} /> : null}
     </Screen>
+  );
+}
+
+/** What coaches plan around: injuries and time limits, only ever yours to see. Each opens its own sheet, to change or take off. */
+function Limits({ user, coachOn }: { user: User; coachOn: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const shown = user.profile.constraints.filter((c) => c.active);
+  const row = (key: string, name: string, line: string | undefined, spoken: string, params: { kind: 'limit'; id?: string }, first: boolean) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={spoken} onPress={() => router.push({ pathname: '/tennis-sheet', params })} style={({ pressed }) => [styles.row, styles.limit, !first && styles.rowLine, pressed && styles.pressedDim]}>
+      <View style={[styles.wordsBox, styles.wordsInner]}>
+        <Text style={styles.name}>{name}</Text>
+        {line ? <Text style={styles.line}>{line}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.sectionGap}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Injuries and limits</Text>
+      <View style={styles.list}>
+        {shown.map((c, i) => row(c.id, c.label, [c.kind === 'injury' ? 'Injury' : 'Time limit', c.note].filter(Boolean).join(' · '), `${c.kind === 'injury' ? 'Injury' : 'Time limit'}: ${c.label}${c.note ? `. ${c.note}` : ''}. Edit or remove`, { kind: 'limit', id: c.id }, i === 0))}
+        {row('add', shown.length ? 'Add another' : 'Add an injury or a time limit', shown.length ? undefined : 'A sore shoulder, or courts only before 8am.', 'Add an injury or a time limit', { kind: 'limit' }, !shown.length)}
+      </View>
+      {/* The coach is given them with the rest of your profile, once you have agreed (aiCoach/consent). */}
+      <Text style={styles.foot}>{`Only you see these.${coachOn ? ' If you agree to use the AI coach, they are sent to Anthropic, which powers it.' : ''}`}</Text>
+    </View>
   );
 }
 
@@ -491,6 +522,7 @@ const styleDefinitions = StyleSheet.create({
   statLabel: { ...typography.caption, color: colors.textMuted, letterSpacing: 0.2 },
   list: { borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.lg },
+  limit: { alignItems: 'center' },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   disc: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   discOn: { backgroundColor: colors.brand },

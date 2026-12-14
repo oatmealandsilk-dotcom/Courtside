@@ -13,6 +13,7 @@ import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Collapse } from '@/components/ui/Collapse';
 import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { HeightGlide } from '@/components/ui/HeightGlide';
+import { PartnerStreaksBox } from '@/components/PartnerStreak';
 import { PersonalRecords, RecordPill } from '@/components/records/PersonalRecords';
 import { boxLook, cardLook, creamFill, quietBox } from '@/components/session/SessionCard';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
@@ -32,6 +33,7 @@ import { computeStats, localDay } from '@/features/practice/stats';
 import { lastWeekStart, showWeekCard, weekRange, weekRecap } from '@/features/recap/recap';
 import { putRecapAway as storeRecapAway, readRecapAway, recapAwayKnown } from '@/features/recap/recapAway';
 import { computeRecords, RECORD_ICON, recordSessionIds, weekStart } from '@/features/records/records';
+import { useMonthLook } from '@/features/players/month/monthLook';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { useArrived } from '@/lib/useArrived';
@@ -106,6 +108,7 @@ function weekLabel(start: string, now = new Date()): string {
  */
 export default function YourSessions() {
   const styles = useThemedStyles(styleDefinitions);
+  const monthLook = useMonthLook();
   const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations } = useApp();
   const flags = useTennisFlags();
   const apple = integrations.find((i) => i.provider === 'apple-health');
@@ -330,6 +333,8 @@ export default function YourSessions() {
           </View>
         ) : null}
       </Collapse>
+      {/* Your weekly streaks with hitting partners, here now the Tennis profile is your month (Dec 14, monthLook). */}
+      {monthLook.mine ? <PartnerStreaksBox head={<Text accessibilityRole="header" style={styles.sectionTitle}>Partner streaks</Text>} wrap={(rows) => <SoftCard fill={fill}>{rows}</SoftCard>} /> : null}
       {!waiting.length && !groups.length && !taggedYou.length ? (
         <EmptyState
           icon="stopwatch-outline"
