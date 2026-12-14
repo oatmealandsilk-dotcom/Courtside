@@ -1,0 +1,106 @@
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+
+import { InboxButton, NotificationButton } from '@/components/InboxButton';
+import { SwipePressable } from '@/components/SwipePressable';
+import { Screen } from '@/components/ui';
+import { useAiCoachOn } from '@/features/aiCoach/switch';
+import { studioLine } from '@/features/coaching/studioSummary';
+import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
+import { GuestSignIn } from '@/features/guest/GuestSignIn';
+import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useSimTrace } from '@/lib/simTrace';
+import { useStillLoading } from '@/lib/useStillLoading';
+import { useApp } from '@/store/AppContext';
+import { colors, spacing } from '@/theme';
+import { useTheme } from '@/theme/ThemeProvider';
+import { AskField } from './AskField';
+import { Faces } from './Faces';
+import { applyWords, unansweredCount } from './model';
+import { ApplyLine, Head, LinkRow, Note } from './Parts';
+import { Places } from './Places';
+import { QuestionRow } from './QuestionRow';
+import { useTabQuestions } from './useCoaching';
+
+/**
+ * The Coaching tab with the coaches first (owner, Dec 14, from the pictures: "coaching-C"; switch in ./reach): the
+ * people you can ask, the box to ask in, the AI coach, then questions with what a coach said, yours first. What shows
+ * and in which order is worked out in ./model.
+ */
+export function CoachingTab() {
+  useSimTrace('Coaching');
+  useTheme();
+  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, snapshotShown, remoteLoaded, error } = useApp();
+  const aiCoachOn = useAiCoachOn();
+  const stillLoading = useStillLoading();
+  const { shown: questions, more } = useTabQuestions();
+
+  // Everyone sees listed coaches, in the order they come.
+  const faces = useMemo(() => coaches.filter((c) => c.listed !== false).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) })), [coaches, users]);
+  const myCoach = coaches.find((c) => c.userId === me);
+  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, me) : null;
+  const unanswered = unansweredCount(coachQuestions);
+  const asked = useMemo(() => coachQuestions.some((q) => q.authorId === me), [coachQuestions, me]);
+  const application = applyWords(coachApplications, me);
+  // An application on its way is at the top; any other time its line is the last one.
+  const applied = !currentUser?.isCoach && (application.link === 'Received' || application.link === 'In review');
+
+  const nothing = !faces.length && !coachQuestions.length;
+  // On its way: the page keeps its places. It did not come (no signal): said below, never "No coaches yet".
+  const waiting = nothing && !error && (isGuest ? !guestLoaded : stillLoading && !snapshotShown);
+  const failed = nothing && !isGuest && !!error && !remoteLoaded && !snapshotShown;
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
+
+  const top = studio ? <LinkRow title="Coach studio" line={studio.line} href="/coach-studio" spoken={`Coach studio. ${studio.line}`} />
+    : currentUser?.isCoach ? <LinkRow title={`${unanswered} ${unanswered === 1 ? 'question needs' : 'questions need'} an answer`} href="/coach-inbox" />
+    : applied ? <LinkRow title={application.lead} line={application.link} href="/coach-apply?from=app" />
+    // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page.
+    : isGuest && !faces.length ? <GuestJoinCard body="Make a free account to ask a coach about your game and see coaches near you." />
+    : null;
+
+  return (
+    <Screen
+      memoryKey="coaches"
+      title="Coaching"
+      wash
+      onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
+      right={isGuest ? <GuestSignIn /> : (
+        // Bell, chats, search: the same three, sizes and spacing as Community's header.
+        <View style={styles.header}>
+          <NotificationButton size={25} />
+          <InboxButton size={27} coaching />
+          <SwipePressable accessibilityRole="link" accessibilityLabel="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} hitSlop={8}>
+            <Ionicons name="search" size={23} color={colors.text} />
+          </SwipePressable>
+        </View>
+      )}
+    >
+      {waiting ? <Places /> : (
+        <>
+          {top}
+          {faces.length ? <Faces faces={faces} /> : null}
+          <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />
+          {aiCoachOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
+          {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
+            : !faces.length ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
+          {questions.length ? (
+            <>
+              <Head title="Questions" close={!!aiCoachOn && faces.length > 0} action={more ? { label: 'See all', spoken: 'See all questions', onPress: () => router.push('/coach-questions') } : undefined} />
+              {questions.map((item, i) => <QuestionRow key={item.key} item={item} first={i === 0} />)}
+            </>
+          ) : null}
+          {/* Applying to coach needs an account, and a coach has no need of it. */}
+          {currentUser?.isCoach || applied || failed || (isGuest && !faces.length) ? null : <ApplyLine {...application} />}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  ai: { marginTop: spacing.sm },
+});

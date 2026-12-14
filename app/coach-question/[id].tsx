@@ -32,6 +32,7 @@ import type { CoachQuestion, CoachReply } from '@/data/types';
 import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { useModalSheetBottom } from '@/lib/modalSheet';
+import { useAnswerSeen } from '@/features/coaching/coachesFirst/seen';
 
 /**
  * One Ask-a-Coach thread: the player's question and every coach reply. An
@@ -47,6 +48,8 @@ export default function CoachQuestionDetail() {
   const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
   const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
   const [menuOpen, setMenuOpen] = useState(false);
+  // Yours, with an answer: opened now, so its green dot goes from the Coaching tab (coachesFirst).
+  useAnswerSeen(String(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   // A link opened cold waits for the data before saying the question is gone;
