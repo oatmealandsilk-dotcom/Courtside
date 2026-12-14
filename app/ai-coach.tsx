@@ -2,7 +2,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -259,6 +259,10 @@ function Train() {
   const [section, setSection] = useState<'ask' | 'plan'>(params.section === 'plan' ? 'plan' : 'ask');
   const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
   const [thinking, setThinking] = useState(false);
+  // One question at a time, and what has been typed while it is answered.
+  const asking = useRef(false);
+  const typed = useRef('');
+  const noteTyped = useCallback((text: string) => { typed.current = text; }, []);
   const [error, setError] = useState('');
   const [remaining, setRemaining] = useState<number | undefined>(undefined);
   const [lines, setLines] = useState<Line[]>([]);
@@ -318,8 +322,11 @@ function Train() {
   }
 
   const ask = async (text: string) => {
+    if (asking.current) return;
+    asking.current = true;
     setError('');
-    setLines((prev) => [...prev, { id: `m-${Date.now()}`, role: 'user', body: text, createdAt: new Date().toISOString() }]);
+    const mine = `m-${Date.now()}`;
+    setLines((prev) => [...prev, { id: mine, role: 'user', body: text, createdAt: new Date().toISOString() }]);
     setThinking(true);
     const context = `${about}\nThis week's plan: ${plan.headline}. ${plan.summary} Days: ${plan.days.map((d) => `${d.label} ${d.restDay ? 'rest' : d.blocks.map((b) => b.title).join(' + ')}`).join('; ')}.`;
     const started = Date.now();
@@ -331,7 +338,11 @@ function Train() {
       if (typeof answer.remaining === 'number') setRemaining(answer.remaining);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The coach is unavailable right now. Try again in a minute.');
+      // It did not send: the words go back in the box, in front of anything typed since.
+      setLines((prev) => prev.filter((m) => m.id !== mine));
+      setDraft({ text: typed.current.trim() ? `${text}\n${typed.current}` : text, n: Date.now() });
     } finally {
+      asking.current = false;
       setThinking(false);
     }
   };
@@ -398,6 +409,8 @@ function Train() {
             placeholder={LESS_AI_ROUND2 ? 'Ask about your game' : 'What would you like help with?'}
             accessibilityLabel="Message the AI coach"
             line={LESS_AI_ROUND2}
+            waiting={thinking}
+            onText={noteTyped}
             onSubmit={(text) => { void ask(text); }}
           />
           <View style={styles.footRow}>
