@@ -14,7 +14,7 @@ import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
 import { PushedDownTag } from '@/components/PushedDownTag';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
-import { useApp } from '@/store/AppContext';
+import { useActions, useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -29,6 +29,7 @@ import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { markSeen } from '@/features/feed/seenPosts';
 import { demotedPosts } from '@/features/feed/demoted';
 import { useIsFocused } from '@/lib/useIsFocused';
+import { useAhead } from '@/lib/useAhead';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { Fold } from '@/components/ui/Fold';
@@ -88,6 +89,8 @@ const GLANCE_MS = 300;
 type CardProps = {
   post: Post;
   author: User;
+  /** How long ago it was posted, worked out as the list is drawn: the card itself is drawn again only when something on it changed. */
+  ago?: string;
   me: string | null;
   /** The column's width: on a phone the picture runs edge to edge of it. */
   width: number;
@@ -365,11 +368,11 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, handle = false, edited = false }: { post: Post; author: User; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
+function GalleryHead({ post, author, ago, handle = false, edited = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
   /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
-  const when = `${agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
+  const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   return (
     <View style={styles.head}>
       {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
@@ -417,21 +420,24 @@ function GalleryStats({ post, inline = false }: { post: Post; inline?: boolean }
   );
 }
 
+interface CardLike { liked: boolean; likes: number; onLike: () => void }
+
 /** Like and comment with their counts on the left, save and ••• on the right; nothing else. */
-function GalleryActions({ post, me, pop, children, page = false }: { post: Post; me: string | null; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
+function GalleryActions({ post, me, like, pop, children, page = false }: { post: Post; me: string | null; /** The card's heart (useAhead, in GalleryCard): the photo's double tap fills it too. */ like: CardLike; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
   /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { saved: savedItems, actions } = useApp();
-  const liked = !!me && post.likedBy.includes(me);
-  const likes = post.likedBy.length;
+  // Drawn from the tap itself, the app's own redraw following behind (useAhead).
+  const { liked, likes, onLike } = like;
   const n = post.commentIds.length;
-  const saved = savedItems.postIds.includes(post.id);
+  const save = useAhead(`s:${post.id}`, savedItems.postIds.includes(post.id));
+  const saved = save.shown;
   return (
     <View style={styles.actions}>
       {page ? (
         // A tap likes; holding the heart, or a tap on the number, opens who liked it (the old post page's way).
         <View style={styles.act}>
-          <Pressable onPress={() => actions.toggleLike(post.id, !liked)} onLongPress={() => { haptics.commit(); openLikes(post); }} hitSlop={{ left: 8, right: 4 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike. Hold to see who liked it' : 'Like. Hold to see who liked it'} accessibilityState={{ selected: liked }}>
+          <Pressable onPress={onLike} onLongPress={() => { haptics.commit(); openLikes(post); }} hitSlop={{ left: 8, right: 4 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike. Hold to see who liked it' : 'Like. Hold to see who liked it'} accessibilityState={{ selected: liked }}>
             <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
           </Pressable>
           {likes ? (
@@ -441,7 +447,7 @@ function GalleryActions({ post, me, pop, children, page = false }: { post: Post;
           ) : null}
         </View>
       ) : (
-        <Pressable onPress={() => actions.toggleLike(post.id, !liked)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={likes ? `Like, ${likes}` : 'Like'} accessibilityState={{ selected: liked }}>
+        <Pressable onPress={onLike} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={likes ? `Like, ${likes}` : 'Like'} accessibilityState={{ selected: liked }}>
           <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
           {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text> : null}
         </Pressable>
@@ -458,7 +464,7 @@ function GalleryActions({ post, me, pop, children, page = false }: { post: Post;
         </Pressable>
       ) : null}
       {children}
-      <Pressable onPress={() => actions.toggleSavePost(post.id)} hitSlop={{ left: 8, right: 8 }} style={[styles.act, styles.save]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
+      <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={[styles.act, styles.save]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
         <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
       </Pressable>
       <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel="More options">
@@ -777,10 +783,15 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions } = useApp();
-  const liked = !!me && post.likedBy.includes(me);
+  // Only the actions, never the whole app: a card is drawn again when its own post changes, not on every change anywhere.
+  const actions = useActions();
+  const inStore = !!me && post.likedBy.includes(me);
+  const like = useAhead(`p:${post.id}`, inStore);
+  const liked = like.shown;
+  // (No direction handed over: the store goes by the last tap, so two quick ones end where the last one said.)
+  const cardLike: CardLike = { liked, likes: post.likedBy.length + (liked === inStore ? 0 : liked ? 1 : -1), onLike: () => like.send((on) => !on, () => actions.toggleLike(post.id)) };
   const media = hasPicture(post);
   const clip = isClip(post);
   const s = post.session;
@@ -802,10 +813,11 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   const turnTo = useCallback((i: number) => turnRef.current?.(i), []);
   const likedNow = useRef(liked);
   likedNow.current = liked;
+  const sendLike = like.send;
   const likeIt = useCallback(() => {
-    if (!likedNow.current) actions.toggleLike(post.id, true);
+    if (!likedNow.current) sendLike(() => true, () => actions.toggleLike(post.id, true));
     setBloom((b) => b + 1);
-  }, [actions, post.id]);
+  }, [actions, post.id, sendLike]);
   const openPhoto = useCallback(() => {
     const at = pageNow.current;
     const node = frameRef.current;
@@ -888,7 +900,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
     return (
       <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} handle={ig} edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} handle={ig} edited={page} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -898,7 +910,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
         )}
         {s ? captionView() : null}
         {page ? <PageLines post={post} /> : null}
-        <GalleryActions post={post} me={me} page={page} />
+        <GalleryActions post={post} me={me} like={cardLike} page={page} />
       </View>
     );
   }
@@ -940,11 +952,11 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardPictureFirst]}>
         {picture}
-        <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} /></View>
+        <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} ago={ago} /></View>
         {nearLine}
         {s ? <GalleryStats post={post} inline /> : null}
         {captionView()}
-        <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
+        <GalleryActions post={post} me={me} like={cardLike} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
       </View>
     );
   }
@@ -952,10 +964,10 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} handle edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} handle edited={page} />
         {nearLine}
         {picture}
-        <GalleryActions post={post} me={me} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
+        <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
         {s ? <View style={styles.igStats}><GalleryStats post={post} inline /></View> : null}
         {captionView()}
         {page ? <PageLines post={post} /> : null}
@@ -964,13 +976,13 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, me, onOpenCl
   }
   return (
     <View testID="acts-photo" style={[styles.card, flush && styles.cardFlush]}>
-      <GalleryHead post={post} author={author} />
+      <GalleryHead post={post} author={author} ago={ago} />
       {nearLine}
       {s ? <GalleryStats post={post} inline /> : null}
       {s ? captionView() : null}
       {picture}
       {s ? null : captionView()}
-      <GalleryActions post={post} me={me} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
+      <GalleryActions post={post} me={me} like={cardLike} pop={bloom}>{photos ? <Dots n={photos} at={photoAt} /> : null}</GalleryActions>
     </View>
   );
 });
@@ -2302,7 +2314,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
         <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} />
+          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} />
         </CardPlayContext.Provider>
       </View>
     );
@@ -2365,7 +2377,7 @@ export function ActivitiesList({ posts, rollup = false, showStart, nearCount, ne
   row?: SharedValue<number>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions } = useApp();
+  const actions = useActions();
   const insets = useSafeAreaInsets();
   const barInset = useBarInset();
   const { rows, rowsRef, renderRow, openClip, openPhoto, toggleDay, viewerNode, onEnd, reopen, onScreenNow, quiet, end } = useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused });

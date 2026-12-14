@@ -15,6 +15,7 @@ import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm, reportQuestion, useScopedConfirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
+import { useAhead } from '@/lib/useAhead';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
@@ -95,7 +96,12 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
       router.push({ pathname: '/take-down', params: { kind, id: comment.id } });
     }
   } : undefined;
-  const liked = !!currentUserId && comment.likedBy.includes(currentUserId);
+  // Drawn from the tap itself, the app's own redraw following behind (useAhead).
+  const inStore = !!currentUserId && comment.likedBy.includes(currentUserId);
+  const like = useAhead(`c:${comment.id}`, inStore);
+  const liked = like.shown;
+  const likes = comment.likedBy.length + (liked === inStore ? 0 : liked ? 1 : -1);
+  const likeIt = () => like.send((on) => !on, () => actions.toggleLikeComment(comment.id));
   const streak = shownStreak(who, currentUserId);
   const openProfile = () => { if (who) openPlayer(who.id, currentUserId); };
   // A photo in the comment opens to the whole screen; a tap anywhere puts it away.
@@ -201,11 +207,11 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
       ) : null}
       {onUnhide ? null : (
         v2 ? (
-          <LikeHeart liked={liked} count={comment.likedBy.length} onPress={() => actions.toggleLikeComment(comment.id)} />
+          <LikeHeart liked={liked} count={likes} onPress={likeIt} />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={() => actions.toggleLikeComment(comment.id)} style={styles.like}>
+          <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={likeIt} style={styles.like}>
             <Ionicons name={liked ? 'heart' : 'heart-outline'} size={16} color={liked ? colors.danger : colors.textFaint} />
-            {comment.likedBy.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, liked && { color: colors.danger }]}>{comment.likedBy.length}</Text> : null}
+            {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, liked && { color: colors.danger }]}>{likes}</Text> : null}
           </Pressable>
         )
       )}
