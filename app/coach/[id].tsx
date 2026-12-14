@@ -25,7 +25,7 @@ import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
-import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
+import { colors, font, radius, spacing, typography, lift, buttonShape, useLargeText } from '@/theme';
 import { LESS_AI, corner } from '@/theme/look';
 
 /**
@@ -41,6 +41,7 @@ import { LESS_AI, corner } from '@/theme/look';
  */
 export default function CoachDetail() {
   const styles = useThemedStyles(styleDefinitions);
+  const largeText = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, error: loadError } = useApp();
   // Paid booking is not part of this release (owner's call, Oct 3): until it is, only admins see
@@ -233,8 +234,8 @@ export default function CoachDetail() {
         <>
           {LESS_AI ? null : <Text style={styles.sectionTitle}>Ask {first}</Text>}
           <View style={styles.freeRow}>
-            <View style={{ flex: 1 }}>{/* A long first name would not fit beside the other button; the heading above has it. */}
-              <Button label={first.length > 9 ? 'Message' : `Message ${first}`} accessibilityLabel={`Message ${first}`} single variant="secondary" onPress={() => { void message(); }} full /></View>
+            <View style={{ flex: 1 }}>{/* A very long first name (or a long one at large text) would not fit even a little smaller; the heading above has it. */}
+              <Button label={first.length > (largeText ? 8 : 12) ? 'Message' : `Message ${first}`} accessibilityLabel={`Message ${first}`} single variant="secondary" onPress={() => { void message(); }} full /></View>
             <View style={{ flex: 1 }}><Button label="Ask for free" single variant="secondary" onPress={() => router.push('/ask-coach')} full /></View>
           </View>
           {LESS_AI ? null : <Text style={styles.muted}>Questions are public, and any coach can answer.</Text>}
