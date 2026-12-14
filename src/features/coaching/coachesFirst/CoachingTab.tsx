@@ -22,6 +22,7 @@ import { applyWords, unansweredCount } from './model';
 import { ApplyLine, Head, LinkRow, Note } from './Parts';
 import { Places } from './Places';
 import { QuestionRow } from './QuestionRow';
+import { useShape } from './shape';
 import { useTabQuestions } from './useCoaching';
 
 /**
@@ -51,6 +52,9 @@ export function CoachingTab() {
   // On its way: the page keeps its places. It did not come (no signal): said below, never "No coaches yet".
   const waiting = nothing && !error && (isGuest ? !guestLoaded : stillLoading && !snapshotShown);
   const failed = nothing && !isGuest && !!error && !remoteLoaded && !snapshotShown;
+  // The AI coach's row asks the server whether it is on: until that is known, as it was the last time.
+  const shape = useShape(me, aiCoachOn === undefined || (nothing && (waiting || error)) ? null : { first: !asked, top: !!studio || !!currentUser?.isCoach || applied, faces: faces.length > 0, ai: aiCoachOn });
+  const aiOn = aiCoachOn ?? shape.ai;
   const [retrying, setRetrying] = useState(false);
   const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
 
@@ -79,17 +83,17 @@ export function CoachingTab() {
         </View>
       )}
     >
-      {waiting ? <Places /> : (
+      {waiting ? (isGuest && !shape.faces ? JOIN : <Places {...shape} ai={aiOn} />) : (
         <>
           {top}
           {faces.length ? <Faces faces={faces} below={!!top} /> : null}
           {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />}
-          {aiCoachOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
+          {aiOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
             : !faces.length && !join ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
           {questions.length ? (
             <>
-              <Head title="Questions" close={!!aiCoachOn && faces.length > 0} action={more ? { label: 'See all', spoken: 'See all questions', onPress: () => router.push('/coach-questions') } : undefined} />
+              <Head title="Questions" close={aiOn && faces.length > 0} action={more ? { label: 'See all', spoken: 'See all questions', onPress: () => router.push('/coach-questions') } : undefined} />
               {questions.map((item, i) => <QuestionRow key={item.key} item={item} first={i === 0} />)}
             </>
           ) : null}
