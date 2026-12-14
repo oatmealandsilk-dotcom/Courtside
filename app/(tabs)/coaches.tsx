@@ -3,7 +3,6 @@ import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { PlayerName } from '@/components/PlayerName';
 import React, { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
@@ -242,9 +241,10 @@ function Coaching() {
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{question.title}</Text>
                         <View style={styles.metaRow}>
                           {waiting ? <LiveDot size={7} /> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
-                          <PlayerName userId={author?.id} style={styles.meta}>
+                          {/* The whole row is the question; the name is not a second door. */}
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
                             {waiting ? 'Awaiting a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · @{author?.handle ?? 'player'} · {relativeTime(question.createdAt)}
-                          </PlayerName>
+                          </Text>
                         </View>
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

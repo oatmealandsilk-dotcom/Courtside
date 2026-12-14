@@ -1,5 +1,4 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { PlayerName } from '@/components/PlayerName';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -43,7 +42,8 @@ export function QuestionsPanel() {
             <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={40} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.title} numberOfLines={2}>{q.title}</Text>
-              <PlayerName userId={author?.id} style={styles.meta}>{author?.name ?? 'Player'} · {relativeTime(q.createdAt)}{open ? '' : ` · ${q.replyIds.length} ${q.replyIds.length === 1 ? 'reply' : 'replies'}`}</PlayerName>
+              {/* The whole row is the question; the name is not a second door. */}
+              <Text style={styles.meta}>{author?.name ?? 'Player'} · {relativeTime(q.createdAt)}{open ? '' : ` · ${q.replyIds.length} ${q.replyIds.length === 1 ? 'reply' : 'replies'}`}</Text>
             </View>
             {open ? <View style={styles.pill}><Text style={styles.pillText}>New</Text></View> : <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />}
           </Pressable>
