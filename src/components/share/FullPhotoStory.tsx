@@ -136,20 +136,23 @@ export function FullPhotoStory({ story, width, photo, hidden = [], onPhotoLoad }
   const small: TextStyle = { ...font('500'), fontSize: 13.5 * u, lineHeight: 18 * u, ...lift };
   const tiny: TextStyle = { ...font('500'), fontSize: 12 * u, lineHeight: 15.5 * u, ...lift };
   const scoreWords = [result, score].filter(Boolean).join('  ');
+  // About how tall the words and their shade come out (with a one-line title), so the shade is as deep at the title
+  // whether there is little or much under it.
+  const tall = RISE + 30 + (lead ? 19 : 0) + (scoreWords ? 31 : 0) + 36 + (zones ? 55 : 0) + 31 + FOOT;
   const scoreK = score ? scoreScale(score, 18) : 1;
 
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.court }}>
       {source ? (
-        <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
+        <Image source={source} resizeMode="cover" style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
       ) : <CourtAbove u={u} />}
 
       <View style={{ paddingHorizontal: SIDE * u, paddingTop: RISE * u, paddingBottom: FOOT * u }}>
-        {/* As tall as the words need, however few: from nothing above the title to a steady shade behind the numbers,
-            easing off again under them so the photo's own foot is seen. A hair bigger than its window: a browser's
-            picture-maker draws a gradient's last row again along its first, a thin line across the photo. */}
+        {/* From nothing above the title to half by its first line, then a steady shade behind the numbers. A hair
+            bigger than its window: a browser's picture-maker draws a gradient's last row again along its first,
+            a thin line across the photo. */}
         <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-          <LinearGradient colors={[shade(0), shade(0.2), shade(0.5), shade(0.68), shade(0.68), shade(0.4)]} locations={[0, 0.14, 0.32, 0.5, 0.76, 1]} style={{ position: 'absolute', left: -2 * u, right: -2 * u, top: -2 * u, bottom: -2 * u }} />
+          <LinearGradient colors={[shade(0), shade(0.18), shade(0.5), shade(0.66), shade(0.7), shade(0.6)]} locations={[0, (RISE * 0.45) / tall, (RISE + 2) / tall, (RISE + 46) / tall, (tall - FOOT) / tall, 1]} style={{ position: 'absolute', left: -2 * u, right: -2 * u, top: -2 * u, bottom: -2 * u }} />
         </View>
 
         <Text allowFontScaling={false} numberOfLines={2} style={[lift, font('600'), { fontSize: 25 * u, lineHeight: 30 * u, letterSpacing: -0.55 * u }]}>{story.title}</Text>
@@ -161,7 +164,7 @@ export function FullPhotoStory({ story, width, photo, hidden = [], onPhotoLoad }
         ) : null}
 
         {/* The time first, then what the post shares, spread over the whole line once there is enough to fill it. */}
-        <View style={[styles.row, { marginTop: (scoreWords ? 4 : 9) * u, justifyContent: full ? 'space-between' : 'flex-start', gap: full ? 0 : 26 * u }]}>
+        <View style={[styles.row, { marginTop: (scoreWords ? 5 : 9) * u, justifyContent: full ? 'space-between' : 'flex-start', gap: full ? 0 : 26 * u }]}>
           <Text allowFontScaling={false} numberOfLines={1} style={big}>{duration(s.minutes)}{numbers.length ? null : <Text style={small}> {onCourtWord(s)}</Text>}</Text>
           {numbers.map((n) => (
             <Text key={n.unit} allowFontScaling={false} numberOfLines={1} style={big}>{n.value}<Text style={[small, { letterSpacing: 0 }]}> {n.unit}</Text></Text>
