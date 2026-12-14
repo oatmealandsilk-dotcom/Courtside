@@ -68,7 +68,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   onFirstFrame?: () => void;
   yieldsToMusic?: boolean;
   startWhenShown?: boolean;
-}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, onFailed, held = false, surfaceType, onFirstFrame, yieldsToMusic = false, startWhenShown = false }: {
+  card?: boolean;
+}>(function ClipVideo({ uri, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, onFailed, held = false, surfaceType, onFirstFrame, yieldsToMusic = false, startWhenShown = false, card = false }: {
   uri: string; poster?: string; active?: boolean; muted?: boolean; paused?: boolean; fit?: 'cover' | 'contain';
   trimStart?: number; trimEnd?: number;
   /** The author's playback edits, honoured by the player rather than cut into the file: a rate (1 is normal) and a level (0–1). */
@@ -109,6 +110,12 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
    * frame alone, before the player says it can play, held a frozen frame for most of a second: simulator, Dec 1.)
    */
   startWhenShown?: boolean;
+  /**
+   * A clip card playing by itself (features/feed/postVideos): it goes by what its card shows, never by the swipe rule
+   * (clipResume). Held still by its list, it carries on from the frame it stands on, however long that took; a new
+   * player always starts from the first kept frame, the one the card has shown until then.
+   */
+  card?: boolean;
 }, ref) {
   // Plays only on the screen you are looking at: a page pushed over this one
   // (a profile, a thread, the comments) or a tab slid off screen holds it,
@@ -144,8 +151,11 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // muted clip leave the music on): said here so the rule never rests on an unwritten default. Our own sound is as
     // before (heard with the phone on silent too); Android as it was.
     if (Platform.OS === 'ios') { try { p.audioMixingMode = 'doNotMix'; } catch { /* an older player: its default, the same */ } }
+    // A card's trimmed clip waits at its kept start from the outset (expo-video keeps the move till the clip is set): sent
+    // there only once it can play (below), a quick link drew the part its author cut off first (review, Dec 14).
+    if (card && trimStart > 0.05) { try { p.currentTime = trimStart; } catch { /* sent there below */ } }
     return p;
-  }, [uri]);
+  }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
   // Whether this clip's opening was on the phone before this player asked for it (primed ahead,
   // or fetched by an earlier page this session): read once, as the player is made, so its own
   // fetch never counts (features/feed/quickStart).
@@ -166,6 +176,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   const started = useRef(false);
   // This player plays on beside the person's own music (yieldsToMusic), until its next start.
   const gaveWay = useRef(false);
+  const cardRef = useRef(card);
+  cardRef.current = card;
   // When the clip last came on screen: the swipe rule counts from then, even
   // if the player was still loading and only starts a moment later.
   const wantedAt = useRef(0);
@@ -175,8 +187,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     // Freed while it was the clip on screen (the feed rebuilt its pages, or a
     // page above yours went away): its spot is kept, so the player built in
     // its place carries on from there rather than starting over.
-    if (started.current || playFromHere.current) { try { noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); } catch { /* already freed */ } }
-    try { player.muted = true; player.pause(); } catch { /* already freed */ }
+    if (started.current || playFromHere.current) { try { if (!cardRef.current) noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); } catch { /* already freed */ } }
+    // (Muted only if it is not: saying it again sets the phone's sound up anew, under a voice note just begun.)
+    try { if (!player.muted) player.muted = true; player.pause(); } catch { /* already freed */ }
     // A moved-in reel shrinking back (features/feed/reelHandOver): its picture keeps this player's last frame until it has
     // landed, so the player is let go a moment later rather than leaving a blank page to shrink. Silent and still already.
     const free = () => { try { player.release(); } catch { /* already freed */ } };
@@ -273,7 +286,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
         safely(() => {
           if (player.status !== 'readyToPlay') return;
           placed = true;
-          const at = (wantPlay.current ? peekLeft(uri, wantedAt.current) : null) ?? trimStart;
+          const at = (wantPlay.current && !cardRef.current ? peekLeft(uri, wantedAt.current) : null) ?? trimStart;
           placedAt.current = at;
           if (Math.abs(player.currentTime - at) > 0.05) player.currentTime = at;
         });
@@ -409,7 +422,7 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     }
     // Back within a few seconds of swiping away: on from where it was, even
     // on a player rebuilt meanwhile. Later, or a first play: the trim's start.
-    const target = takeLeft(uri, wantedAt.current) ?? trimStart;
+    const target = (cardRef.current ? null : takeLeft(uri, wantedAt.current)) ?? trimStart;
     // Starting before its three seconds are in, from where they were being fetched: the quick
     // rule's start, watched for an early stall (below). A jump elsewhere is not its test.
     quickFrom.current = !loadedRef.current && Math.abs(target - placedAt.current) < 0.5 ? Date.now() : 0;
@@ -473,8 +486,8 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
       // otherwise "resume" at zero and then jump to its trimmed start a moment
       // into the sound.
       if (started.current || playFromHere.current) {
-        safely(() => { noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); });
-        playFromHere.current = false;
+        safely(() => { if (!cardRef.current) noteLeft(uri, player.currentTime); noteClipCovered(uri, player.currentTime, player); });
+        playFromHere.current = cardRef.current;
       }
       wantPlay.current = false;
       started.current = false;

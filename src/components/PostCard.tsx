@@ -38,6 +38,7 @@ import { openTopic } from '@/features/community/openTopic';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { colors, font, radius, spacing, typography } from '@/theme';
+import { startPicture } from '@/features/feed/startPicture';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
@@ -216,7 +217,7 @@ function PostCardInner({
       {/* The player fills whatever box it is given, so the card gives it one in the post's own shape. */}
       {post.videoUrl ? (
         <View style={[styles.video, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
-          <View style={cropLayer(post.crop)}><ClipVideo uri={post.videoUrl} poster={post.thumbnailUrl} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
+          <View style={cropLayer(post.crop)}><ClipVideo uri={post.videoUrl} poster={startPicture(post)} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
         </View>
       ) : post.kind === 'clip' ? <MediaPlaceholder label={post.mediaLabel ?? 'Clip'} seed={post.id} portrait /> : null}
       {sessionCard ? (

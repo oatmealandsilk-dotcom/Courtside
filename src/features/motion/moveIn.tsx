@@ -5,6 +5,7 @@ import { Link, useNavigation, usePreventZoomTransitionDismissal, useRoute, type 
 // zoom is wired (`hasEnabler`), so the edge-only rule below is set once it can take (MoveInEdge).
 import { ZoomTransitionTargetContext } from 'expo-router/build/link/zoom/zoom-transition-context';
 
+import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 
@@ -28,8 +29,10 @@ import { SIM_DRIVER, simLog } from '@/lib/simDriver';
  * Three switches, each 'off' | 'admins' | 'everyone' (admins first, as quickStart and the check-in zoom):
  *  - MAP_ZOOM: Community's map card grows into the full map;
  *  - CLIP_ZOOM: a clip card (Discover's Posts, Community's friends' activity) grows into the full-screen reel;
- *  - FEED_AUTOPLAY: the main clip card on screen plays by itself, muted and looping (ActivitiesList's chooser).
- * Rollback: 'off' and an over-the-air update. No database change, no native change. The website never takes any of it.
+ *  - FEED_AUTOPLAY: the main clip card on screen plays by itself, muted and looping (ActivitiesList's chooser): everyone's
+ *    since Dec 14, turned with the rest of that change by features/feed/postVideos.
+ * Rollback: 'off' and an over-the-air update. No database change, no native change. The website never takes any of it
+ * (its cards play by themselves too, by the same chooser, with a player of their own: feed/clipsPlay.web).
  *
  * The simulator's proof bundles (demo builds only, never a store build, an update or the website) turn them on without
  * changing this file: EXPO_PUBLIC_MOVE_IN_PREVIEW=admins (all three for admins), =everyone, or one by one, e.g.
@@ -42,8 +45,8 @@ export type Reach = 'off' | 'admins' | 'everyone';
 export const MAP_ZOOM: Reach = 'off';
 /** A clip card grows into the full-screen reel. */
 export const CLIP_ZOOM: Reach = 'admins';
-/** The main clip card on screen plays by itself (Discover's Posts, Community's activity), muted, looping. */
-export const FEED_AUTOPLAY: Reach = 'admins';
+/** The main clip card on screen plays by itself (every list of cards), muted, looping. */
+export const FEED_AUTOPLAY: Reach = POST_VIDEOS_ON ? 'everyone' : 'admins';
 /**
  * How the card that plays by itself (FEED_AUTOPLAY) starts (Dec 1, owner: "videos should play immediatly, no pause"):
  *  - 'on': the next clip card's player is made ahead, paused and silent under its cover, while the list is at rest or

@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
@@ -95,6 +95,7 @@ import { forgetPushToken, registerForPush } from '@/features/push/push';
 import { ALERTS_WHY, askForAlertsAt } from '@/features/push/alertsWhy';
 import { stopWorkoutWatch } from '@/features/health/workoutWatch';
 import { framesAt } from '@/features/compose/frames';
+import { newCover } from '@/features/compose/firstFrame';
 import { crashScreen, noteStep, replaceStep, reportError } from '@/lib/crashReporting';
 import { noteAppOpen } from '@/features/usage/appOpens';
 import { noteTimeZone } from '@/features/recap/timeZone';
@@ -196,7 +197,12 @@ interface NewPostInput {
   imageUrls?: string[];
   videoUrl?: string;
   thumbnailUrl?: string;
+  /** Where the clip starts, in seconds, when its cover is another moment: its first frame goes up beside the cover (features/compose/firstFrame). */
+  firstFrameAt?: number;
 }
+
+/** How a post goes up; kept with one that failed, for its second try. */
+interface SendOptions { quiet?: boolean; firstFrameAt?: number }
 
 interface NewCoachQuestionInput {
   title: string;
@@ -3729,8 +3735,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const frame = (await framesAt(post.videoUrl!, [post.trimStart ?? 0], 1080))[0]?.uri;
             if (!frame) return;
             const hosted = await uploadMedia(me, frame, 'photo', undefined, { smallCover: true });
-            await remote.updatePostThumbnail(post.id, hosted);
-            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, thumbnailUrl: hosted } : p)) }));
+            // This cover is the clip's own start.
+            const look = newCover(post, hosted, true);
+            await remote.updatePostThumbnail(post.id, look);
+            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, ...look } : p)) }));
           } catch (error) { console.warn('[remote] cover repair failed', error); }
         })();
       }
@@ -6011,7 +6019,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * the post here already points at them. `cleared`: the files a failed try had sent, being taken down again. Only for this
    * run of the app, and only for the account that shared them: gone once sent, closed, signed out or switched from.
    */
-  const keptPosts = useRef(new Map<ID, { me: ID; post: Post; options?: { quiet?: boolean }; saving: boolean; cleared: Promise<unknown> }>());
+  const keptPosts = useRef(new Map<ID, { me: ID; post: Post; options?: SendOptions; saving: boolean; cleared: Promise<unknown> }>());
   const dropKeptPost = useCallback((postId: ID) => { if (keptPosts.current.delete(postId)) cancelUpload(postId); }, []);
   // Closed on the strip: nothing of it is kept.
   useEffect(() => subscribeUploads(() => { for (const id of [...keptPosts.current.keys()]) if (!waitingToRetry(id)) keptPosts.current.delete(id); }), []);
@@ -6023,7 +6031,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /**
    * Puts one post up: its files, then its row, then onto the screens. `again`: one that failed, tried again from the strip.
    */
-  const sendPost = useCallback((me: ID, post: Post, options?: { quiet?: boolean }, again?: { after: Promise<unknown> }) => {
+  const sendPost = useCallback((me: ID, post: Post, options?: SendOptions, again?: { after: Promise<unknown> }) => {
     const source = [post.videoUrl, post.imageUrl].find((uri) => isLocalMedia(uri));
     // A session that logged itself, posted now: your post stands for it, and the server's post of it
     // steps aside (the server hides it too, migration 193). Only once yours is there to take its place:
@@ -6115,7 +6123,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           for (let k = 0; k < extraPhotos.length; k += 1) {
             extraHosted.push(extraLocal[k] ? await send(me, extraPhotos[k], 'photo', report(3 + k)) : extraPhotos[k]);
           }
-          let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
+          // Last, so it can never take the day's last upload from the post itself; without it the post goes up all the same.
+          let firstFrameUrl = post.firstFrameUrl;
+          if (!firstFrameUrl && options?.firstFrameAt !== undefined && post.videoUrl) {
+            await noteStep('sending the clip’s first frame');
+            firstFrameUrl = await uploadFirstFrame(me, post.videoUrl, options.firstFrameAt);
+            if (firstFrameUrl) sentFiles.push(firstFrameUrl);
+          }
+          let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
           // Saved under the id made on this phone when Share was tapped:
           // sent twice, it is still one post (see remote.insertPost).
           await noteStep('saving the post');
@@ -6133,6 +6148,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             hosted = { ...hosted, imageUrls: undefined };
             toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
           }
+          // No place for it on this server yet: its picture comes down again, and this phone shows what everyone else will.
+          if (hosted.firstFrameUrl && dropped.includes('first_frame_url')) {
+            void remote.removeMedia(me, [hosted.firstFrameUrl]);
+            hosted = { ...hosted, firstFrameUrl: undefined };
+          }
           // Kept in the note a few seconds more: Home rebuilds its pages around the new post now.
           void noteStep(POST_LANDED_STEP);
           if (uploading) {
@@ -6141,7 +6161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...withoutAuto(prev.posts).filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
             requestFeedRefresh(`p:${post.id}`);
           } else {
-            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
+            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl: hosted.firstFrameUrl, imageUrls: hosted.imageUrls } : p)) }));
           }
         } catch (error) {
           console.warn('[remote] post did not land', error);
@@ -6186,6 +6206,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }, 5000);
         }
       })();
+    } else if (options?.firstFrameAt !== undefined && post.videoUrl) {
+      // The demo has no shelf to send it to: the frame as cut on this device.
+      void framesAt(post.videoUrl, [options.firstFrameAt], 1080).then((got) => {
+        const firstFrameUrl = got[0]?.uri;
+        if (firstFrameUrl) setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, firstFrameUrl } : p)) }));
+      }).catch(() => undefined);
     }
   }, []);
   const retryPost = useCallback((postId: ID) => {
@@ -6203,7 +6229,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sendPost(kept.me, post, kept.options, { after: kept.cleared });
   }, [sendPost]);
   const addPost = useCallback(
-    (input: NewPostInput, options?: { quiet?: boolean }): ID => {
+    ({ firstFrameAt, ...input }: NewPostInput, options?: { quiet?: boolean }): ID => {
       const me = requireUser();
       const source = [input.videoUrl, input.imageUrl].find((uri) => isLocalMedia(uri));
       const already = source ? sending.current.get(source) : undefined;
@@ -6230,7 +6256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const of = kept.post.session;
         if ((source && postFiles(kept.post).includes(source)) || (!!of?.activityId && of.activityId === post.session?.activityId) || (!!of?.sessionId && of.sessionId === post.session?.sessionId)) dropKeptPost(id);
       }
-      sendPost(me, post, options);
+      sendPost(me, post, firstFrameAt === undefined ? options : { ...options, firstFrameAt });
       return post.id;
     },
     [requireUser, sendPost, dropKeptPost],

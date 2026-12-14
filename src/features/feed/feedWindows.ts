@@ -8,6 +8,7 @@ import { useApp } from '@/store/AppContext';
 import { statsLine } from '@/features/activity/format';
 import { dropFeedShot, takeFeedShot } from './feedSnapshot';
 import type { FeedItem } from './rankFeed';
+import { startPicture } from './startPicture';
 
 /**
  * The Feed's windows (Oct 25, owner: "if I hold from the feed screen, I will be able to see the
@@ -298,7 +299,7 @@ const spots = new Map<FeedKey, Spot>();
 /** One page as its card shows it when there is no still of it. */
 export function spotOfPost(post: Post, page: string, author: string | undefined): Spot {
   const clip = post.kind === 'clip' || !!post.videoUrl;
-  const poster = post.thumbnailUrl ?? post.imageUrl ?? post.imageUrls?.[0];
+  const poster = (post.videoUrl ? startPicture(post) : post.thumbnailUrl ?? post.imageUrl) ?? post.imageUrls?.[0];
   // A session posted with no photo: its one line of numbers when it has no words.
   const text = post.body?.trim() || (post.session ? statsLine(post.session) : '') || undefined;
   return { page, clip, landscape: post.orientation === 'landscape', poster, text, author, postId: post.id, full: post.kind === 'clip' };

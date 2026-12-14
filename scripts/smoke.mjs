@@ -82,6 +82,14 @@ if (!MONTH_PAGE) {
   process.exit(2);
 }
 const MONTH = MONTH_PAGE === 'everyone';
+// Clips on posts show their first frame and play by themselves (POST_VIDEOS in src/features/feed/postVideos.ts; Dec 14,
+// owner: "Videos on post should not display thumbnail they should display first frame and immediately play"): the step
+// that watches one runs only while it is on.
+const POST_VIDEOS = /POST_VIDEOS: 'today' \| 'on' = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/feed/postVideos.ts'), 'utf8'))?.[1];
+if (!['today', 'on'].includes(POST_VIDEOS)) {
+  console.error(`smoke: cannot read POST_VIDEOS in src/features/feed/postVideos.ts (got ${POST_VIDEOS})`);
+  process.exit(2);
+}
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -315,12 +323,31 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8', '.pbf': 'application/x-protobuf',
 };
 
+/** The demo's clips with real video in them (src/data/mock/demoClips.ts, ?clips=1): files of a few kilobytes each, never in a build. */
+const CLIP_FILES = path.join(ROOT, 'scripts', 'smoke-clips');
+
+/** One of them, whole or the part asked for (a browser asks for parts, to start a clip further in). */
+function sendClipFile(req, res, pathname) {
+  const file = path.join(CLIP_FILES, path.basename(pathname));
+  if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
+  const all = fs.readFileSync(file);
+  const asked = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const from = asked ? Number(asked[1]) : 0;
+  const to = asked && asked[2] ? Math.min(Number(asked[2]), all.length - 1) : all.length - 1;
+  res.writeHead(asked ? 206 : 200, {
+    'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'accept-ranges': 'bytes', 'content-length': to - from + 1,
+    ...(asked ? { 'content-range': `bytes ${from}-${to}/${all.length}` } : {}),
+  });
+  res.end(all.subarray(from, to + 1));
+}
+
 /** A tiny static server with the same fallback as the live site: an unknown page gets the app, which routes it. */
 function serve(dist) {
   const index = path.join(dist, 'index.html');
   const server = http.createServer((req, res) => {
     let pathname;
     try { pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname); } catch { pathname = '/'; }
+    if (pathname.startsWith('/demo-clips/')) { sendClipFile(req, res, pathname); return; }
     let file = path.join(dist, pathname);
     if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
@@ -1049,6 +1076,68 @@ async function matchPhoneCheck(page, seed, shot) {
   } finally {
     await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined);
   }
+}
+
+/**
+ * Watches the demo's clips (p-demo-clip-1..3) in their cards, every frame the browser draws, from now on: what each
+ * one's still was, whether a play mark sat on it, and what its player showed. A clip's ground is one plain colour from
+ * its first kept frame to its last, red in the part cut off its start, and its cover is another colour still
+ * (scripts/smoke-clips). Read with clipsSeen.
+ */
+const WATCH_CLIPS = `(() => {
+  const seen = window.__smokeClips = { most: 0, cards: {} };
+  const name = (url) => (url || '').split('?')[0].split('/').pop();
+  const dot = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const look = () => {
+    if (window.__smokeClips !== seen) return;
+    let playing = 0;
+    for (const card of document.querySelectorAll('[aria-label*="s clip, Demo clip "]')) {
+      const box = card.getBoundingClientRect();
+      if (!box.width || box.right <= 0 || box.left >= innerWidth || box.bottom <= 0 || box.top >= innerHeight) continue;
+      const n = card.getAttribute('aria-label').slice(-1);
+      const c = seen.cards[n] ??= { stills: [], marked: 0, frames: 0, moving: 0, ground: [] };
+      const still = name(card.querySelector('img')?.src);
+      if (still && !c.stills.includes(still)) c.stills.push(still);
+      if ([...card.querySelectorAll('*')].some((e) => !e.childElementCount && /ionicons/i.test(getComputedStyle(e).fontFamily))) c.marked += 1;
+      c.frames += 1;
+      const v = card.querySelector('video');
+      c.time = v ? v.currentTime : null;
+      c.silent = v ? v.muted : null;
+      c.up = !!v && Number(getComputedStyle(v).opacity) > 0.99;
+      c.playing = c.up && !v.paused && !v.ended;
+      if (!v || v.paused) continue;
+      playing += 1;
+      if (!c.up) continue;
+      if (c.last !== undefined && v.currentTime !== c.last) c.moving += 1;
+      c.last = v.currentTime;
+      // A spot near its foot, away from the bar that moves across it.
+      dot.drawImage(v, v.videoWidth * 0.06, v.videoHeight * 0.94, 2, 2, 0, 0, 1, 1);
+      const [r, g, b] = dot.getImageData(0, 0, 1, 1).data;
+      const ground = r > g && r > b ? (b > 110 ? 'its cover' : 'the part cut off') : b > g ? 'blue' : g > 60 ? 'green' : 'black';
+      if (!c.ground.includes(ground)) c.ground.push(ground);
+    }
+    seen.most = Math.max(seen.most, playing);
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+})()`;
+
+/** Waits for a demo clip to be playing in its card, then says what was wrong on the way there (nothing: null). */
+async function clipPlaysByItself(page, n, want) {
+  const read = () => page.eval(`({ ...window.__smokeClips.cards[${n}], most: window.__smokeClips.most, players: document.querySelectorAll('video').length })`);
+  // (Half a second of it moving: a clip that starts and stops again is standing still.)
+  try { await page.waitUntil(async () => { const c = await read(); return c.playing && c.moving >= 8; }, 10000, 'it to play'); } catch {
+    const c = await read();
+    throw new Error(`Demo clip ${n} is on screen and stands still (${JSON.stringify(c)}): a clip on a post plays by itself (src/features/activity/feedLooks/WebCardClip.web.tsx)`);
+  }
+  const c = await read();
+  log(`demo clip ${n}: ${JSON.stringify(c)}`);
+  if (c.stills.join() !== want.still) throw new Error(`Demo clip ${n} showed ${c.stills.join(', ') || 'no picture'} before it moved (want its first frame, ${want.still}: startPicture)`);
+  if (c.marked) throw new Error(`Demo clip ${n} plays by itself and still had a play mark on it (${c.marked} of ${c.frames} frames)`);
+  if (!c.silent) throw new Error(`Demo clip ${n} plays by itself with its sound on`);
+  if (c.ground.join() !== want.ground) throw new Error(`Demo clip ${n}'s player showed ${c.ground.join(', ')} (want only ${want.ground}, its kept part)`);
+  if (c.most > 1) throw new Error(`${c.most} clips played at once`);
+  if (c.players > 2) throw new Error(`${c.players} players on the page (the one that plays and the next: two at most)`);
 }
 
 const STEPS = [
@@ -2593,6 +2682,36 @@ const STEPS = [
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },
   },
+  // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
+  // immediately play"): with the demo's clips that have real video in them (?clips=1, only for this step), the Feed's
+  // first one is its first kept frame, never its cover or the part cut off it, and moves by itself, silent, with no play
+  // mark; scrolled on, the next one does, alone. Fails if one stands still or shows its cover.
+  ...(POST_VIDEOS === 'on' && NEW_FEED ? [{
+    name: 'post-clip-plays',
+    title: 'A video on a post: its first frame, then playing by itself',
+    async run(page) {
+      await page.goto('/sign-in?clips=1');
+      const opened = await page.waitForAny([{ text: 'Find Players' }, { label: 'Log in' }], 45000);
+      if (opened.index === 1) {
+        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, { text: 'Find Players' }], 45000);
+        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
+      }
+      await page.waitFor({ text: 'Find Players' }, 45000);
+      await page.eval(WATCH_CLIPS);
+      await page.tap({ label: 'Feed' });
+      await pickFeedSection(page, 'Posts', 20000);
+      await page.waitFor({ label: 'Sam\'s clip, Demo clip 1' }, 20000);
+      await clipPlaysByItself(page, 1, { still: 'a-first.jpg', ground: 'blue' });
+      await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
+      await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
+    },
+    expect: [{ label: 'June\'s clip, Demo clip 2' }],
+    after: async (page) => {
+      // No clips for anything after this: the next visit has the demo's posts alone.
+      await page.eval("window.__smokeClips = null; sessionStorage.removeItem('courtside-demo-clips'); true");
+    },
+  }] : []),
   {
     // Dec 14, found on the live site: an address with no page left the green loading screen up for good.
     name: 'wrong-link',

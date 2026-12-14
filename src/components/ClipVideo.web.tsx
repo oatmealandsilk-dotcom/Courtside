@@ -21,12 +21,14 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   held?: boolean;
   /** The phone's Android drawing mode; a browser has no such choice. */
   surfaceType?: 'textureView' | 'surfaceView';
-  /** The phone's first-frame signal (a clip card's cover); no clip card plays by itself in a browser. */
+  /** The phone's first-frame signal (a clip card's cover); a browser's card has a player of its own (WebCardClip.web). */
   onFirstFrame?: () => void;
   /** The iPhone's silent card playing on beside the person's own music; a browser's video never stops other sound. */
   yieldsToMusic?: boolean;
   /** The iPhone's card made ahead starting once its first frame is in; a browser plays as soon as it can anyway. */
   startWhenShown?: boolean;
+  /** The iPhone's clip card; a browser's has a player of its own (WebCardClip.web). */
+  card?: boolean;
 }>(function ClipVideo({ uri, poster, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false }, ref) {
   // Plays only on the screen you are looking at, as on a phone: a page pushed
   // over this one, or a tab slid away, holds it until you come back. The

@@ -37,6 +37,7 @@ import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { startPicture } from '@/features/feed/startPicture';
 import { openPost } from '@/features/navigation/openPost';
 import { mapWords } from '@/features/players/mapPeople';
 
@@ -470,7 +471,7 @@ function Hero({ cityName, month, clip, post, author, height, top, playing }: { c
       onPress={() => openPost(post, clip.postId)}
       style={[styles.hero, { height }]}
     >
-      {video ? <ClipVideo uri={video} poster={post?.thumbnailUrl} active={playing} muted fit="cover" /> : <MediaPlaceholder label="Clip" seed={cityName} fill />}
+      {video ? <ClipVideo uri={video} poster={post ? startPicture(post) : undefined} active={playing} muted fit="cover" trimStart={post?.trimStart} trimEnd={post?.trimEnd} /> : <MediaPlaceholder label="Clip" seed={cityName} fill />}
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.32)', 'rgba(0,0,0,0)']} style={[styles.heroTopShade, { height: top + 90 }]} />
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.18)', 'rgba(0,0,0,0.66)']} locations={[0, 0.35, 1]} style={styles.heroShade} />
       <View pointerEvents="none" style={styles.heroWords}>

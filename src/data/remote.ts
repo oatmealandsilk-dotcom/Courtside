@@ -267,6 +267,8 @@ type PostRow = {
   image_url: string | null; video_url: string | null; thumbnail_url: string | null;
   /** A carousel's photos in order, the cover first (migration 159). */
   image_urls?: string[] | null;
+  /** A clip's first kept frame, when its cover is another moment (migration 215). */
+  first_frame_url?: string | null;
   match: Post['match'] | null; session: Post['session'] | null; tags: string[]; tagged_user_ids: string[];
   archived: boolean; views: number; shares: number; created_at: string;
   orientation?: string | null;
@@ -409,7 +411,18 @@ const carouselOf = (row: PostRow): string[] | undefined => {
   return photos.slice(0, CAROUSEL_MAX);
 };
 
-const toPost = (row: PostRow): Post => withRemoved<Post>({
+/**
+ * Whether this server keeps a clip's first frame (migration 215), told by the posts it sends: undefined until one has
+ * come. A guest's post says nothing either way (its empty parts are left out), so only whole rows are asked.
+ */
+let keepsFirstFrame: boolean | undefined;
+
+const toPost = (row: PostRow): Post => {
+  if ('archived' in row) keepsFirstFrame = 'first_frame_url' in row;
+  return postOf(row);
+};
+
+const postOf = (row: PostRow): Post => withRemoved<Post>({
   id: row.id,
   authorId: row.author_id,
   kind: row.kind,
@@ -420,6 +433,7 @@ const toPost = (row: PostRow): Post => withRemoved<Post>({
   imageUrls: carouselOf(row),
   videoUrl: media(row.video_url),
   thumbnailUrl: media(row.thumbnail_url),
+  firstFrameUrl: media(row.first_frame_url),
   orientation: (row.orientation as 'portrait' | 'landscape' | null) ?? undefined,
   trimStart: row.trim_start != null ? Number(row.trim_start) : undefined,
   trimEnd: row.trim_end != null ? Number(row.trim_end) : undefined,
@@ -1832,7 +1846,7 @@ const needs75 = (what: string) => console.warn(`[remote] ${what} needs the messa
 const needs54 = (what: string) => console.warn(`[remote] ${what} needs the group chat update. Open Supabase → SQL Editor → New query, paste the file supabase/migrations/20261001000054_group_chats.sql and press Run. It is safe to run more than once.`);
 
 /** The edits a post can carry, and the migration file that adds each one's column. */
-const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls/;
+const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls|first_frame/;
 const MIGRATION_FOR: Record<string, string> = {
   trim_start: '20260916000002_post_trim.sql', trim_end: '20260916000002_post_trim.sql', muted: '20260916000002_post_trim.sql',
   crop: '20260916000003_post_crop.sql', location: '20260916000004_post_edit.sql',
@@ -1840,6 +1854,7 @@ const MIGRATION_FOR: Record<string, string> = {
   feature_ok: '20260926000028_feature_ok_referrals.sql',
   court_id: '20260930000051_post_court.sql', court_name: '20260930000051_post_court.sql', court_lat: '20260930000051_post_court.sql', court_lng: '20260930000051_post_court.sql',
   image_urls: '20261015000159_post_carousel.sql',
+  first_frame_url: '20261214000215_post_first_frame.sql',
 };
 const missingColumnsNote = (cols: string[]) =>
   `[remote] The posts table has no "${cols.join('", "')}" column yet, so this post was saved without that edit (it still went up). To keep it next time, open Supabase → SQL Editor → New query, paste the file supabase/migrations/${MIGRATION_FOR[cols[0]] ?? '…'} and press Run. It is safe to run more than once.`;
@@ -5099,6 +5114,8 @@ export const remote = {
       // A carousel's photos (migration 159). Before that runs it is dropped
       // like any other edit and the post still goes up with its cover.
       ...(post.imageUrls && post.imageUrls.length > 1 ? { image_urls: post.imageUrls.slice(0, CAROUSEL_MAX) } : {}),
+      // Where its picture starts, when the cover is another moment (migration 215). Before that runs the post goes up without it.
+      ...(post.firstFrameUrl && !isLocalMedia(post.firstFrameUrl) ? { first_frame_url: post.firstFrameUrl } : {}),
     };
     const sending = { ...extras };
     const dropped: string[] = [];
@@ -5138,6 +5155,12 @@ export const remote = {
       if ('image_urls' in sending && /image_urls/.test(error.message)) {
         delete sending.image_urls;
         dropped.push('image_urls');
+        continue;
+      }
+      // The same for its first frame (posts_first_frame_url_size).
+      if ('first_frame_url' in sending && /first_frame_url/.test(error.message)) {
+        delete sending.first_frame_url;
+        dropped.push('first_frame_url');
         continue;
       }
       // A message about one of ours that names no column: send the post bare.
@@ -5412,8 +5435,11 @@ export const remote = {
     if (error) fail('decline follow request')(error);
     return !error;
   },
-  async updatePostThumbnail(postId: ID, thumbnailUrl: string) {
-    const { error } = await need().from('posts').update({ thumbnail_url: thumbnailUrl }).eq('id', postId);
+  /** A post's new cover, and with it what its first frame now is (see newCover). A server without that column keeps the cover. */
+  async updatePostThumbnail(postId: ID, look: Pick<Post, 'thumbnailUrl' | 'firstFrameUrl'>) {
+    const cover = { thumbnail_url: look.thumbnailUrl ?? null };
+    let { error } = await need().from('posts').update(keepsFirstFrame === false ? cover : { ...cover, first_frame_url: look.firstFrameUrl ?? null }).eq('id', postId);
+    if (error && /first_frame_url/.test(error.message)) ({ error } = await need().from('posts').update(cover).eq('id', postId));
     if (error) fail('post thumbnail')(error);
   },
 
@@ -5636,6 +5662,36 @@ async function sendClipStill(base: string, me: ID, clip: string, seconds: number
     return mark;
   })().catch((error) => { console.warn('[remote] clip still not sent', error); return ''; });
   return Promise.race([work, new Promise<string>((resolve) => setTimeout(() => resolve(''), 6_000))]);
+}
+
+/** How long a post waits for its clip's first frame, cut and sent, once everything else of it is up. */
+const FIRST_FRAME_WAIT_MS = 8_000;
+/**
+ * A clip's first kept frame (`at`, in seconds), for a post whose cover is another moment: cut on the phone as a cover is,
+ * the same size, and sent beside it. Never throws, and gives nothing when there is none to point at (a clip that gives no
+ * frame, near the daily limit, a server without the column, a slow line): the post goes up without it, starting on its
+ * cover as before. One that lands after the wait is taken down again, as nothing points at it.
+ */
+export async function uploadFirstFrame(me: ID, clip: string, at: number): Promise<string | undefined> {
+  if (keepsFirstFrame === false) return undefined;
+  let late = false;
+  const work = (async () => {
+    if (!(await roomForSmallCover(me))) return undefined;
+    const frame = (await framesAt(clip, [at], 1080))[0]?.uri;
+    if (!frame || late) return undefined;
+    const picture = await shrinkPhoto(frame);
+    if (late) return undefined;
+    const path = `${me}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-first.jpg`;
+    await uploadWithProgress(path, picture, 'image/jpeg').catch(async () => {
+      if (late) return;
+      const bytes = await (await fetch(picture)).arrayBuffer();
+      const { error } = await need().storage.from('media').upload(path, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: String(YEAR_SECONDS) });
+      if (error && !alreadyStored(error)) throw error;
+    });
+    if (late) { await need().storage.from('media').remove([path]); return undefined; }
+    return need().storage.from('media').getPublicUrl(path).data.publicUrl;
+  })().catch((error) => { console.warn('[remote] first frame not sent', error); return undefined; });
+  return Promise.race([work, new Promise<undefined>((resolve) => setTimeout(() => { late = true; resolve(undefined); }, FIRST_FRAME_WAIT_MS))]);
 }
 
 /**
