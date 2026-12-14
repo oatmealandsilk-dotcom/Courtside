@@ -734,7 +734,8 @@ function withServerSettings(s: AppState, base: string, got: UserState | null): P
  */
 function settingsShown(s: AppState, base: string, got: UserState | null, threads: ReadonlySet<ID> | null): ReturnType<typeof withServerSettings> {
   const next = withServerSettings(s, base, got);
-  return threads ? { ...next, saved: { ...next.saved, questionIds: next.saved.questionIds.filter((id) => threads.has(id)) } } : next;
+  // (Cards are never shown from a load, dropFixtures: told apart here, they would look taken off and be wiped on the server.)
+  return threads ? { ...next, paymentMethods: [], defaultPaymentId: null, saved: { ...next.saved, questionIds: next.saved.questionIds.filter((id) => threads.has(id)) } } : next;
 }
 
 /** Your settings as the server keeps them (remote.saveUserState). A switch an older database lacks is left out, so the rest still saves. */
