@@ -76,7 +76,7 @@ function TabsLayoutBody() {
     const s = typeof params.section === 'string' ? params.section : undefined;
     const topic = typeof params.topic === 'string' ? params.topic : undefined;
     if (pathname !== '/discuss') return;
-    if (DISCUSSIONS_IN_FEED && (s === 'discussions' || (!s && topic))) oldTopic.current = topic ?? 'all';
+    if (DISCUSSIONS_IN_FEED && (s === 'discussions' || (!s && topic))) oldTopic.current = topic || 'all';
     else if (s === 'players' || s === 'discussions') requestSection('/discuss', s);
   });
   useEffect(() => { if (oldTopic.current) openDiscussions(); }, []);
