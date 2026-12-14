@@ -110,7 +110,8 @@ export function evaluateAchievements(user: User): AchievementProgress[] {
     'ach-first-serve': { current: s.sessionsLogged, target: 1, unit: 'sessions' },
     'ach-ten-sessions': { current: s.sessionsLogged, target: 10, unit: 'sessions' },
     'ach-fifty-sessions': { current: s.sessionsLogged, target: 50, unit: 'sessions' },
-    'ach-streak-7': { current: s.currentStreakDays, target: 7, unit: 'days' },
+    // Won once, won for good: judged on the longest streak, as the thirty-day one is. Until it is won, its progress is today's streak.
+    'ach-streak-7': { current: s.longestStreakDays >= 7 ? s.longestStreakDays : s.currentStreakDays, target: 7, unit: 'days' },
     'ach-streak-30': { current: s.longestStreakDays, target: 30, unit: 'days' },
     'ach-first-win': { current: s.matchesWon, target: 1, unit: 'wins' },
     'ach-ten-wins': { current: s.matchesWon, target: 10, unit: 'wins' },
