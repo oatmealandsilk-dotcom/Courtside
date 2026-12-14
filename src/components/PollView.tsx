@@ -6,10 +6,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 import type { Question } from '@/data/types';
-import { useApp } from '@/store/AppContext';
+import { useActions, useMyId } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { useAhead } from '@/lib/useAhead';
 import { CountUp } from '@/components/session/CountUp';
 
 /** How long a number counts and a bar grows: the sessions' numbers' 700ms. */
@@ -37,8 +38,11 @@ const CLOSE_MS = COUNT_MS + 3 * STAGGER_MS;
  */
 export function PollView({ question, compact = false }: { question: Question; compact?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions, currentUserId } = useApp();
-  const poll = question.poll;
+  const actions = useActions();
+  const currentUserId = useMyId();
+  // Your vote is drawn from the tap itself, so the bars start at once; the app's own redraw follows behind (useAhead).
+  const { shown: myVote, send } = useAhead<number | undefined>(question.id, question.poll?.myVote);
+  const poll = withMyVote(question.poll, myVote);
   const voted = poll?.myVote !== undefined;
   // Just took your vote back: the results stay up a moment, falling to 0, before the plain rows return.
   // A layout effect, so the plain rows never flash for a frame before the fall starts.
@@ -70,7 +74,7 @@ export function PollView({ question, compact = false }: { question: Question; co
             accessibilityRole="button"
             accessibilityLabel={voted ? `${option}, ${share} percent${mine ? ', your vote' : ''}` : `Vote for ${option}`}
             disabled={!currentUserId}
-            onPress={(e) => { e.stopPropagation?.(); actions.votePoll(question.id, i); }}
+            onPress={(e) => { e.stopPropagation?.(); send((was) => (was === i ? undefined : i), () => actions.votePoll(question.id, i)); }}
             style={({ pressed }) => [styles.option, compact && styles.optionCompact, pressed && { opacity: PRESS_DIM }]}
           >
             <Bar share={voted ? share : 0} mine={mine} index={i} />
@@ -83,6 +87,15 @@ export function PollView({ question, compact = false }: { question: Question; co
       <Text style={styles.meta}>{total === 1 ? '1 vote' : `${total} votes`}{voted ? ' · tap another to change' : ''}</Text>
     </View>
   );
+}
+
+/** The poll as it will stand once the app has this vote in place of the one it holds now (undefined: none). */
+function withMyVote(poll: Question['poll'], vote: number | undefined): Question['poll'] {
+  if (!poll || poll.myVote === vote) return poll;
+  const counts = [...poll.counts];
+  if (poll.myVote !== undefined) counts[poll.myVote] = Math.max(0, (counts[poll.myVote] ?? 0) - 1);
+  if (vote !== undefined) counts[vote] = (counts[vote] ?? 0) + 1;
+  return { ...poll, counts, myVote: vote };
 }
 
 /** A row's fill: one full-width bar, scaled from its left edge to the share. At 0 (not voted yet) it is not seen. */
