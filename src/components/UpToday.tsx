@@ -15,7 +15,7 @@ import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
 import { notKnownAdult } from '@/features/players/age';
-import { friendUp } from '@/features/players/friendUp';
+import { friendUp, friendUpEnds } from '@/features/players/friendUp';
 import { isOpenToHit, laterUntil, tillLabel } from '@/features/players/openToHit';
 import { isRoughSpot, type LatLng } from '@/features/players/positions';
 import { useOpenClock } from '@/features/players/useOpenClock';
@@ -86,7 +86,7 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
   const { followingIds } = useApp();
   // Every "open until" the row could show, so it looks again the moment the soonest one ends (someone's "till 6pm" goes at 6pm).
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
-  const ends = useMemo(() => [...Object.values(lastSeen).flatMap((row) => (row.userId === me ? [] : [row.openUntil, byId.get(row.userId)?.openToHitUntil])), ...users.flatMap((u) => (u.id !== me && u.openToHitUntil ? [u.openToHitUntil] : []))], [lastSeen, byId, users, me]);
+  const ends = useMemo(() => [...Object.values(lastSeen).flatMap((row) => (row.userId === me ? [] : [row.openUntil, friendUpEnds(row), byId.get(row.userId)?.openToHitUntil])), ...users.flatMap((u) => (u.id !== me && u.openToHitUntil ? [u.openToHitUntil] : []))], [lastSeen, byId, users, me]);
   const now = useOpenClock(ends);
   return useMemo(() => {
     if (!from) return [];
