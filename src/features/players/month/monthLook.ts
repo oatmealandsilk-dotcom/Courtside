@@ -7,15 +7,15 @@ import { useApp } from '@/store/AppContext';
  * Health's "Injuries and limits".
  *
  *  - MONTH_PAGE: your own page, and the pages behind it;
- *  - MONTH_VISITOR: someone else's Tennis profile in the same calm look. Nobody drew that one, so it has a switch of
- *    its own: he can say no to it alone.
+ *  - MONTH_VISITOR: someone else's Tennis profile in the same calm look. Nobody drew that one and he has not been asked
+ *    about it, so it is 'off' until he has seen its picture and said yes: other players' pages stay as they were.
  *
  * Each 'off' | 'admins' | 'everyone'. 'off' is the page as it was before (app/profile-details and
  * components/tennis/PlayerCard, both still there), nothing else changed. Undo: set it to 'off' and ship an update.
  * The page is in components/tennis/month, what it decides in this folder.
  */
 export const MONTH_PAGE: Reach = 'everyone';
-export const MONTH_VISITOR: Reach = 'everyone';
+export const MONTH_VISITOR: Reach = 'off';
 
 const reaches = (reach: Reach, isAdmin: boolean) => reach === 'everyone' || (reach === 'admins' && isAdmin);
 

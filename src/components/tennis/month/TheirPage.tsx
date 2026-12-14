@@ -27,6 +27,14 @@ export function TheirPage({ user }: { user: User }) {
   const p = user.profile;
   const gear = p.gear ?? {};
   const play = playingFor(p);
+  const logged = user.stats.sessionsLogged;
+  // How they play, said in a few words rather than filled in like a form.
+  const about = [
+    `${p.handedness === 'right' ? 'Right-handed' : 'Left-handed'}, ${p.backhand === 'one-handed' ? 'one-handed' : 'two-handed'} backhand`,
+    play ? yearsWords(play) : '',
+    // How often, as they said; while they never did, how many sessions they have logged (as their card).
+    [week && week.value > 0 ? `On court ${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week` : logged ? `${logged} ${logged === 1 ? 'session' : 'sessions'}` : '', p.fitnessLevel ? `${fitnessLabel[p.fitnessLevel]} fitness` : ''].filter(Boolean).join(' · '),
+  ].filter(Boolean);
   const goals = [...p.goals].sort((a, b) => Number(a.done) - Number(b.done));
   const won = evaluateAchievements(user).filter((a) => a.unlocked);
   return (
@@ -34,16 +42,15 @@ export function TheirPage({ user }: { user: User }) {
       <MeRow user={user} mine={false} tones={tones} />
       {numbers.length ? <><Hairline style={{ marginTop: 15 }} /><NumbersLine numbers={numbers} /><Hairline /></> : <Hairline style={{ marginTop: 15 }} />}
       <Part first>
-        <FactRow name="Plays" value={p.handedness === 'right' ? 'Right-handed' : 'Left-handed'} />
-        <FactRow name="Backhand" value={p.backhand === 'one-handed' ? 'One-handed' : 'Two-handed'} />
-        {week && week.value > 0 ? <FactRow name="On court" value={`${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week`} /> : null}
-        {play ? <FactRow name="Experience" value={yearsWords(play).replace(/^Playing /, '')} /> : null}
-        {p.fitnessLevel ? <FactRow name="Fitness" value={fitnessLabel[p.fitnessLevel]} /> : null}
+        <View accessible style={styles.about}>
+          {about.map((line) => <Text key={line} maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>)}
+        </View>
       </Part>
       <Part title="Tournaments">{upcoming(user).map((t) => <TournamentRow key={t.id} t={t} />)}</Part>
       <Part title="Goals">{goals.map((g) => <WordRow key={g.id} title={g.label} sub={goalSub(g)} quiet={g.done} />)}</Part>
       <Part title="Gear">{gearRows(gear)}</Part>
-      <Part title="Achievements">{won.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.won}>{won.map((a) => a.achievement.name).join(' · ')}</Text> : null}</Part>
+      {/* Each with what earned it. The words are written to their owner ("your first session"): here they are about someone else. */}
+      <Part title="Achievements">{won.map(({ achievement: a }) => <WordRow key={a.id} title={a.name} sub={a.description.replace(/\byour\b/g, 'their').replace(/\.$/, '')} />)}</Part>
     </View>
   );
 }
@@ -73,6 +80,6 @@ function gearRows(g: NonNullable<User['profile']['gear']>) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  // The names alone: what each was for is said to its owner ("Logged your first session").
-  won: { ...typography.body, lineHeight: 23, color: colors.text, paddingVertical: 8 },
+  about: { paddingVertical: 12, gap: 2 },
+  line: { ...typography.body, lineHeight: 22, color: colors.text },
 });
