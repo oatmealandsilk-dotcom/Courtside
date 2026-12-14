@@ -1,11 +1,11 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBelowBanner } from '@/features/messages/bannerSpace';
@@ -14,7 +14,28 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { goHome } from '@/lib/goBack';
 import { cancelUpload, offersTrim, useUploads, type UploadJob } from '@/lib/uploads';
+import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
+
+/**
+ * A post that failed and is waiting for its Try again. Its strip stays up on the two pages you look for a post on, Feed
+ * and your own profile, and is back each time one of them opens. Anywhere else it goes by itself after a while, as any
+ * failed strip does: up there it sits over Back, Share and Community's buttons.
+ */
+const LOOKED_FOR = new Set(['/', '/profile']);
+/** Long enough to read it and tap, as the trim's is (finishUpload). */
+const READ_MS = 12_000;
+/** Follows the page and the clock only while a post is waiting, so the strip is not drawn again at every page the rest of the time. */
+function Waiting({ onChange, onOpen }: { onChange: (up: boolean) => void; onOpen: () => void }) {
+  const path = usePathname();
+  const here = LOOKED_FOR.has(path);
+  const [read, setRead] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setRead(true), READ_MS); return () => clearTimeout(t); }, []);
+  useEffect(() => { onChange(here || !read); }, [here, read, onChange]);
+  useEffect(() => { if (here) onOpen(); }, [path, here, onOpen]);
+  useEffect(() => () => onChange(true), [onChange]);
+  return null;
+}
 
 /**
  * Instagram's posting strip: slides in across the top while a post goes up,
@@ -25,12 +46,18 @@ export function UploadBar() {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const jobs = useUploads();
+  const actions = useActions();
+  // Whether one waiting to be tried again is up just now (Waiting).
+  const [up, setUp] = useState(true);
+  const waiting = jobs.filter((j) => j.state === 'failed' && !!j.retry).pop()?.id;
   // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows.
-  const job = jobs.filter((j) => !j.aside || j.state === 'failed').pop();
+  const job = jobs.filter((j) => (j.state === 'failed' ? up || !j.retry : !j.aside)).pop();
   // The strip stays mounted for the exit animation after the job is gone.
   const [shown, setShown] = useState<UploadJob | null>(null);
   // The strip's place, kept on the animation thread so a swipe never waits on the busy JS thread.
   const slide = useSharedValue(-110);
+  // Clear of the top of the screen: further up for one with Try again hanging under it.
+  const upFor = (j?: UploadJob | null) => (j?.retry ? -(insets.top + 130) : -110);
   // A message banner on the same strip: the posting strip sits just under it, never hidden behind it.
   const below = useBelowBanner(spacing.xs);
   const underBanner = useSharedValue(below);
@@ -46,14 +73,17 @@ export function UploadBar() {
   // lands or fails, so the end is never missed.
   const [away, setAway] = useState<string | null>(null);
   const awayKey = job ? `${job.id}:${job.state}` : null;
+  // One waiting to be tried again is only moved out of the way: it is back when Feed or your profile opens, and its × lets it go.
   const putAway = () => setAway(awayRef.current);
+  const bringBack = useCallback(() => setAway((was) => (was ? 'back' : was)), []);
+  const off = upFor(shown);
   const swipe = Gesture.Pan()
     .activeOffsetY(-6)
     .failOffsetX([-14, 14])
     .onUpdate((e) => { if (e.translationY < 0) slide.value = e.translationY; })
     .onEnd((e) => {
       if (e.translationY < -24 || e.velocityY < -500) {
-        slide.value = withTiming(-110, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
+        slide.value = withTiming(off, { duration: 180, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(putAway)(); });
       } else {
         slide.value = withTiming(0, { duration: 220, easing: REasing.out(REasing.cubic) });
       }
@@ -70,12 +100,14 @@ export function UploadBar() {
     if (job && awayKey === away) return;
     if (job) {
       if (!shown || away) { setAway(null); }
-      if (!shown || away) { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); slide.value = withTiming(0, { duration: 340, easing: REasing.out(REasing.cubic) }); }
+      // Going up again (or the next post, over one that failed and is still waiting): counted from the start.
+      else if (shown.state === 'failed' && job.state === 'uploading') { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); }
+      if (!shown || away) { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); slide.value = upFor(job); slide.value = withTiming(0, { duration: 340, easing: REasing.out(REasing.cubic) }); }
       setShown(job);
       target.current = job.state === 'uploading' ? job.fraction : 1;
       if (job.state !== 'uploading') Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 3 }).start();
     } else if (shown) {
-      slide.value = withTiming(-110, { duration: 240, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(hide)(); });
+      slide.value = withTiming(upFor(shown), { duration: 240, easing: REasing.in(REasing.cubic) }, (finished) => { if (finished) runOnJS(hide)(); });
     }
   }, [job, shown, slide, fill, pop, away, awayKey]);
   // The number eases toward the latest report and keeps creeping a touch
@@ -101,13 +133,18 @@ export function UploadBar() {
     return () => clearInterval(tick);
   }, [shown, fill]);
 
-  if (!shown || (job && awayKey === away)) return null;
+  const watch = waiting ? <Waiting key={waiting} onChange={setUp} onOpen={bringBack} /> : null;
+  if (!shown || (job && awayKey === away)) return <>{watch}</>;
   const pct = Math.round(displayed * 100);
   const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : `Posting… ${pct}%`;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
   const trimOffer = shown.state === 'failed' && offersTrim(shown.reason);
+  // A post that failed on its way, still held as it was shared (the store's retryPost).
+  const retryOffer = shown.state === 'failed' && !!shown.retry;
   const trim = () => { cancelUpload(shown.id); router.push('/compose?trim=1'); };
   return (
+    <>
+    {watch}
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
       <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? (DISCOVER_FEED ? 'See your post' : 'See it at the top of your feed') : title} disabled={shown.state !== 'done'} onPress={() => { goHome(); revealPost(shown.id); }} style={styles.card}>
@@ -131,8 +168,21 @@ export function UploadBar() {
           <Text style={styles.trimLabel}>Trim to under a minute</Text>
         </Pressable>
       ) : null}
+      {/* Kept as it was shared (the photo, the words, who was tagged): sent again with one tap, or let go. */}
+      {retryOffer ? (
+        <View style={styles.again}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => actions.retryPost(shown.id)} hitSlop={6} style={({ pressed }) => [styles.trim, styles.inRow, pressed && { opacity: PRESS_DIM }]}>
+            <Ionicons name="refresh" size={16} color={colors.brandInk} />
+            <Text style={styles.trimLabel}>Try again</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => cancelUpload(shown.id)} hitSlop={6} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+            <Ionicons name="close" size={18} color={colors.text} />
+          </Pressable>
+        </View>
+      ) : null}
     </Reanimated.View>
     </GestureDetector>
+    </>
   );
 }
 
@@ -148,5 +198,8 @@ const styleDefinitions = StyleSheet.create({
   track: { height: 3, backgroundColor: colors.surfaceAlt },
   fill: { height: 3, width: '100%', transformOrigin: 'left', backgroundColor: colors.brand },
   trim: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  again: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
+  inRow: { marginTop: 0 },
+  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   trimLabel: { ...typography.smallStrong, color: colors.brandInk },
 });

@@ -40,7 +40,10 @@ export interface FeedGroupsState {
   feedGroups: FeedGroup[];
   /** Groups you asked to join that have not said yes yet. */
   feedGroupsAsked: { id: ID; name: string; look?: GroupLook }[];
-  /** Null until first read; false on a database without groups yet (before migration 67). */
+  /**
+   * Null until first read; false when they could not be read and never have been this time: no connection, in
+   * practice (a database from before migration 67 says the same). "Your groups didn't load", with Try again, is true of both.
+   */
   feedGroupsOn: boolean | null;
   /**
    * Whether a group's look (colour, emoji, photo) can be saved: migration 73
@@ -79,17 +82,17 @@ export interface FeedGroupsActions {
    * once this returns.
    */
   createFeedGroup: (input: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => Promise<ID>;
-  /** Find groups (migration 70): groups shown there, near you first. Null when they could not be read. */
+  /** Find groups (migration 70): groups shown there, near you first. Null when they could not be read (no connection, in practice). */
   discoverFeedGroups: (q: string) => Promise<DiscoverGroup[] | null>;
   /** What an invite link shows. Null when there is no such group; throws when it could not be asked. */
   feedGroupCard: (id: ID) => Promise<FeedGroupCard | null>;
   /** Joins an open group or asks to join one. Throws a plain sentence when it cannot. */
   joinFeedGroup: (id: ID) => Promise<'joined' | 'requested' | 'already'>;
-  /** Leaves a group, or takes back a request. */
+  /** Leaves a group, or takes back a request. Gone from the list at once; back where it was, throwing a plain sentence, when it didn't go through. */
   leaveFeedGroup: (id: ID) => Promise<void>;
   /** An admin's yes or no to someone asking. Throws a plain sentence when it cannot. */
   answerFeedGroupRequest: (id: ID, who: ID, accept: boolean) => Promise<void>;
-  /** An admin takes someone out. */
+  /** An admin takes someone out. Back on the list, throwing a plain sentence, when it didn't go through. */
   removeFeedGroupMember: (id: ID, who: ID) => Promise<void>;
   /** An admin changes the name, description, open / ask first, whether it shows in Find groups, or its look. */
   updateFeedGroup: (id: ID, patch: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => Promise<void>;
@@ -315,17 +318,42 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   const leaveFeedGroup = useCallback(async (id: ID) => {
     const you = me();
     if (!you) return;
+    const was = stateRef.current;
+    const at = was.feedGroups.findIndex((g) => g.id === id);
+    const group = was.feedGroups[at];
+    const asked = was.feedGroupsAsked.find((a) => a.id === id);
+    const itsPosts = was.posts.filter((p) => p.groupId === id && p.authorId !== you);
     // Gone from the row at once; the server's answer follows.
     // Its posts go too (other than your own): they are only for its members.
-    setState((prev) => ({
+    const without = (prev: S): S => ({
       ...prev,
       feedGroups: prev.feedGroups.filter((g) => g.id !== id),
       feedGroupsAsked: prev.feedGroupsAsked.filter((a) => a.id !== id),
       posts: prev.posts.filter((p) => p.groupId !== id || p.authorId === you),
-    }));
+    });
+    setState(without);
     if (!live(you)) return;
-    await run(() => remote.leaveFeedGroup(id));
-  }, [setState, live, run]); // eslint-disable-line react-hooks/exhaustive-deps
+    try {
+      await run(() => remote.leaveFeedGroup(id));
+    } catch (e) {
+      // It didn't go through: you are still in it (or still asking), so it goes back where it was. The error is the caller's to show.
+      setState((prev) => {
+        if (prev.currentUserId !== you) return prev;
+        const feedGroups = [...prev.feedGroups];
+        if (group && !feedGroups.some((g) => g.id === id)) feedGroups.splice(Math.min(at, feedGroups.length), 0, group);
+        const have = new Set(prev.posts.map((p) => p.id));
+        return {
+          ...prev,
+          feedGroups,
+          feedGroupsAsked: asked && !prev.feedGroupsAsked.some((a) => a.id === id) ? [...prev.feedGroupsAsked, asked] : prev.feedGroupsAsked,
+          posts: [...prev.posts, ...itsPosts.filter((p) => !have.has(p.id))],
+        };
+      });
+      // Only its answer may have been lost: what the server says now settles it, and its posts go if you are out after all.
+      void reload().then(() => setState((prev) => (prev.currentUserId === you && group && !prev.feedGroups.some((g) => g.id === id) ? without(prev) : prev))).catch(() => undefined);
+      throw e;
+    }
+  }, [stateRef, setState, live, run, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const answerFeedGroupRequest = useCallback(async (id: ID, who: ID, accept: boolean) => {
     const you = me();
@@ -340,10 +368,20 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   const removeFeedGroupMember = useCallback(async (id: ID, who: ID) => {
     const you = me();
     if (!you) return;
+    const members = stateRef.current.feedGroups.find((g) => g.id === id)?.members ?? [];
+    const at = members.findIndex((m) => m.id === who);
+    const member = members[at];
     patchGroup(id, (g) => ({ ...g, members: g.members.filter((m) => m.id !== who) }));
     if (!live(you)) return;
-    await run(() => remote.removeFeedGroupMember(id, who));
-  }, [live, run]); // eslint-disable-line react-hooks/exhaustive-deps
+    try {
+      await run(() => remote.removeFeedGroupMember(id, who));
+    } catch (e) {
+      // Still in the group: back on the list where they were, never looking removed when they aren't. Then what the server says.
+      if (member && me() === you) patchGroup(id, (g) => (g.members.some((m) => m.id === who) ? g : { ...g, members: [...g.members.slice(0, at), member, ...g.members.slice(at)] }));
+      void reload().catch(() => undefined);
+      throw e;
+    }
+  }, [stateRef, live, run, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateFeedGroup = useCallback(async (id: ID, patch: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => {
     const you = me();
