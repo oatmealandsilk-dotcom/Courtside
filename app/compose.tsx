@@ -1020,7 +1020,9 @@ function Compose() {
   const keepPrivate = () => {
     const go = () => { liveLogged(); slideAway(); };
     if (!added) { go(); return; }
-    confirm({ title: 'Discard post?', message: autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
+    // What is lost is said first: "Keep private" reads as keeping the photo too, privately (sweep, Dec 14).
+    const lost = media ? (media.kind === 'video' ? 'Your clip won’t be kept.' : 'Your photo won’t be kept.') : 'Your words won’t be kept.';
+    confirm({ title: 'Discard post?', message: `${lost} ${autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
   };
   const hideIt = () => {
     // From Finish: the live session thrown away, asked first (a tracker's copy of it stays waiting, as it was).
