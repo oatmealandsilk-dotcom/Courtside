@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import type { ShareKind } from '@/data/types';
+import { EmptyState } from '@/components/ui';
 import { SharedPage } from '@/features/share/SharedPage';
 import { useApp } from '@/store/AppContext';
 import { colors } from '@/theme';
@@ -32,6 +33,22 @@ export function publicRoute(kind: ShareKind, Screen: React.ComponentType): React
 
 const Waiting = () => <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><CourtSpinner size={32} /></View>;
 
+/** It could not be asked for (offline): said as that, with a way to ask again, never as something locked or gone. */
+const Failed = ({ what, onRetry }: { what: string; onRetry: () => void }) => <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}><EmptyState icon="cloud-offline-outline" title={`Couldn’t load this ${what}`} body="Check your connection and try again." action={{ label: 'Try again', onPress: onRetry }} /></View>;
+
+/** Asks for the thing once, and again on `retry`: 'asking', then 'answered' (here, or not for a guest) or 'failed' (no answer). */
+function useLook(id: string, load: (id: string) => Promise<unknown>): { look: 'asking' | 'answered' | 'failed'; retry: () => void } {
+  const [look, setLook] = useState<'asking' | 'answered' | 'failed'>('asking');
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLook('asking');
+    void load(id).then(() => 'answered' as const, () => 'failed' as const).then((got) => { if (live) setLook(got); });
+    return () => { live = false; };
+  }, [id, load, tries]);
+  return { look, retry: () => setTries((n) => n + 1) };
+}
+
 /**
  * A thread for a guest: the real thread page when it is one a guest may read
  * (guest_thread, migration 164), else the shared link's calm locked card,
@@ -39,11 +56,9 @@ const Waiting = () => <View style={{ flex: 1, alignItems: 'center', justifyConte
  */
 function GuestThread({ id, Screen }: { id: string; Screen: React.ComponentType }) {
   const { questions, actions } = useApp();
-  const [looked, setLooked] = useState(false);
-  const loadThread = actions.loadThread;
-  useEffect(() => { let live = true; setLooked(false); void loadThread(id).finally(() => { if (live) setLooked(true); }); return () => { live = false; }; }, [id, loadThread]);
+  const { look, retry } = useLook(id, actions.loadThread);
   if (questions.some((q) => q.id === id)) return <Screen />;
-  return looked ? <SharedPage kind="question" id={id} /> : <Waiting />;
+  return look === 'failed' ? <Failed what="thread" onRetry={retry} /> : look === 'answered' ? <SharedPage kind="question" id={id} /> : <Waiting />;
 }
 
 /**
@@ -53,9 +68,7 @@ function GuestThread({ id, Screen }: { id: string; Screen: React.ComponentType }
  */
 function GuestPost({ id, Screen }: { id: string; Screen: React.ComponentType }) {
   const { posts, actions } = useApp();
-  const [looked, setLooked] = useState(false);
-  const loadPost = actions.loadPost;
-  useEffect(() => { let live = true; setLooked(false); void Promise.resolve(loadPost(id)).catch(() => false).finally(() => { if (live) setLooked(true); }); return () => { live = false; }; }, [id, loadPost]);
+  const { look, retry } = useLook(id, actions.loadPost);
   if (posts.some((p) => p.id === id)) return <Screen />;
-  return looked ? <SharedPage kind="post" id={id} /> : <Waiting />;
+  return look === 'failed' ? <Failed what="post" onRetry={retry} /> : look === 'answered' ? <SharedPage kind="post" id={id} /> : <Waiting />;
 }

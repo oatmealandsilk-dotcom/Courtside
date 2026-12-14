@@ -33,14 +33,14 @@ export default function Likes() {
   const tagged = params.set === 'tagged' || played;
   const { users, posts, stories, currentUserId, followingIds, blockedIds, ready, actions } = useApp();
   // Opened from a link before the app has the post: fetch it, and only then decide it is gone.
-  const [looked, setLooked] = useState(false);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   const [search, setSearch] = useState('');
   const isHit = params.kind === 'hit';
   const item = isHit ? stories.find((s) => s.id === params.id) : posts.find((p) => p.id === params.id);
   useEffect(() => {
-    if (!ready || item || looked || !params.id) { if (ready && !params.id) setLooked(true); return; }
-    if (isHit) { setLooked(true); return; }
-    void actions.loadPost(params.id).finally(() => setLooked(true));
+    if (!ready || item || looked || !params.id) { if (ready && !params.id) setLooked('gone'); return; }
+    if (isHit) { setLooked('gone'); return; }
+    void actions.loadPost(params.id).then(() => setLooked('gone'), () => setLooked('failed'));
   }, [ready, item, looked, params.id, isHit, actions]);
 
   // Who leads is decided once, when the screen opens: a row tapped to Follow stays where it is,
@@ -67,6 +67,8 @@ export default function Likes() {
     <Screen title={played ? 'Who played' : tagged ? 'Tagged' : 'Likes'} compactTitle onBack={() => goBack()}>
       {!item && !looked ? (
         <PeopleSkeleton />
+      ) : !item && looked === 'failed' ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
       ) : !item ? (
         <EmptyState icon="lock-closed-outline" title="This post isn't available" body="It was deleted, or it's from a private account you don't follow." />
       ) : (

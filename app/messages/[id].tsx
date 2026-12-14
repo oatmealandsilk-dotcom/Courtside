@@ -918,7 +918,7 @@ export default function Thread() {
     },
     openPhoto: (m, index, rects) => { Keyboard.dismiss(); setViewing({ message: m, index, rects }); },
     // Asked once each while the app is open: one gone for good is not asked about on every draw.
-    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId); },
+    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId).catch(() => { askedPosts.delete(postId); }); },
     send,
     sendVoice: sendVoiceNote,
     recording: setRecording,

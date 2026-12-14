@@ -32,11 +32,12 @@ function PostDetail() {
   const post = posts.find((p) => p.id === id);
   // The reel's clips, fixed once (a like or a page arriving never reshuffles them): reel.tsx's `of` rule.
   const reelIds = useRef<{ id: string; ids: string[] } | null>(null);
-  const [looked, setLooked] = useState(false);
+  // 'gone' only when the server says it is not there for you; 'failed' when it could not be asked (offline), with Try again.
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
 
   useEffect(() => {
     if (!ready || post || looked || !id) return;
-    void Promise.resolve(actions.loadPost(String(id))).catch(() => undefined).finally(() => setLooked(true));
+    void actions.loadPost(String(id)).then(() => setLooked('gone'), () => setLooked('failed'));
   }, [ready, post, looked, id, actions]);
 
   // An archived post is only ever yours to see, and it opens among your archived
@@ -46,7 +47,8 @@ function PostDetail() {
   if (!post || (post.archived && !archivedMine)) {
     return (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
-        {looked || post ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
+        {looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
+          : looked || post ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
       </Screen>
     );
   }
