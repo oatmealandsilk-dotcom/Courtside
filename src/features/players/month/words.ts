@@ -121,11 +121,11 @@ export function tournamentValue(next: TournamentEntry | undefined, now = new Dat
   return { text: `${tournamentName(next.name)}, ${when}`, short: `${when[0].toUpperCase()}${when.slice(1)}` };
 }
 
-/** About how wide words are in the phone's own font, a little over rather than under: known before anything is drawn, so a row is right on its first frame. */
+/** About how wide words are in the phone's own font at a row's size, a touch over rather than under: known before anything is drawn, so a row is right on its first frame. */
 export function roughWidth(text: string, size: number): number {
   let em = 0;
-  for (const c of text) em += /[ilj.,'’:;|!]/.test(c) ? 0.27 : /[ftrI\- ]/.test(c) ? 0.36 : /[mwMW]/.test(c) ? 0.88 : /[A-Z]/.test(c) ? 0.69 : /\d/.test(c) ? 0.63 : 0.56;
-  return em * size;
+  for (const c of text) em += /[iljI.,'’:;|! ]/.test(c) ? 0.23 : /[ftr-]/.test(c) ? 0.33 : /[mwMW]/.test(c) ? 0.86 : /[A-Z]/.test(c) ? 0.67 : /\d/.test(c) ? 0.6 : 0.54;
+  return em * size * 1.07;
 }
 
 export function goalsValue(goals: PlayerGoal[]): string {
