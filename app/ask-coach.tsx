@@ -11,7 +11,7 @@ import { MediaPicker, type PickedMedia } from '@/components/MediaPicker';
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { clearUnsentCoachQuestion, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -59,7 +59,7 @@ export default function AskCoach() {
   const origin = typeof from === 'string' ? from.split(',').map(Number) : null;
   const hero = !!origin && origin.length === 4 && origin.every((n) => Number.isFinite(n) && n >= 0) && origin[2] > 0 && origin[3] > 0;
   const web = Platform.OS === 'web';
-  // A question that didn't post comes back already typed (its toast's "Ask again").
+  // A question that didn't post comes back already typed (its toast's "Ask again"), and so does one left half-written.
   const [unsent] = useState(() => peekUnsentCoachQuestion(currentUserId));
   // Cleared only once shown here, and only this account's (another account's stays for its writer).
   useEffect(() => { if (unsent) clearUnsentCoachQuestion(currentUserId); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -205,6 +205,21 @@ export default function AskCoach() {
   const arrowOff = useAnimatedStyle(() => ({ opacity: 1 - ready.value }));
   // A quick second tap would post it twice.
   const sent = useRef(false);
+  // Left before posting, however it was left (the arrow, Android's Back, a browser's own Back): the words are kept for
+  // whoever wrote them, and are there when Ask a coach opens again. Not after a post, which keeps its own if it fails.
+  const gone = useRef(false);
+  const writer = useRef(currentUserId);
+  if (!writer.current) writer.current = currentUserId;
+  const words = useRef({ title, body, specialty });
+  words.current = { title, body, specialty };
+  const keepWords = useRef(() => {
+    const now = words.current;
+    if (writer.current && (now.title.trim() || now.body.trim())) keepUnsentCoachQuestion(now, writer.current);
+  }).current;
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; if (!sent.current) keepWords(); };
+  }, [keepWords]);
   const submit = () => {
     if (!canSubmit || sent.current) return;
     sent.current = true;
@@ -213,6 +228,8 @@ export default function AskCoach() {
     void actions.wordsRefused([title, body]).then((refused) => {
       if (refused) {
         sent.current = false;
+        // Left while this was being asked: the words wait for Ask a coach to open again.
+        if (gone.current) keepWords();
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
@@ -222,7 +239,8 @@ export default function AskCoach() {
       const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label });
       // The success tick a post gives, as the page hands over to the question.
       haptics.reward();
-      router.replace(`/coach-question/${id}`);
+      // Left while the words were being looked at: it posts, and the page you went to stays.
+      if (!gone.current) router.replace(`/coach-question/${id}`);
     });
   };
   const watching = coaches.length;
