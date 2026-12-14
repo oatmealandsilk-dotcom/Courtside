@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, typography } from '@/theme';
+import { inputCorner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
 
 interface Props {
@@ -95,7 +96,8 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.pill,
+    // Community's search corner, not a pill of its own.
+    borderRadius: inputCorner(radius.pill),
     paddingLeft: 42,
     paddingRight: 40,
     // At least the box's 46, with room to spare around the line: an iPhone centres the words in it.
