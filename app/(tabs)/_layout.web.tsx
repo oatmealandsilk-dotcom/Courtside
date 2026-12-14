@@ -216,7 +216,9 @@ function TabsLayoutBody() {
   // A guest reads the tabs (guest mode, Oct 17); only the phone app sends signed-out to sign-in.
   if (ready && !currentUserId && !isGuest) return <Redirect href="/sign-in" />;
   return (
-    <SwipeSurface slideRef={slide} onSwipe={swipe} onProgress={lensProgress} onRest={lensRest} onCommit={direction => {
+    // (On from the map, a slow drag turns the page once it is half way, as it did when Discussions was the next page there:
+    // everywhere else a little over a quarter does.)
+    <SwipeSurface slideRef={slide} commitAt={DISCUSSIONS_IN_FEED && pathname === '/discuss' ? 0.5 : undefined} onSwipe={swipe} onProgress={lensProgress} onRest={lensRest} onCommit={direction => {
       lensSettling.current = true;
       const next = destination(direction);
       if (next) setPendingTab(next.pathname);
