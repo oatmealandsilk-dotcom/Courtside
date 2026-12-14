@@ -9,7 +9,7 @@ import { mapMarkers, playerPinReach } from '@/components/map/pinList';
 import { CALM_LIT, CARD_LIVE, type AliveLook } from '@/features/community/headingTweaks';
 import { demotedPosts } from '@/features/feed/demoted';
 import { courtGlows, nearestKey, useLightUpCourts, type CourtGlow } from '@/features/places/lightUp';
-import { PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, playedDays, playedTodayKey, todayStart, type PlayedDay } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, playedDays, playedTodayKey, todayStart, yesterdayStart, type PlayedDay } from '@/features/places/playedToday';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
 
@@ -18,9 +18,9 @@ import { useApp } from '@/store/AppContext';
  * The card draws, at its own zoom, what the full map draws there (pinList's own list, the full map's own pins), with
  * these differences, all so that it shows less, never more:
  *  - never you: no pin of yours, a court is never lit (nor said "You're here") by you being at it, your own open hits are
- *    left off (no "Hit 6pm" or flag of yours) and a court played today (or yesterday) only by you does not glow, nor does
- *    yours today brighten one someone else played on yesterday (onlyYoursToday): the card is kept as a picture on this
- *    phone (cardShot) and shows your town, never your spot in it;
+ *    left off (no "Hit 6pm" or flag of yours) and a court played today (or yesterday) only by you does not glow, nor, where
+ *    the app can tell, does yours today brighten one someone else played on yesterday (onlyYoursToday): the card is kept
+ *    as a picture on this phone (cardShot) and shows your town, never your spot in it;
  *  - nothing on top of another: friends' pins (face and name) first, then the liveliest lit courts, then courts with an
  *    open hit, then flags, then (C) courts played this week; one whose tile, faces or words would land on one already
  *    drawn, on a friend's pin, or under Up to hit is left to the full map;
@@ -104,19 +104,23 @@ function useAsk(key: string, on: boolean, load: (ids: string[]) => Promise<void>
 
 /**
  * PLAYED_YESTERDAY: an answer covers both days and has one time for a court, its latest. With you and someone else both
- * behind it, that time may be yours, and the card is never about you: when the latest there the app knows of is yours, from
- * today, and it knows of nobody else's from today, the court is gold for theirs, from yesterday. Not known: as the answer says.
+ * behind it, that time may be yours, and the card is never about you: when the app has all that the answer counted there,
+ * the latest of it is yours, from today, and nobody else's is from today, the court is gold for theirs, from yesterday.
+ * Anything counted that the app has not got: as the answer says. An open hit leaves the app's list an hour after it starts
+ * (remote.fetchHits), so a court where you joined someone's hit this morning and then posted would else read as yesterday's.
  */
 function onlyYoursToday(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], users: User[]): boolean {
   if (!r.authorIds.includes(me)) return false;
-  const from = todayStart().getTime();
+  const latest = Date.parse(r.lastAt);
+  const from = yesterdayStart().getTime();
   const down = demotedPosts();
-  const there = [
-    ...posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })),
-    ...hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })),
-  ].filter((x) => x.at >= from && r.authorIds.includes(x.by));
-  // Yours and the answer's are the same moment (a second to spare for how each is written down).
-  return there.every((x) => x.by === me) && there.some((x) => x.at >= Date.parse(r.lastAt) - 1000);
+  // What the answer counted, as far as the app has it (a second to spare for how each time is written down).
+  const counted = (x: { by: ID; at: number }) => x.at >= from && x.at <= latest + 1000 && r.authorIds.includes(x.by);
+  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
+  const played = hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })).filter(counted);
+  if (posted.length < r.posts || played.length < r.hits) return false;
+  const today = [...posted, ...played].filter((x) => x.at >= todayStart().getTime());
+  return today.every((x) => x.by === me) && today.some((x) => x.at >= latest - 1000);
 }
 
 /**
