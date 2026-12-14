@@ -216,11 +216,14 @@ export default function CoachQuestionDetail() {
 
         <View style={styles.statusRow}>
           <Reanimated.View key={question.resolved ? 'answered' : 'open'} entering={FADE} style={styles.statusRow}>
-          <Ionicons
-            name={question.resolved ? 'checkmark-circle' : 'time-outline'}
-            size={16}
-            color={question.resolved ? colors.success : colors.textMuted}
-          />
+          {/* The tick once answered, the clock only while no coach has replied; "2 coach replies" needs neither. */}
+          {question.resolved || (!replies.length && !hiddenReplies.length) ? (
+            <Ionicons
+              name={question.resolved ? 'checkmark-circle' : 'time-outline'}
+              size={16}
+              color={question.resolved ? colors.success : colors.textMuted}
+            />
+          ) : null}
           <Text style={styles.meta}>
             {question.resolved
               ? 'Answered'
@@ -356,7 +359,7 @@ export default function CoachQuestionDetail() {
           style={styles.applyPrompt}
         >
           <Ionicons name="ribbon-outline" size={19} color={colors.brand} />
-          <Text style={styles.applyText}>Coach yourself? Apply to answer questions like this.</Text>
+          <Text style={styles.applyText}>Are you a coach? Apply to answer questions like this.</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       )}
