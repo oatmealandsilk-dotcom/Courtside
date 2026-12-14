@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { show as showToast } from '@/lib/toast';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -132,9 +132,9 @@ function UserProfile() {
 
   // The grid you open on is built with the page; the other three once it has slid in (useArrived),
   // off screen beside it, so nothing shows filling in. Each stays built once it has been.
-  // That wait is the quicker press feel's (pressV2: admins first): a swipe to another grid right as
-  // the page lands could find it still filling in, so everyone else gets all four with the page.
-  const quick = usePressV2();
+  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait for: there it was
+  // only 0.7 s of three empty grids, so all four come with the page, as before.
+  const quick = usePressV2() && Platform.OS !== 'web';
   // Taps answering sooner (pressV2's TAP_FAST, admins first): Message, below.
   const tapFast = useTapFast();
   const arrived = useArrived(quick);

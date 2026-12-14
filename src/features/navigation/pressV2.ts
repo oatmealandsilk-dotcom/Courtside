@@ -8,7 +8,8 @@ import { makeMutable } from 'react-native-reanimated';
  * taking taps the moment the finger lifts (SectionPager), a bar tap that no longer redraws both
  * tabs whole (tabFocus) with Community's out-of-sight switch back as background work (discuss),
  * and the heavier pages drawing their lower parts once they have slid in (court page, a player's
- * other grids, Your sessions) with Message asked ahead on a player's or coach's page.
+ * other grids, Your sessions; not on the website, which has no slide to wait for) with Message
+ * asked ahead on a player's or coach's page.
  *
  * None of it could be tried on an iPhone before it shipped, and web checks have missed iPhone
  * breakage before, so admins (@oatmealandsilk, @mrdinosaur62) had it first. Everyone has it since
