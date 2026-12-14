@@ -28,7 +28,7 @@ const ASK: [RegExp, string][] = [
   [/^\/(likes|who-played|follows)$/, 'see who liked and played'],
   [/^\/session-stats$/, 'see session stats'],
   [/^\/user\//, 'see player profiles'],
-  [/^\/(ai-coach|coach-question|coach-request)(\/|$)/, 'ask a coach'],
+  [/^\/(ai-coach|coach-questions?|coach-request)(\/|$)/, 'ask a coach'],
   [/^\/(find-groups|groups|group-form|group-invite)$/, 'join groups'],
   [/^\/post-menu$/, 'save or report this'],
 ];

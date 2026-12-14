@@ -89,6 +89,7 @@ import { opensAtFor } from '@/features/hits/audience';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { COACHES_FIRST } from '@/features/coaching/coachesFirst/switch';
 import { forgetPushToken, registerForPush } from '@/features/push/push';
 import { ALERTS_WHY, askForAlertsAt } from '@/features/push/alertsWhy';
 import { stopWorkoutWatch } from '@/features/health/workoutWatch';
@@ -202,6 +203,8 @@ interface NewCoachQuestionInput {
   specialty: CoachSpecialty;
   videoUrl?: string;
   mediaLabel?: string;
+  /** How long the clip runs, when it is known: goes into the name of the picture sent with it (lib/clipStill). */
+  clipSeconds?: number;
 }
 
 
@@ -7057,7 +7060,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const coachQuestionsDeleted = useRef(new Set<ID>());
 
   const askCoach = useCallback(
-    (input: NewCoachQuestionInput): ID => {
+    ({ clipSeconds, ...input }: NewCoachQuestionInput): ID => {
       const me = requireUser();
       const question: CoachQuestion = {
         id: nextId('cq'),
@@ -7094,7 +7097,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // The words are kept on the phone until the question is saved: an app closed mid-upload
           // opens Ask a coach with them typed next time (the clip is picked again).
           holdCoachQuestionWhileUploading(question.id, me, { title: question.title, body: question.body, specialty: question.specialty });
-          void uploadMedia(me, local, 'video', (f) => setUploadProgress(question.id, f))
+          void uploadMedia(me, local, 'video', (f) => setUploadProgress(question.id, f), COACHES_FIRST === 'off' ? undefined : { still: clipSeconds ?? 0 })
             .then((videoUrl) => {
               coachClipsUploading.current.delete(question.id);
               // Deleted while it went up: the strip is already gone (see

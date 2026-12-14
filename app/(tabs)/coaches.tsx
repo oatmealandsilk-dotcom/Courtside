@@ -20,6 +20,8 @@ import { money, relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
+import { CoachingTab } from '@/features/coaching/coachesFirst/CoachingTab';
+import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
 import { studioLine, tabQuestions } from '@/features/coaching/studioSummary';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -377,4 +379,9 @@ function AskTip({ eligible, style }: { eligible: boolean; style: StyleProp<ViewS
   return <TipBubble tip="ask-coach" shown={askTip.shown} onClose={askTip.close} pointer="down" inline on="page" style={style} />;
 }
 
-export default asTabRoute(Coaching, '/coaches');
+/** The tab with the coaches first (owner's pick, Dec 14), or the one above: coachesFirst/reach says which. */
+function CoachingPage() {
+  return useCoachesFirst() ? <CoachingTab /> : <Coaching />;
+}
+
+export default asTabRoute(CoachingPage, '/coaches');

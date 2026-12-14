@@ -27,9 +27,9 @@ const PRETTY_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as
  */
 const ActionsSide = React.createContext<'end' | 'start' | null>(null);
 
-type Tone = 'ink' | 'danger';
+type Tone = 'ink' | 'danger' | 'brand';
 
-/** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off. */
+/** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green. */
 export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, accessibilityLabel, style, nativeRef }: {
   label: string;
   onPress: () => void;
@@ -45,7 +45,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || loading;
   // Words on a red button are read from the colours when drawing (theme's onDanger note: white is also a page colour).
-  const labelColor = tone === 'danger' ? { color: colors.onDanger } : null;
+  const labelColor = tone === 'danger' ? { color: colors.onDanger } : tone === 'brand' ? { color: colors.brandInk } : null;
   return (
     <Pressable
       ref={nativeRef}
@@ -56,9 +56,9 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={small ? buttonShape.smallSlop : 0}
-      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, off && styles.off, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, off && styles.off, pressed && styles.pressed, style]}
     >
-      {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : colors.bg} /> : (
+      {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor]}>{label}</Text>
       )}
@@ -301,6 +301,7 @@ const styleDefinitions = StyleSheet.create({
   inkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.xl, borderRadius: radius.md },
   inkSmall: { minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.lg, borderRadius: radius.sm },
   danger: { backgroundColor: colors.danger },
+  green: { backgroundColor: colors.brand },
   inkText: { ...font('600'), fontSize: buttonShape.label, color: colors.bg, textAlign: 'center' },
   inkTextSmall: { fontSize: buttonShape.smallLabel },
   link: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },

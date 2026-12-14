@@ -27,6 +27,8 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
 import { colors, font, radius, spacing, typography, lift, buttonShape, useLargeText } from '@/theme';
 import { LESS_AI, corner } from '@/theme/look';
+import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
+import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
 
 /**
  * A coach's page: who they are, what they offer, and booking one of their
@@ -39,7 +41,7 @@ import { LESS_AI, corner } from '@/theme/look';
  * it, as with a comment (App Review 1.2). A review you reported, or by
  * someone you blocked, leaves the list.
  */
-export default function CoachDetail() {
+function CoachDetail() {
   const styles = useThemedStyles(styleDefinitions);
   const largeText = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -462,6 +464,11 @@ export default function CoachDetail() {
       <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={user.name} items={menu} />
     </Screen>
   );
+}
+
+/** A coach's page in the new look (owner's pick, Dec 14), or the one above: coachesFirst/switch says which. */
+export default function CoachRoute() {
+  return useCoachesFirst() ? <CoachPage /> : <CoachDetail />;
 }
 
 /** A new review or result fades in where it lands (Oct 22 sweep); the ones there on arrival just show. */
