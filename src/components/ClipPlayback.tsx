@@ -153,7 +153,19 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // (`noteReelClipReady`: a reel moved in out of a card lifts the card's picture off it now: features/feed/reelHandOver.)
   const setReady = (ok: boolean) => { setReadyState((was) => was || ok); if (ok) { onReady?.(true); noteReelClipReady(uri); } };
   // Its player was freed: a new one starts its fetch from nothing.
-  const gone = () => { setReadyState(false); onReady?.(false); };
+  const gone = () => { broke.current = false; setFailed(false); setReadyState(false); onReady?.(false); };
+  // It could not load: its cover stays up with a small note, and a tap, or coming back to its page, tries again.
+  // Stopped part way instead, it holds its last frame and tries again the same two ways (`broke` covers both).
+  // Trying again is a fresh player (a new key): the old one never asks for the file a second time.
+  const [failed, setFailed] = useState(false);
+  const broke = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const cannotPlay = (atLoad: boolean) => { broke.current = true; if (atLoad) setFailed(true); };
+  const tryAgain = () => {
+    broke.current = false;
+    if (pausedNow.current) togglePause();
+    setAttempt((n) => n + 1);
+  };
   // The loading disc only for a wait you would notice: a clip with a cover shows that until then.
   const [spin, setSpin] = useState(false);
   useEffect(() => {
@@ -169,6 +181,7 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // Swiped away or covered, a pause is forgotten; held still under a page
   // opened over the comments stage, a pause the viewer chose is kept.
   useEffect(() => { if (!active && !onStage) setPaused(false); }, [active, onStage]);
+  useEffect(() => { if (active && broke.current) tryAgain(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Space bar on a computer: play / pause the clip on screen.
   useEffect(() => { if (!active) return; return onSpaceBar(togglePause); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
@@ -244,7 +257,7 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
     }
     lastTap.current = now;
     if (pending.current) clearTimeout(pending.current);
-    pending.current = setTimeout(() => { pending.current = null; togglePause(); }, onDoubleTap ? 280 : 0);
+    pending.current = setTimeout(() => { pending.current = null; if (broke.current) tryAgain(); else togglePause(); }, onDoubleTap ? 280 : 0);
   };
 
   // Pages either side stay mounted so their first frame is ready to go.
@@ -253,7 +266,7 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // disc), from the moment the page is built until the clip can play: a page whose clip is still
   // fetching looks whole, never blank. The Feed fetches covers ten pages ahead (postersAhead), so
   // it is already on the phone. Inside the crop, so it sits exactly where the picture will.
-  const posterLayer = !ready && poster ? (
+  const posterLayer = (!ready || failed) && poster ? (
     <Animated.View key="poster" exiting={POSTER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
       <ExpoImage accessibilityIgnoresInvertColors source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit={letterbox ? 'contain' : fit} cachePolicy="memory-disk" />
     </Animated.View>
@@ -262,12 +275,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
     <View style={StyleSheet.absoluteFill}>
       {letterbox ? (
         <View style={styles.wideFrame}><View style={cropLayer(crop)}>
-          <ClipVideo uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit="contain" trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit="contain" trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
         </View></View>
       ) : (
         <View style={cropLayer(crop)}>
-          <ClipVideo uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} held={held} surfaceType={surfaceType} />
+          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
         </View>
       )}
@@ -281,13 +294,13 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={paused ? 'Play clip' : 'Pause clip'}
+        accessibilityLabel={failed ? 'This video didn’t load. Try again' : paused ? 'Play clip' : 'Pause clip'}
         accessibilityHint="Hold the right side to play at double speed"
         onPress={tap}
         onLayout={(e) => { width.current = e.nativeEvent.layout.width || 1; }}
         onPressIn={(e) => { pressX.current = e.nativeEvent.locationX; pressAt.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; slowTap.current = null; }}
         delayLongPress={250}
-        onLongPress={() => { if (!paused && pressX.current > width.current * 0.66) { haptics.tap(); setFast(true); } else slowTap.current = pressAt.current; }}
+        onLongPress={() => { if (!paused && !broke.current && pressX.current > width.current * 0.66) { haptics.tap(); setFast(true); } else slowTap.current = pressAt.current; }}
         onPressOut={(e) => {
           if (fast) setFast(false);
           const from = slowTap.current;
@@ -297,7 +310,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
         style={StyleSheet.absoluteFill}
       >
         <View pointerEvents="none" style={styles.centre}>
-          <Pop on={paused}>
+          {failed ? <View style={styles.failedPill}><Text style={styles.failedText}>This video didn’t load · Tap to try again</Text></View> : null}
+          <Pop on={paused && !failed}>
             <View style={styles.playBadge}><Ionicons name="play" size={30} color="white" /></View>
           </Pop>
         </View>
@@ -323,6 +337,9 @@ const styleDefinitions = StyleSheet.create({
   fastText: { color: 'white', fontSize: 14, ...font('700') },
   centre: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   wideFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' },
+  // The website's note for the same thing (ClipPlayback.web).
+  failedPill: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)' },
+  failedText: { color: 'white', fontSize: 13, textAlign: 'center', ...font('600') },
   playBadge: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#0008', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
   // Top right, level with the wordmark: out of the caption's way and never
   // behind the bottom bar. A quiet disc, not a button that shouts.
