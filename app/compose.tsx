@@ -1860,7 +1860,7 @@ function Compose() {
                   <View style={styles.captionRow}>
                     <MediaPicker bare thumb={thumb} orientation={orientation} portraitRatio={portraitRatio} selection={mode === 'clip' ? 'video' : 'all'} value={media} onChange={setMedia} trim={edit} onCoverAt={(at) => setEdit((was) => ({ ...was, coverAt: at }))} />
                     <View style={styles.flex}>
-                      <Field bare accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)} — how did it go?` : 'Write a caption…'} multiline minHeight={Math.max(64, thumb.height)} mentions maxLength={POST_MAX} />
+                      <Field bare accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)}. How did it go?` : 'Write a caption…'} multiline minHeight={Math.max(64, thumb.height)} mentions maxLength={POST_MAX} />
                     </View>
                   </View>
                   {/* A carousel's photos in order, under the caption: ✕ to take one out, + for more. */}
@@ -1870,7 +1870,7 @@ function Compose() {
                   </>
                 ) : (
                   <View style={styles.caption}>
-                    <Field accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)} — how did it go?` : 'Write a caption…'} multiline minHeight={88} mentions maxLength={POST_MAX} />
+                    <Field accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)}. How did it go?` : 'Write a caption…'} multiline minHeight={88} mentions maxLength={POST_MAX} />
                   </View>
                 )}
                 {inChallenge ? (
