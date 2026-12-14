@@ -123,10 +123,10 @@ export function QuietButton({ label, onPress, icon, disabled, loading, dim, acce
   );
 }
 
-/** A small capital label over a block of plain lines, the Tennis profile card's look ("AT 18 AND OVER"). */
+/** A small label over a block of plain lines, in ordinary words as the app's section headings are (Community's "Open hits"). */
 export function CapsLabel({ children }: { children: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  return <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.caps}>{children.toUpperCase()}</Text>;
+  return <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.caps}>{children}</Text>;
 }
 
 interface Action { label: string; onPress: () => void; disabled?: boolean; loading?: boolean; dim?: boolean }
@@ -253,7 +253,7 @@ const styleDefinitions = StyleSheet.create({
   quietOff: { opacity: 0.5 },
   quietInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   quietText: { ...typography.bodyStrong, color: colors.text },
-  caps: { ...typography.caption, letterSpacing: 0.6, color: colors.textMuted },
+  caps: { ...typography.smallStrong, color: colors.textMuted },
 });
 
 /**
