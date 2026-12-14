@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { MapVisibility } from '@/data/types';
+import type { ID, MapVisibility } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { show as showToast } from '@/lib/toast';
@@ -112,6 +112,16 @@ export interface CheckInZoomHooks {
 }
 
 /**
+ * Whose Up to hit is still being answered (the phone finding you, or the server), tapped anywhere but on the full map
+ * itself: the check-in zoom opens the full map from the card, and it takes over a second or two after the tap. An answer
+ * slower than that showed its round arrow empty and your pin "Hidden" until it came, as if it had switched itself off.
+ */
+let answering: ID | null = null;
+const answeringSubs = new Set<() => void>();
+const setAnswering = (who: ID | null) => { if (answering === who) return; answering = who; answeringSubs.forEach((fn) => fn()); };
+const subscribeAnswering = (fn: () => void) => { answeringSubs.add(fn); return () => { answeringSubs.delete(fn); }; };
+
+/**
  * Check in (migration 189, Apple 5.1.2(i)): the only way your spot is ever
  * shared. A tap reads the phone's location once and shows your pin to
  * friends who follow each other with you until 10pm (2 hours after 8pm);
@@ -150,6 +160,8 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
   const allowed = useRef(false);
   // While Apple's own location question is up (iPhone, never asked): a second tap starts nothing more.
   const askingApple = useRef(false);
+  // The full map only: a tap on the card whose answer is still on the way (`answering`) counts as on here too.
+  const waiting = useSyncExternalStore(subscribeAnswering, () => where === 'map' && !!currentUserId && answering === currentUserId, () => false);
   const yes = saidYes(mapVisibility);
   useEffect(() => {
     if (!yes) { allowed.current = false; return undefined; }
@@ -163,7 +175,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
   }, [yes]);
 
   const pressNow = async () => {
-    if (busy || askingApple.current) return;
+    if (busy || askingApple.current || waiting) return;
     const tap = ++turn.current;
     dismissHideTip();
     // Tapped once: Up to hit's tip (upToHitTip) has nothing left to tell them.
@@ -209,6 +221,8 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
     // Said yes to both before: on at once. With a check-in zoom whose pictures wait for where you are (the website's), not.
     const instant = !first && allowed.current && (!zooming || !!zoomRef.current?.instant);
     if (instant) { setInstantOn(true); haptics.commit(); }
+    const told = where !== 'map' && (instant || zooming);
+    if (told) setAnswering(currentUserId);
     setBusy(true);
     try {
       let at: { lat: number; lng: number } | null = null;
@@ -222,6 +236,8 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
         read: (a: LatLng) => { if (turn.current === tap) zoomRef.current?.read?.(a); },
       } : undefined;
       const problem = await actions.checkInOnMap((fix) => { at = fix; }, zooming ? allowedNow : undefined, instant, seen);
+      // Answered, yes or no: the full map goes by your own check-in from here.
+      if (told) setAnswering(null);
       // It could not put you up: the button shakes once (UpToHit), the hand feels the same, and the toast says why.
       if (problem) {
         // A zoom already under way stops first (the page back as it was), so the shake is seen on the card.
@@ -275,6 +291,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       if (zooming) { swoopFound(); zoomRef.current?.over?.(); }
       // Up for real by now (your own check-in says so), or back off after a failure.
       setInstantOn(false);
+      if (told) setAnswering(null);
       setBusy(false);
     }
   };
@@ -282,7 +299,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
   ref.current = pressNow;
   const press = useCallback(() => { void ref.current(); }, []);
 
-  return { on: !!until || instantOn, busy, span: until ? litTill(until) : litSpan(), until, failed, press };
+  return { on: !!until || instantOn || waiting, busy, span: until ? litTill(until) : litSpan(), until, failed, press };
 }
 
 /**
