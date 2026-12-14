@@ -75,8 +75,8 @@ const Face = React.memo(function Face({ coach, user }: CoachFace) {
 
 const styleDefinitions = StyleSheet.create({
   rail: { flexGrow: 0, marginHorizontal: -spacing.lg },
-  row: { paddingTop: spacing.sm, paddingLeft: spacing.lg - SPILL },
-  rowBelow: { paddingTop: 20, paddingLeft: spacing.lg - SPILL },
+  row: { paddingTop: spacing.sm, paddingLeft: spacing.lg - SPILL, paddingRight: spacing.sm },
+  rowBelow: { paddingTop: 20, paddingLeft: spacing.lg - SPILL, paddingRight: spacing.sm },
   face: { width: WIDE, marginRight: APART - SPILL * 2, alignItems: 'center' },
   pressed: { opacity: PRESS_DIM },
   name: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text, textAlign: 'center', marginTop: 6, maxWidth: WIDE },
