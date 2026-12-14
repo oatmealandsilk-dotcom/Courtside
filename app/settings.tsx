@@ -128,13 +128,13 @@ export default function Settings() {
   // back on at the next start. Asking for Your courts is what finds out.
   useEffect(() => { if (courtExtras === null && currentUserId) void actions.loadFollowedCourts(); }, [courtExtras, currentUserId, actions]);
   const mapAlerts = courtExtras === true;
-  // Android (Oct 5): whether the phone lets CourtSide send alerts at all. A
-  // "Don't allow" (or a dismissed question) on Android 13 left every switch
+  // Whether the phone lets CourtSide send alerts at all (Android since Oct 5, the iPhone too since Dec 14). A
+  // "Don't allow", or a question never asked (a new iPhone player is not asked at sign-up), left every switch
   // below on with nothing arriving, and no way back from the app. Read again
   // each time the app comes back to the front (after the phone's Settings).
   const [alertsOff, setAlertsOff] = useState<{ canAskAgain: boolean } | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'android') return undefined;
+    if (Platform.OS === 'web') return undefined;
     const check = () => { void Notifications.getPermissionsAsync().then((p) => setAlertsOff(p.granted ? null : { canAskAgain: p.canAskAgain })).catch(() => undefined); };
     check();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
