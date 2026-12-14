@@ -1,5 +1,5 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -123,8 +123,10 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         jumpLine.current?.(Math.max(0, sections.indexOf(next)));
         jumpPages.current?.(Math.max(0, sections.indexOf(next)));
       }
-      // Out of sight, as background work, so a tap goes first (with the quicker press feel only, as Community's).
-      if ((background || outOfSight) && pressV2On()) {
+      // Out of sight, as background work, so a tap goes first (with the quicker press feel only, as Community's). A browser
+      // draws its pages by the section itself, so there the section left would show for a moment as the Feed slid in: only
+      // an ask made once it has been left (`background`) waits there.
+      if ((background || (outOfSight && Platform.OS !== 'web')) && pressV2On()) {
         comingSection.current = next;
         startTransition(() => setLocalSection(next));
       } else {
