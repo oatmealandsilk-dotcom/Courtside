@@ -197,6 +197,15 @@ export function goBack(fallback: Href = HOME) {
 }
 
 /**
+ * Set while a page with something unsaved is up in a browser: asked first about every Back there, and true keeps it from the
+ * router. Listened for from the app's first code, since the router's own listener, once it is there, is told before any later one.
+ */
+let browserBackHeld: (() => boolean) | null = null;
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('popstate', (e) => { if (browserBackHeld?.()) e.stopImmediatePropagation(); }, true);
+}
+
+/**
  * "Discard changes?" before an edit page with something typed and not saved goes away, whichever way it is left: its back
  * arrow, the iPhone's edge swipe, Android's or the browser's Back, a tap on a tab. Keep editing (or a tap outside) leaves
  * everything as it was; Discard carries on to wherever that tap was going.
@@ -219,21 +228,22 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
     const go = () => navigation.dispatch(data.action);
     if (saved.current) go(); else ask(go);
   });
-  // The browser's own Back changes the address first and never asks the stack. Heard here before the router is (the capture
-  // phase), it is put forward again, so the address stays this page's while the question is up and after Keep editing.
+  // The browser's own Back changes the address first and never asks the stack (see browserBackHeld): it is put forward again,
+  // so the address stays this page's while the question is up and after Keep editing.
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     let undoing: ReturnType<typeof setTimeout> | null = null;
-    const back = (e: Event) => {
-      if (saved.current) return;
-      e.stopImmediatePropagation();
-      if (undoing) { clearTimeout(undoing); undoing = null; return; }
+    const hold = () => {
+      if (saved.current) return false;
+      // The address coming forward again, our own doing.
+      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
       undoing = setTimeout(() => { undoing = null; }, 400);
       window.history.go(1);
       ask(() => goBack());
+      return true;
     };
-    window.addEventListener('popstate', back, true);
-    return () => { if (undoing) clearTimeout(undoing); window.removeEventListener('popstate', back, true); };
+    browserBackHeld = hold;
+    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
   }, [ask, saved]);
   return null;
 }
