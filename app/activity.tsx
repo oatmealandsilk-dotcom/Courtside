@@ -9,6 +9,8 @@ import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { SectionPager } from '@/components/SectionPager';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { useSavedPosts } from '@/features/posts/useLoads';
 import { colors, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
 
@@ -21,6 +23,8 @@ const PEEK = 12;
 export default function Activity() {
   const styles = useThemedStyles(styleDefinitions);
   const { posts, questions, users, currentUserId, saved } = useApp();
+  // Everything bookmarked, however far back, as Saved asks for it: without it the number here was short until Saved had been opened.
+  const loads = useSavedPosts();
   const [section, setSection] = useState<Section>('likes');
   const [opened, setOpened] = useState<ReadonlySet<Section>>(() => new Set(['likes']));
   useEffect(() => {
@@ -33,8 +37,8 @@ export default function Activity() {
 
   const likedPosts = byDate(posts.filter((p) => p.likedBy.includes(me)));
   const upvoted = byDate(questions.filter((q) => q.votedBy[me] === 1));
-  const savedPosts = byDate(posts.filter((p) => saved.postIds.includes(p.id)));
-  const savedQuestions = byDate(questions.filter((q) => saved.questionIds.includes(q.id)));
+  const savedPosts = byDate(posts.filter((p) => saved.postIds.includes(p.id) && !p.removed));
+  const savedQuestions = byDate(questions.filter((q) => saved.questionIds.includes(q.id) && !q.removed));
 
   const author = (id: string) => users.find((u) => u.id === id);
 
@@ -80,6 +84,8 @@ export default function Activity() {
       : [...savedPosts.map((p) => postRow(p, 'bookmark')), ...savedQuestions.map((q) => questionRow(q, 'bookmark'))];
     const rows = opened.has(which) ? all : all.slice(0, PEEK);
     const empty = empties[which];
+    if (!rows.length && which === 'saved' && loads.state === 'loading') return <View style={styles.wait}><CourtSpinner size={28} /></View>;
+    if (!rows.length && which === 'saved' && loads.state === 'failed') return <EmptyState icon="cloud-offline-outline" title="Couldn’t load your saved posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />;
     return <View>{rows.length ? rows : <EmptyState icon="time-outline" title={empty.title} body={empty.body} />}</View>;
   };
 
@@ -103,6 +109,7 @@ export default function Activity() {
 }
 
 const styleDefinitions = StyleSheet.create({
+  wait: { alignItems: 'center', paddingVertical: 60 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { show as showToast } from '@/lib/toast';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
@@ -34,6 +34,7 @@ import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { usePerson } from '@/features/players/usePerson';
@@ -72,7 +73,10 @@ function UserProfile() {
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
-  useEffect(() => { if (id) void actions.loadPostsOf(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loads = usePostsOf(id);
+  const { refresh } = actions;
+  const { again } = loads;
+  const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
   // Their next tournament shows on the banner only while you follow each other (migration 123): asked again on
   // opening, as their Tennis profile does, so an unfollow since the app opened hides it.
   const otherId = id && id !== currentUserId ? id : null;
@@ -163,15 +167,18 @@ function UserProfile() {
                   {p.removed ? <TileRemoved /> : null}
                 </Pressable>
               ))}
+              {/* Still on their way: quiet tiles where they will be, never "none". */}
+              {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
             </View>
-            {!lists[section].length && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
+            {!lists[section].length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load their posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} /> : null}
+            {!lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
     );
   };
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: 320 }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
@@ -230,7 +237,7 @@ function UserProfile() {
 
   return (
     <Screen
-      onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
+      onRefresh={isDesktopBrowser() ? undefined : pull}
       title={`@${user.handle}`}
       compactTitle
       scrollEdge={PROFILE_POLISH}
