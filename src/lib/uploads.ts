@@ -22,8 +22,9 @@ export interface UploadJob {
   /** Why it failed, in plain words. */
   reason?: string;
   /**
-   * Failed, and kept on this phone as it was shared (its photos, words, tags and session): the strip stays up with "Try
-   * again" (the store's retryPost sends the same post, under the same id) until that is tapped or it is closed.
+   * Failed, and kept on this phone as it was shared (its photos, words, tags and session): the strip waits on Feed and
+   * your profile (UploadBar) with "Try again" (the store's retryPost sends the same post, under the same id) until that is
+   * tapped or it is closed.
    */
   retry?: boolean;
   /** The post's hashtags, so the weekly challenge can say "your entry is posting" before it lands. */
