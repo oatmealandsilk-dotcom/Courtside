@@ -44,12 +44,12 @@ import { colors, font, withAlpha, wordmarkFont } from '@/theme';
 const shade = (a: number) => `rgba(6, 22, 30, ${a})`;
 /** How far the shade reaches above the title, and the room kept under the last line. */
 const RISE = 92;
-const FOOT = 106;
+const FOOT = 104;
 const SIDE = 20;
 const ROW = 360 - SIDE * 2;
 
 /** The least a zone's part can be, so its name and minutes fit under it (easiest first), and the gap between two. */
-const ZONE_LEAST = [27, 28, 54, 27, 27];
+const ZONE_LEAST = [31, 31, 59, 30, 31];
 const ZONE_GAP = 3;
 
 /**
@@ -73,21 +73,29 @@ function zoneWidths(zones: number[]): number[] {
 /** "1,197": a thousands comma, the same on every phone. */
 const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-/** The court from above that stands in until there is a photo. Its lines are the real court's proportions, the baseline just above the words. */
+/** How far above the title the stand-in court's baseline sits. */
+const BASELINE = 16;
+
+/**
+ * The court from above that stands in until there is a photo, in a real
+ * court's proportions. It fills what the words leave, measured from its
+ * baseline up, so its lines never run through the title, however many lines
+ * the words take.
+ */
 function CourtAbove({ u }: { u: number }) {
   const line = { position: 'absolute' as const, backgroundColor: withAlpha(colors.onMedia, 0.5) };
   const w = Math.max(1, 2 * u);
-  const [left, right, top, base] = [34, 326, -240, 384];
-  const inner = 36.5; // The singles line, 4.5 of the court's 36 feet in.
-  const service = base - (base - top) * (18 / 78);
+  const foot = 8; // One foot of court, so half of it (39 feet) is 312 of the story's 640.
+  const [left, right] = [180 - 18 * foot, 180 + 18 * foot];
+  const inner = 4.5 * foot;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.court, overflow: 'hidden' }]}>
-      {[left, left + inner, right - inner, right].map((x) => <View key={x} style={[line, { left: x * u - w / 2, top: 0, width: w, height: base * u }]} />)}
-      <View style={[line, { left: left * u - w / 2, top: base * u - w, width: (right - left) * u + w, height: w * 1.6 }]} />
-      <View style={[line, { left: (left + inner) * u, top: service * u, width: (right - left - inner * 2) * u, height: w }]} />
-      <View style={[line, { left: 180 * u - w / 2, top: 72 * u, width: w, height: (service - 72) * u }]} />
-      {/* The net. */}
-      <View style={[line, { left: (left - 12) * u, top: 72 * u, width: (right - left + 24) * u, height: w * 1.6, backgroundColor: withAlpha(colors.onMedia, 0.85) }]} />
+    <View style={{ flex: 1, marginBottom: (BASELINE - RISE) * u, overflow: 'hidden' }}>
+      {[left, left + inner, right - inner, right].map((x) => <View key={x} style={[line, { left: x * u - w / 2, top: 0, bottom: 0, width: w }]} />)}
+      <View style={[line, { left: left * u - w / 2, bottom: 0, width: (right - left) * u + w, height: w * 1.6 }]} />
+      <View style={[line, { left: (left + inner) * u, bottom: 18 * foot * u, width: (right - left - inner * 2) * u, height: w }]} />
+      <View style={[line, { left: 180 * u - w / 2, bottom: 18 * foot * u, width: w, height: 42 * foot * u }]} />
+      {/* The net, a little wider than the court. */}
+      <View style={[line, { left: (left - 12) * u, bottom: 39 * foot * u, width: (right - left + 24) * u, height: w * 1.6, backgroundColor: colors.onMedia }]} />
     </View>
   );
 }
@@ -131,14 +139,18 @@ export function FullPhotoStory({ story, width, photo, hidden = [], onPhotoLoad }
   const scoreK = score ? scoreScale(score, 18) : 1;
 
   return (
-    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: colors.court }}>
+    <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.court }}>
       {source ? (
         <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
       ) : <CourtAbove u={u} />}
 
-      <View style={[styles.low, { paddingHorizontal: SIDE * u, paddingTop: RISE * u, paddingBottom: FOOT * u }]}>
-        {/* As tall as the words need, however few: from nothing above the title to a steady shade behind the numbers. */}
-        <LinearGradient colors={[shade(0), shade(0.2), shade(0.5), shade(0.68), shade(0.74)]} locations={[0, 0.14, 0.32, 0.58, 1]} style={StyleSheet.absoluteFill} />
+      <View style={{ paddingHorizontal: SIDE * u, paddingTop: RISE * u, paddingBottom: FOOT * u }}>
+        {/* As tall as the words need, however few: from nothing above the title to a steady shade behind the numbers,
+            easing off again under them so the photo's own foot is seen. A hair bigger than its window: a browser's
+            picture-maker draws a gradient's last row again along its first, a thin line across the photo. */}
+        <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+          <LinearGradient colors={[shade(0), shade(0.2), shade(0.5), shade(0.68), shade(0.68), shade(0.4)]} locations={[0, 0.14, 0.32, 0.5, 0.76, 1]} style={{ position: 'absolute', left: -2 * u, right: -2 * u, top: -2 * u, bottom: -2 * u }} />
+        </View>
 
         <Text allowFontScaling={false} numberOfLines={2} style={[lift, font('600'), { fontSize: 25 * u, lineHeight: 30 * u, letterSpacing: -0.55 * u }]}>{story.title}</Text>
         {lead ? (
@@ -159,7 +171,7 @@ export function FullPhotoStory({ story, width, photo, hidden = [], onPhotoLoad }
         {zones ? <Zones zones={zones} u={u} tiny={tiny} /> : null}
 
         <View style={[styles.foot, { marginTop: (zones ? 15 : 12) * u, gap: 5 * u }]}>
-          <BrandMark size={17 * u} color={colors.onMedia} weight={1.3} />
+          <BrandMark size={17 * u} color={colors.onMedia} weight={1.7} />
           <Text allowFontScaling={false} style={[lift, wordmarkFont('700'), { fontSize: 15 * u, lineHeight: 19 * u, letterSpacing: -0.35 * u }]}>CourtSide</Text>
           <View style={styles.grow} />
           {s.activityId && s.source ? <Text allowFontScaling={false} numberOfLines={1} style={tiny}>{sourceLabel(s.source)}</Text> : null}
@@ -195,7 +207,6 @@ function Zones({ zones, u, tiny }: { zones: number[]; u: number; tiny: TextStyle
 }
 
 const styles = StyleSheet.create({
-  low: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   row: { flexDirection: 'row' },
   foot: { flexDirection: 'row', alignItems: 'center' },
   grow: { flex: 1 },
