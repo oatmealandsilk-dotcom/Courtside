@@ -723,6 +723,16 @@ class Page {
     await this.tapAt(at.x, at.y);
     return at;
   }
+  /** A finger's flick sideways across something (-1 to the left, 1 to the right), as a photo is turned to the next. */
+  async flick(spec, way, timeout) {
+    const at = await this.waitForStill(spec, timeout);
+    log('flick', describe(spec), way < 0 ? 'left' : 'right');
+    const touch = (type, x) => this.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+    const from = at.x - way * 110;
+    await touch('touchStart', from);
+    for (let i = 1; i <= 12; i += 1) { await sleep(14); await touch('touchMove', from + way * i * 18); }
+    await touch('touchEnd');
+  }
   /** Picks these files in the file box that `open` brings up, as a person would (Chrome hands the box to the tester instead of showing it). */
   async chooseFiles(files, open) {
     let box = null;
@@ -1642,7 +1652,8 @@ const STEPS = [
       await page.waitFor({ label: 'Photo 1 of 3', any: true });
       if (await page.find({ label: /^Add a comment/ })) throw new Error('the old post page (its "Add a comment" line) still opens from the grid');
       if (await page.find({ label: /^Session stats/ })) throw new Error('the old post page (its boxed stats card) still opens from the grid');
-      const turned = await page.call(() => {
+      // Asked until the page has slid in: "Photo 1 of 3" above can be the Feed's own card, there before this page is.
+      await page.waitUntil(() => page.call(() => {
         // The one on screen: the Feed's Posts (built, out of sight under this page) has the same carousel card.
         const dots = [...document.querySelectorAll('[aria-label="Photo 1 of 3"]')].find((el) => {
           const r = el.getBoundingClientRect();
@@ -1654,8 +1665,7 @@ const STEPS = [
           if (strip) { strip.scrollLeft = strip.clientWidth; strip.dispatchEvent(new Event('scroll')); return true; }
         }
         return false;
-      });
-      if (!turned) throw new Error('no sideways photo scroller on the carousel card');
+      }), TIMEOUT, 'a sideways photo scroller on the carousel card');
     },
     expect: [{ label: 'Photo 2 of 3', any: true }],
     // Back on Profile, still scrolled down to the grid: up again to Edit Profile (brought to the middle of
@@ -2066,6 +2076,9 @@ const STEPS = [
       await page.tap({ label: 'Profile' });
       await page.tap({ label: /^Notifications/ });
       await page.waitFor({ label: /invited you to Silver Lake sunrise$/ });
+      // Later in the day the demo's alerts above it (hits today, the week's summary) push its row under the bottom bar
+      // (Nov 30: failing on main from about 10:45 am): scrolled up into view first, as a thumb would.
+      await page.reveal({ label: 'Join Silver Lake sunrise' });
       await page.tap({ label: 'Join Silver Lake sunrise' });
       await page.gone({ label: 'Join Silver Lake sunrise' });
       await page.tap({ label: 'Go back' });
@@ -2110,6 +2123,12 @@ const STEPS = [
         fs.rmSync(folder, { recursive: true, force: true });
       }
       await pickFeedSection(page, 'Activities');
+      // A finger turns to the second photo and back, and the page under it stays where it is (its own sideways swipe took the flick until Dec 14).
+      const photo = { label: /^Alex's photo, .+, 2 photos/ };
+      for (const [way, now] of [[-1, 'Photo 2 of 2'], [1, 'Photo 1 of 2']]) {
+        await page.flick(photo, way);
+        await page.waitFor({ label: now, any: true });
+      }
     },
     expect: [{ label: 'Photo 1 of 2', any: true }, { label: /^Alex's photo, .+, 2 photos/ }],
   }] : []),
