@@ -2144,6 +2144,53 @@ const STEPS = [
     expect: [{ label: 'Photo 1 of 2', any: true }, { label: /^Alex's photo, .+, 2 photos/ }],
   }] : []),
   {
+    // Dec 14 (owner: "notifications on the app should route you ... Like if u made a post if you rather notification it
+    // will take you to the post"): a like, the alert people get most, and "Your post is live" on a photo posted here each
+    // open that very post, and Go back is Notifications again. The photo's words start with "Hit", since a row about such
+    // a post once said "Your Instant is live" and opened "This Instant has gone". Every other kind of alert is in
+    // npm run where-check. The photo is a picture of the app itself, as in the step above, and the next step starts afresh.
+    name: 'alerts-open-posts',
+    title: 'Notifications: a like, and "Your post is live", each open that very post',
+    async run(page) {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'courtside-smoke-photos-'));
+      try {
+        const photo = path.join(folder, 'photo.png');
+        await page.screenshot(photo);
+        await page.tap({ label: 'Create a post' });
+        await page.tap({ text: 'Choose from your photos and videos.' });
+        await page.chooseFiles([photo], () => page.tap({ label: 'Choose from library' }));
+        await page.tap({ text: 'Next' });
+        await page.tap({ label: 'Caption' });
+        await page.type('Hit with Sam on court two');
+        await page.tap({ label: 'Share' });
+        await page.waitFor({ text: 'Tap to see it.' });
+      } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+      await page.tap({ label: 'Profile' });
+      await page.tap({ label: /^Notifications/ });
+      const postOpen = () => page.eval("(/^\\/posts\\//.test(location.pathname) && new URLSearchParams(location.search).get('post')) || ''");
+      // The like is on "Serve day", an older post of yours.
+      await page.reveal({ label: 'Dev Sharma liked your post' });
+      await page.tap({ label: 'Dev Sharma liked your post' });
+      await page.waitFor({ text: /^Serve day\. Kept the toss further in front/ });
+      const liked = await postOpen();
+      if (liked !== 'p2') throw new Error(`a like on "Serve day" opened ${liked || 'no post'}`);
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Dev Sharma liked your post' });
+      // The new post's row, told apart by its words: the steps above posted too.
+      const row = { text: 'Hit with Sam on court two' };
+      await page.reveal(row);
+      const says = await page.eval(`[...document.querySelectorAll('[aria-label$=" is live"]')].filter((el) => el.textContent.includes('Hit with Sam on court two')).map((el) => el.getAttribute('aria-label')).join(', ')`);
+      if (says !== 'Your post is live') throw new Error(`the new post's own row says "${says}"`);
+      await page.tap(row);
+      await page.gone({ label: 'Dev Sharma liked your post' });
+      const own = await page.waitUntil(postOpen, TIMEOUT, 'the new post to open from its row');
+      if (own === 'p2') throw new Error('"Your post is live" opened another post than the one just made');
+    },
+    expect: [{ text: 'Hit with Sam on court two' }, { label: 'Go back' }],
+  },
+  {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
     // take away"): setup's second page asks "How did you find CourtSide?" as one optional row of
     // chips, and Finish works without an answer. Opened as the demo account straight from its

@@ -1,5 +1,5 @@
 import { isoDaysAgo } from '@/lib/format';
-import type { Comment, Post } from '../types';
+import type { Comment, Notification, Post } from '../types';
 import { CURRENT_USER_ID } from './users';
 import { DEMO_PARK } from './courts';
 import { PLAYED_TODAY_GLOW } from '@/features/places/playedToday';
@@ -604,6 +604,11 @@ function simWeekPosts(): Post[] {
   });
 }
 export const posts: Post[] = SIM_WEEKS ? [...laterPosts, ...simWeekPosts()] : laterPosts;
+
+/** Dev likes your serve day (p2): the alert people get most, for the demo's Notifications. A real account's come from the server, in these words: the post's first 79 letters and "…". */
+export const demoLikeNotifications: Notification[] = [
+  { id: 'n-like-dev', userId: CURRENT_USER_ID, actorId: 'u-dev', kind: 'like', targetId: 'p2', targetKind: 'post', createdAt: isoDaysAgo(0, 8), read: true, preview: 'Serve day. Kept the toss further in front and the second serve stopped sitting …' },
+];
 
 export const comments: Comment[] = [
   {

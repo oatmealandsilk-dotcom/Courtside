@@ -12,7 +12,7 @@ import { coaches, coachingRequests, coachResults, coachReviews } from './mock/co
 import { answers, questions } from './mock/discussions';
 import { simClips, simLongThread } from '@/lib/simSeed';
 import { coachQuestions, coachReplies } from './mock/coachQuestions';
-import { comments, posts } from './mock/feed';
+import { comments, demoLikeNotifications, posts } from './mock/feed';
 import { demoGroupPosts } from './mock/groups';
 import { stories } from './mock/stories';
 import { conversations, messages } from './mock/messages';
@@ -231,9 +231,9 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       conversations: supabase || fresh ? conversations : [demoHitChat.conversation, ...conversations],
       messages: supabase || fresh ? messages : [...messages, ...demoHitChat.messages],
       // The demo's tracker session and its "Tennis detected" row, two of the
-      // map's alerts and a tag of you. Only without a database: a real
+      // map's alerts, a tag of you and a like. Only without a database: a real
       // account's come from the server.
-      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications())],
+      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications())],
       detectedActivities: supabase ? [] : [...(noTracker ? [] : detectedActivities), ...(found?.activities ?? [])],
       coachingRequests,
       integrations: sources,
