@@ -71,7 +71,7 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
       <View style={styles.head}>
         <DaysHead
           title={daysTitle(counts)}
-          parts={waiting ? [] : keyParts(counts, count, lastOnCourt(things, today), today)}
+          parts={waiting ? [] : keyParts(counts, count, lastOnCourt(things), today)}
           tones={tones}
           onSeeAll={settled || counts.days > 1 ? go('/your-days') : undefined}
         />

@@ -20,7 +20,11 @@ export function WeekLetters() {
   );
 }
 
-/** One week of days. `months`: the first day shown, and each first of a month, says its month. */
+/**
+ * One week of days. `months`: the first day shown, and each first of a month, says its month. A day after today is
+ * still to come, unless something is on it already (logged east of here, where it was tomorrow): then it is a day
+ * like any other.
+ */
 export const WeekRow = React.memo(function WeekRow({ week, days, today, chosen, tones, onPick, onToday, first, months = false }: {
   /** Seven days, Monday first; null where another month's would be. */
   week: (string | null)[];
@@ -39,7 +43,7 @@ export const WeekRow = React.memo(function WeekRow({ week, days, today, chosen, 
   // A seventh of a narrow phone's page is less than a full circle: the dot moves out by what the circle gives up.
   const { width } = useWindowDimensions();
   const tuck = Math.max(0, DISC + 5 - (width - spacing.lg * 2) / 7) * 0.6;
-  const views = useMemo(() => week.map((day) => (day ? days.view(day, { next: day > today, month: months && (day === first || day.endsWith('-01')) }) : null)), [week, days, today, first, months]);
+  const views = useMemo(() => week.map((day) => (day ? days.view(day, { next: day > today && !days.things.has(day), month: months && (day === first || day.endsWith('-01')) }) : null)), [week, days, today, first, months]);
   return (
     <View style={styles.week}>
       {views.map((v, i) => (v ? <DayCell key={v.day} view={v} chosen={v.day === chosen} tones={tones} tuck={tuck} onPick={onPick} onToday={onToday} /> : <NoDay key={i} />))}

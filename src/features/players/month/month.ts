@@ -130,16 +130,16 @@ export function firstDay(things: Map<string, DayThings>): string | undefined {
 }
 
 /** The last day you were on court, if any. */
-export function lastOnCourt(things: Map<string, DayThings>, today: string): string | undefined {
+export function lastOnCourt(things: Map<string, DayThings>): string | undefined {
   let last: string | undefined;
-  for (const d of things.values()) if (d.day <= today && (!last || d.day > last) && d.sessions.some((s) => s.kind !== 'fitness')) last = d.day;
+  for (const d of things.values()) if ((!last || d.day > last) && d.sessions.some((s) => s.kind !== 'fitness')) last = d.day;
   return last;
 }
 
 /** The day the page opens on: the one asked for when it is on the page, else the last one with something on it; none when the weeks are bare. */
 export function openingDay({ things, shown, today, asked }: { things: Map<string, DayThings>; shown: string[]; today: string; asked?: string }): string | null {
-  if (asked && asked <= today && shown.includes(asked)) return asked;
-  for (let i = shown.length - 1; i >= 0; i--) if (shown[i] <= today && things.has(shown[i])) return shown[i];
+  if (asked && (asked <= today || things.has(asked)) && shown.includes(asked)) return asked;
+  for (let i = shown.length - 1; i >= 0; i--) if (things.has(shown[i])) return shown[i];
   return null;
 }
 
