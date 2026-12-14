@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useFormKeyboard } from '@/lib/keyboardScroll';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { MediaPicker, type PickedMedia } from '@/components/MediaPicker';
@@ -70,6 +71,8 @@ export default function AskCoach() {
   const [media, setMedia] = useState<PickedMedia | null>(null);
   const [footage, setFootage] = useState(false);
   const bodyBox = useRef<TextInput>(null);
+  // On a phone the line being typed stays above the keys, as on every other form (a browser does this by itself).
+  const keyboard = useFormKeyboard();
   const grow = useSharedValue(hero ? 0 : 1);
   // Opened any other way on a phone (a coach's page, "Ask again", the box
   // half scrolled away), it rises from the bottom like a sheet and drops
@@ -257,7 +260,8 @@ export default function AskCoach() {
           taps it does not hand on); on a phone, dragging the page down closes
           it too. Not in a browser, which scrolls a box into view by itself
           as you type, and that scroll would close the keyboard at once. */}
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'} contentContainerStyle={styles.page}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'} contentContainerStyle={styles.page}
+        ref={keyboard.scroller} onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
         {/* The two things worth knowing; no count of coaches, which said little. */}
         <Text style={styles.lead}>{watching ? 'Free and public. Coaches usually answer within a day.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
 
@@ -275,6 +279,7 @@ export default function AskCoach() {
         <View style={styles.sheet}>
           <TextInput
             ref={titleBox}
+            onFocus={web ? undefined : () => keyboard.reveal(titleBox.current)}
             value={title}
             onChangeText={setTitle}
             // The same words as the Coaching tab's box this page grows out of, so the hand-off reads as one box.
@@ -293,6 +298,7 @@ export default function AskCoach() {
           <View style={styles.rule} />
           <TextInput
             ref={bodyBox}
+            onFocus={web ? undefined : () => keyboard.reveal(bodyBox.current)}
             value={body}
             onChangeText={setBody}
             placeholder="Details (a sentence or two)"
