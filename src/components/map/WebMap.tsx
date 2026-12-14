@@ -49,6 +49,7 @@ import { PAINT_WATCH_JS } from '@/components/map/engineLoader';
 import { MAP_LOADING, softShotAllowed, MAP_REVEAL_CSS, MAP_REVEAL_MS, MapCardFailed, MapCardLoading, MapLoadPill } from '@/components/map/MapLoadState';
 import { useMapLoad } from '@/components/map/useMapLoad';
 import { useIsFocusedLater } from '@/lib/useIsFocused';
+import { useTabActive } from '@/features/navigation/tabFocus';
 import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { cardHint, hasCardShot, hashText, peekCardShot, peekPlaceShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
@@ -121,6 +122,14 @@ function afterFaces(el: HTMLElement | null, done: () => void) {
 const HOLD_COVER = (() => {
   try { return typeof window !== 'undefined' && (/[?&]mapcover=hold\b/.test(window.location?.search ?? '') || window.localStorage.getItem('courtside-mapcover') === 'hold'); } catch { return false; }
 })();
+/**
+ * The card's streets as they last drew, for someone none may be kept on this device for (No one, a teen who has not said
+ * who sees them, a card centred on their own spot): in memory only, and gone with their card. The copy of Community that a
+ * swipe slides in starts on them, as everyone else's starts on the picture kept (cardShot), never on an empty box.
+ */
+let heldStreets: { key: string; uri: string } | null = null;
+/** The picture there is for a card looking exactly like this (`key`): the one kept, or the one only held. */
+const streetsFor = (key: string): string | null => peekCardShot(key, '')?.uri ?? (heldStreets?.key === key ? heldStreets.uri : null);
 /** Whether a drawn map came out as one flat colour (a canvas that could not be read back). */
 function isBlank(canvas: HTMLCanvasElement): boolean {
   try {
@@ -332,14 +341,13 @@ export function NearbyMap(props: NearbyMapProps) {
   const pixelScale = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   // The map's look itself is in the key, so a picture is never shown over a map that draws differently now (an update).
   const lookSig = useMemo(() => hashText(JSON.stringify(cardLook(lookFor(themes[theme]))) + STYLE + MAP_PIN_CSS), [theme]);
-  // Never for a card centred on your own spot (far from any town the app knows): nothing of where you are is kept.
-  const shotKeyNow = !expanded && model.city && !model.cityExact ? shotKey({ user: me.id, theme, look: lookSig, lat: model.city.lat, lng: model.city.lng, zoom: CARD_ZOOM, w: cardW || Math.round(windowW - 2 * spacing.lg), h: cardHeight ?? HEIGHT, scale: pixelScale, lock: lock ?? 'open', still }) : '';
+  const shotKeyNow = !expanded && model.city ? shotKey({ user: me.id, theme, look: lookSig, lat: model.city.lat, lng: model.city.lng, zoom: CARD_ZOOM, w: cardW || Math.round(windowW - 2 * spacing.lg), h: cardHeight ?? HEIGHT, scale: pixelScale, lock: lock ?? 'open', still }) : '';
   // The loading look's extras (MAP_LOADING): your face with Location on ('B'); any picture kept of this place, softened ('D').
   const loadingMe = MAP_LOADING === 'B' && !expanded && place.locationOn && model.mePos ? me : null;
   const loadingSoft = MAP_LOADING === 'D' && softShotAllowed(me) && !expanded && model.city && !model.cityExact ? peekPlaceShot(me.id, model.city.lat, model.city.lng, theme) : null;
   const keyNow = useRef(shotKeyNow);
   keyNow.current = shotKeyNow;
-  const [photo, setPhoto] = useState<string | null>(() => peekCardShot(shotKeyNow, '')?.uri ?? null);
+  const [photo, setPhoto] = useState<string | null>(() => streetsFor(shotKeyNow));
   const photoNow = useRef(photo);
   photoNow.current = photo;
   const photoInNow = useRef(photoIn);
@@ -349,7 +357,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // A picture for the look now (the city settled, the pictures read), swapped only while nobody can see the card.
   useEffect(() => {
     if (expanded || cardShown) return;
-    const next = peekCardShot(shotKeyNow, '')?.uri ?? null;
+    const next = streetsFor(shotKeyNow);
     if (next === photo || inViewNow()) return;
     setPhotoIn(false);
     setPhotoGone(false);
@@ -692,8 +700,12 @@ export function NearbyMap(props: NearbyMapProps) {
     return () => { on = false; };
   }, [expanded, photoIn, photoInMap, photoGone, cardShown]); // eslint-disable-line react-hooks/exhaustive-deps
   // Keeping the picture fresh: once the card has drawn and been still a moment in view, the map alone (no pins: they are page elements).
+  // Never kept for a card centred on your own spot (far from any town the app knows), as for No one: only held (heldStreets).
+  const holdOnly = keepNone || model.cityExact;
+  const pageCard = useTabActive() && !expanded;
+  useEffect(() => (pageCard ? () => { heldStreets = null; } : undefined), [pageCard]);
   useEffect(() => {
-    if (expanded || keepNone || !cardShown || !loaderGone || !shotKeyNow || hasCardShot(shotKeyNow, 'streets')) return undefined;
+    if (expanded || !cardShown || !loaderGone || !shotKeyNow || (holdOnly ? heldStreets?.key === shotKeyNow : hasCardShot(shotKeyNow, 'streets'))) return undefined;
     let tries = 0;
     const t = setInterval(() => {
       tries += 1;
@@ -701,10 +713,15 @@ export function NearbyMap(props: NearbyMapProps) {
       const m = map.current;
       if (!m || !inViewNow() || curtainState() !== 'down' || m.isMoving() || !m.loaded()) return;
       clearInterval(t);
-      try { const c = m.getCanvas(); if (!isBlank(c) && keyNow.current === shotKeyNow) saveStreetsShot(shotKeyNow, c.toDataURL('image/jpeg', 0.92)); } catch { /* not readable */ }
+      try {
+        const c = m.getCanvas();
+        if (isBlank(c) || keyNow.current !== shotKeyNow) return;
+        const uri = c.toDataURL('image/jpeg', 0.92);
+        if (holdOnly) heldStreets = { key: shotKeyNow, uri }; else saveStreetsShot(shotKeyNow, uri);
+      } catch { /* not readable */ }
     }, 1200);
     return () => clearInterval(t);
-  }, [expanded, keepNone, cardShown, loaderGone, shotKeyNow, mapGen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [expanded, holdOnly, cardShown, loaderGone, shotKeyNow, mapGen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the card was, for next time (mapModel's hint): only a centre from a real fix.
   useEffect(() => {
     if (!expanded && !keepNone && cardShown && place.locationOn && place.at && model.city && !model.cityExact) setCardHint(me.id, { lat: model.city.lat, lng: model.city.lng, name: model.cityName });
