@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { Doing, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
@@ -770,6 +770,8 @@ const MEET_MS = 4000;
 /** When people could not be read, how soon they are asked for again (three times longer after each miss, up to the second number). */
 const PEOPLE_RETRY_MS = 15_000;
 const PEOPLE_RETRY_MAX_MS = 10 * 60_000;
+/** A part of the opening load that did not come, with nothing of it on the phone: the load is asked once more this much later. */
+const PARTS_AGAIN_MS = 2500;
 
 /**
  * An account's own settings as a new account starts with them: what logging
@@ -2204,6 +2206,16 @@ function idsIn(data: RemoteData): Set<string> {
   return ids;
 }
 
+/** The parts of a load that did not come (LoadedData) and of which this phone has nothing either: `own`, what is here is this account's. */
+function bareParts(data: LoadedData, s: AppState, own: boolean): string[] {
+  const here: [boolean, unknown[]][] = [
+    [!data.sessions, s.sessions], [!data.conversations, s.conversations], [!data.notifications, s.notifications], [!data.questions, s.questions], [!data.coaches, s.coaches],
+    [!data.hitRequests, s.hitRequests], [!data.activities, s.detectedActivities], [!data.coachQuestions, s.coachQuestions], [!data.coachingRequests, s.coachingRequests], [!data.followRequests, s.followRequests],
+  ];
+  const names = ['sessions', 'conversations', 'notifications', 'questions', 'coaches', 'hitRequests', 'activities', 'coachQuestions', 'coachingRequests', 'followRequests'];
+  return names.filter((_name, i) => here[i][0] && !(own && here[i][1].length));
+}
+
 /** What was done on this phone since a load set off, which its answer cannot know (store/sinceLoad). */
 interface SinceLoad { held: Held; touched: ReadonlySet<string>; drafts: ReadonlyMap<ID, unknown> }
 
@@ -2211,9 +2223,10 @@ interface SinceLoad { held: Held; touched: ReadonlySet<string>; drafts: Readonly
  * The signed-in account's data laid over what is on screen. The same merge
  * serves the fresh load from the server and the saved copy shown before it
  * (fromSnapshot); `snap` is what that copy put up, so the fresh load can take
- * off anything the server no longer has.
+ * off anything the server no longer has. `own`: what is here is this very account's (its last load, or its copy), so it
+ * may stand in for a part that did not come; the last account's never does.
  */
-function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null, since: SinceLoad | null = null): AppState {
+function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null, since: SinceLoad | null = null, own = true): AppState {
     const remoteUsers = new Set(data.users.map((u) => u.id));
     const remotePosts = new Set(data.posts.map((p) => p.id));
     const remoteStories = new Set(data.stories.map((s) => s.id));
@@ -2270,6 +2283,19 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       ...data.savedPostIds.filter((id) => !prev.saved.postIds.includes(id)),
       ...prev.saved.postIds.filter((id) => pageSaves.has(id) || !remotePosts.has(id)),
     ];
+    // A part whose own read failed is missing (LoadedData), never empty: what is here stays, until a load that brings it.
+    /** A load's rows first, then the ones here it does not have, less those the saved copy put up that the server no longer has. */
+    const over = <T extends { id: ID }>(theirs: T[] | undefined, here: T[], mayGo = true): T[] => {
+      if (!theirs) return here;
+      const have = new Set(theirs.map((x) => x.id));
+      return [...theirs, ...here.filter((x) => !have.has(x.id) && !(mayGo && gone(x.id)))];
+    };
+    const myChats = prev.conversations.filter((c) => c.participantIds.includes(me));
+    const chats = data.conversations && data.messages && (data.conversations.length || data.messages.length)
+      // (Nothing in this run is sending a message the saved copy has as on its way: it says "Not sent", and can be tapped again.)
+      ? { conversations: data.conversations, messages: fromSnapshot ? settleCopied(data.messages) : data.messages } : { conversations: myChats, messages: prev.messages };
+    const pollsHere = data.pollsMissed && own ? new Map(prev.questions.flatMap((q) => (q.poll ? [[q.id, q.poll] as const] : []))) : null;
+    const threads = pollsHere?.size ? data.questions?.map((q) => (pollsHere.has(q.id) ? { ...q, poll: pollsHere.get(q.id) } : q)) : data.questions;
     const merged: AppState = {
       ...prev,
       users,
@@ -2278,37 +2304,36 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       stories: [...data.stories, ...prev.stories.filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
       followingIds: blockedHere.size ? data.followingIds.filter((id) => !blockedHere.has(id)) : data.followingIds,
       followEdges: blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges,
-      followRequests: data.followRequests,
+      followRequests: data.followRequests ?? (own ? prev.followRequests : []),
       // The feed carries on from the oldest post that came with the open.
       feed: { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
       // Your real conversations replace the demo ones once the messages tables exist.
-      conversations: data.conversations.length || data.messages.length ? data.conversations : prev.conversations.filter((c) => c.participantIds.includes(me)),
-      // (Nothing in this run is sending a message the saved copy has as on its way: it says "Not sent", and can be tapped again.)
-      messages: data.conversations.length || data.messages.length ? (fromSnapshot ? settleCopied(data.messages) : data.messages) : prev.messages,
+      ...chats,
       // Saved discussions, coaching and notifications take the place of any local copy with the same id.
-      questions: [...data.questions, ...prev.questions.filter((q) => !data.questions.some((r) => r.id === q.id) && !gone(q.id))],
-      answers: [...data.answers, ...prev.answers.filter((a) => !data.answers.some((r) => r.id === a.id) && !gone(a.id))],
-      coachQuestions: [...data.coachQuestions, ...prev.coachQuestions.filter((q) => !data.coachQuestions.some((r) => r.id === q.id) && !gone(q.id))],
-      coachReplies: [...data.coachReplies, ...prev.coachReplies.filter((r) => !data.coachReplies.some((x) => x.id === r.id) && !gone(r.id))],
-      coachingRequests: [...data.coachingRequests, ...prev.coachingRequests.filter((r) => !data.coachingRequests.some((x) => x.id === r.id))],
+      questions: over(threads, prev.questions),
+      answers: over(data.answers, prev.answers),
+      coachQuestions: over(data.coachQuestions, prev.coachQuestions),
+      coachReplies: over(data.coachReplies, prev.coachReplies),
+      coachingRequests: over(data.coachingRequests, prev.coachingRequests, false),
       // Real coaches, with their services, reviews and results.
-      coaches: data.coaches,
-      coachReviews: data.coachReviews,
-      coachResults: data.coachResults,
-      sessions: data.sessions ?? prev.sessions,
-      hitRequests: data.hitRequests ?? prev.hitRequests,
-      detectedActivities: data.activities ?? prev.detectedActivities,
+      coaches: data.coaches ?? (own ? prev.coaches : []),
+      coachReviews: data.coachReviews ?? (own ? prev.coachReviews : []),
+      coachResults: data.coachResults ?? (own ? prev.coachResults : []),
+      sessions: data.sessions ?? (own ? prev.sessions : []),
+      hitRequests: data.hitRequests ?? (own ? prev.hitRequests : []),
+      // (An older saved copy has none either.)
+      detectedActivities: data.activities ?? (own ? prev.detectedActivities : []),
       // Asked with the rest of the open (migration 62): names on posts and the people search follow it.
       sessionTagsReady: data.sessionTagsReady ?? prev.sessionTagsReady,
       // Which database this is (migration 64), from what the profiles came down with; a saved copy does not say.
       agesOnProfiles: !fromSnapshot && data.agesOnProfiles !== undefined ? data.agesOnProfiles : prev.agesOnProfiles,
-      notifications: [...data.notifications, ...prev.notifications.filter((n) => !data.notifications.some((x) => x.id === n.id) && !gone(n.id))],
+      notifications: over(data.notifications, prev.notifications),
       // An answer to an ask for a review that came with this load (a pull to refresh, say), or reviews
       // not on the database at the last read: your asks are read again the next time one shows, so
       // "Review asked" turns to how it went (catchUpNotifications does the same for one that comes alone).
-      reviewRequests: prev.reviewsOff || data.notifications.some((n) => n.kind === 'review' && !prev.notifications.some((x) => x.id === n.id)) ? null : prev.reviewRequests,
-      tips: [...data.tips, ...prev.tips.filter((t) => !data.tips.some((x) => x.id === t.id) && !gone(t.id))],
-      coachApplications: [...data.coachApplications, ...prev.coachApplications.filter((a) => !data.coachApplications.some((x) => x.id === a.id))],
+      reviewRequests: prev.reviewsOff || data.notifications?.some((n) => n.kind === 'review' && !prev.notifications.some((x) => x.id === n.id)) ? null : prev.reviewRequests,
+      tips: over(data.tips, prev.tips),
+      coachApplications: over(data.coachApplications, prev.coachApplications, false),
       mutedIds: ours ? ours.mutedIds : data.userState ? data.userState.mutedIds : prev.mutedIds,
       blockedIds: ours ? ours.blockedIds : data.userState ? data.userState.blockedIds : prev.blockedIds,
       blockedMeIds: data.blockedMeIds ?? prev.blockedMeIds,
@@ -3462,6 +3487,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : settingsJson({ ...s, ...settingsShown(s, settingsJson(s), data.userState, threads) }),
       };
     }
+    if (!stateRef.current.remoteLoaded) listsOf.current = me;
     setState((prev) => (prev.remoteLoaded || (prev.currentUserId && prev.currentUserId !== me) ? prev : mergeRemote(prev, data, me, null, null, true)));
     // A chat begun here whose messages never got out is still only on this phone: its next send starts it on the server.
     for (const [chat, other] of copiedDrafts(data.conversations, data.messages, me)) if (live(me, other)) draftChats.current.set(chat, other);
@@ -3492,6 +3518,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [dropMapCopy]);
 
+  // Whose lists are on screen: the last account to have its saved copy or its load laid on it.
+  const listsOf = useRef<ID | null>(null);
+  // A load some of whose parts did not come, with nothing of them here: whose, whether that was said, and the timer to the one more try.
+  const partsAgain = useRef<{ me: ID | null; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ me: null, told: false, timer: null });
+  const loadAgain = useRef<((me: ID, email?: string | null) => Promise<boolean>) | null>(null);
+  useEffect(() => {
+    const again = partsAgain.current;
+    if (!again.me || again.me === state.currentUserId) return;
+    if (again.timer) clearTimeout(again.timer);
+    partsAgain.current = { me: null, told: false, timer: null };
+  }, [state.currentUserId]);
+  useEffect(() => () => { if (partsAgain.current.timer) clearTimeout(partsAgain.current.timer); }, []);
+  const sayMissing = (me: ID) => {
+    const again = partsAgain.current;
+    if (again.me !== me || again.told || stateRef.current.currentUserId !== me) return;
+    again.told = true;
+    showToast({ title: 'Not everything loaded', body: 'Check your connection, then pull down to try again.', icon: 'cloud-offline-outline' });
+  };
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
     // Your settings as the server was known to have them when the load that landed set off.
     let keptThen = settingsKept.current;
@@ -3518,13 +3562,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
       const snap = snapshotIds.current;
-      snapshotIds.current = null;
+      // A list did not come: what the saved copy put of it on screen stays, still to be told apart by the next load.
+      snapshotIds.current = data.questions && data.notifications && data.tips && data.coachQuestions ? null : snap;
+      // Whether what is on screen is this account's own: the last account's lists are there until this one's land.
+      const own = listsOf.current === me;
+      listsOf.current = me;
+      // Chats read without your mutes and pins, or without which messages you deleted: the ones already here say more.
+      if (data.chatsPartial && own && stateRef.current.conversations.some((c) => c.participantIds.includes(me))) data = { ...data, conversations: undefined, messages: undefined };
+      const bare = bareParts(data, stateRef.current, own);
       const hidden = hiddenFor(me);
       for (const id of data.hiddenMessageIds ?? []) hidden.add(id);
-      heardUpTo(me, data.messages);
-      heardNotes(me, data.notifications);
+      heardUpTo(me, data.messages ?? []);
+      heardNotes(me, data.notifications ?? []);
       // One deleted for yourself a moment ago, before the server had it, stays gone too.
-      const shown = { ...data, messages: unhidden(me, data.messages) };
+      const shown = { ...data, messages: data.messages && unhidden(me, data.messages) };
       if (data.userState) zoneAge.current = { who: me, years: data.userState.ageYears };
       // (The saved copy may have gone up while it loaded: then what that copy knew.)
       const settingsBase = keptThen?.who === me ? keptThen : settingsKept.current?.who === me ? settingsKept.current : null;
@@ -3535,16 +3586,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // so nothing of the last account's can be laid over it.
       const mine = began.state.currentUserId === me || copyUp.current?.currentUserId === me;
       const since: SinceLoad | null = mine ? { held, touched: doing.current.touched(held.at), drafts: new Map(draftChats.current) } : null;
-      setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null, since));
+      setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null, since, own));
+      // A part that did not come, with nothing of it here: asked for once more by itself a moment later, never left looking
+      // like an empty log or an empty inbox. Missing again, it is said (once).
+      const again = partsAgain.current;
+      if (again.timer) { clearTimeout(again.timer); again.timer = null; }
+      if (!bare.length) partsAgain.current = { me: null, told: false, timer: null };
+      else if (again.me !== me) {
+        partsAgain.current = { me, told: false, timer: setTimeout(() => {
+          partsAgain.current.timer = null;
+          if (stateRef.current.currentUserId === me) void loadAgain.current?.(me, email).then((ok) => { if (!ok) sayMissing(me); });
+        }, PARTS_AGAIN_MS) };
+      } else sayMissing(me);
       // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
       loadedSaved.current = null;
       // Your settings row came down (or there is none): what is on screen may be saved from now on,
       // and whatever here the server does not have yet is sent.
-      if (!data.userStateFailed) landSettings(me, data.userState, settingsBase, new Set([...data.questions, ...stateRef.current.questions].map((q) => q.id)));
+      if (!data.userStateFailed) landSettings(me, data.userState, settingsBase, new Set([...(data.questions ?? []), ...stateRef.current.questions].map((q) => q.id)));
       // The next open starts from this, straight after the logo.
       setTimeout(() => { if (stateRef.current.remoteLoaded) keepCopy(me); }, 2500);
       // An ask that arrived while the app was closed gets its notification now.
-      setState((prev) => data.followRequests
+      setState((prev) => (data.followRequests ?? [])
         .filter((r) => r.toId === me && !prev.notifications.some((n) => n.kind === 'follow-request' && n.actorId === r.fromId && n.userId === me))
         .reduce((acc, r) => withNotification(acc, { userId: me, actorId: r.fromId, kind: 'follow-request', targetId: r.fromId, targetKind: 'post' }), prev));
       // A post whose cover still points at a file on some phone (an upload
@@ -3618,6 +3680,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loading.current = { me, run, at: Date.now() };
     return run;
   }, [fetchAndMerge]);
+  loadAgain.current = (me, email) => loadRemote(me, email, true);
 
   useEffect(() => {
     if (!supabase) return;
@@ -9100,8 +9163,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshCoaching = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
-    const [coaching, requests] = await Promise.all([remote.fetchCoaching(me!), remote.fetchCoachingRequests()]);
-    setState((p) => ({ ...p, ...coaching, coachingRequests: requests }));
+    const [coaching, bookings] = await Promise.all([remote.fetchCoaching(me!), remote.fetchCoachingRequests()]);
+    if (stateRef.current.currentUserId !== me) return;
+    // What could not be read stays as it is, never an empty list in its place.
+    setState((p) => ({
+      ...p, coaches: coaching.coaches ?? p.coaches, coachReviews: coaching.coachReviews ?? p.coachReviews, coachResults: coaching.coachResults ?? p.coachResults,
+      coachingRequests: bookings ?? p.coachingRequests,
+    }));
+    const requests = bookings ?? [];
     // A safety net: a booking of mine still "not paid" from the last day may
     // have been paid after all (the tab closed before Stripe sent me back).
     // Stripe is asked about each once per app run; any that turn out paid
@@ -9112,7 +9181,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const paid = await Promise.all(unsure.map((r) => remote.confirmPayment(r.id).then((x) => x.paid).catch(() => false)));
     if (paid.some(Boolean)) {
       const fresh = await remote.fetchCoachingRequests();
-      setState((p) => ({ ...p, coachingRequests: fresh }));
+      if (fresh && stateRef.current.currentUserId === me) setState((p) => ({ ...p, coachingRequests: fresh }));
     }
   }, []);
 

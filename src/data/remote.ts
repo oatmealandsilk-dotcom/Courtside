@@ -586,6 +586,26 @@ export interface RemoteData {
   noProfileRow?: true;
 }
 
+/** What the opening load reads each on its own: one of these can fail while the rest comes down. */
+export type LoadedPart = 'followRequests' | 'conversations' | 'messages' | 'questions' | 'answers' | 'coachQuestions' | 'coachReplies' | 'coachingRequests'
+  | 'notifications' | 'tips' | 'coachApplications' | 'coaches' | 'coachReviews' | 'coachResults' | 'sessions' | 'hitRequests';
+/**
+ * What an opening load brings: RemoteData, except that a part whose own read failed is missing, never an empty list that
+ * looks true (one dropped request used to show a log with no sessions, or no coaches at all, until the next refresh).
+ */
+export type LoadedData = Omit<RemoteData, LoadedPart> & Partial<Pick<RemoteData, LoadedPart>> & {
+  /** The chats came, but not your mutes and pins, or not which messages you deleted for yourself: chats already here are the better copy. */
+  chatsPartial?: true;
+  /** The threads came, but not their polls (or not your votes in them). */
+  pollsMissed?: true;
+};
+/** The rows of one read: none on a database without that table yet, undefined when it could not be read. */
+function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
+  if (!read.error) return (read.data ?? []) as T[];
+  const error = read.error as { code?: string; message: string };
+  return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
+}
+
 interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null }
 const toSession = (r: SessionRow): PracticeSession => {
   // A tennis session's score (migration 91 for a match, 136 for a practice or drills; absent before they run), kept only when it is a good one,
@@ -1286,7 +1306,7 @@ async function withMyHits(hits: HitRequest[], me: ID | null | undefined): Promis
 export const MESSAGE_PAGE = 40;
 
 /** Everything the signed-in player needs on open, in four queries. */
-export async function fetchRemote(me: ID): Promise<RemoteData> {
+export async function fetchRemote(me: ID): Promise<LoadedData> {
   const db = need();
   // Hits are asked for with their likes and comments; on a database that has
   // not had those tables added yet the request is refused, so it falls back
@@ -1295,8 +1315,8 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   const storiesFull = db.from('stories').select('*, story_views(user_id), story_likes(user_id), story_comments(*, story_comment_likes(user_id))').order('created_at', { ascending: false }).limit(40);
   const storiesPlain = () => db.from('stories').select('*, story_views(user_id)').order('created_at', { ascending: false }).limit(40);
   // Coaches load alongside everything else rather than after it: one round
-  // trip to the server fewer on every open. A failure just means no coaches.
-  const coachingLoad = fetchCoaching(me).catch(() => ({ coaches: [], coachReviews: [], coachResults: [] }));
+  // trip to the server fewer on every open. A failure leaves the coaches already here.
+  const coachingLoad = fetchCoaching(me).catch((): Awaited<ReturnType<typeof fetchCoaching>> => ({}));
   // Direct messages: every chat, each with only its newest messages (older
   // ones load as you scroll up in the chat), the way Instagram does it. A
   // database without the tables yet just gives none; one without each
@@ -1407,6 +1427,18 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     hitInvitesQuery(),
   ]);
   const coaching = await coachingLoad;
+  // (A part that could not be read is undefined from here on; see LoadedData.)
+  const chatRows = partOf<ConversationRow>(convs);
+  const threadRows = partOf<QuestionRow & { answers?: AnswerRow[] }>(qs);
+  const coachThreadRows = partOf<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>(cqs);
+  const requestRows = partOf<{ requester_id: string; target_id: string; created_at: string }>(requests);
+  const bookingRows = partOf<CoachingRequestRow>(creqs);
+  const noteRows = partOf<NotificationRow>(notes);
+  const tipList = partOf<TipRow>(tipRows);
+  const applications = partOf<CoachApplicationRow>(applicationRows);
+  const logRows = partOf<SessionRow>(sessionRows);
+  const openHits = partOf<HitRow>(hitRows);
+  const workouts = partOf<ActivityRow>(activityRows);
   const tagsReady = await tagsProbe;
   const blockedMeIds = await blockedMeLoad;
   const ownCity = await cityLoad;
@@ -1415,14 +1447,13 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   setSessionTagNamesLive(tagsReady);
   if (qs.error) console.warn('[remote] community tables missing; run the pending migrations', qs.error.message);
   const byTime = <T extends { created_at: string }>(a: T, b: T) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
-  const questionRows = (qs.data ?? []) as (QuestionRow & { answers?: AnswerRow[] })[];
+  const questionRows = threadRows ?? [];
   const answerRows = questionRows.flatMap((q) => q.answers ?? []).sort(byTime);
-  const coachQuestionRows = (cqs.data ?? []) as (CoachQuestionRow & { coach_replies?: CoachReplyRow[] })[];
+  const coachQuestionRows = coachThreadRows ?? [];
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
   const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
-  // The member columns are picked at run time (with or without role), so the query's own typing cannot see the shape.
-  const convRows = (convs.data ?? []) as unknown as ConversationRow[];
+  const convRows = chatRows ?? [];
   const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
   const heldMessages = new Set(await heldLoad);
   const listed = toConversations(me, convRows, messageRows, toMutes(prefRows.error ? [] : prefRows.data), heldMessages);
@@ -1465,7 +1496,7 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
   const hasColumn = (column: string) => db.from('user_state').select(column).limit(0).then(({ error }) => !error, () => false);
   const [contactsFindableReady, alertSwitchesReady] = ustate.data || ustate.error ? [false, false]
     : await Promise.all([hasColumn('contacts_findable'), hasColumn('push_joined')]);
-  const hitList = await withMyHits(((hitRows.data ?? []) as HitRow[]).map(toHit), me);
+  const hitList = openHits && await withMyHits(openHits.map(toHit), me);
   // Tournament plans (where and when someone will play) are only for
   // themselves and friends who follow each other, whoever they are. Since
   // migration 123 they live in each owner's settings row: yours comes with
@@ -1485,7 +1516,7 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     return iFollow.has(row.id) && followMe.has(row.id) ? tournamentsOf(row.profile?.tournaments) : [];
   };
   const withPlans = (row: ProfileRow): ProfileRow => ({ ...row, profile: { ...(row.profile ?? {}), tournaments: plansFor(row) } });
-  const loaded: RemoteData = {
+  const loaded: LoadedData = {
     agesOnProfiles,
     ...(contactsFindableReady ? { contactsFindableReady: true } : {}),
     ...(alertSwitchesReady ? { alertSwitchesReady: true } : {}),
@@ -1506,21 +1537,23 @@ export async function fetchRemote(me: ID): Promise<RemoteData> {
     followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
     followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
     savedPostIds: postRows.filter((row) => (row.post_saves ?? []).some((s) => s.user_id === me)).map((row) => row.id),
-    followRequests: ((requests.data ?? []) as { requester_id: string; target_id: string; created_at: string }[]).map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
-    conversations: dm.conversations,
-    messages: dm.messages,
-    questions: withPolls(questionRows.map((r) => toQuestion(r, answerRows)), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
-    answers: answerRows.map(toAnswer),
-    coachQuestions: coachQuestionRows.map((r) => toCoachQuestion(r, replyRows)),
-    coachReplies: replyRows.map(toCoachReply),
-    coachingRequests: ((creqs.data ?? []) as CoachingRequestRow[]).map(toCoachingRequest),
-    notifications: ((notes.data ?? []) as NotificationRow[]).map(toNotification),
+    followRequests: requestRows?.map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
+    conversations: chatRows && dm.conversations,
+    messages: chatRows && dm.messages,
+    ...(!partOf(prefRows) || !partOf(hiddenRows) ? { chatsPartial: true } : {}),
+    ...(!partOf(pollRows) || !partOf(myPollVotes) ? { pollsMissed: true } : {}),
+    questions: threadRows && withPolls(questionRows.map((r) => toQuestion(r, answerRows)), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
+    answers: threadRows && answerRows.map(toAnswer),
+    coachQuestions: coachThreadRows && coachQuestionRows.map((r) => toCoachQuestion(r, replyRows)),
+    coachReplies: coachThreadRows && replyRows.map(toCoachReply),
+    coachingRequests: bookingRows?.map(toCoachingRequest),
+    notifications: noteRows?.map(toNotification),
     userState: ustate.data ? toUserState(ustate.data as UserStateRow) : null,
-    tips: ((tipRows.data ?? []) as TipRow[]).map(toTip),
-    coachApplications: ((applicationRows.data ?? []) as CoachApplicationRow[]).map(toCoachApplication),
-    sessions: ((sessionRows.data ?? []) as SessionRow[]).map(toSession),
-    hitRequests: withInvites(hitList, hitInviteRows.error ? null : (hitInviteRows.data as { hit_id: string; user_id: string }[])),
-    activities: activityRows.error ? [] : ((activityRows.data ?? []) as ActivityRow[]).map(toActivity),
+    tips: tipList?.map(toTip),
+    coachApplications: applications?.map(toCoachApplication),
+    sessions: logRows?.map(toSession),
+    hitRequests: hitList && withInvites(hitList, hitInviteRows.error ? null : (hitInviteRows.data as { hit_id: string; user_id: string }[])),
+    activities: workouts?.map(toActivity),
     ...(tagsReady === null ? {} : { sessionTagsReady: tagsReady }),
     hiddenMessageIds: [...hidden],
     ...(blockedMeIds ? { blockedMeIds } : {}),
@@ -1568,16 +1601,17 @@ async function ownProfileRow(db: ReturnType<typeof need>, me: ID): Promise<Profi
  * and your profile read on its own, for the last try to open on.
  */
 export class ProfileMissedError extends Error {
-  constructor(readonly data: RemoteData, readonly self: User) {
+  constructor(readonly data: LoadedData, readonly self: User) {
     super('Your profile did not come down with the rest of your account.');
   }
 }
 
 /**
  * Coaches, their services, reviews and results. A database without the
- * coaching tables yet (migration 35) just gives none.
+ * coaching tables yet (migration 35) just gives none; what could not be
+ * read is missing (see LoadedData), never none.
  */
-export async function fetchCoaching(me: ID): Promise<Pick<RemoteData, 'coaches' | 'coachReviews' | 'coachResults'>> {
+export async function fetchCoaching(me: ID): Promise<Pick<LoadedData, 'coaches' | 'coachReviews' | 'coachResults'>> {
   const db = need();
   const [coachRows, serviceRows, reviewRows, resultRows] = await Promise.all([
     db.from('coaches').select(COACH_COLUMNS),
@@ -1585,12 +1619,13 @@ export async function fetchCoaching(me: ID): Promise<Pick<RemoteData, 'coaches' 
     db.from('coach_reviews').select('*').order('created_at', { ascending: false }).limit(500),
     db.from('coach_results').select('*').order('created_at', { ascending: false }).limit(300),
   ]);
-  if (coachRows.error) return { coaches: [], coachReviews: [], coachResults: [] };
-  const services = (serviceRows.data ?? []) as CoachServiceRow[];
+  const coaches = partOf<CoachRow>(coachRows);
+  // A coach without what they offer looks like one with nothing to book: the two come together or not at all.
+  const services = partOf<CoachServiceRow>(serviceRows);
   return {
-    coaches: ((coachRows.data ?? []) as unknown as CoachRow[]).map((r) => toCoach(r, services, me)),
-    coachReviews: ((reviewRows.data ?? []) as CoachReviewRow[]).map((r) => ({ id: r.id, coachId: r.coach_id, authorId: r.author_id, rating: r.rating, body: r.body, createdAt: r.created_at })),
-    coachResults: ((resultRows.data ?? []) as CoachResultRow[]).map((r) => ({ id: r.id, coachId: r.coach_id, clientName: r.client_name, focus: r.focus, before: r.before, after: r.after, weeks: r.weeks, note: r.note ?? undefined })),
+    coaches: coaches && services && coaches.map((r) => toCoach(r, services, me)),
+    coachReviews: partOf<CoachReviewRow>(reviewRows)?.map((r) => ({ id: r.id, coachId: r.coach_id, authorId: r.author_id, rating: r.rating, body: r.body, createdAt: r.created_at })),
+    coachResults: partOf<CoachResultRow>(resultRows)?.map((r) => ({ id: r.id, coachId: r.coach_id, clientName: r.client_name, focus: r.focus, before: r.before, after: r.after, weeks: r.weeks, note: r.note ?? undefined })),
   };
 }
 
@@ -2788,10 +2823,10 @@ export const remote = {
 
   fetchCoaching,
   /** Your bookings (as a player) and the paid ones sent to you (as a coach). */
-  async fetchCoachingRequests(): Promise<CoachingRequest[]> {
-    const { data, error } = await need().from('coaching_requests').select('*').order('created_at', { ascending: false });
-    if (error) return [];
-    return ((data ?? []) as CoachingRequestRow[]).map(toCoachingRequest);
+  /** Your bookings, as a player and as a coach. Null when they could not be read. */
+  async fetchCoachingRequests(): Promise<CoachingRequest[] | null> {
+    const rows = partOf<CoachingRequestRow>(await need().from('coaching_requests').select('*').order('created_at', { ascending: false }));
+    return rows ? rows.map(toCoachingRequest) : null;
   },
   /**
    * Whether you agreed to the AI coach sending your details to Anthropic
