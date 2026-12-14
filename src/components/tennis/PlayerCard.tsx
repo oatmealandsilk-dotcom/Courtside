@@ -1,6 +1,6 @@
 import { PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -85,6 +85,7 @@ function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | '
   // The rating in the court's accent on a light card drawn as the stats sheet (the quiet box; Clean's banner below);
   // London's in its purple (look.touch, Oct 25).
   const ratingInk = look.plain ? look.touch ?? colors.brand : look.figure;
+  const { fontScale } = useWindowDimensions();
   const reduced = useReducedMotion();
   const week = usePerWeek(user);
   const key = `${variant}:${user.id}`;
@@ -134,6 +135,10 @@ function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | '
     );
   }
 
+  // The iPhone draws a counting number (a text box) high in its line, where a browser centres it: the rating sat 13pt
+  // above "NTRP", nearly on the photo. Drawn that much lower (measured on the Simulator, at the normal and the largest
+  // text), so their tops are level; only the figure moves, nothing under it does (sweep, Dec 14).
+  const figureDown = Platform.OS === 'ios' ? { transform: [{ translateY: 13 + 8.7 * (Math.min(fontScale, 1.3) - 1) }] } : null;
   const items = stripItems(user, 4, week);
   const facts = factsList(p, items);
   // Clean's full card wears the banner's own wash (BANNER_POP A or D), so the Tennis profile page matches the Profile tab.
@@ -161,7 +166,7 @@ function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | '
       </View>
 
       {official ? null : <View style={[styles.heroRow, styles.hero]}>
-        <CountUp value={Number(ratingText(p))} part={system === 'ITF' ? 'int' : 'dec1'} play={play} duration={700} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: ratingInk }]} />
+        <CountUp value={Number(ratingText(p))} part={system === 'ITF' ? 'int' : 'dec1'} play={play} duration={700} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: ratingInk }, figureDown]} />
         <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}</Text>
       </View>}
 
