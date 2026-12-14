@@ -2428,6 +2428,17 @@ const STEPS = [
     },
   },
   {
+    // Dec 14, found on the live site: an address with no page left the green loading screen up for good.
+    name: 'wrong-link',
+    title: 'A link to a page that is not there opens the start page',
+    async run(page) {
+      await page.goto('/no-such-page');
+      await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
+      await page.gone({ text: 'Unmatched Route' });
+    },
+    expect: [{ label: 'Profile' }, { label: 'Coaching' }],
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',
