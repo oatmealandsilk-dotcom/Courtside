@@ -2218,14 +2218,17 @@ function idsIn(data: RemoteData): Set<string> {
   return ids;
 }
 
-/** The parts of a load that did not come (LoadedData) and of which this phone has nothing either: `own`, what is here is this account's. */
-function bareParts(data: LoadedData, s: AppState, own: boolean): string[] {
+/**
+ * The parts of a load that did not come (LoadedData) and of which this phone has nothing either: `own`, what is here is
+ * this account's. `before`: the parts the load before left bare, which a stray row fetched by itself since does not fill.
+ */
+function bareParts(data: LoadedData, s: AppState, own: boolean, before: string[]): string[] {
   const here: [boolean, unknown[]][] = [
     [!data.sessions, s.sessions], [!data.conversations, s.conversations], [!data.notifications, s.notifications], [!data.questions, s.questions], [!data.coaches, s.coaches],
     [!data.hitRequests, s.hitRequests], [!data.activities, s.detectedActivities], [!data.coachQuestions, s.coachQuestions], [!data.coachingRequests, s.coachingRequests], [!data.followRequests, s.followRequests],
   ];
   const names = ['sessions', 'conversations', 'notifications', 'questions', 'coaches', 'hitRequests', 'activities', 'coachQuestions', 'coachingRequests', 'followRequests'];
-  return names.filter((_name, i) => here[i][0] && !(own && here[i][1].length));
+  return names.filter((name, i) => here[i][0] && (!(own && here[i][1].length) || before.includes(name)));
 }
 
 /** What was done on this phone since a load set off, which its answer cannot know (store/sinceLoad). */
@@ -3582,13 +3585,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Whose lists are on screen: the last account to have its saved copy or its load laid on it.
   const listsOf = useRef<ID | null>(null);
   // A load some of whose parts did not come, with nothing of them here: whose, whether that was said, and the timer to the one more try.
-  const partsAgain = useRef<{ me: ID | null; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ me: null, told: false, timer: null });
+  const partsAgain = useRef<{ me: ID | null; parts: string[]; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ me: null, parts: [], told: false, timer: null });
   const loadAgain = useRef<((me: ID, email?: string | null) => Promise<boolean>) | null>(null);
   useEffect(() => {
     const again = partsAgain.current;
     if (!again.me || again.me === state.currentUserId) return;
     if (again.timer) clearTimeout(again.timer);
-    partsAgain.current = { me: null, told: false, timer: null };
+    partsAgain.current = { me: null, parts: [], told: false, timer: null };
   }, [state.currentUserId]);
   useEffect(() => () => { if (partsAgain.current.timer) clearTimeout(partsAgain.current.timer); }, []);
   const sayMissing = (me: ID) => {
@@ -3630,7 +3633,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       listsOf.current = me;
       // Chats read without your mutes and pins, or without which messages you deleted: the ones already here say more.
       if (data.chatsPartial && own && stateRef.current.conversations.some((c) => c.participantIds.includes(me))) data = { ...data, conversations: undefined, messages: undefined };
-      const bare = bareParts(data, stateRef.current, own);
+      const bare = bareParts(data, stateRef.current, own, partsAgain.current.me === me ? partsAgain.current.parts : []);
       const hidden = hiddenFor(me);
       for (const id of data.hiddenMessageIds ?? []) hidden.add(id);
       heardUpTo(me, data.messages ?? []);
@@ -3652,13 +3655,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // like an empty log or an empty inbox. Missing again, it is said (once).
       const again = partsAgain.current;
       if (again.timer) { clearTimeout(again.timer); again.timer = null; }
-      if (!bare.length) partsAgain.current = { me: null, told: false, timer: null };
+      if (!bare.length) partsAgain.current = { me: null, parts: [], told: false, timer: null };
       else if (again.me !== me) {
-        partsAgain.current = { me, told: false, timer: setTimeout(() => {
+        partsAgain.current = { me, parts: bare, told: false, timer: setTimeout(() => {
           partsAgain.current.timer = null;
           if (stateRef.current.currentUserId === me) void loadAgain.current?.(me, email).then((ok) => { if (!ok) sayMissing(me); });
         }, PARTS_AGAIN_MS) };
-      } else sayMissing(me);
+      } else { again.parts = bare; sayMissing(me); }
       // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
       loadedSaved.current = null;
       // Your settings row came down (or there is none): what is on screen may be saved from now on,
