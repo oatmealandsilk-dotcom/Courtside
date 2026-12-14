@@ -11,7 +11,7 @@ import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion'
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
-import { goBack } from '@/lib/goBack';
+import { goBack, goHome } from '@/lib/goBack';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
@@ -179,6 +179,8 @@ export default function PostMenu() {
   const [sheetH, setSheetH] = useState(Dimensions.get('window').height);
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  // Deleted from here: by the time the sheet goes, the post has left the app, so it is noted as it happens.
+  const deleted = useRef(false);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -189,7 +191,11 @@ export default function PostMenu() {
     const routes = navigation.getState()?.routes ?? [];
     const under = routes[routes.length - 2];
     const leaveTheirFeed = reportedNow && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
-    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(() => (leaveTheirFeed ? router.dismiss(2) : goBack('/')));
+    // The post's own page (from a notification or a link), and the post just deleted or reported: nothing is left
+    // on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
+    const itsPage = !isHit && (deleted.current || reportedNow) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
+    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -387,7 +393,7 @@ export default function PostMenu() {
     }
     rows.push({ key: 'archive', icon: 'archive-outline', label: post.archived ? 'Unarchive' : 'Archive', note: post.archived ? undefined : 'Only you can see it', onPress: () => { actions.toggleArchivePost(post.id); close(); } });
     // Asked once, the way other apps ask; the menu stays up behind the question, so Cancel leaves you on it.
-    dangerRows.push({ key: 'delete', icon: 'trash-outline', label: 'Delete', danger: true, onPress: () => ask({ title: 'Delete post?', message: 'Its likes and comments go with it. This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => { actions.deletePost(post.id); close(); } }) });
+    dangerRows.push({ key: 'delete', icon: 'trash-outline', label: 'Delete', danger: true, onPress: () => ask({ title: 'Delete post?', message: 'Its likes and comments go with it. This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => { deleted.current = true; actions.deletePost(post.id); close(); } }) });
   } else if (item && author && !mine) {
     const muted = mutedIds.includes(author.id);
     const blocked = blockedIds.includes(author.id);
