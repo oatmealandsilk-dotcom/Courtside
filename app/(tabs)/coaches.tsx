@@ -21,7 +21,7 @@ import { money, relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
-import { studioLine } from '@/features/coaching/studioSummary';
+import { studioLine, tabQuestions } from '@/features/coaching/studioSummary';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useTourOpen } from '@/features/tour/tourStore';
@@ -59,10 +59,8 @@ function Coaching() {
       router.push(w && h ? { pathname: '/ask-coach', params: { from: [x, y, w, h].map(Math.round).join(',') } } : '/ask-coach');
     });
   };
-  // A question an admin took down (migration 108) is left out; its asker finds it from their notification.
-  const recentQuestions = coachQuestions.filter((q) => !q.removed)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, 3);
+  // Yours stay however many are asked after them; the newest fill the rest (see tabQuestions).
+  const recentQuestions = tabQuestions(coachQuestions, currentUserId);
   const unanswered = coachQuestions.filter((q) => !q.removed && q.replyIds.length === 0).length;
   // Your bookings; one still at Stripe's pay page is not a booking yet.
   const myRequests = coachingRequests.filter((r) => r.userId === currentUserId && r.status !== 'awaiting-payment').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
