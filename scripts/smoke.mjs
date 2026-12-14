@@ -2691,13 +2691,13 @@ const STEPS = [
     title: 'A video on a post: its first frame, then playing by itself',
     async run(page) {
       await page.goto('/sign-in?clips=1');
-      const opened = await page.waitForAny([{ text: 'Find Players' }, { label: 'Log in' }], 45000);
+      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
       if (opened.index === 1) {
         try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, { text: 'Find Players' }], 45000);
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
         if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
       }
-      await page.waitFor({ text: 'Find Players' }, 45000);
+      await page.waitFor(ON_COMMUNITY, 45000);
       await page.eval(WATCH_CLIPS);
       await page.tap({ label: 'Feed' });
       await pickFeedSection(page, 'Posts', 20000);

@@ -23,7 +23,7 @@
  */
 export type PopupLook = 'first' | 'grid' | 'button' | 'better';
 
-export const POPUP_LOOK = 'button' as PopupLook;
+export const POPUP_LOOK = 'better' as PopupLook;
 
 /** Share as a small button in the pop-up's header, in place of the wide one. */
 export const shareInHeader = (look: PopupLook) => look !== 'button';

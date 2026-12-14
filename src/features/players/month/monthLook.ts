@@ -14,8 +14,8 @@ import { useApp } from '@/store/AppContext';
  * components/tennis/PlayerCard, both still there), nothing else changed. Undo: set it to 'off' and ship an update.
  * The page is in components/tennis/month, what it decides in this folder.
  */
-export const MONTH_PAGE: Reach = 'off';
-export const MONTH_VISITOR: Reach = 'off';
+export const MONTH_PAGE: Reach = 'everyone';
+export const MONTH_VISITOR: Reach = 'everyone';
 
 const reaches = (reach: Reach, isAdmin: boolean) => reach === 'everyone' || (reach === 'admins' && isAdmin);
 
