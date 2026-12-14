@@ -57,8 +57,11 @@ export function DayPart({ day, today, days, tones, checked }: { day: string; tod
   const picture = post ? pictureOf(post) : undefined;
   // A photo that would not load leaves the day as one without.
   const [failed, setFailed] = useState<string | null>(null);
+  // Opened before your posts had come, so as a row: its photo, arriving, takes its small place at the row's end, and
+  // nothing under it moves. The big one is there the next time the day is opened.
+  const [asRow] = useState(!checked && !picture);
 
-  if (only && post && picture && picture !== failed) return <WithPhoto key={only.session.id} told={only} post={post} picture={picture} date={date} onFailed={() => setFailed(picture)} />;
+  if (only && post && picture && picture !== failed && !asRow) return <WithPhoto key={only.session.id} told={only} post={post} picture={picture} date={date} onFailed={() => setFailed(picture)} />;
 
   const rows: React.ReactElement[] = [
     ...told.map((t) => <SessionRow key={t.session.id} told={t} today={today} tones={tones} checked={checked} failed={failed} />),
