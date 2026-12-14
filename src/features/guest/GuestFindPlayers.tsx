@@ -190,7 +190,7 @@ const toSignIn = () => router.push({ pathname: '/sign-in', params: { mode: 'sign
  * words: "Log in" beside the ink button on one row in the no-boxes look (spot 16), today's "I already have an
  * account" link under the green button otherwise.
  */
-export function GuestJoinCard({ title, body, profile = false }: { /** Left out where the page's own heading already says it (Coaching's "Ask a coach"). */ title?: string; body: string; profile?: boolean }) {
+export function GuestJoinCard({ title, body, profile = false, green = false }: { /** Left out where the page's own heading already says it (Coaching's "Ask a coach"). */ title?: string; body: string; profile?: boolean; /** The button in the app's green (the new Coaching tab). */ green?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   if (profile) {
     return (
@@ -226,7 +226,7 @@ export function GuestJoinCard({ title, body, profile = false }: { /** Left out w
       {PLAIN ? (
         // A note on the page: the way in first at the left, the other way in as words after it.
         <PlainActions align="start" style={styles.plainRow}>
-          <InkButton label="Create a free account" onPress={toCreate} />
+          <InkButton label="Create a free account" onPress={toCreate} tone={green ? 'brand' : 'ink'} />
           <TextAction label="Log in" onPress={toSignIn} />
         </PlainActions>
       ) : <>

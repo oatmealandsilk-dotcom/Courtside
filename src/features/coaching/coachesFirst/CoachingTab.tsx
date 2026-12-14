@@ -57,9 +57,10 @@ export function CoachingTab() {
   const top = studio ? <LinkRow title="Coach studio" line={studio.line} href="/coach-studio" spoken={`Coach studio. ${studio.line}`} />
     : currentUser?.isCoach ? <LinkRow title={unanswered ? `${unanswered} ${unanswered === 1 ? 'question needs' : 'questions need'} an answer` : 'Questions from players'} href="/coach-inbox" />
     : applied ? <LinkRow title={application.lead} line={application.link} href="/coach-apply?from=app" />
-    // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page.
-    : isGuest && !faces.length ? <GuestJoinCard body="Make a free account to ask a coach about your game and see coaches near you." />
     : null;
+  // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page, in place
+  // of the box and of "No coaches yet".
+  const join = isGuest && !faces.length;
 
   return (
     <Screen
@@ -82,10 +83,10 @@ export function CoachingTab() {
         <>
           {top}
           {faces.length ? <Faces faces={faces} below={!!top} /> : null}
-          <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />
+          {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />}
           {aiCoachOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
-            : !faces.length ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
+            : !faces.length && !join ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
           {questions.length ? (
             <>
               <Head title="Questions" close={!!aiCoachOn && faces.length > 0} action={more ? { label: 'See all', spoken: 'See all questions', onPress: () => router.push('/coach-questions') } : undefined} />
@@ -93,12 +94,14 @@ export function CoachingTab() {
             </>
           ) : null}
           {/* Applying to coach needs an account, and a coach has no need of it. */}
-          {currentUser?.isCoach || applied || failed || (isGuest && !faces.length) ? null : <ApplyLine {...application} />}
+          {currentUser?.isCoach || applied || failed || join ? null : <ApplyLine {...application} />}
         </>
       )}
     </Screen>
   );
 }
+
+const JOIN = <GuestJoinCard green body="Make a free account to ask a coach about your game and see coaches near you." />;
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 18 },
