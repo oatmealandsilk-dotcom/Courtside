@@ -43,6 +43,8 @@ export function AchievementGrid({ items }: { items: AchievementProgress[] }) {
           </View>
         );
       })}
+      {/* Nine medals, two to a row on a phone (Dec 14): an empty place beside the last, so it stays the size of the others. */}
+      {items.length % 2 ? <View style={styles.empty} /> : null}
     </View>
   );
 }
@@ -58,6 +60,7 @@ const styleDefinitions = StyleSheet.create({
     padding: spacing.md,
     gap: 5,
   },
+  empty: { width: 150, flexGrow: 1 },
   iconWrap: {
     width: 34,
     height: 34,
