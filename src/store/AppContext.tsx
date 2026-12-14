@@ -2398,6 +2398,16 @@ function moderationRefusal(result: ModerationResult, restoring: boolean): { titl
   return { title: restoring ? 'Couldn’t put it back. Try again.' : 'Couldn’t take it down. Try again.' };
 }
 
+/** Posts taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
+function putBackPosts(now: Post[], was: Post[], off: Post[]): Post[] {
+  const have = new Set(now.map((p) => p.id));
+  const back = off.filter((p) => !have.has(p.id));
+  if (!back.length) return now;
+  const posts = [...now];
+  for (const p of back) posts.splice(Math.min(Math.max(0, was.indexOf(p)), posts.length), 0, p);
+  return posts;
+}
+
 function addPosts(prev: AppState, got: { posts: Post[]; comments: Comment[] }): AppState {
   const havePost = new Set(prev.posts.map((p) => p.id));
   const fresh = got.posts.filter((p) => !havePost.has(p.id));
@@ -4364,6 +4374,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         sessions: gone && !prev.sessions.some((x) => x.id === gone.id) ? [gone, ...prev.sessions] : prev.sessions,
+        // Its card with it: the server still has that too.
+        posts: prev.currentUserId === me ? putBackPosts(prev.posts, before.posts, before.posts.filter((p) => isOwnAutoPostOf(p, me, activityId, gone?.id))) : prev.posts,
         detectedActivities: prev.detectedActivities.map((a) => (a.id === activityId ? before.detectedActivities.find((b) => b.id === a.id) ?? a : a)),
         notifications: [...before.notifications.filter((n) => n.kind === 'activity' && n.targetId === activityId && !prev.notifications.some((x) => x.id === n.id)), ...prev.notifications],
       }));
@@ -4394,6 +4406,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // while it is there; a read that failed (a network blip) is asked again the
   // next time your activities are read.
   const askedLogs = useRef(new Set<ID>());
+  /** loadMySessionPosts (further down), for what is above it and for effects. */
+  const mySessionPosts = useRef<(() => Promise<boolean>) | null>(null);
   const logsFailed = useRef(false);
   const [logsRetry, setLogsRetry] = useState(0);
   useEffect(() => {
@@ -5545,6 +5559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const outgoing = useRef(new Map<ID, Post>());
   const outgoingPost = useCallback((postId: ID): Post | undefined => outgoing.current.get(postId), []);
 
+  mySessionPosts.current = loadMySessionPosts;
   /** Plan item 1.6 keeps a failed post and sends it again here. Until then none is kept, so there is nothing to send. */
   const retryPost = useCallback((_postId: ID) => undefined, []);
   const addPost = useCallback(
@@ -5571,13 +5586,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isFirst: !stateRef.current.posts.some((p) => p.authorId === me && !p.autoLogged) || undefined,
       };
       // A session that logged itself, posted now: your post stands for it, and the server's post of it
-      // steps aside (the server hides it too, migration 193).
-      if (post.session && (post.session.activityId || post.session.sessionId)) {
-        const { activityId, sessionId } = post.session;
-        if (stateRef.current.posts.some((p) => isOwnAutoPostOf(p, me, activityId, sessionId))) {
-          setState((prev) => ({ ...prev, posts: prev.posts.filter((p) => !isOwnAutoPostOf(p, me, activityId, sessionId)) }));
-        }
-      }
+      // steps aside (the server hides it too, migration 193). Only once yours is there to take its place:
+      // with photos to send first, the old card stays up until they have landed (it used to go at Share, and
+      // stay gone when the upload failed, as if adding the photo had deleted the session).
+      const isAuto = (p: Post) => !!post.session && isOwnAutoPostOf(p, me, post.session.activityId, post.session.sessionId);
+      const withoutAuto = (posts: Post[]) => (posts.some(isAuto) ? posts.filter((p) => !isAuto(p)) : posts);
+      const postsWere = now.posts;
       const celebration = {
         userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
         title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
@@ -5609,7 +5623,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         outgoing.current.set(post.id, post);
       } else {
         if (post.videoUrl || post.imageUrl) simulateUpload(post.id, label, post.thumbnailUrl ?? post.imageUrl, post.tags);
-        setState((prev) => tellAll(celebratePosted({ ...prev, posts: [post, ...prev.posts] }, { ...celebration, quiet: !!(post.videoUrl || post.imageUrl) || !!options?.quiet })));
+        setState((prev) => tellAll(celebratePosted({ ...prev, posts: [post, ...withoutAuto(prev.posts)] }, { ...celebration, quiet: !!(post.videoUrl || post.imageUrl) || !!options?.quiet })));
         // Nothing to send first (words only, or media already online): it is at the top of Home straight away.
         requestFeedRefresh(`p:${post.id}`);
       }
@@ -5659,6 +5673,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             await noteStep('saving the post');
             saving = true;
             const dropped = await remote.insertPost(hosted);
+            // A refresh that read the server before this does not bring the session's old card back beside it (store/sinceLoad).
+            for (const p of stateRef.current.posts) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
+            for (const p of postsWere) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
             // The database has no photos list yet (migration 159 not run): it
             // went up with its cover, and the poster is told rather than
             // finding the other photos missing later.
@@ -5671,7 +5688,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (uploading) {
               // Landed: into the store, and to the very top of Home.
               finishUpload(post.id);
-              setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...prev.posts.filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
+              setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...withoutAuto(prev.posts).filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
               requestFeedRefresh(`p:${post.id}`);
             } else {
               setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
@@ -5684,7 +5701,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             else toast.show({ title: 'Could not post', body: reason, icon: 'alert' });
             // The post never reached the server; leaving it in the feed would
             // show something nobody else can see.
-            setState((prev) => ({ ...prev, posts: prev.posts.filter((p) => p.id !== post.id) }));
+            // (And the card it took the place of comes back: the server still has that one.)
+            setState((prev) => {
+              const posts = prev.posts.filter((p) => p.id !== post.id);
+              return { ...prev, posts: !uploading && prev.currentUserId === me ? putBackPosts(posts, postsWere, postsWere.filter(isAuto)) : posts };
+            });
             // Its files come back down, best effort. Not once the save was sent:
             // the post may have landed even though no answer came back.
             if (!saving && sentFiles.length) void remote.removeMedia(me, sentFiles);
@@ -5730,7 +5751,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, postId)) return;
     void doing.current.follow(`gone:${postId}`, remote.deletePost(postId)).then((ok) => {
-      if (ok || stateRef.current.currentUserId !== me) return;
+      if (stateRef.current.currentUserId !== me) return;
+      if (ok) {
+        // Your post of a session that logged itself: the server's own card for it is back now (migration 193), so it is
+        // read again rather than the session looking deleted too.
+        if (post.session && !post.autoLogged && (post.session.activityId || post.session.sessionId)) void mySessionPosts.current?.();
+        return;
+      }
       setState((prev) => {
         if (prev.posts.some((p) => p.id === postId)) return prev;
         const posts = [...prev.posts];
