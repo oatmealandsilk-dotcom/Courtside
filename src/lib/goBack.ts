@@ -1,3 +1,4 @@
+import { useCallback, useEffect } from 'react';
 import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
@@ -206,24 +207,33 @@ export function goBack(fallback: Href = HOME) {
  */
 export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
   const navigation = useNavigation();
-  const ask = useScopedConfirm();
+  const confirm = useScopedConfirm();
+  const ask = useCallback((discard: () => void) => confirm({
+    title: 'Discard changes?',
+    confirmLabel: 'Discard',
+    cancelLabel: 'Keep editing',
+    destructive: true,
+    onConfirm: () => { saved.current = true; discard(); },
+  }), [confirm, saved]);
   usePreventRemove(true, ({ data }) => {
-    if (saved.current) { navigation.dispatch(data.action); return; }
-    // The browser has already moved its address back when it asks: put it forward again, so the address is this page's
-    // while the question is up and if the answer is Keep editing.
-    const browserBack = Platform.OS === 'web' && data.action.type === 'RESET';
-    if (browserBack) window.history.go(1);
-    ask({
-      title: 'Discard changes?',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
-      destructive: true,
-      onConfirm: () => {
-        saved.current = true;
-        if (browserBack) goBack();
-        else navigation.dispatch(data.action);
-      },
-    });
+    const go = () => navigation.dispatch(data.action);
+    if (saved.current) go(); else ask(go);
   });
+  // The browser's own Back changes the address first and never asks the stack. Heard here before the router is (the capture
+  // phase), it is put forward again, so the address stays this page's while the question is up and after Keep editing.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let undoing: ReturnType<typeof setTimeout> | null = null;
+    const back = (e: Event) => {
+      if (saved.current) return;
+      e.stopImmediatePropagation();
+      if (undoing) { clearTimeout(undoing); undoing = null; return; }
+      undoing = setTimeout(() => { undoing = null; }, 400);
+      window.history.go(1);
+      ask(() => goBack());
+    };
+    window.addEventListener('popstate', back, true);
+    return () => { if (undoing) clearTimeout(undoing); window.removeEventListener('popstate', back, true); };
+  }, [ask, saved]);
   return null;
 }
