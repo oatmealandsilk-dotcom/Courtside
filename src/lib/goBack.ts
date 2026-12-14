@@ -234,7 +234,8 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
     if (Platform.OS !== 'web') return undefined;
     let undoing: ReturnType<typeof setTimeout> | null = null;
     const hold = () => {
-      if (saved.current) return false;
+      // Only while this page is the one showing: Back from a page opened over it (Change handle, Game details) is that page's.
+      if (saved.current || !navigation.isFocused()) return false;
       // The address coming forward again, our own doing.
       if (undoing) { clearTimeout(undoing); undoing = null; return true; }
       undoing = setTimeout(() => { undoing = null; }, 400);
@@ -244,6 +245,6 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
     };
     browserBackHeld = hold;
     return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
-  }, [ask, saved]);
+  }, [ask, navigation, saved]);
   return null;
 }
