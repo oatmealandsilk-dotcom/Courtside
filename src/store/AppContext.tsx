@@ -8013,13 +8013,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleSaveQuestion = useCallback((questionId: ID, quiet?: boolean) => {
-    if (!quiet && stateRef.current.saved.questionIds.includes(questionId)) {
+    // Which way from the last tap, and the buzz with the tap itself, as a post's bookmark: inside the update it waited for
+    // React to get round to redrawing, and could come twice.
+    const key = `saveq:${questionId}`;
+    const saving = !intended(key, stateRef.current.saved.questionIds.includes(questionId));
+    asked.current.set(key, { on: saving, at: Date.now() });
+    saving ? haptics.tap() : haptics.untap();
+    if (!saving && !quiet) {
       offerUndo('Removed from saved', () => !stateRef.current.saved.questionIds.includes(questionId), () => toggleSaveQuestion(questionId, true), { icon: 'bookmark-outline' });
     }
     setState((prev) => {
       const me = prev.currentUserId;
-      const saving = !prev.saved.questionIds.includes(questionId);
-      saving ? haptics.tap() : haptics.untap();
+      // Set to what was asked, never flipped (see toggleLike).
+      if (prev.saved.questionIds.includes(questionId) === saving) return prev;
       return {
         ...prev,
         saved: {
