@@ -1488,6 +1488,10 @@ export function NearbyMap(props: NearbyMapProps) {
     trayAt.current = 0;
     setListOpen(true);
   };
+  // The simulator's tap on a chip ("mapchip to=hits"), for pictures of the full map's cards (demo builds only).
+  const pickFilterNow = useRef(pickFilter);
+  pickFilterNow.current = pickFilter;
+  useEffect(() => (expanded ? simAction('mapchip', (q) => { if (q.to) pickFilterNow.current(q.to as MapFilter); }) : undefined), [expanded]);
   // v8: opened by the zoom and not yet taken over, the buttons show their copies' picture (fz: ChromeData), never their own yet.
   const fz = growFrom?.v7 && !v7Live ? (v7ChromeNow() as unknown as ChromeData | null) : null;
   const buttons = (pill: boolean) => <View pointerEvents="box-none" style={styles.crown}><MapButtons lead={pill ? <PlayersPill items={fz ? fz.tray : model.tray} query={model.query} filter={fz ? fz.filter : model.filter} courts={fz ? fz.nearestCourts : model.nearestCourts} lock={fz ? fz.lock : lock} nearTown={fz ? fz.nearTown : model.nearTown} onOpen={() => { setListTall(false); trayAt.current = 0; setListOpen(true); }} /> : undefined} onRecentre={() => { model.select(null); model.selectCourt(null); model.selectHit(null); model.clearPlace(); canvas.current?.flyTo(model.homeView.center, model.homeView.zoom ?? CITY_ZOOM, 600); }} /></View>;

@@ -1877,11 +1877,11 @@ export function HitsSheet({ hits, cityName, onClose }: { /** Each hit with how f
 /** One open hit as a card over the map: when, where, what and how many spots, never whose it is (only your own says so). */
 function MapHitCard({ hit, miles }: { hit: HitRequest; miles: number }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUserId } = useApp();
+  const { currentUserId, users } = useApp();
   const left = Math.max(0, hit.spots - joinedCount(hit));
   const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
   const far = isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
-  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit)}`;
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable
