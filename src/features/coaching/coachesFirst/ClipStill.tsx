@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,21 +8,24 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import type { Clip } from './model';
 
-/** Pictures that turned out not to be there this visit: left out from then on, never a stand-in. */
+/** Pictures that did not come since the app started: a row drawn later leaves them out. */
 const missing = new Set<string>();
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const count = () => missing.size;
 
-/** Whether a question's clip has a picture to show. */
+/** Whether a question's clip has a picture to show. Decided as the row is first drawn, so its words never move after. */
 export function useStill(clip: Clip | undefined): Clip | undefined {
-  useSyncExternalStore(subscribe, count, count);
-  return clip?.still && !missing.has(clip.still) ? clip : undefined;
+  const still = clip?.still;
+  const there = useMemo(() => !!still && !missing.has(still), [still]);
+  return there ? clip : undefined;
 }
 
-/** A picture out of a question's clip, with how long it runs. The row it sits in opens the question, where it plays. */
+/**
+ * A picture out of a question's clip, with how long it runs. The row it sits in opens the question, where it plays.
+ * One that does not come (no signal) leaves its place as it is, plain grey with the play mark: there is still a clip.
+ */
 export function ClipStill({ clip }: { clip: Clip }) {
   const styles = useThemedStyles(styleDefinitions);
+  const [failed, setFailed] = useState<string>();
+  const plain = !!failed && failed === clip.still;
   return (
     <View aria-hidden style={styles.frame}>
       <ExpoImage
@@ -30,13 +33,13 @@ export function ClipStill({ clip }: { clip: Clip }) {
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={clip.still}
-        onError={() => { if (clip.still) { missing.add(clip.still); listeners.forEach((fn) => fn()); } }}
+        onError={() => { if (clip.still) { missing.add(clip.still); setFailed(clip.still); } }}
         style={StyleSheet.absoluteFill}
       />
-      {clip.length ? (
+      {clip.length || plain ? (
         <View style={styles.length}>
-          <Ionicons name="play" size={10} color={colors.onMedia} style={styles.play} />
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.time}>{clip.length}</Text>
+          <Ionicons name="play" size={10} color={plain ? colors.textMuted : colors.onMedia} style={plain ? null : styles.play} />
+          {clip.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.time, plain && styles.timePlain]}>{clip.length}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -49,4 +52,5 @@ const styleDefinitions = StyleSheet.create({
   length: { position: 'absolute', right: 5, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 2 },
   play: { ...SHADOW },
   time: { ...font('600'), fontSize: 12, lineHeight: 15, color: colors.onMedia, fontVariant: ['tabular-nums'], ...SHADOW },
+  timePlain: { color: colors.textMuted, textShadowRadius: 0, textShadowColor: 'transparent' },
 });
