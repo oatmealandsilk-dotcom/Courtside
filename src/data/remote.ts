@@ -5828,17 +5828,31 @@ const toAccountInfo = (user: AuthUser): AccountInfo => ({
   emailConfirmed: Boolean(user.email_confirmed_at),
 });
 
+/**
+ * What went wrong logging in, signing up or asking for an email, in words that say what to do, for the two things that
+ * came out as the phone's or the server's own ("Network request failed", "Request rate limit reached"). Told by kind and
+ * code, never by the English. Everything else stays as it came: a wrong password never says whether there is an account,
+ * and "Email not confirmed" is what the log in page goes by to offer that email again.
+ */
+function signInTrouble(error: { message: string; code?: string }): Error {
+  if (isAuthRetryableFetchError(error)) return new Error('Could not reach CourtSide. Check your connection and try again.');
+  if (error.code === 'over_email_send_rate_limit') return new Error('That’s a lot of emails at once. Wait a minute and try again.');
+  if (error.code === 'over_request_rate_limit') return new Error('That’s a lot of tries. Wait a few minutes and try again.');
+  return new Error(error.message);
+}
+
 export const auth = {
   async signIn(email: string, password: string) {
     const { data, error } = await need().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
     return data.session;
   },
   /**
    * The new account's login; null when the email has to be confirmed first;
-   * 'taken' when this email may already have an account. 'taken' is not given
-   * yet (it still reads as null): plan item 1.22 turns it on, with the page's
-   * words for it (sign-in.tsx) already there.
+   * 'taken' when this email already has an account. The server never says so
+   * outright (it answers as if it worked, and sends no email, so people waited
+   * at an inbox nothing came to): an account with no way of logging in on it
+   * is that answer. The page says only that there may be one.
    */
   async signUp(email: string, password: string, name: string, handle: string, birthDate?: string, invitedBy?: string | null): Promise<AuthSession | 'taken' | null> {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
@@ -5862,7 +5876,10 @@ export const auth = {
         ...(Platform.OS === 'web' ? { emailRedirectTo: confirmLinkHome(base) } : {}),
       },
     });
-    if (error) throw new Error(error.message);
+    if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return 'taken';
+    if (error) throw signInTrouble(error);
+    // (One signed up but never confirmed has its way of logging in on it: it is sent the email again, as a new one is.)
+    if (!data.session && data.user?.identities?.length === 0) return 'taken';
     // With email confirmation on, there is no session yet; the screen says so.
     return data.session;
   },
@@ -6046,7 +6063,7 @@ export const auth = {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const redirectTo = Platform.OS === 'web' ? `${window.location.origin}${base}/account?reset=1` : 'https://app.courtsidebase.com/account?reset=1';
     const { error } = await need().auth.resetPasswordForEmail(email.trim(), { redirectTo });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** The sign-up confirmation email again, coming back to the same place the first one did. */
   async resendConfirmation(email: string) {
@@ -6056,7 +6073,7 @@ export const auth = {
       email: email.trim(),
       ...(Platform.OS === 'web' ? { options: { emailRedirectTo: confirmLinkHome(base) } } : {}),
     });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /**
    * The signed-in account as this phone's login has it, for the age check:
