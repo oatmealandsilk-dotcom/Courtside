@@ -1796,7 +1796,8 @@ function Compose() {
     );
   }
 
-  const formBack = () => (mode === 'hit' ? router.navigate('/hit') : opened && !media ? goBackNow() : setStage('edit'));
+  // (Opened for a workout that has gone, nothing picked: back to the alert it came from, not to an empty picture page.)
+  const formBack = () => (mode === 'hit' ? router.navigate('/hit') : (opened || params.activity) && !media ? goBackNow() : setStage('edit'));
   stageBack.current = () => { formBack(); return true; };
   // Share is the big green button along the foot, as on a session's post ("Log it"): one look on every
   // posting screen (owner, Oct 6). While the phone's keyboard covers the foot, it is up in the corner, still green.

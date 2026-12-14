@@ -3,7 +3,6 @@ import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -42,7 +41,7 @@ import { useArrived } from '@/lib/useArrived';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
-import { popUp, whereRow } from '@/features/notifications/whereTo';
+import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -311,7 +310,8 @@ function NotificationsBody() {
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
-  const openUnsure = () => goTo(whereRow({ kind: 'activity', targetId: unsure[0].id, targetKind: 'activity', found: unsure.length > 1 ? unsure.map((a) => a.id) : undefined }, held()));
+  // (Nothing while its Yes is being saved: on the iPhone a button switched off lets a second quick tap through to its row.)
+  const openUnsure = () => { if (!unsureBusy) goTo(whereRow({ kind: 'activity', targetId: unsure[0].id, targetKind: 'activity', found: unsure.length > 1 ? unsure.map((a) => a.id) : undefined }, held())); };
   const yesAll = async () => {
     if (unsureBusy) return;
     const fromFitbit = unsure.some((a) => a.source === 'fitbit');
@@ -365,15 +365,19 @@ function NotificationsBody() {
   useEffect(() => { if (courtRows && followedCourts === null) void actions.loadFollowedCourts(); }, [courtRows, followedCourts, actions]);
   // Where a row takes you: the very thing it is about, worked out at the tap with what the app holds then
   // (features/notifications/whereTo, the same answer the phone's alerts and the pop-ups give; goTo opens it).
-  const open = (group: Group) => goTo(whereRow({
-    kind: group.kind,
-    targetId: group.targetId,
-    targetKind: group.targetKind,
-    actorId: group.actorIds[0],
-    preview: group.preview,
-    createdAt: group.createdAt,
-    found: group.found?.activityIds,
-  }, held()));
+  // Nothing while the row's own answer is being saved, for the same reason as openUnsure: Accept tapped twice opened the tag.
+  const open = (group: Group) => {
+    if (answeringInvite?.id === group.targetId || (answering && answering.id === tagFor(group)?.id)) return;
+    goTo(whereRow({
+      kind: group.kind,
+      targetId: group.targetId,
+      targetKind: group.targetKind,
+      actorId: group.actorIds[0],
+      preview: group.preview,
+      createdAt: group.createdAt,
+      found: group.found?.activityIds,
+    }, held()));
+  };
   // A tag of you, for an alert about one: what it was, from your side, and whether you have answered.
   const tagFor = (group: Group) => (group.kind === 'session-tag' ? sessionTags.find((t) => t.taggedId === currentUserId && t.sessionId === group.targetId) : undefined);
   // Rows glide and fade only around a row you answer yourself (a follow request, a tag, a group invite). On the phone a glide
@@ -688,7 +692,7 @@ function NotificationsBody() {
               group.kind === 'milestone'
                 ? (postsById.get(group.targetId)?.kind === 'clip' ? 'Your clip' : 'Your post')
                 : group.kind === 'posted'
-                ? (group.preview?.startsWith('Instant') || group.preview?.startsWith('Hit')) ? 'Your Instant' : group.targetKind === 'question' ? 'Your question' : 'Your post'
+                ? isInstantUp(group, { posts, stories }) ? 'Your Instant' : group.targetKind === 'question' ? 'Your question' : 'Your post'
                 : group.kind === 'coach-application' || group.kind === 'refund' || group.kind === 'removed' || group.kind === 'review' ? 'CourtSide'
                 : group.kind === 'review-request' ? reviewAsk(group.preview).who
                 : group.kind === 'weekly-recap' ? 'Your week on court'
@@ -854,12 +858,12 @@ function NotificationsBody() {
                     try {
                       const lock = await actions.messageLock(first);
                       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
-                      router.push(`/messages/${actions.openConversationWith(first)}`);
+                      goTo(popUp.message(actions.openConversationWith(first)));
                     } finally { openingChat.current = false; }
                   }} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Message</Text></Pressable>
                 ) : hitChat ? (
                   // In for your hit: straight to the hit's group chat, where the details get sorted.
-                  <Pressable accessibilityRole="button" accessibilityLabel="Open the hit's chat" onPress={() => router.push(`/messages/${hitChat}`)} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Chat</Text></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Open the hit's chat" onPress={() => goTo(popUp.message(hitChat))} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Chat</Text></Pressable>
                 ) : (group.kind === 'follow' || group.kind === 'joined' || group.kind === 'map-new-player') && first && first !== currentUserId ? (
                   <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(first)} userId={first} onPress={() => { const who = users.find((u) => u.id === first); if (who && followingIds.includes(first)) confirmUnfollow(who, () => actions.toggleFollow(first)); else actions.toggleFollow(first); }} name={nameOf(first).split(' ')[0]} />
                 ) : thumb ? (

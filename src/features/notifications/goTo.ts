@@ -14,7 +14,7 @@ import { noteOpened } from '@/lib/oneTap';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { held } from './held';
 import { leaveWord, tellPage } from './lookFor';
-import { FIND_PLAYERS, MAP, onSamePage, pageKey, readHref, toCourt, type Place } from './whereTo';
+import { FIND_PLAYERS, MAP, onSamePage, pageKey, readHref, toCourt, underIt, type Place } from './whereTo';
 
 /*
  * Going where a notification says (whereTo.ts), for every one of them: a row
@@ -36,6 +36,8 @@ import { FIND_PLAYERS, MAP, onSamePage, pageKey, readHref, toCourt, type Place }
 const ONE_TAP_MS = 600;
 /** A court whose place never comes back stops holding up its next tap after this. */
 const ASK_MS = 8_000;
+/** The page under a sheet slides in before the sheet comes up over it (the tap that opened the app). */
+const UNDER_MS = 500;
 
 let lastTap = 0;
 /** Which tap is the newest: a court still being asked for never opens over where a later one went. */
@@ -82,8 +84,16 @@ function open({ href, look }: Place, launch = false) {
     showCourtOnMap({ ...(params.court === 'near' ? {} : { id: params.court }), name: params.name || COURT, lat: Number(params.lat), lng: Number(params.lng) });
     return;
   }
-  if (look) leaveWord(pageKey(href), look);
-  router.push(href as Href);
+  const show = () => {
+    if (look) leaveWord(pageKey(href), look);
+    router.push(href as Href);
+  };
+  // The tap that opened the app: what it is about first, its comments over it (Back: the post, then the app).
+  const first = launch ? underIt(href) : null;
+  if (!first) { show(); return; }
+  router.push(first as Href);
+  // Only over that page: never once you have gone back, nor over the sign-in or the terms the app had to show first.
+  setTimeout(() => { if (pageInFront()?.path === readHref(first).path) show(); }, UNDER_MS);
 }
 
 /** What a court is called when nobody has its name. */

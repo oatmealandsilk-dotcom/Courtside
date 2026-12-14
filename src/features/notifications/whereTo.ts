@@ -299,6 +299,17 @@ function noticeNoun(words: string | undefined): { noun: string; back: boolean } 
   return m ? { noun: m[1], back: false } : null;
 }
 
+/**
+ * Whether an "it's up" row is about an Instant: those are filed the way a post's are, so only their words tell them
+ * apart. An Instant's are "Instant" or "Instant · Golden hour" (long ago "Hit"); a post's are its own first words,
+ * which can start the same way ("Hit with Theo at Alder Park"), so what the app holds is asked first.
+ */
+export function isInstantUp(row: Pick<Row, 'targetId' | 'targetKind' | 'preview'>, f: Pick<Facts, 'posts' | 'stories'>): boolean {
+  if (row.targetKind === 'question') return false;
+  if (row.targetKind === 'hit' || f.stories?.some((s) => s.id === row.targetId)) return true;
+  return !f.posts?.some((p) => p.id === row.targetId) && /^(?:Instant|Hit)(?: · |$)/.test(row.preview ?? '');
+}
+
 /** Something of yours taken down (or put back): a comment or a reply at itself, where the reason and "Ask for a review" are; anything else, its own page. */
 function takenDown(row: Row, when: number | undefined, f: Facts): Place {
   const about = noticeNoun(row.preview);
@@ -422,11 +433,9 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
       break;
     }
     // ---------------------------------------- your own things
-    // "Your post is live", "Your Instant is live" (filed as a post, by its words), "Your question is live".
+    // "Your post is live", "Your Instant is live", "Your question is live".
     case 'posted':
-      if (on === 'question') return { href: toThread(id) };
-      if (on === 'hit' || /^(Instant|Hit)\b/.test(row.preview ?? '') || f.stories?.some((s) => s.id === id)) return { href: toInstant(id) };
-      return { href: toPost(id) };
+      return { href: isInstantUp(row, f) ? toInstant(id) : on === 'question' ? toThread(id) : toPost(id) };
     case 'removed':
     case 'review':
       return takenDown(row, when, f);
@@ -593,6 +602,24 @@ export function whereAlert(alert: Alert, f: Facts, now: number = Date.now()): Pl
 }
 
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+// ------------------------------------------------------------ the tap that opened the app
+
+/**
+ * What opens first, under a page that leaves the one below it showing (the comments, a tag of you, the log). With the
+ * app only just opened there is nothing below but the loading screen, and the comments hung over an empty page. Null:
+ * a page that fills the screen, and opens by itself.
+ */
+export function underIt(href: string): string | null {
+  const { path, params } = readHref(href);
+  switch (path) {
+    case '/comments': return params.id ? (params.kind === 'hit' ? toInstant(params.id) : toPost(params.id)) : null;
+    case '/session-tag': case LOG_A_SESSION: case '/live-session': return YOUR_SESSIONS;
+    // "Want friends to see it?": the page the server's own address for it names.
+    case '/auto-log-ask': return NOTIFICATIONS;
+    default: return null;
+  }
+}
 
 // ------------------------------------------------------------ the page already in front
 

@@ -102,6 +102,10 @@ const hasPage = (href) => {
   return PAGES.some((page) => page.length === parts.length && page.every((p, i) => p === parts[i] || (/^\[.+\]$/.test(p) && parts[i].length > 0)));
 };
 
+/** The pages that leave the one below them showing (SEE_THROUGH in src/lib/goBack.ts), but for a new post on a workout, which fills the screen. */
+const SEE_THROUGH = new Set([.../const SEE_THROUGH = new Set\(\[([\s\S]*?)\]\)/.exec(fs.readFileSync(path.join(ROOT, 'src/lib/goBack.ts'), 'utf8'))[1].matchAll(/'([^']+)'/g)].map((m) => `/${m[1]}`).filter((p) => p !== '/compose'));
+const seeThrough = (href) => SEE_THROUGH.has(href.split('?')[0]);
+
 /** The names in one of types.ts's lists ('like' | 'comment' | ...), lists inside it too. */
 const namesIn = (() => {
   const file = ts.createSourceFile('types.ts', fs.readFileSync(path.join(ROOT, 'src/data/types.ts'), 'utf8'), ts.ScriptTarget.ES2022, true);
@@ -189,7 +193,7 @@ const F = {
 };
 
 const where = loader({})('src/features/notifications/whereTo');
-const { whereRow, whereAlert, popUp, onSamePage, findSaid, flat } = where;
+const { whereRow, whereAlert, underIt, popUp, onSamePage, findSaid, flat } = where;
 
 // ---------------------------------------------------------------- 1. every kind
 
@@ -231,10 +235,15 @@ section('Every kind of notification');
   row('in a comment', { kind: 'tag', targetId: 'p-sam', targetKind: 'post', actorId: 'mira', preview: '@robin look' }, '/comments?kind=post&id=p-sam&at=c-tag');
   row('in a thread’s reply', { kind: 'tag', targetId: 'q-sam', targetKind: 'question', actorId: 'mira', preview: 'Ask @robin' }, '/question/q-sam?at=r-tag');
   row('in a post not here yet', { kind: 'tag', targetId: 'p-x', targetKind: 'post', actorId: 'mira', preview: '@robin' }, '/post/p-x');
-  // Your own things.
-  row('your clip is up', { kind: 'posted', ...post, actorId: ME, preview: 'Clip posted' }, '/post/p-mine');
-  row('your Instant is up', { kind: 'posted', targetId: 'i-mine', targetKind: 'post', actorId: ME, preview: 'Instant posted' }, '/hits/i-mine');
-  row('your thread is up', { kind: 'posted', targetId: 'q-mine', targetKind: 'question', actorId: ME, preview: 'Thread posted' }, '/question/q-mine');
+  // Your own things, "it's up" in the words the app files (the store's celebratePosted): a post's own first words, "Clip"
+  // when it has none, a thread's title, "Instant" with its caption. A post that starts like an Instant is still a post.
+  row('your post is up', { kind: 'posted', ...post, actorId: ME, preview: 'Morning practice' }, '/post/p-mine');
+  row('a clip with no words, not here', { kind: 'posted', targetId: 'p-x', targetKind: 'post', actorId: ME, preview: 'Clip' }, '/post/p-x');
+  for (const preview of ['Hit', 'Hit with Sam at Alder Park', 'Instant classic']) row(`your post, "${preview}"`, { kind: 'posted', ...post, actorId: ME, preview }, '/post/p-mine');
+  for (const preview of ['Hit with Sam at Alder Park', 'Hitting session', 'Instant classic']) row(`your post not here, "${preview}"`, { kind: 'posted', targetId: 'p-x', targetKind: 'post', actorId: ME, preview }, '/post/p-x');
+  row('your Instant is up', { kind: 'posted', targetId: 'i-mine', targetKind: 'post', actorId: ME, preview: 'Instant · Golden hour' }, '/hits/i-mine');
+  for (const preview of ['Instant', 'Instant · Golden hour', 'Hit', 'Hit · Golden hour']) row(`your Instant that has gone, "${preview}"`, { kind: 'posted', targetId: 'i-gone', targetKind: 'post', actorId: ME, preview }, '/hits/i-gone');
+  row('your thread is up', { kind: 'posted', targetId: 'q-mine', targetKind: 'question', actorId: ME, preview: 'Hit partner for Saturdays?' }, '/question/q-mine');
   row('views', { kind: 'milestone', ...post, actorId: ME, preview: '100' }, '/post/p-mine');
   row('your post', { kind: 'removed', ...post, actorId: ME, preview: 'Your post was removed for breaking CourtSide’s rules: Spam or scams.' }, '/post/p-mine');
   row('your Instant', { kind: 'removed', targetId: 'i-mine', targetKind: 'hit', actorId: ME, preview: 'Your Instant was removed for breaking CourtSide’s rules: Spam or scams.' }, '/hits/i-mine');
@@ -297,6 +306,10 @@ section('Every phone alert');
     const place = whereAlert({ title: 'CourtSide', body, href, at: clock, ...more }, facts, clock);
     if (to === null) { ok(place === null, `"${body}" only opens the app (got ${place?.href})`); return; }
     goes(`"${body}" (${href ?? 'no address'})`, place, to, look ? { look } : {});
+    // When the tap opened the app, a page that leaves the one below it showing has only the loading screen to go over: one that fills the screen goes first.
+    const below = underIt(to);
+    if (seeThrough(to)) ok(below !== null && hasPage(below) && !seeThrough(below), `"${body}": ${to} has a page under it when the app was closed (got ${below})`);
+    else ok(below === null, `"${body}": ${to} opens by itself when the app was closed (got ${below})`);
   };
   const nothing = {};
   // One person did one thing, in the server's words (push_for_notification, migration 201).
@@ -517,6 +530,9 @@ section('A tap');
   { const a = app(); a.later(2_000); a.tap('/post/p-x'); is('a post not here: its page, which fetches it or says it is gone', a.did, ['post p-x (not here)']); }
   { const a = app({ over: ['/reel?start=p-other&of=me'], posts: ['p-mine'] }); a.later(2_000); a.tap('/post/p-mine'); is('the clip you are watching', a.did, []); a.later(2_000); a.tap('/post/p-sam'); is('another clip than the one you swiped to', a.did, ['post p-sam']); }
   { const a = app(); a.later(2_000); a.tap('/post/p-mine', { launch: true }); is('a tap that opened the app goes by the address alone', a.did, ['push /post/p-mine']); }
+  { const a = app(); a.later(2_000); a.tap({ href: '/comments?kind=post&id=p-mine', look: { said: 'New one' } }, { launch: true }); is('a comment, by a tap that opened the app: its post first', a.did, ['push /post/p-mine']); a.later(500); aMomentLater(); is('then the comments over it', a.did, ['push /post/p-mine', 'word for /comments:post:p-mine: New one', 'push /comments?kind=post&id=p-mine']); }
+  { const a = app(); a.later(2_000); a.tap('/session-tag?session=s-sam', { launch: true }); a.later(700); a.tap('/user/sam'); a.later(1); aMomentLater(); is('but not once another page is in front', a.did, ['push /your-sessions', 'push /user/sam']); }
+  { const a = app(); a.later(2_000); a.tap('/comments?kind=post&id=p-mine&at=c-sam'); aMomentLater(); is('with the app open, the comments come up over the page you are on', a.did, ['push /comments?kind=post&id=p-mine&at=c-sam']); }
   { const a = app({ over: ['/messages/chat-sam'] }); a.later(2_000); a.tap('/messages/chat-sam'); is('a message in the chat you are in', a.did, []); a.later(2_000); a.tap('/messages/chat-hit'); is('a message in another chat', a.did, ['push /messages/chat-hit']); }
   { const a = app(); a.later(2_000); ok(!a.heldBack(), 'a touch is the page’s own'); a.tap('/comments?kind=post&id=p-mine'); a.later(250); ok(a.heldBack(), 'but not the second of two quick taps on what opened it'); a.later(400); ok(!a.heldBack(), 'and a moment later they are again'); a.later(2_000); a.tap('/comments?kind=post&id=p-mine'); ok(!a.heldBack(), 'nothing new opened: nothing is held back'); }
   { const a = app(); a.later(2_000); a.tap('/messages/chat-sam'); a.later(-3_600_000); ok(!a.heldBack(), 'the phone’s clock put back an hour: touches still land'); a.tap('/messages/chat-hit'); is('and a tap still opens', a.did, ['push /messages/chat-sam', 'push /messages/chat-hit']); }
