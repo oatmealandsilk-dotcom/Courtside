@@ -53,7 +53,7 @@ const STYLE_NOUN: Record<PlayerProfile['playStyle'], string> = {
 };
 
 const SURFACE_NOTE: Record<PlayerProfile['preferredSurface'], string> = {
-  hard: 'Hard court rewards taking time away — keep the contact point in front.',
+  hard: 'Hard court rewards taking time away. Keep the contact point in front.',
   clay: 'On clay the extra ball is free. Build points rather than ending them early.',
   grass: 'Low bounce means bend and short backswings. Slice is a weapon, not a bail-out.',
   indoor: 'Indoors the ball flies. Margin over the net matters more than usual.',
@@ -113,7 +113,7 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
     cautions.push(
       `Recovery has averaged ${Math.round(recentRecovery)} over three days with ${recentSleep.toFixed(
         1,
-      )}h sleep. Intensity is dialled back this week — earn it back before adding load.`,
+      )}h sleep. Intensity is dialled back this week. Earn it back before adding load.`,
     );
   }
   if (recentProtein > 0 && recentProtein < 1.4 * 70) {

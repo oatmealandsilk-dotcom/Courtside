@@ -39,3 +39,18 @@ export function studioLine(coach: Coach, requests: CoachingRequest[], questions:
   if (doneCount < 4) parts.push(`Setup ${doneCount} of 4 done`);
   return { line: parts.length ? parts.join(' · ') : 'All caught up', waiting: bookings + asked, doneCount };
 }
+
+/** Rows of players' questions on the Coaching tab, and how many of your own it keeps at most. */
+const TAB_ROWS = 3;
+const TAB_OWN = 5;
+/**
+ * The questions the Coaching tab lists, newest first. Your own always stay (it is the only place that leads back to
+ * them), then everyone's newest fill it up to three. One an admin took down is left out; its asker finds it from their
+ * notification.
+ */
+export function tabQuestions(questions: CoachQuestion[], me: ID | null): CoachQuestion[] {
+  const newest = questions.filter((q) => !q.removed).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const own = me ? newest.filter((q) => q.authorId === me).slice(0, TAB_OWN) : [];
+  const others = newest.filter((q) => !me || q.authorId !== me).slice(0, Math.max(0, TAB_ROWS - own.length));
+  return newest.filter((q) => own.includes(q) || others.includes(q));
+}

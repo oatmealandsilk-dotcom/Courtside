@@ -37,7 +37,8 @@ export function useAiCoachConsent(): { agreed: boolean | undefined; agree: () =>
     if (known?.user === currentUserId) { setAgreed(known.agreed); return; }
     let current = true;
     void remote.aiCoachConsent(currentUserId).then((yes) => {
-      known = { user: currentUserId, agreed: yes };
+      // A no is not kept: a read that failed says no too, and someone who agreed would be asked again all visit.
+      if (yes) known = { user: currentUserId, agreed: true };
       if (current) setAgreed(yes);
     });
     return () => { current = false; };
