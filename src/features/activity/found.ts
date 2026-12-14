@@ -162,9 +162,6 @@ export function allTennis(ids: ID[], previews: (string | undefined)[], held: Det
   });
 }
 
-/** The list of a go's workouts: app/workouts-found with their ids, newest first. */
-export const foundHref = (ids: ID[]) => `/workouts-found?ids=${ids.map(encodeURIComponent).join(',')}`;
-
 /*
  * A tap on the phone's own "4 workouts found" alert (modules/workout-watch):
  * its workouts are handed to the server a few at a time (useWorkoutWatch),

@@ -44,6 +44,12 @@ jobs:
       - name: Feed order check
         run: npm run rank-check
 
+      # Where a notification takes you (scripts/where-check.mjs): every kind,
+      # every phone alert and every pop-up opens the thing it is about, on a
+      # page the app really has. Made-up people, no browser, a second or two.
+      - name: Notifications check
+        run: npm run where-check
+
   # The auto-tester (scripts/smoke.mjs): builds the web app in demo mode (no
   # database), opens it in Chrome at a phone's width and clicks through the
   # main screens: sign-in, each tab, a post and its comments, a chat,

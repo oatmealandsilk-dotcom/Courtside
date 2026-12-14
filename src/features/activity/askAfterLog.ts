@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 
 import type { PracticeSession, QuestionTopic } from '@/data/types';
+import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast, type ToastMessage } from '@/lib/toast';
 
 /**
@@ -38,6 +39,7 @@ export function askAfterLogged(kind: PracticeSession['kind']): ToastMessage['onC
           title: 'Something come up today?',
           body: 'Ask the community about it.',
           icon: 'chatbubbles-outline',
+          href: popUp.askAbout(TOPIC[kind]),
           action: { label: 'Ask', onPress: () => router.push({ pathname: '/ask', params: { topic: TOPIC[kind] } }) },
         });
       }, PAUSE_MS);

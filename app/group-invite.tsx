@@ -7,6 +7,7 @@ import { Submit } from '@/components/sheet/SheetForm';
 import type { ID } from '@/data/types';
 import { FlowHeader } from '@/features/groups/create/FlowHeader';
 import { InvitePeople, useSendGroupInvites } from '@/features/groups/create/InvitePeople';
+import { popUp } from '@/features/notifications/whereTo';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -51,9 +52,9 @@ export default function GroupInvite() {
     }
     if (feedGroupInvitesLive) {
       const one = picked.length === 1 ? users.find((u) => u.id === picked[0])?.name.split(' ')[0] : undefined;
-      showToast({ title: one ? `Invited ${one}` : `Invited ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`, body: `To ${group.name}. They’ll get a notification.`, icon: 'paper-plane-outline' });
+      showToast({ title: one ? `Invited ${one}` : `Invited ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`, body: `To ${group.name}. They’ll get a notification.`, icon: 'paper-plane-outline', href: popUp.group(group.id) });
     } else {
-      showToast({ title: `${picked.length === 1 ? 'Invite' : `${picked.length} invites`} sent`, body: `To join ${group.name}.`, icon: 'paper-plane-outline' });
+      showToast({ title: `${picked.length === 1 ? 'Invite' : `${picked.length} invites`} sent`, body: `To join ${group.name}.`, icon: 'paper-plane-outline', href: popUp.group(group.id) });
     }
     setPicked([]);
     return true;

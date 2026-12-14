@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,6 +18,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { publicRoute } from '@/features/share/publicRoute';
 
+/** How long a hit that is not here is waited for before the page says it is over. */
+const ASK_MS = 6_000;
+
 /**
  * One hit on its own page, for a notification ("Mira is in for your hit") to
  * land on. Opened cold (a push for a hit this phone hasn't loaded yet), it
@@ -32,9 +35,23 @@ import { publicRoute } from '@/features/share/publicRoute';
  */
 function HitRequestPage() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { hitRequests, notifications, messages, conversations, users, currentUserId } = useApp();
-  const loading = useStillLoading();
+  const { hitRequests, notifications, messages, conversations, users, currentUserId, actions } = useApp();
+  const stillLoading = useStillLoading();
   const found = hitRequests.find((h) => h.id === id);
+  // An alert can be about a hit posted since this phone last had the list (the app left open behind others): the list is
+  // asked for once before saying the hit is over, and for no longer than ASK_MS.
+  const [asked, setAsked] = useState<string | undefined>(undefined);
+  const refreshHits = actions.refreshHits;
+  const asking = !found && !stillLoading && asked !== id;
+  useEffect(() => {
+    if (!asking) return undefined;
+    let on = true;
+    const done = () => { if (on) setAsked(id); };
+    void refreshHits().then(done, done);
+    const late = setTimeout(done, ASK_MS);
+    return () => { on = false; clearTimeout(late); };
+  }, [asking, id, refreshHits]);
+  const loading = stillLoading || asking;
   const hit = found && !found.cancelled ? found : undefined;
   const note = !found ? notifications.find((n) => n.kind === 'hit-called-off' && n.targetId === id && n.userId === currentUserId) : undefined;
   const calledOff = found?.cancelled

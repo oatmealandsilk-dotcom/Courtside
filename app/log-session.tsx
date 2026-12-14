@@ -28,6 +28,7 @@ import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { hitPrefill, prefillFor } from '@/features/hits/followUp';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
+import { popUp } from '@/features/notifications/whereTo';
 import { localDay } from '@/features/practice/stats';
 import type { DetectedActivity, ID, PracticeSession, SessionPlayer, SessionTagStatus } from '@/data/types';
 import { confirm } from '@/lib/confirm';
@@ -342,7 +343,7 @@ function LogSession() {
       }
       // Drills has nobody to tag: its score is all there is to save.
       if (!canTagKind(editing.kind)) {
-        showToast({ title: 'Saved', icon: 'checkmark-circle-outline' });
+        showToast({ title: 'Saved', icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
         close();
         return;
       }
@@ -366,7 +367,7 @@ function LogSession() {
       const refused = sessionTagsReady ? await actions.setSessionPlayers(editing.id, wanted) : [];
       for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
       const asked = andList(added.filter((p) => !refused.some((r) => r.id === p.id)).map((p) => firstOf(p.id)));
-      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline' });
+      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
@@ -418,8 +419,8 @@ function LogSession() {
       if (post && fresh) next.current = fresh.id;
       // The server didn't keep the score (a practice's, before migration 136): said here too, never shown as saved.
       else if (asked) showToast(tookScoreNotKept(id)
-        ? { title: 'Logged without the score', body: `Scores aren’t ready yet. ${asked} will be asked to accept.`, icon: 'alert-circle-outline', long: true }
-        : { title: 'Logged', body: `${asked} will be asked to accept.`, glyph: 'logged' });
+        ? { title: 'Logged without the score', body: `Scores aren’t ready yet. ${asked} will be asked to accept.`, icon: 'alert-circle-outline', long: true, href: popUp.sessionSaved(id) }
+        : { title: 'Logged', body: `${asked} will be asked to accept.`, glyph: 'logged', href: popUp.sessionSaved(id) });
       else {
         // "Logged · 1h 30m · Match · Won", and the streak once it is two days or more (rolling up only if this made it grow).
         const streak = currentUserId

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import type { FlybyPerson, ID, User } from '@/data/types';
+import { popUp } from '@/features/notifications/whereTo';
 import { localDay } from '@/features/practice/stats';
 import { show as showToast } from '@/lib/toast';
 
@@ -88,6 +89,7 @@ export function flybyAfter(input: {
         glyph: 'flyby',
         title: flybyTitle(people, courtName, day),
         body: flybyNames(people),
+        href: popUp.flyby(courtId, courtName, day),
         action: { label: 'See', onPress: () => openFlyby(courtId, courtName, day) },
       });
     });

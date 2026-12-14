@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { router } from 'expo-router';
 
+import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast, type ToastMessage } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { connectChoices, useAutoLog } from './autoLog';
@@ -76,6 +77,7 @@ export function connectAfterLogged(next?: ToastMessage['onClosed']): ToastMessag
           title: 'Want this to log itself next time?',
           body: 'Your watch can log your tennis.',
           icon: 'watch-outline',
+          href: popUp.connectTracker(),
           action: { label: 'Connect', onPress: () => router.push('/health') },
         });
       }, PAUSE_MS);

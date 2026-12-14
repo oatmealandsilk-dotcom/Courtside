@@ -9,13 +9,11 @@ export interface ToastMessage {
   body?: string;
   /** Ionicons glyph name, or 'hit' for the app's own hit mark (HitGlyph). */
   icon?: string;
-  /** Where a tap on the toast goes. */
-  href?: string;
   /**
-   * With href '/': the post the tap is about ("Posted"). On the iPhone with Discover it is brought up where it shows
-   * (revealPost: the top of Discover's Posts, a group's own feed, or Community's activity for a session without a photo).
+   * Where a tap on the toast goes: for one that tells you something happened, the thing it is about (its address from
+   * features/notifications/whereTo popUp). None for one that only confirms what is in front of you, or says to try again.
    */
-  reveal?: string;
+  href?: string;
   /**
    * A mark drawn in a brand-coloured disc instead of the plain icon:
    * 'session' (the zone bars, "Tennis detected"), 'logged' (a tick that

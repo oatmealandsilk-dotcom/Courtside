@@ -8,6 +8,7 @@ import { activityDay } from '@/features/activity/format';
 import { andList, canTagKind } from '@/features/activity/sessionTags';
 import { sourceOn } from '@/features/activity/recent';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
+import { popUp } from '@/features/notifications/whereTo';
 import { computeStats } from '@/features/practice/stats';
 import { duration } from '@/lib/format';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -171,14 +172,16 @@ export function useTrackerSession(activityId: ID | undefined) {
  * Instagram button.
  */
 export function showLogged(minutes: number, s: Pick<PracticeSession, 'kind' | 'won' | 'sets'> & { workout?: string }, streak: { now: number; before: number }, sessionId?: string, record?: { title: string; body: string } | null, onClosed?: ToastMessage['onClosed']) {
+  // A tap on its words opens the session in Your sessions.
+  const href = sessionId ? popUp.sessionSaved(sessionId) : undefined;
   // Logged, but the score didn't save (the server isn't ready for a practice's yet): said plainly, never shown as saved.
   if (tookScoreNotKept(sessionId)) {
-    showToast({ title: 'Logged without the score', body: 'Scores aren’t ready yet. Add it later from Your sessions.', icon: 'alert-circle-outline', long: true });
+    showToast({ title: 'Logged without the score', body: 'Scores aren’t ready yet. Add it later from Your sessions.', icon: 'alert-circle-outline', long: true, href });
     return;
   }
   if (record) {
     haptics.reward();
-    showToast({ title: record.title, body: record.body, glyph: 'record', ...(sessionId ? { action: shareAction({ session: sessionId }) } : {}) });
+    showToast({ title: record.title, body: record.body, glyph: 'record', href, ...(sessionId ? { action: shareAction({ session: sessionId }) } : {}) });
     return;
   }
   // After a Fitbit "Was this tennis?" yes logged from its own row, the once-ever Fitbit tip (watchTip) instead.
@@ -187,6 +190,7 @@ export function showLogged(minutes: number, s: Pick<PracticeSession, 'kind' | 'w
     title: 'Logged',
     body: `${duration(minutes)} · ${loggedLabel(s)}`,
     glyph: 'logged',
+    href,
     ...(streak.now >= 2 ? { stat: { value: streak.now, from: streak.before, label: 'day streak' } } : {}),
     ...(sessionId ? { action: shareAction({ session: sessionId }) } : {}),
     // Told when the note goes, for what follows it: "Want this to log itself next time?" for a player with nothing

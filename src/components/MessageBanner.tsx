@@ -2,7 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, useGlobalSearchParams, usePathname } from 'expo-router';
+import { useGlobalSearchParams, usePathname } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -15,6 +15,9 @@ import { GroupAvatar, groupName, isGroupChat, isMutedFor, messageSummary, named,
 import { bannerReducer, emptyQueue, keepNews, newsCount, type ChatNews, type Keep, type News } from '@/features/messages/bannerQueue';
 import { setBannerReach } from '@/features/messages/bannerSpace';
 import { judgeIncoming, subscribeIncoming } from '@/features/messages/incoming';
+import { WRITING } from '@/features/navigation/writing';
+import { goTo } from '@/features/notifications/goTo';
+import { popUp } from '@/features/notifications/whereTo';
 import { useCurtainDown } from '@/features/feed/warmup';
 import { useTourBusy } from '@/features/tour/tourStore';
 import * as haptics from '@/lib/haptics';
@@ -50,11 +53,6 @@ const EASE_IN_PLACE = { duration: 320, easing: Easing.out(Easing.cubic), reduceM
 const BACK_IN_PLACE = { duration: 200, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
 /** Our own Reduce Motion handling picks the animation, so Reanimated is told not to second-guess it. */
 const NEVER = ReduceMotion.Never;
-/**
- * Pages where you are writing something. A banner waits until you leave, so
- * it never drops over the Share or Back button just as you reach for it.
- */
-const WRITING = new Set(['/compose', '/edit-post', '/ask', '/ask-coach', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/tennis-sheet']);
 
 /**
  * The demo in a browser (no database): `?banner=demo` has a message arrive a
@@ -333,13 +331,13 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         return chat ? groupName(chat, users, currentUserId) : 'someone';
       });
       const from = nameList([...new Set(names)]);
-      return { title: `${count} new messages`, body: `From ${from}`, count, label: `${count} new messages from ${from}`, face: { kind: 'people', people: senders, name: 'Messages' }, href: '/messages' };
+      return { title: `${count} new messages`, body: `From ${from}`, count, label: `${count} new messages from ${from}`, face: { kind: 'people', people: senders, name: 'Messages' }, href: popUp.message() };
     }
     return describeChat(news, count);
   }
 
   function describeChat(news: ChatNews, count: number) {
-    const href = `/messages/${news.conversationId}`;
+    const href = popUp.message(news.conversationId);
     const chat = conversations.find((c) => c.id === news.conversationId);
     const group = !!chat && isGroupChat(chat);
     const chatName = chat && group ? groupName(chat, users, currentUserId) : '';
@@ -374,7 +372,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const open = () => {
     if (!view) return;
     dismiss();
-    router.push(view.href as never);
+    goTo(view.href);
   };
 
   const wrap = [styles.wrap, isPhone ? styles.wrapPhone : styles.wrapWide, { paddingTop: insets.top + top }];

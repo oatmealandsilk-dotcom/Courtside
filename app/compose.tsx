@@ -81,6 +81,7 @@ import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
+import { popUp } from '@/features/notifications/whereTo';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLogSharing';
 import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
@@ -1252,13 +1253,13 @@ function Compose() {
     const record = freshLog ? next.record : null;
     // Said once the post has actually landed, never while it is still going up (or if it fails).
     if (firstPost) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Your first post is up', body: 'Tap to invite the people you hit with.', icon: 'people-outline', href: '/invite?first=1' }), 1800));
-    else if (scoreGone) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Posted without the score', body: 'Scores aren’t ready yet. Add it later from Your sessions.', icon: 'alert-circle-outline', long: true }), 600));
+    else if (scoreGone) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Posted without the score', body: 'Scores aren’t ready yet. Add it later from Your sessions.', icon: 'alert-circle-outline', long: true, href: popUp.posted(postId) }), 600));
     // A beaten record is the moment: "New record!" on gold, with the same Instagram button (none over the Share session screen: it is up).
-    else if (record) whenLanded(postId, () => setTimeout(() => { haptics.reward(); showToast({ title: record.title, body: record.body, glyph: 'record', ...(shareId ? {} : { action: shareAction({ post: postId, session: logId }) }) }); }, 600));
+    else if (record) whenLanded(postId, () => setTimeout(() => { haptics.reward(); showToast({ title: record.title, body: record.body, glyph: 'record', href: popUp.posted(postId), ...(shareId ? {} : { action: shareAction({ post: postId, session: logId }) }) }); }, 600));
     // Otherwise "Posted" with an Instagram button: the session as a story
     // picture, from the post once it has landed, from your log until then.
     // Not with the Share session screen up: it is that, already open.
-    else if (!shareId) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Posted', body: 'Share it to your story too.', icon: 'checkmark', action: shareAction({ post: postId, session: logId }) }), 600));
+    else if (!shareId) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Posted', body: 'Share it to your story too.', icon: 'checkmark', href: popUp.posted(postId), action: shareAction({ post: postId, session: logId }) }), 600));
     // Then who else was at that court today (the post, landed, is how the server knows you were there too).
     whenLanded(postId, () => next.flyby(600 + (firstPost ? 4800 : record ? 5500 : 3000)));
   };

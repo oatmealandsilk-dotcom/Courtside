@@ -9,10 +9,8 @@ import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBelowBanner } from '@/features/messages/bannerSpace';
-import { revealPost } from '@/features/navigation/scrollToTop';
-import { DISCOVER } from '@/features/community/communityMapLook';
-import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
-import { goHome } from '@/lib/goBack';
+import { goTo } from '@/features/notifications/goTo';
+import { popUp } from '@/features/notifications/whereTo';
 import { cancelUpload, offersTrim, useUploads, type UploadJob } from '@/lib/uploads';
 import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -23,6 +21,8 @@ import { colors, radius, spacing, typography } from '@/theme';
  * failed strip does: up there it sits over Back, Share and Community's buttons.
  */
 const LOOKED_FOR = new Set(['/', '/profile']);
+/** What a tap on "Posted" does, for a screen reader: it opens the very thing that just went up. */
+const SEE_IT = { post: 'See your post', instant: 'See your Instant', 'coach-question': 'See your question' } as const;
 /** The pages of the bottom bar: going from one to another is opening it; closing a sheet or a page over the same one is not. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Long enough to read it and tap, as the trim's is (finishUpload). */
@@ -155,7 +155,7 @@ export function UploadBar() {
     {watch}
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
-      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? (DISCOVER_FEED ? 'See your post' : 'See it at the top of your feed') : title} disabled={shown.state !== 'done'} onPress={() => { goHome(); revealPost(shown.id); }} style={styles.card}>
+      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? SEE_IT[shown.what ?? 'post'] : title} disabled={shown.state !== 'done'} onPress={() => goTo(popUp.strip(shown))} style={styles.card}>
         <View style={styles.row}>
           {shown.thumb ? <Image accessibilityIgnoresInvertColors source={{ uri: shown.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.thumbBlank]}><Ionicons name="cloud-upload-outline" size={18} color={colors.brand} /></View>}
           <View style={{ flex: 1 }}>

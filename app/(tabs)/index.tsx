@@ -83,6 +83,7 @@ import { challengeFor, entriesFor } from '@/features/challenge/weekly';
 import { ChallengePage } from '@/components/ChallengePage';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { openPost } from '@/features/navigation/openPost';
+import { useSaysPosts } from '@/features/navigation/postInFront';
 import { ACTIVITIES_KEY, FOR_YOU, closeFeedWindows, noteFeedPressIn, noteFeedReady, noteFeedShown, noteFeedSpot, noteFeedWhole, noteRowSwitch, requestFeedWindows, spotOf, spotOfPost, useFeedWindowsOn, useWindowsLeaving, useWindowsRising, windowsState, type Spot } from '@/features/feed/feedWindows';
 import { FeedWindows, SnapFrame, WindowsClosedOnly, WindowsGround, WindowsLayer, WindowsRow, type WindowMeta } from '@/features/feed/FeedWindowsView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1985,6 +1986,11 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
 
   // Whatever is settled on screen counts as watched, once per session.
   const showing = feed[active];
+  // A reel or a person's clips opened on one of them (not the Feed's own pages): which clip it is on now, so a tapped
+  // notification about that very one opens no second copy (features/notifications/goTo).
+  const saysPosts = useSaysPosts(!scope?.start);
+  const showingPost = showing?.type === 'post' ? showing.post.id : null;
+  useEffect(() => { saysPosts(showingPost ? [showingPost] : []); }, [saysPosts, showingPost]);
   // A clip or a picture from a player near you (Activities, a new player): "Near you" with Follow, under the top row,
   // for the page on screen. A written one carries it in its own flow (NearYouTag, below).
   const showingNear = scope?.activities && showing?.type === 'post' && (showing.post.kind === 'clip' || !!showing.post.imageUrl || !!showing.post.videoUrl)

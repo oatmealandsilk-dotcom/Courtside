@@ -24,6 +24,8 @@ import { coachQuestionAskedHere, keepCoachAnswer, peekCoachAnswer, peekUnsentCoa
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
+import { useAskedAt } from '@/features/notifications/lookFor';
+import { coachRepliesTo, findSaid, pageKey, toCoachQuestion } from '@/features/notifications/whereTo';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { RichText } from '@/components/RichText';
@@ -40,9 +42,11 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
  */
 export default function CoachQuestionDetail() {
   const styles = useThemedStyles(styleDefinitions);
-  // `at`: a coach's reply to open the page at (a reported one, from Reports): scrolled to and lit up.
-  const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
+  // `at`: a coach's reply to open the page at (a reported one, from Reports): scrolled to and lit up. An alert about an
+  // answer this phone did not have yet opens it there too, once that answer has come in (useAskedAt).
+  const { id, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
   const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, ready, remoteLoaded, error, actions } = useApp();
+  const { at, asked } = useAskedAt(pageKey(toCoachQuestion(String(id))), atParam, (look, late) => findSaid(coachRepliesTo({ coachReplies }, String(id)), look, users, late), [coachReplies, users]);
   // An answer left half-written here is still in the box (a coach's only).
   const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
   const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
@@ -68,6 +72,9 @@ export default function CoachQuestionDetail() {
     void askFor().then(() => { if (here) setLooked(round); });
     return () => { here = false; };
   }, [askFor, ready, round, tries]);
+  // Already open when the alert about a new answer was tapped: its answers are asked for again, for that one.
+  const askedFirst = useRef(asked);
+  useEffect(() => { if (asked !== askedFirst.current) { askedFirst.current = asked; void askFor(); } }, [asked, askFor]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void askFor(); });
     return () => sub.remove();

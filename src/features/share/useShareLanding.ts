@@ -5,6 +5,7 @@ import { goToStart, isStartTab } from '@/features/navigation/startTab';
 import { goHome } from '@/lib/goBack';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { popUp } from '@/features/notifications/whereTo';
 import { peekShareTarget, takeShareTarget } from '@/features/invite/referral';
 import { ageUnknown } from '@/features/players/age';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -58,7 +59,7 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         });
         if (noBirthday) { needBirthday(); return; }
         const result = await actions.joinHit(target.joinHit);
-        if (!result.error) { showToast({ title: "You're in", body: 'Say hi in the hit’s chat.', icon: 'hit' }); return; }
+        if (!result.error) { showToast({ title: "You're in", body: 'Say hi in the hit’s chat.', icon: 'hit', href: popUp.inHit(target.joinHit, result.conversationId) }); return; }
         if (result.reason === 'age') {
           if (ageUnknown(currentUser)) needBirthday();
           // A known teen (review, Oct 17): never told to get a stranger to

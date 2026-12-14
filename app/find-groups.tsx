@@ -12,6 +12,7 @@ import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { reportGroup } from '@/features/groups/reportGroup';
+import { popUp } from '@/features/notifications/whereTo';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -143,7 +144,7 @@ export default function FindGroups() {
     setBusy(g.id);
     void actions.joinFeedGroup(g.id)
       .then((how) => {
-        if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline' });
+        if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline', href: popUp.group(g.id) });
       })
       .catch(groupFailed)
       .finally(() => setBusy(null));

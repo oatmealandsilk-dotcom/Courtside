@@ -12,6 +12,9 @@ import { EVERYONE_FRIENDS_LINE, opensAtFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow } from '@/features/hits/WhoSeesFirst';
+import { findDirectChat } from '@/features/messages/groupRules';
+import { held } from '@/features/notifications/held';
+import { popUp } from '@/features/notifications/whereTo';
 import { isMapCourtId } from '@/features/places/courtName';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { notKnownAdult } from '@/features/players/age';
@@ -223,12 +226,16 @@ export default function NewHit() {
     const to = sentTo.current;
     if (to.length || inviting) {
       const one = to.length === 1 ? to[0] : null;
+      const { conversations = [], currentUserId: me } = held();
+      const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
         title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is up',
         body: audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
           : 'It’s in Open hits too',
         icon: 'paper-plane-outline',
+        // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.
+        href: chat ? popUp.sent(chat) : popUp.hitUp(id),
         ...(one ? { action: { label: 'Open chat', onPress: () => router.push(`/messages/${actions.openConversationWith(one.id)}`) } } : {}),
       });
       return;
@@ -239,6 +246,7 @@ export default function NewHit() {
       // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
       body: forFriends ? 'Friends who follow you back can see it.' : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
       icon: 'checkmark-circle-outline',
+      href: popUp.hitUp(id),
       action: { label: 'Send to a chat', onPress: () => router.push({ pathname: '/share', params: { kind: 'hit-request', id } }) },
     });
   };

@@ -17,6 +17,7 @@ import { JoinChoice, ListedCard } from '@/features/groups/create/JoinChoice';
 import { LookPicker } from '@/features/groups/create/LookPicker';
 import { plainLook } from '@/features/groups/look';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
+import { popUp } from '@/features/notifications/whereTo';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
@@ -313,7 +314,7 @@ export default function GroupForm() {
       message: `You picked ${n === 1 ? 'someone' : `${n} people`} to invite to ${clean} but haven’t sent ${n === 1 ? 'it' : 'them'} yet.`,
       confirmLabel: 'Send',
       onConfirm: () => {
-        void sendNow().then((sent) => { if (sent) showToast({ title: `${sent === 1 ? 'Invite' : `${sent} invites`} sent`, body: `To join ${clean}.`, icon: 'paper-plane-outline' }); });
+        void sendNow().then((sent) => { if (sent) showToast({ title: `${sent === 1 ? 'Invite' : `${sent} invites`} sent`, body: `To join ${clean}.`, icon: 'paper-plane-outline', href: createdId ? popUp.group(createdId) : undefined }); });
         dismiss();
       },
       also: { label: 'Don’t send', onPress: dismiss },

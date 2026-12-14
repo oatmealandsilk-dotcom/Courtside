@@ -17,6 +17,7 @@ import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexi
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
 import { useShownAt } from '@/features/navigation/shownAt';
+import { popUp } from '@/features/notifications/whereTo';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
@@ -168,7 +169,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     setBusy(false);
     if (result.error) { showToast({ title: result.error, icon: 'alert-circle-outline' }); return; }
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
-    else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
+    // (On the hit's own page there is nowhere else to go.)
+    else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: linked ? popUp.inHit(hit.id) : undefined });
   };
   // "Can't make it": your spot back, out of the chat, and a note to the poster (see leaveHit).
   const cantMakeIt = () => confirm({

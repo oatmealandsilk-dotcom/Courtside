@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { router } from 'expo-router';
 
 import { appleHealthAvailable } from '@/features/health/appleHealth';
+import { popUp } from '@/features/notifications/whereTo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -249,7 +250,7 @@ export function useConnectTap(row: Pick<ConnectRow, 'auto' | 'source' | 'choices
     if (!now) { router.push('/health'); return; }
     setBusy(true);
     void auto.connect(now)
-      .then(() => showToast({ title: now === 'whoop' ? 'WHOOP connected' : 'Apple Health connected', body: 'Your past week’s workouts show up in Notifications, ready to log.', icon: 'checkmark-circle-outline' }))
+      .then(() => showToast({ title: now === 'whoop' ? 'WHOOP connected' : 'Apple Health connected', body: 'Your past week’s workouts show up in Notifications, ready to log.', icon: 'checkmark-circle-outline', href: popUp.trackerConnected() }))
       .catch((err: unknown) => showToast({ title: 'Couldn’t connect', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' }))
       .finally(() => setBusy(false));
   }, [row, busy]);

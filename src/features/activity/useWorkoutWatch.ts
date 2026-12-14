@@ -5,6 +5,9 @@ import type { ID } from '@/data/types';
 import { openingFromAlert } from '@/features/activity/check';
 import { isDemo, tennisFlagsKnown } from '@/features/activity/flags';
 import { handOver } from '@/features/activity/found';
+import { goTo } from '@/features/notifications/goTo';
+import { held } from '@/features/notifications/held';
+import { PAST_WORKOUTS, whereRow } from '@/features/notifications/whereTo';
 import { listenForWorkoutAlertTaps, onWorkoutInFront, startWorkoutWatch, stopWorkoutWatch, workoutWatchAvailable, type WatchedWorkout } from '@/features/health/workoutWatch';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
@@ -92,9 +95,9 @@ export function useWorkoutWatch({ settled }: { settled: boolean }) {
     }
     const w = list[0];
     if (!w) return;
+    // The same place as its row in Notifications (whereTo): a new post with it on, or your post of it.
     void actionsRef.current.reportWorkoutFromAlert(w).catch(() => null).then((id) => {
-      if (id) router.push(`/compose?activity=${id}` as never);
-      else router.push('/workouts');
+      goTo(id ? whereRow({ kind: 'activity', targetId: id, targetKind: 'activity' }, held()) : PAST_WORKOUTS);
     });
   }, [tapped, ready, settled]);
 }

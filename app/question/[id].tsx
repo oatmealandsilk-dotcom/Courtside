@@ -46,6 +46,8 @@ import { hiddenAnswersOn, shownInList } from '@/features/hiddenWords/hiddenWords
 import * as haptics from '@/lib/haptics';
 import { publicRoute } from '@/features/share/publicRoute';
 import { openPlayer } from '@/features/navigation/openPlayer';
+import { useAskedAt } from '@/features/notifications/lookFor';
+import { findSaid, pageKey, repliesIn, toThread } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
 import { TextScale } from '@/theme/textScale';
@@ -132,8 +134,10 @@ function QuestionDetail() {
   useSimTrace('Thread');
   const styles = useThemedStyles(styleDefinitions);
   // `at`: a reply to open the thread at (a reported one, from Reports): scrolled to once the thread is in, and lit up.
-  const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
+  // An alert about a reply this phone did not have yet opens it there too, once that reply has come in (useAskedAt).
+  const { id, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
   const { questions, answers, users, currentUserId, currentUser, actions, isGuest, pinnedQuestion } = useApp();
+  const { at, looking, asked } = useAskedAt(pageKey(toThread(String(id))), atParam, (look, late) => findSaid(repliesIn({ answers }, String(id)), look, users, late), [answers, users]);
   const view = actions.recordView;
   // The view is counted once the page has slid in (with taps that answer sooner: pressV2's TAP_FAST, admins
   // first): counted in the tap, the whole app redrew for it just as the slide began, and the Simulator showed
@@ -153,6 +157,9 @@ function QuestionDetail() {
   // It could not be asked for (offline): said as that, with Try again, never as a thread that is gone.
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
+  // Already open when the alert about a new reply was tapped: its replies are asked for again, for that one.
+  const askedFirst = useRef(asked);
+  useEffect(() => { if (asked !== askedFirst.current) { askedFirst.current = asked; setTries((n) => n + 1); } }, [asked]);
   // With taps that answer sooner, they are asked for at once but put in once the page has landed: put in as the server
   // answered, every page in the app redrew for them, often right as the slide began (Nov 4). Leaving first puts them in too.
   const landed = useRef<{ promise: Promise<void>; done: () => void } | null>(null);
@@ -163,7 +170,7 @@ function QuestionDetail() {
   // Taps that answer sooner: the first draw carries the question and the replies a screen can hold (FIRST_REPLIES), the rest
   // come as the page slides in. Not when it opens at a reply (`at`), which may be further down.
   // Not on the website: it has no native slide to build behind, so the page is built whole there, as before.
-  const restBuilt = useRestBuilt(tapFastOn() && !at && Platform.OS !== 'web');
+  const restBuilt = useRestBuilt(tapFastOn() && !at && !looking && Platform.OS !== 'web');
   const screenHeight = useWindowDimensions().height;
   const firstReplies = firstRepliesFor(screenHeight);
   const jump = useJumpTo(at, looked);

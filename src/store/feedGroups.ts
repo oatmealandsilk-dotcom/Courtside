@@ -7,6 +7,7 @@ import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
 import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, GroupLook, ID, Notification, Post } from '@/data/types';
 import { plainLook, sameLook } from '@/features/groups/look';
+import { popUp } from '@/features/notifications/whereTo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 
@@ -249,7 +250,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
         if (!discoverable) {
           await remote.setFeedGroupDiscoverable(made, false).catch((err: unknown) => {
             if (err instanceof Error && err.message === 'not_ready') return;
-            showToast({ title: 'The group shows in Find groups for now', body: 'Turn it off from Edit on the group’s page.', icon: 'eye-outline', long: true });
+            showToast({ title: 'The group shows in Find groups for now', body: 'Turn it off from Edit on the group’s page.', icon: 'eye-outline', long: true, href: popUp.group(made) });
             console.warn('[groups] not hidden', err);
           });
         }
@@ -258,7 +259,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       if (look.photoUrl || (!lookDone && Object.keys(colours).length)) {
         await saveLook(made, look).catch((e: unknown) => {
           if (e instanceof Error && e.message === 'not_ready') return;
-          showToast({ title: look.photoUrl ? 'The group’s photo didn’t upload' : 'The group’s look didn’t save', body: 'Try again from Edit on the group’s page.', icon: 'image-outline', long: true });
+          showToast({ title: look.photoUrl ? 'The group’s photo didn’t upload' : 'The group’s look didn’t save', body: 'Try again from Edit on the group’s page.', icon: 'image-outline', long: true, href: popUp.group(made) });
           console.warn('[groups] look not saved', e);
         });
       }

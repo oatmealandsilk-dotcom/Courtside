@@ -1,8 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
+import { LOG_A_SESSION, STREAK_REMINDER as REMINDER } from '@/features/notifications/whereTo';
 import { CHANNEL, setUpNotificationChannels } from '@/features/push/channels';
-
-const REMINDER = 'courtside-streak-reminder';
 
 /**
  * A streak of two days or more with nothing yet today: one quiet reminder at
@@ -22,7 +21,7 @@ export async function planStreakReminder(streakAtRisk: number): Promise<void> {
     await setUpNotificationChannels();
     await Notifications.scheduleNotificationAsync({
       identifier: REMINDER,
-      content: { title: `Keep your ${streakAtRisk}-day streak`, body: 'Log a session or post from today’s hit to keep it going.' },
+      content: { title: `Keep your ${streakAtRisk}-day streak`, body: 'Log a session or post from today’s hit to keep it going.', data: { href: LOG_A_SESSION } },
       // Android files it under Reminders (see push/channels); an iPhone ignores the channel.
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL.reminders },
     });

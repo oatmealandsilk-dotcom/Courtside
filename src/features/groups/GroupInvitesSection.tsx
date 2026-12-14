@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { FeedGroupInvite, ID } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
@@ -45,10 +46,11 @@ export function inviterName(inv: FeedGroupInvite, users: { id: ID; name: string 
 /** Under an invite when you're already in the most groups anyone can be in. */
 export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone can be in. Leave one to join another.`;
 
-/** What a finished Join says, as a toast. */
-export function toastForJoin(outcome: string, name: string) {
-  if (outcome === 'requested') showToast({ title: 'Sent to the admins', body: `You were taken out of ${name}, so an admin lets you back in.`, icon: 'hourglass-outline' });
-  else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : WEB_DISCOVER ? 'It’s under Your groups at the top of your Feed’s Posts.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline' });
+/** What a finished Join says, as a toast. `id`: a tap on it opens the group (none from the group's own page, where you already are). */
+export function toastForJoin(outcome: string, name: string, id?: ID) {
+  const href = id ? popUp.group(id) : undefined;
+  if (outcome === 'requested') showToast({ title: 'Sent to the admins', body: `You were taken out of ${name}, so an admin lets you back in.`, icon: 'hourglass-outline', href });
+  else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : WEB_DISCOVER ? 'It’s under Your groups at the top of your Feed’s Posts.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline', href });
 }
 
 export function GroupInvitesSection({ onOpen }: {
@@ -72,7 +74,7 @@ export function GroupInvitesSection({ onOpen }: {
     setProblem(null);
     const out = await actions.answerFeedGroupInvite(inv.groupId, accept);
     setAnswering(null);
-    if (out.ok) { toastForJoin(out.outcome, inv.name); return; }
+    if (out.ok) { toastForJoin(out.outcome, inv.name, inv.groupId); return; }
     if (out.word === 'not_found') { showToast({ title: out.error, icon: 'alert-circle-outline' }); return; }
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
   };

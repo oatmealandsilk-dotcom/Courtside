@@ -13,6 +13,7 @@ import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Collapse } from '@/components/ui/Collapse';
 import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { HeightGlide } from '@/components/ui/HeightGlide';
+import { JumpFlash, useJumpTo, type JumpTarget } from '@/components/JumpTo';
 import { PersonalRecords, RecordPill } from '@/components/records/PersonalRecords';
 import { boxLook, cardLook, creamFill, quietBox } from '@/components/session/SessionCard';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
@@ -22,6 +23,7 @@ import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
+import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { ATTACH_DAYS, pickSource, postOf, postedIndex, sourceOn, type SessionPick } from '@/features/activity/recent';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -102,7 +104,9 @@ function weekLabel(start: string, now = new Date()): string {
  * own (its people named by the server, migration 77), and a tap on it opens
  * that tag. The phone alert for
  * a tag opens this page with ?tag= (the tagger's session), and the tag's
- * sheet opens on top.
+ * sheet opens on top. A note about a session ("Logged", "Tag accepted")
+ * opens it with ?session=: scrolled to that session, or to your copy of it,
+ * which lights up for a moment (Dec 14).
  */
 export default function YourSessions() {
   const styles = useThemedStyles(styleDefinitions);
@@ -121,7 +125,7 @@ export default function YourSessions() {
   // Apple's Health sheet. Every workout is still turned on from the Health page's own row, straight to Apple's sheet.
   const offerOn = Platform.OS !== 'ios' && flags.workoutsApple && !!apple?.connected && !!apple.readsWorkouts && !apple.readsAllWorkouts && appleHealthAvailable();
   // Opened from a tag's phone alert: its sheet opens over this page, once.
-  const { tag: tagParam } = useLocalSearchParams<{ tag?: string }>();
+  const { tag: tagParam, session: sessionParam } = useLocalSearchParams<{ tag?: string; session?: string }>();
   const opened = useRef<string | null>(null);
   useEffect(() => {
     if (!tagParam || opened.current === tagParam) return;
@@ -190,8 +194,17 @@ export default function YourSessions() {
     while (n < groups.length && rows < FIRST_ROWS) { rows += groups[n].list.length; n += 1; }
     return n;
   }, [groups]);
-  const shownWeeks = arrived ? weeks : Math.min(weeks, firstWeeks);
-  const allBuilt = shownWeeks >= Math.min(weeks, groups.length);
+  // Opened at one session (?session=): its week is shown however far back it is, and the page goes to it.
+  const atSession = useMemo(() => {
+    if (!sessionParam) return null;
+    const is = (s: PracticeSession) => s.id === sessionParam || s.fromSessionId === sessionParam;
+    const week = groups.findIndex((g) => g.list.some(is));
+    return week < 0 ? null : { id: groups[week].list.find(is)!.id, weeks: week + 1 };
+  }, [sessionParam, groups]);
+  const jump = useJumpTo(atSession?.id);
+  const openWeeks = Math.max(weeks, atSession?.weeks ?? 0);
+  const shownWeeks = arrived ? openWeeks : Math.min(openWeeks, firstWeeks);
+  const allBuilt = shownWeeks >= Math.min(openWeeks, groups.length);
   // What each row looks up, found once rather than by searching every list for every row.
   const lookups = useMemo(() => {
     // The first of each id wins, as the old search (find) found it, should a list ever hold one twice.
@@ -304,7 +317,7 @@ export default function YourSessions() {
 
   return (
     // "Only you see this." goes on Your sessions (Oct 24, owner circled the panel that drops it: "Do these quadrants").
-    <Screen title="Your sessions" subtitle={LESS_AI_SESSIONS ? undefined : 'Only you see this.'} compactTitle onBack={() => goBack('/profile')} right={logButton}>
+    <Screen title="Your sessions" subtitle={LESS_AI_SESSIONS ? undefined : 'Only you see this.'} compactTitle onBack={() => goBack('/profile')} right={logButton} scrollRef={jump.scrollRef}>
       {/* 1. One summary: the week's time on court, big, with your records folded into its foot. */}
       {/* The first time ever (nothing read ahead yet) it still arrives a beat late: it fades in as the page below glides down. */}
       <HeightGlide duration={260}>
@@ -422,6 +435,7 @@ export default function YourSessions() {
                     line={i > 0}
                     record={recordIds.has(s.id)}
                     flyby={flyby}
+                    mark={jump.target(s.id)}
                   />
                   </FoldAway>
                 );
@@ -431,8 +445,8 @@ export default function YourSessions() {
         );
       })}
 
-      {allBuilt && groups.length > weeks ? (
-        <Pressable accessibilityRole="button" onPress={() => setWeeks((n) => n + WEEKS)} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
+      {allBuilt && groups.length > openWeeks ? (
+        <Pressable accessibilityRole="button" onPress={() => setWeeks(openWeeks + WEEKS)} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
           <Text style={styles.moreText}>Show earlier weeks</Text>
         </Pressable>
       ) : null}
@@ -582,7 +596,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
     setBusy(accept ? 'accept' : 'decline');
     try {
       await actions.respondSessionTag(tag.id, accept);
-      showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline' } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
+      showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline', href: popUp.tagAccepted(tag, true) } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
       setBusy(null);
@@ -622,7 +636,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
  * where it came from ("WHOOP", "with Mira") reads on the day's line, so
  * nothing on the big line is ever squeezed to fit beside the buttons.
  */
-function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, post, postable, onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null }: {
+function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, post, postable, onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null, mark = null }: {
   session: PracticeSession;
   /** "vs Mira" (accepted), "vs June · Waiting", "with Dev", a name you typed. */
   people: PeopleLine | null;
@@ -647,6 +661,8 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   record?: boolean;
   /** "3 others here today" (Flyby), under the day. */
   flyby?: React.ReactNode;
+  /** The page was opened at this one (?session=): scrolled to, and lit for a moment. */
+  mark?: JumpTarget | null;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   // A score is the small ScoreBoard beside the length (T1, Oct 22): the words leave it out, the screen reader keeps it.
@@ -666,7 +682,8 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   // Where, on the same line when it all fits on a phone ("Yesterday · Alder Park"), else on a line of its own.
   const placeOnDay = !!place && !!day && `${day} · ${place}`.length <= 30;
   return (
-    <View style={[styles.row, line && styles.line]}>
+    <View ref={mark?.ref} onLayout={mark?.onLayout} collapsable={mark ? false : undefined} style={[styles.row, line && styles.line]}>
+      {mark ? <JumpFlash lit={mark.lit} inset={spacing.lg} square /> : null}
       {/* The row itself, beside its button rather than around it: a button inside a button is not allowed in a browser. */}
       <Pressable
         accessibilityRole="button"

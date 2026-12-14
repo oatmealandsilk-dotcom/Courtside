@@ -12,6 +12,7 @@
     "build:web": "expo export --platform web --output-dir dist",
     "smoke": "node scripts/smoke.mjs",
     "rank-check": "node scripts/rank-check.mjs",
+    "where-check": "node scripts/where-check.mjs",
     "update": "node scripts/publish-update.mjs",
     "postinstall": "patch-package"
   },

@@ -2,7 +2,6 @@ import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -18,11 +17,7 @@ import { ZoneGlyph } from '@/components/session/ZoneGlyph';
 import { DrawnTick } from '@/components/session/DrawnTick';
 import { RECORD_ICON } from '@/features/records/records';
 import { useBelowBanner } from '@/features/messages/bannerSpace';
-import { requestScrollToTop, revealPost } from '@/features/navigation/scrollToTop';
-import { DISCOVER } from '@/features/community/communityMapLook';
-import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
-import { goHome } from '@/lib/goBack';
-import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
+import { goTo } from '@/features/notifications/goTo';
 import { closed, onWithdraw, useToast, type ToastClosed, type ToastMessage } from '@/lib/toast';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -222,13 +217,7 @@ export function Toast() {
     // A long note with nowhere to go is put away by a tap, once read.
     if (!toast.href) { if (toast.long) hide('tap'); return; }
     hide('tap');
-    // Home is a tab, not a page to push: go there and put the feed at the top.
-    // (goHome, never '/': that is also the splash screen's address.)
-    // (Discover in the Feed's place, DISCOVER: its Posts, where a post just made sits first; a post Posts never shows, a
-    // group's or a session without a photo, where it does show: revealPost, as the posting strip and the alert do.)
-    if (toast.href === '/' && DISCOVER_FEED && toast.reveal) { goHome(); revealPost(toast.reveal); }
-    else if (toast.href === '/') { askDiscoverPosts(); goHome(); requestScrollToTop('/'); }
-    else router.push(toast.href as never);
+    goTo(toast.href);
   };
   // A look picked in theme/look.ts (TOAST_LOOK), on the notes that wear it; today's capsule otherwise.
   const look = lookOf(toast);
@@ -453,7 +442,7 @@ function HitNote({ toast, hide }: { toast: ToastMessage; hide: (how?: ToastClose
   const action = toast.action;
   const open = () => {
     hide('tap');
-    if (toast.href) router.push(toast.href as never);
+    if (toast.href) goTo(toast.href);
   };
   return (
     <View style={[styles.shadow, styles.noteShadow]}>

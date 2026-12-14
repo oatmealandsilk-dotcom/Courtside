@@ -25,6 +25,8 @@ import { LIST_PULL, getStage, markGone, markMounted, setCovered, stageKeyOf, use
 import { hiddenCommentsOn, listedComments } from '@/features/hiddenWords/hiddenWords';
 import { COMMENT_MAX } from '@/features/feed/limits';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
+import { useAskedAt } from '@/features/notifications/lookFor';
+import { commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
 import { TextScale } from '@/theme/textScale';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
@@ -76,13 +78,17 @@ const drafts = new Map<string, string>();
  * reply lands under that comment's thread (one level: a reply to a reply
  * joins the same thread), which stays folded behind "View 2 replies" until
  * opened. `reply` opens the sheet already replying to a comment; `at` opens
- * it scrolled to one, its thread unfolded.
+ * it scrolled to one, its thread unfolded. An alert about a comment this phone
+ * did not have yet opens it the same way once that comment has come in (useAskedAt).
  */
 export default function CommentsSheet() {
   const styles = useThemedStyles(styleDefinitions);
-  const { kind: rawKind, id = '', focus, at, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
+  const { kind: rawKind, id = '', focus, at: atParam, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
   const kind = rawKind === 'hit' ? 'hit' : 'post';
   const key = stageKeyOf(kind, id);
+  const { comments, posts, stories, users, currentUserId, actions, isGuest } = useApp();
+  // The comment it is opened at: the address's, or the one an alert was about.
+  const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
   const v2Now = useCommentsV2();
   const [v2] = useState(v2Now);
@@ -149,16 +155,27 @@ export default function CommentsSheet() {
   const heading = useRef<Text>(null);
   // It lights up for a moment as it comes into view (the same light as a reported reply's in its thread).
   const [atLit, setAtLit] = useState(0);
+  // Comments made while the sheet is open fade in; the ones already there just appear.
+  const openedAt = useRef(Date.now());
+  // Where the list stood when it was asked for: moved on since by the reader, it is lit but never pulled from under them.
+  const stoodAt = useRef(0);
+  useEffect(() => { stoodAt.current = scrollY.value; }, [atParam, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const atHere = !!at && comments.some((c) => c.id === at);
   useEffect(() => {
-    if (!at) return;
-    const t = setTimeout(() => {
+    if (!at || !atHere) return undefined;
+    let tries = 0;
+    let t: ReturnType<typeof setTimeout>;
+    const go = () => {
       const y = rowY.current[at];
-      if (y === undefined) return;
-      list.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+      // Just come in, or its thread is still unfolding: not laid out yet, so a moment more.
+      if (y === undefined) { tries += 1; if (tries < 12) t = setTimeout(go, 80); return; }
+      if (Math.abs(scrollY.value - stoodAt.current) < 24) list.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
       setAtLit(Date.now());
-    }, 420);
+    };
+    // With the sheet still coming up, once it has landed.
+    t = setTimeout(go, Math.max(60, openedAt.current + 420 - Date.now()));
     return () => clearTimeout(t);
-  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, atHere]); // eslint-disable-line react-hooks/exhaustive-deps
   // COMMENTS_V2: the comment you just posted gets a faint grey light once, as the list brings it into view
   // (JumpFlash's calm look: no court colour, Oct 26). Taken off again once it has faded (under 0.8 s): a light
   // that rests at off after being on can be put back on by a later redraw on an iPhone (components/ui/restMotion),
@@ -181,7 +198,6 @@ export default function CommentsSheet() {
     const t = setTimeout(() => input.current?.focus(), 380);
     return () => clearTimeout(t);
   }, [focus]);
-  const { comments, posts, stories, users, currentUserId, actions, isGuest } = useApp();
   const me = users.find((u) => u.id === currentUserId);
   const [draft, setDraft] = useState(() => drafts.get(key) ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
@@ -192,8 +208,6 @@ export default function CommentsSheet() {
   // Taken down by an admin (migration 108): its author and admins can still read it, but nothing new can be added.
   const takenDown = !!(kind === 'hit' ? stories.find((st) => st.id === id)?.removed : post?.removed);
   const author = post ? users.find((u) => u.id === post.authorId) : undefined;
-  // Comments made while the sheet is open fade in; the ones already there just appear.
-  const openedAt = useRef(Date.now());
   // Every comment and reply here (the count), and the same laid out as threads.
   // One hidden by the owner's Hidden words (migration 117), or a reply under it, is neither shown nor
   // counted for the owner, who finds it under "Hidden comments" at the end.
@@ -205,7 +219,7 @@ export default function CommentsSheet() {
   const hidden = useMemo(() => hiddenCommentsOn(comments, id, currentUserId, ownerId), [comments, id, currentUserId, ownerId]);
   // On the stage the first few threads rise with the sheet; the rest are drawn
   // once it is at rest. Opened at a comment, or as the plain sheet, all of them at once.
-  const [allThreads, setAllThreads] = useState(!!at || !staged);
+  const [allThreads, setAllThreads] = useState(!!at || looking || !staged);
   const settledOnce = useRef(false);
   const onSettled = () => {
     if (settledOnce.current) return;

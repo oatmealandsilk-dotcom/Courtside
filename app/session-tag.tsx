@@ -13,6 +13,7 @@ import { SessionStrip } from '@/components/session/SessionStrip';
 import type { SessionTag } from '@/data/types';
 import { KIND_LABEL, shortDay } from '@/features/activity/format';
 import { isClosed } from '@/features/activity/sessionTags';
+import { popUp } from '@/features/notifications/whereTo';
 import { confirm } from '@/lib/confirm';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
@@ -95,7 +96,7 @@ export default function SessionTagSheet() {
       await actions.respondSessionTag(tag.id, accept, addToMine);
       setFrozen({ ...tag, status: accept ? 'accepted' : 'declined' });
       showToast(accept
-        ? { title: 'Tag accepted', body: addToMine || hasCopy ? 'It’s in your sessions too.' : `You’re on ${first}’s posts of it.`, icon: 'checkmark-circle-outline' }
+        ? { title: 'Tag accepted', body: addToMine || hasCopy ? 'It’s in your sessions too.' : `You’re on ${first}’s posts of it.`, icon: 'checkmark-circle-outline', href: popUp.tagAccepted(tag, addToMine || hasCopy) }
         : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
       close();
     } catch (e) {

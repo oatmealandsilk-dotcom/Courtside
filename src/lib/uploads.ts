@@ -35,6 +35,8 @@ export interface UploadJob {
    * strip would sit over that page's title and Done. A failure always shows.
    */
   aside?: boolean;
+  /** What is going up, when it is not a post: an Instant, or a clip for a question to the coaches. A tap on "Posted" opens it. */
+  what?: 'instant' | 'coach-question';
 }
 
 /** The words every "too big to send" reason carries, so the strip knows to offer the trim. */
@@ -81,10 +83,10 @@ export function endSaving(id: string, ok: boolean) {
   emit();
 }
 
-export function startUpload(id: string, label: string, thumb?: string, tags?: string[]) {
+export function startUpload(id: string, label: string, thumb?: string, tags?: string[], what?: UploadJob['what']) {
   stopTimer(id);
   saves.delete(id);
-  jobs = [...jobs.filter((j) => j.id !== id), { id, label, thumb, fraction: 0, state: 'uploading', tags }];
+  jobs = [...jobs.filter((j) => j.id !== id), { id, label, thumb, fraction: 0, state: 'uploading', tags, what }];
   lastStartedAt = Date.now();
   emit();
 }

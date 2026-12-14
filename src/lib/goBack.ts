@@ -16,7 +16,7 @@ import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
 export const HOME: Href = '/(tabs)';
 
 /** Just enough of the app's navigation to see which page is on show. */
-interface NavState { index?: number; routes?: { name: string; state?: unknown }[] }
+interface NavState { index?: number; routes?: { name: string; params?: unknown; state?: unknown }[] }
 interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void }
 let rootNavigation: RootNavigation | null = null;
 
@@ -102,6 +102,69 @@ export function openedFromSetup(): boolean {
     return look(rootNavigation.getRootState() as NavState | undefined, 0) ?? false;
   } catch { /* Not up yet. */ }
   return false;
+}
+
+/** A page's address in its parts: the path with its id in place ("/question/q-12"), and what came after the "?". */
+export interface PageAt { path: string; params: Record<string, string> }
+
+/** One route, and the ones showing inside it, as an address. */
+function addressOf(route: { name: string; params?: unknown; state?: unknown }): PageAt {
+  const parts: string[] = [];
+  let params: Record<string, unknown> = {};
+  let on: { name: string; params?: unknown; state?: unknown } | undefined = route;
+  for (let depth = 0; on && depth < 8; depth++) {
+    params = (on.params as Record<string, unknown> | undefined) ?? {};
+    // A group's name ("(tabs)") and "index" are no part of an address; neither is the router's own outer holder.
+    parts.push(...on.name.split('/').filter((part) => part && part !== 'index' && part !== '__root' && !/^\(.*\)$/.test(part)));
+    const inner = on.state as NavState | undefined;
+    on = inner?.routes?.length ? inner.routes[inner.index ?? inner.routes.length - 1] : undefined;
+  }
+  const said: Record<string, string> = {};
+  const ids = new Set<string>();
+  const path = parts.map((part) => {
+    const name = /^\[(.+)\]$/.exec(part)?.[1];
+    if (!name) return part;
+    ids.add(name);
+    return encodeURIComponent(String(params[name] ?? ''));
+  });
+  for (const [key, value] of Object.entries(params)) {
+    if (ids.has(key) || value === undefined || value === null || typeof value === 'object') continue;
+    said[key] = String(value);
+  }
+  return { path: `/${path.join('/')}`, params: said };
+}
+
+/** The app's own stack of pages (app/_layout): the tabs and everything opened over them. */
+function pageStack(): NavState | undefined {
+  if (!rootNavigation?.isReady()) return undefined;
+  let state = rootNavigation.getRootState() as NavState | undefined;
+  // It sits inside the router's outer holder, which has that one route.
+  while (state?.routes?.length === 1 && state.routes[0].name === '__root' && state.routes[0].state) state = state.routes[0].state as NavState;
+  return state;
+}
+
+/**
+ * The page in front, as an address, so a tapped notification knows when the
+ * page it is about is the one already on show (features/notifications/goTo).
+ * Null while the app's navigation is not up. A page asked for a moment ago is
+ * not counted until the router has it.
+ */
+export function pageInFront(): PageAt | null {
+  try {
+    const state = pageStack();
+    const route = state?.routes?.[state.index ?? state.routes.length - 1];
+    return route ? addressOf(route) : null;
+  } catch { return null; }
+}
+
+/** Every page open over the tabs, from the one just above them up to the one in front, as addresses. None on a tab. */
+export function pagesOpen(): PageAt[] {
+  try {
+    const state = pageStack();
+    const routes = (state?.routes ?? []).slice(0, (state?.index ?? (state?.routes?.length ?? 0) - 1) + 1);
+    const tabs = routes.map((route) => route.name).lastIndexOf('(tabs)');
+    return routes.slice(tabs + 1).map(addressOf);
+  } catch { return []; }
 }
 
 /**

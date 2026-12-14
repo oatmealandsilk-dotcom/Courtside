@@ -5,12 +5,14 @@ import { DEMO_FOLLOWED_AT, demoFactsFor, demoFollowsFor, demoMyCourts, demoNowFo
 import type { CourtAccess, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtReview, CourtRightNow, CourtRing, CourtToday, FollowedCourt, HitRequest, ID, MapVisibility, Post, TaggedCourt, User } from '@/data/types';
 import { isMapCourtId } from '@/features/places/courtName';
 import { tapFastOn } from '@/features/navigation/pressV2';
+import { MAP, popUp } from '@/features/notifications/whereTo';
 import { atCourtFor } from '@/features/places/courtReach';
 import { notKnownAdult } from '@/features/players/age';
 import { dayKey, todayStart } from '@/features/places/playedToday';
 import { saidYes } from '@/features/players/mapPrivacy';
 import type { LatLng } from '@/features/players/positions';
 import { getPosition } from '@/lib/geo';
+import { pageInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { mapWords } from '@/features/players/mapPeople';
@@ -231,7 +233,9 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     }));
     haptics.tap();
     put(next);
-    showToast({ title: next.following ? `Following ${court.name}` : `Unfollowed ${court.name}`, body: next.following ? 'New hits and clips here show in Your courts.' : undefined, icon: next.following ? 'heart' : 'heart-outline' });
+    // A tap on "Following" shows the court on the map; followed from the map itself, you are looking at it already.
+    const href = next.following && pageInFront()?.path !== MAP ? popUp.court(court) : undefined;
+    showToast({ title: next.following ? `Following ${court.name}` : `Unfollowed ${court.name}`, body: next.following ? 'New hits and clips here show in Your courts.' : undefined, icon: next.following ? 'heart' : 'heart-outline', href });
     if (!live(me)) return;
     void (async () => {
       const problem = next.following ? await remote.followCourt(me, court.id) : ((await remote.unfollowCourt(me, court.id)) ? null : 'That didn’t go through. Try again.');

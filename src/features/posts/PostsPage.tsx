@@ -5,6 +5,7 @@ import type { Post } from '@/data/types';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Screen } from '@/components/ui';
 import { useGalleryInPage, type FeedSlot, type GalleryEmpty, type GalleryPaging } from '@/features/activity/feedLooks/ActivitiesList';
+import { useSaysPosts } from '@/features/navigation/postInFront';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -77,6 +78,8 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
   useTheme();
   const { posts: all } = useApp();
   const shown = useDealt(posts, all, ready, sticky);
+  // A tapped notification about a post on screen here opens no second copy of it (features/notifications/goTo).
+  const saysPosts = useSaysPosts();
   const feed = useGalleryInPage({
     posts: shown,
     rollup: false,
@@ -89,6 +92,7 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
     page: true,
     paging: paging ?? NO_PAGING,
     empty: empty ?? EMPTY,
+    onShow: saysPosts,
     sim: 'pclip',
   });
   const nothing = ready && !shown.length && !paging?.more;

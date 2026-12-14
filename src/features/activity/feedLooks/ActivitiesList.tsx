@@ -2576,7 +2576,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush = false, page = false, paging, empty }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush = false, page = false, paging, empty, onShow }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -2627,6 +2627,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   page?: boolean;
   paging?: GalleryPaging;
   empty?: GalleryEmpty;
+  /** Told which of the page's items are mostly on screen (their keys), each time that changes. */
+  onShow?: (keys: string[]) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
@@ -2770,13 +2772,17 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const missedEnd = useRef(false);
   const onEndReached = useCallback(() => { if (paused) missedEnd.current = true; else onEnd(); }, [paused, onEnd]);
   useEffect(() => { if (!paused && missedEnd.current) { missedEnd.current = false; onEnd(); } }, [paused, onEnd]);
+  const showRef = useRef(onShow);
+  showRef.current = onShow;
   // FlatList takes one handler and one setting for the list's whole life.
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
     // (7 'one': every row of the list on screen, the page's own too, so what the reader has seen keeps its place.)
     for (const t of viewableItems) if (t.isViewable && t.item) itemsSeen.current.add(t.item.key);
     if (viewableItems.length) scrolledPast.current = viewableItems.every((t) => (t.index ?? 0) > 0);
-    onScreenNow(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : [])));
+    const now = viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : []));
+    onScreenNow(now);
+    showRef.current?.(now);
   }).current;
   // On an iPhone, a second pair beside it: the rows mostly on screen a moment, for the clip card that plays by itself
   // (FEED_AUTOPLAY; nothing happens with it off). FlatList takes the pairs once, for the list's whole life, and never

@@ -1,19 +1,13 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { requestScrollToTop, revealPost } from '@/features/navigation/scrollToTop';
-import { DISCOVER } from '@/features/community/communityMapLook';
-import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { router } from 'expo-router';
-// The navigation library's own focus hook, as the router's is underneath, minus the router's wait of one draw for the
-// navigation to load (for a redirect before it exists): a page always has its navigation, and the wait drew it twice as it opened.
-import { useFocusEffect } from 'expo-router/build/react-navigation/core/useFocusEffect';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
-import { goBack, goHome } from '@/lib/goBack';
+import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -23,21 +17,18 @@ import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { duration, relativeTime } from '@/lib/format';
 import { shortDay } from '@/features/activity/format';
-import { allTennis, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
+import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
 import { AppStateLater, useApp } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { confirmUnfollow } from '@/lib/confirm';
-import type { DetectedActivity, HitRequest, Notification, NotificationKind, Post, PostKind, User } from '@/data/types';
-import { hitSpot } from '@/features/hits/visible';
+import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, User } from '@/data/types';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { HitGlyph } from '@/components/HitGlyph';
-import { showCourtOnMap } from '@/features/players/courtLink';
-import { remote } from '@/data/remote';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { notKnownAdult } from '@/features/players/age';
@@ -49,8 +40,9 @@ import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { useArrived } from '@/lib/useArrived';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
-import { openPost } from '@/features/navigation/openPost';
-import { mapPeopleOn } from '@/features/players/mapPeople';
+import { goTo } from '@/features/notifications/goTo';
+import { held } from '@/features/notifications/held';
+import { popUp, whereRow } from '@/features/notifications/whereTo';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -185,45 +177,6 @@ interface Group {
   found?: { activityIds: string[]; previews: (string | undefined)[] };
 }
 
-function routeFor(group: Group, hits: HitRequest[]): string {
-  // Several workouts found at once: their list, each with its own Log it.
-  if (group.found) return foundHref(group.found.activityIds);
-  // The map's alerts open the map: on the player, or on the hit with its card up.
-  // (A friend playing at a court opens that court: openFriendCourt, below.)
-  // People on the map off (mapPeople): nobody is on the map to open it on, so their profile instead.
-  if (group.kind === 'map-friend-hit' || group.kind === 'map-new-player' || group.kind === 'friend-court') return mapPeopleOn ? `/map?user=${group.actorIds[0]}` : `/user/${group.actorIds[0]}`;
-  // A hit with no spot to show (Flexible: no court yet, features/hits/flexible) opens its own page instead.
-  if (group.kind === 'map-new-hit') {
-    const hit = hits.find((h) => h.id === group.targetId);
-    return hit && !hitSpot(hit) ? `/hit-request/${group.targetId}` : `/map?hit=${group.targetId}`;
-  }
-  // A tennis session a tracker picked up opens a new post with it on: post it, or just log it.
-  if (group.kind === 'activity') return `/compose?activity=${group.targetId}`;
-  // Your week on court: the recap card for that week (its target is the week's Monday).
-  if (group.kind === 'weekly-recap') return `/weekly-recap?week=${encodeURIComponent(group.targetId)}`;
-  // Tagged in someone's session: the tag's sheet (its target is their session).
-  if (group.kind === 'session-tag') return `/session-tag?session=${group.targetId}`;
-  // Invited to a group: its page, where Join waits too.
-  if (group.kind === 'group-invite') return `/g/${group.targetId}`;
-  // A coach application update opens the application, which shows where it stands.
-  if (group.kind === 'coach-application') return '/coach-apply';
-  // Anything about a booking opens the booking.
-  if (group.targetKind === 'coaching-request') return `/coach-request/${group.targetId}`;
-  // A report opens the admin's Reports screen.
-  if (group.kind === 'report') return '/admin-reports';
-  // An ask for a review opens the admins' Removed page, where it waits with Restore and Keep removed.
-  if (group.kind === 'review-request') return '/admin-removed';
-  // Your own "it's up" note takes you to the feed, where the new thing sits first.
-  if (group.kind === 'posted') return group.targetKind === 'question' ? `/question/${group.targetId}` : '/';
-  // A follow of any kind opens the person, not a post.
-  if (group.kind === 'follow' || group.kind === 'follow-request' || group.kind === 'follow-accepted' || group.kind === 'joined') return `/user/${group.actorIds[0]}`;
-  if (group.targetKind === 'post') return `/post/${group.targetId}`;
-  if (group.targetKind === 'hit') return `/hits/${group.targetId}`;
-  if (group.targetKind === 'hit-request') return `/hit-request/${group.targetId}`;
-  if (group.targetKind === 'question') return `/question/${group.targetId}`;
-  return `/coach-question/${group.targetId}`;
-}
-
 /**
  * The server's notice for something of yours taken down (migration 108),
  * "Your clip was removed for breaking CourtSide's rules: Violence or
@@ -310,22 +263,22 @@ function detectedWho(preview: string | undefined, sport: string | undefined): st
 /**
  * A tracker's session the app holds, by how it stands now: logged ("Activity
  * logged." and "Tap to post it."), hidden ("Activity detected." and "You hid
- * it.") or gone from the tracker, which open nothing (there is nothing left
- * to log). The heading keeps the owner's words (Oct 5): "Tennis" or
+ * it.") or gone from the tracker, which open Past workouts, where the hidden
+ * ones are kept (whereTo). The heading keeps the owner's words (Oct 5): "Tennis" or
  * "Activity", never the workout's own name, which the line under it already
  * gives ("Run · 32 min · …"), so it is said once. Undefined while it is still
  * waiting, or not held here: the row reads as the alert did.
  */
-function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it'): { who: string; verb: string; opens: boolean } | undefined {
+function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it'): { who: string; verb: string } | undefined {
   if (!a) return undefined;
   const what = isTennisActivity(a) ? 'Tennis' : 'Activity';
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
-  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.`, opens: true };
-  if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.', opens: true };
+  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.` };
+  if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.' };
   // The tracker only said "Sport" (Fitbit, migration 185).
-  if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.', opens: true };
-  if (a.status === 'dismissed') return { who: `${what} detected.`, verb: 'You hid it.', opens: false };
-  if (a.status === 'withdrawn') return { who: `${what} detected.`, verb: 'No longer on your tracker.', opens: false };
+  if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.' };
+  if (a.status === 'dismissed') return { who: `${what} detected.`, verb: 'You hid it.' };
+  if (a.status === 'withdrawn') return { who: `${what} detected.`, verb: 'No longer on your tracker.' };
   return undefined;
 }
 
@@ -349,7 +302,7 @@ const BODY = <NotificationsBody />;
 
 function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { notifications, users, posts, stories, comments, hitRequests, conversations, messages, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, courtRings, sessionTags, detectedActivities, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
+  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
@@ -358,6 +311,7 @@ function NotificationsBody() {
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
+  const openUnsure = () => goTo(whereRow({ kind: 'activity', targetId: unsure[0].id, targetKind: 'activity', found: unsure.length > 1 ? unsure.map((a) => a.id) : undefined }, held()));
   const yesAll = async () => {
     if (unsureBusy) return;
     const fromFitbit = unsure.some((a) => a.source === 'fitbit');
@@ -369,11 +323,12 @@ function NotificationsBody() {
     // the note says Sport from the Fitbit logs itself as tennis from now on: the tip would read against it (review, Oct 28).
     const tip = fromFitbit && !r.learned ? fitbitTipAfterYes(currentUserId) : undefined;
     // Every one was already logged by hand: filed as that, nothing logged twice (migration 193).
-    if (!r.logged) { showToast({ title: 'Already in Your sessions', body: r.learned ? 'From now on, Sport from your Fitbit logs itself as tennis.' : 'You logged these yourself.', icon: 'checkmark-circle-outline', ...(tip ? { onClosed: tip } : {}) }); return; }
+    if (!r.logged) { showToast({ title: 'Already in Your sessions', body: r.learned ? 'From now on, Sport from your Fitbit logs itself as tennis.' : 'You logged these yourself.', icon: 'checkmark-circle-outline', href: popUp.sessionsLogged(), ...(tip ? { onClosed: tip } : {}) }); return; }
     showToast({
       title: r.logged === 1 ? 'Tennis logged' : `${r.logged} tennis sessions logged`,
       body: r.learned ? 'From now on, Sport from your Fitbit logs itself as tennis.' : 'In Your sessions.',
       icon: 'checkmark-circle-outline',
+      href: popUp.sessionsLogged(),
       ...(tip ? { onClosed: tip } : {}),
     });
   };
@@ -403,50 +358,22 @@ function NotificationsBody() {
   const welcomeStep = currentUser && notKnownAdult(currentUser)
     ? { line: FRIENDS_LINE, label: 'Add friends', go: findPlayers }
     : mapLead === 'invite'
-      ? { line: 'Bring the people you play with.', label: 'Invite', go: () => router.push('/invite') }
+      ? { line: 'Bring the people you play with.', label: 'Invite', go: () => goTo('/invite') }
       : { line: 'See who plays in your town.', label: 'Find players', go: findPlayers };
   // "New hit at Alder Park" opens the map on that court: where it is comes from the courts you follow.
   const courtRows = notifications.some((n) => n.kind === 'court-activity');
   useEffect(() => { if (courtRows && followedCourts === null) void actions.loadFollowedCourts(); }, [courtRows, followedCourts, actions]);
-  const openFollowedCourt = (courtId: string) => {
-    const c = followedCourts?.find((x) => x.courtId === courtId);
-    if (c) showCourtOnMap({ id: c.courtId, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng });
-    else router.push('/map');
-  };
-  // A friend playing at a court: the map on that court with its card up, as the phone's alert opens it (migration 208's
-  // court_link). The friend often has no pin of their own (I'm playing here without Up to hit), so the map on them showed
-  // nothing. The court's spot from courts already loaded, else the map's courts; not found, the map on the friend as before.
-  // One at a time (Nov 3): a second tap while the court is read, or while the map opens, opened it twice.
-  // Each tap has its own number, and leaving the page (back, another tab) moves the number on: a read whose
-  // tap is no longer the latest never opens the map, so it can't open late on top of where you went, even
-  // if you came back meanwhile. A read that never answers frees the taps after 8 s.
-  const friendCourtBusy = useRef(false);
-  const friendCourtTap = useRef(0);
-  useFocusEffect(useCallback(() => {
-    friendCourtBusy.current = false;
-    return () => { friendCourtTap.current += 1; };
-  }, []));
-  const openFriendCourt = async (group: Group) => {
-    if (friendCourtBusy.current) return;
-    friendCourtBusy.current = true;
-    const tap = ++friendCourtTap.current;
-    // Taps work again after a while, but only if no later tap (or a visit away and back) has taken over.
-    const freeAfter = (ms: number) => setTimeout(() => { if (friendCourtTap.current === tap) friendCourtBusy.current = false; }, ms);
-    const id = group.targetId;
-    // People on the map off (mapPeople, Apple 5.1.2(i)): a friend playing somewhere opens their profile, never the map on
-    // the court they are at (a named friend + that court's glow would place them on the map).
-    if (!mapPeopleOn) { router.push(`/user/${group.actorIds[0]}`); freeAfter(1200); return; }
-    const name = group.preview?.trim() || 'Tennis courts';
-    const known = followedCourts?.find((x) => x.courtId === id) ?? courtRings.find((x) => x.courtId === id);
-    if (known) { showCourtOnMap({ id, name: known.name ?? name, lat: known.lat, lng: known.lng }); freeAfter(1200); return; }
-    const hung = freeAfter(8000);
-    const spot = isSupabaseConfigured ? await remote.fetchCourtSpot(id).catch(() => null) : null;
-    clearTimeout(hung);
-    if (friendCourtTap.current !== tap) return;
-    if (spot) showCourtOnMap({ id, name: spot.name ?? name, lat: spot.lat, lng: spot.lng });
-    else router.push(mapPeopleOn ? `/map?user=${group.actorIds[0]}` : `/user/${group.actorIds[0]}`);
-    freeAfter(1200);
-  };
+  // Where a row takes you: the very thing it is about, worked out at the tap with what the app holds then
+  // (features/notifications/whereTo, the same answer the phone's alerts and the pop-ups give; goTo opens it).
+  const open = (group: Group) => goTo(whereRow({
+    kind: group.kind,
+    targetId: group.targetId,
+    targetKind: group.targetKind,
+    actorId: group.actorIds[0],
+    preview: group.preview,
+    createdAt: group.createdAt,
+    found: group.found?.activityIds,
+  }, held()));
   // A tag of you, for an alert about one: what it was, from your side, and whether you have answered.
   const tagFor = (group: Group) => (group.kind === 'session-tag' ? sessionTags.find((t) => t.taggedId === currentUserId && t.sessionId === group.targetId) : undefined);
   // Rows glide and fade only around a row you answer yourself (a follow request, a tag, a group invite). On the phone a glide
@@ -484,9 +411,10 @@ function NotificationsBody() {
     if (answering) return;
     setAnswering({ id: tagId, accept });
     await holdGlide();
+    const tag = sessionTags.find((t) => t.id === tagId);
     try {
       await actions.respondSessionTag(tagId, accept);
-      showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline' } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
+      showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline', href: tag ? popUp.tagAccepted(tag, true) : popUp.sessionsLogged() } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
     }
@@ -503,37 +431,13 @@ function NotificationsBody() {
     const out = await actions.answerFeedGroupInvite(groupId, accept);
     setAnsweringInvite(null);
     releaseGlide();
-    if (out.ok) toastForJoin(out.outcome, name);
+    if (out.ok) toastForJoin(out.outcome, name, groupId);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });
-  };
-  // "Replied to your comment" opens the comments at that reply, its thread
-  // unfolded. The reply is the one by that person on that post with the same
-  // words (the notification keeps them), else the nearest in time. A post or
-  // Instant not loaded here opens on its own page instead, which fetches it.
-  const replyAt = (group: Group): { kind: 'post' | 'hit'; id: string; at?: string } | null => {
-    if (group.kind !== 'comment-reply') return null;
-    const kind = group.targetKind === 'hit' ? 'hit' : 'post';
-    if (!(kind === 'hit' ? stories.some((st) => st.id === group.targetId) : posts.some((p) => p.id === group.targetId))) return null;
-    const flat = (text: string) => { const f = text.replace(/\s+/g, ' ').trim(); return f.length > 80 ? `${f.slice(0, 79)}…` : f; };
-    const when = Date.parse(group.createdAt);
-    const theirs = comments.filter((c) => c.postId === group.targetId && c.authorId === group.actorIds[0] && c.parentId);
-    const reply = theirs.find((c) => group.preview !== undefined && flat(c.body) === group.preview)
-      ?? [...theirs].sort((a, b) => Math.abs(Date.parse(a.createdAt) - when) - Math.abs(Date.parse(b.createdAt) - when))[0];
-    return { kind, id: group.targetId, ...(reply ? { at: reply.id } : {}) };
   };
   // Someone is in for your hit: the hit's group chat, when it is here to open.
   const hitChatFor = (group: Group): string | undefined => {
     if (group.kind !== 'hit-join') return undefined;
     const chat = hitRequests.find((h) => h.id === group.targetId)?.conversationId;
-    return chat && conversations.some((c) => c.id === chat) ? chat : undefined;
-  };
-  // A hit you were in, called off: its chat, where the line about it is and a new time can be
-  // found (the phone alert opens it too). The hit itself has left the lists, so the chat is
-  // found by that line. Not here (you left it since): the hit's page, which says it was called off.
-  const calledOffChatFor = (group: Group): string | undefined => {
-    if (group.kind !== 'hit-called-off') return undefined;
-    const chat = hitRequests.find((h) => h.id === group.targetId)?.conversationId
-      ?? messages.find((m) => m.event?.type === 'called-off' && m.event.hitId === group.targetId)?.conversationId;
     return chat && conversations.some((c) => c.id === chat) ? chat : undefined;
   };
   // "liked your clip", "liked your photo": the verb names what was liked, not just "post".
@@ -733,7 +637,8 @@ function NotificationsBody() {
         // the map leads with. A teen's friends (on Find Players, where their
         // friends card is; never the invite sheet's poster), the invite sheet
         // where nobody near an adult is on the map yet, else Find Players.
-        <View style={[styles.row, welcomeTint && styles.rowUnread, groups.length ? styles.welcomeGap : null]}>
+        // A tap anywhere on it does what its button does; a screen reader finds its words and that button, as before.
+        <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={welcomeStep.go} style={({ pressed }) => [styles.row, welcomeTint && styles.rowUnread, groups.length ? styles.welcomeGap : null, pressed && styles.rowPressed]}>
           <View style={[styles.brandFace, welcomeTint && styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
             <Text style={styles.who}>Welcome, {currentUser.name.split(' ')[0]}.</Text>
@@ -743,13 +648,14 @@ function NotificationsBody() {
           <Pressable accessibilityRole="button" accessibilityLabel={welcomeStep.label} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={welcomeStep.go} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
             <Text style={styles.acceptText}>{welcomeStep.label}</Text>
           </Pressable>
-        </View>
+        </Pressable>
       ) : null}
       {unsure.length && autoLogSharing !== undefined ? (
         // Fitbit files tennis as "Sport" (migration 185); a yes logs every one waiting, and after two yeses
         // its Sport sessions log themselves as tennis (migration 193; owner, Oct 27: "mutuals default auto log fitbit.").
         // Only once the database has 193 (its settings row says so), so the button never says "Couldn't".
-        <View style={[styles.row, styles.rowUnread, styles.welcomeGap]}>
+        // A tap on the row itself opens what they are: the one session, or their list.
+        <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={openUnsure} style={({ pressed }) => [styles.row, styles.rowUnread, styles.welcomeGap, pressed && styles.rowPressed]}>
           <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
             <Text style={styles.who}>Was this tennis?</Text>
@@ -758,7 +664,7 @@ function NotificationsBody() {
           <Pressable accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
             {unsureBusy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
           </Pressable>
-        </View>
+        </Pressable>
       ) : null}
       {groups.length === 0 ? (
         <EmptyState
@@ -794,8 +700,6 @@ function NotificationsBody() {
                   ? `${nameOf(first)} and ${nameOf(rest[0])}`
                   : `${nameOf(first)}, ${nameOf(rest[0])} and ${rest.length - 1} ${rest.length - 1 === 1 ? 'other' : 'others'}`;
             const heading = index === 0 || groups[index - 1].section !== group.section ? group.section : null;
-            // A hidden session (or one gone from the tracker) has nothing to open: the row stays, as a record of the alert.
-            const dead = group.kind === 'activity' && nowOf(activity)?.opens === false;
             const thumb = thumbFor(group);
             const hitChat = hitChatFor(group);
             const tag = tagFor(group);
@@ -812,29 +716,12 @@ function NotificationsBody() {
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
               <Pressable
-                accessibilityRole={dead ? 'text' : 'link'}
+                accessibilityRole="link"
                 accessibilityLabel={`${who} ${verb}`}
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
-                accessibilityHint={LESS_AI && group.kind === 'activity' && !dead && !verb ? 'Log it' : undefined}
-                disabled={dead}
-                onPress={() => {
-                  const reply = replyAt(group);
-                  if (reply) { router.push({ pathname: '/comments', params: reply }); return; }
-                  if (group.kind === 'court-activity') { openFollowedCourt(group.targetId); return; }
-                  if (group.kind === 'friend-court') { void openFriendCourt(group); return; }
-                  const calledOff = calledOffChatFor(group);
-                  if (calledOff) { router.push(`/messages/${calledOff}`); return; }
-                  const to = routeFor(group, hitRequests);
-                  // "Clip posted" and the like open Home: goHome closes this page down to the
-                  // tabs. Never '/', the splash screen's address too, which opened a second app on top.
-                  // (Discover in the Feed's place, DISCOVER: your post brought to the top of Posts, or where it does show: revealPost.)
-                  if (to === '/' && DISCOVER_FEED && group.kind === 'posted') { goHome(); revealPost(group.targetId); }
-                  else if (to === '/') { goHome(); requestScrollToTop('/'); }
-                  // A post: straight to its author's feed when it is here (openPost), so no empty page slides in first.
-                  else if (group.targetKind === 'post' && to === `/post/${group.targetId}`) openPost(posts.find((p) => p.id === group.targetId), group.targetId);
-                  else router.push(to);
-                }}
-                style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && !dead && styles.rowPressed]}
+                accessibilityHint={LESS_AI && group.kind === 'activity' && !verb ? 'Log it' : undefined}
+                onPress={() => open(group)}
+                style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && styles.rowPressed]}
               >
                 <View>
                   {/* Two faces, overlapped, when more than one person did it. */}

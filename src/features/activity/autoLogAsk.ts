@@ -22,15 +22,6 @@ import { sourceWord } from '@/features/activity/recent';
 export const AUTO_LOG_ASK = '/auto-log-ask';
 
 /**
- * The server's one alert opens Notifications with this (migration 200): an
- * address every version of the app can open. This version opens the card.
- */
-export const AUTO_LOG_ASK_ALERT = '/notifications?ask=auto-log';
-
-/** The alert's address, as this version opens it: the card. Null for any other. */
-export const askFromAlert = (href: string): string | null => (href === AUTO_LOG_ASK_ALERT ? `${AUTO_LOG_ASK}?from=alert` : null);
-
-/**
  * Whether the account has something the ask is about: a session that logged
  * itself, or anything a tracker sent (it is connected). Only one of yours.
  */

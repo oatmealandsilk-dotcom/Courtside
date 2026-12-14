@@ -7,6 +7,7 @@ import { DragSheet } from '@/components/DragSheet';
 import { Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen } from '@/features/hits/format';
+import { popUp } from '@/features/notifications/whereTo';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
@@ -75,6 +76,7 @@ export default function SetCourt() {
       title: 'Court set',
       body: at.lat !== undefined ? 'Your hit is on the map now.' : `Your hit is at ${at.name}.`,
       icon: 'checkmark-circle-outline',
+      href: hit ? popUp.hitUp(hit.id) : undefined,
     });
   };
   const open = yours || saving || !!set.current;

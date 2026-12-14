@@ -13,7 +13,9 @@ import { Avatar, Button, quietTintFor } from '@/components/ui';
 import { initials } from '@/lib/format';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
-import { GroupAvatar, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { held } from '@/features/notifications/held';
+import { popUp } from '@/features/notifications/whereTo';
 import { hitWhen } from '@/features/hits/format';
 import { placeInSentence, placeLabel } from '@/features/hits/flexible';
 import * as haptics from '@/lib/haptics';
@@ -274,9 +276,12 @@ export default function ShareSheet() {
     // A person by first name; a group by its whole name ("Saturday hitters", not "Saturday").
     const names = selected.map((k) => { const name = [...recent, ...people].find((t) => t.key === k)?.name; return k.startsWith('u:') ? name?.split(' ')[0] : name; }).filter(Boolean);
     const to = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} chats`;
+    const only = selected.length === 1 ? selected[0] : null;
     setTimeout(() => {
       dismiss();
-      showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline' });
+      // One chat: a tap opens it. Several: Messages, where they all are.
+      const chat = only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
+      showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
     }, 350);
   };
 

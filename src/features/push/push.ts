@@ -3,15 +3,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { reportError } from '@/lib/crashReporting';
-import { goHome } from '@/lib/goBack';
 import { heardAlert } from '@/features/messages/incoming';
-import { isChatInFront } from '@/features/messages/chatInFront';
+import { goTo } from '@/features/notifications/goTo';
+import { held } from '@/features/notifications/held';
+import { FIND_PLAYERS, whereAlert, type Alert } from '@/features/notifications/whereTo';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { STILL_PLAYING_ALERT } from '@/features/activity/liveSession';
-import { askFromAlert } from '@/features/activity/autoLogAsk';
 
 /**
  * Push notifications: alerts on the phone's lock screen for likes, replies,
@@ -100,34 +99,31 @@ export async function forgetPushToken() {
   currentToken = null;
 }
 
-/**
- * The server's one "4 workouts found" alert (several workouts found at once,
- * migration 20261006000138) is sent to open Notifications with its workouts'
- * ids, "/notifications?workouts=…": an address every version of the app can
- * open, so it never lands on a page an older version does not have yet. This
- * version opens their list instead (app/workouts-found), each with Log it.
- */
-function foundListFor(href: string): string | null {
-  const m = /^\/notifications\?workouts=([0-9a-f,-]*)$/i.exec(href);
-  if (!m) return null;
-  const ids = m[1].split(',').filter(Boolean);
-  return ids.length ? `/workouts-found?ids=${ids.join(',')}` : '/workouts-found';
-}
+/** When an alert arrived, in milliseconds: an iPhone says it in seconds, Android in milliseconds. */
+const arrivedAt = (date: unknown): number | undefined => (typeof date !== 'number' || !Number.isFinite(date) || date <= 0 ? undefined : date < 1e12 ? date * 1000 : date);
 
-/** A tap on an alert opens what it is about — also when the tap is what opened the app. */
+/**
+ * A tap on an alert opens what it is about — also when the tap is what opened
+ * the app. Where that is, is worked out from the alert's address and its words
+ * at the moment of the tap, the same way as its row on the Notifications page
+ * (features/notifications/whereTo whereAlert): the server keeps sending
+ * addresses every version of the app has, and this version turns one into the
+ * better page here (a comment, its place among the comments; several workouts,
+ * their list).
+ */
 export function listenForPushTaps(): () => void {
   if (Platform.OS === 'web') return () => undefined;
   const since = Date.now();
   let opened: string | null = null;
   const open = async (response: Notifications.NotificationResponse | null) => {
-    const sent = response?.notification.request.content.data?.href;
-    if (typeof sent !== 'string' || !sent.startsWith('/')) return;
-    // "Show your tennis to friends?"'s one alert (migration 200) opens its card in this version.
-    const href = foundListFor(sent) ?? askFromAlert(sent) ?? sent;
+    const content = response?.notification.request.content;
+    const identifier = response?.notification.request.identifier;
+    const alert: Alert = { href: content?.data?.href, title: content?.title, body: content?.body, identifier, at: arrivedAt(response?.notification.date) };
+    // An alert with nowhere to go only opens the app.
+    if (!whereAlert(alert, {})) return;
     // One tap is its alert's name plus when that alert arrived. The name alone
     // is not enough: training-plan reminders reuse theirs every week
     // (courtside-plan-0 is every Monday), and next Monday's tap must still open.
-    const identifier = response?.notification.request.identifier;
     const id = identifier ? `${identifier}@${response?.notification.date ?? ''}` : null;
     // At launch the same tap can arrive both ways (asked for, and as an event): it opens one page.
     if (id && id === opened) return;
@@ -142,24 +138,22 @@ export function listenForPushTaps(): () => void {
       void AsyncStorage.setItem(LAST_TAP_KEY, id).catch(() => undefined);
     }
     try { Notifications.clearLastNotificationResponse(); } catch { /* an older build */ }
-    // Home ('/') is reached with goHome, never pushed: '/' is also the splash
-    // screen's address, and pushing it built a second copy of the app.
-    // An alert about the chat already in front leaves it where it is, rather
-    // than stacking a second copy of it that Back then lands on. (A browser has
-    // no alerts to tap: push.web.ts.)
-    const chat = href.startsWith('/messages/') ? href.slice('/messages/'.length).split(/[/?#]/)[0] : '';
-    const go = () => {
-      if (href === '/') goHome();
-      else if (chat && isChatInFront(chat)) return;
-      else router.push(href as never);
+    // Opened the one way every notification opens its page (goTo): an alert
+    // about the chat, the post or the thread already in front leaves it where
+    // it is, rather than stacking a second copy of it that Back then lands on,
+    // and the tabs are moved to, never pushed. (A browser has no alerts to
+    // tap: push.web.ts.)
+    const go = (launch: boolean) => {
+      const to = whereAlert(alert, held());
+      // One meaning Home or Community is left alone at launch: the app opens on its own start page (Community, see
+      // startTab), and no alert sent today points at Home.
+      if (to && !(launch && (to.href === '/' || to.href === FIND_PLAYERS))) goTo(to, { launch });
     };
     // The tap that opened the app waits a beat while its pages are set up.
-    // One meaning Home is left alone at launch: the app opens on its own start
-    // page (Community, see startTab), and no alert sent today points at
-    // Home. With the app already running the page opens at once: waiting let
+    // With the app already running the page opens at once: waiting let
     // the clip on Home start again, with sound, before the page covered it.
-    if (Date.now() - since < 2000) { if (href !== '/') setTimeout(go, 300); }
-    else go();
+    if (Date.now() - since < 2000) setTimeout(() => go(true), 300);
+    else go(false);
   };
   void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
   const sub = Notifications.addNotificationResponseReceivedListener((response) => { void open(response); });

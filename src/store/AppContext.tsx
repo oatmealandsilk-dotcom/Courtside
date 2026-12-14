@@ -51,7 +51,7 @@ import { isTennisActivity, workoutLine, workoutName } from '@/features/activity/
 import { activityDay, detectedNote, sessionOnly } from '@/features/activity/format';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLogSharing';
-import { FOLD_OVER, allTennis as allTennisFound, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
+import { FOLD_OVER, allTennis as allTennisFound, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { mergePast, readOneWithHeartRate, readPastHealth, type PastWorkout } from '@/features/activity/pastWorkouts';
 import { loadHealthChoice, loggedNumbers, postShare, reshare, sameShare, shareWithZones } from '@/features/activity/healthShare';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
@@ -83,6 +83,8 @@ import type { TeenMap } from '@/features/players/mapPrivacy';
 import { placeFor } from '@/features/players/positions';
 import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
 import { show as showToast } from '@/lib/toast';
+import { keepHeld } from '@/features/notifications/held';
+import { popUp } from '@/features/notifications/whereTo';
 import { opensAtFor } from '@/features/hits/audience';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
@@ -274,11 +276,11 @@ function withNotification(
  */
 function celebratePosted(
   state: AppState,
-  entry: { userId: ID; targetId: ID; targetKind: NotificationTarget; preview: string; title: string; body: string; href: string; icon: string; quiet?: boolean; reveal?: ID },
+  entry: { userId: ID; targetId: ID; targetKind: NotificationTarget; preview: string; title: string; body: string; href: string; icon: string; quiet?: boolean },
 ): AppState {
   haptics.reward();
   // The posting strip has already said it landed; no banner on top of that.
-  if (!entry.quiet) toast.show({ title: entry.title, body: entry.body, href: entry.href, icon: entry.icon, reveal: entry.reveal });
+  if (!entry.quiet) toast.show({ title: entry.title, body: entry.body, href: entry.href, icon: entry.icon });
   const notification: Notification = {
     id: nextId('n'),
     userId: entry.userId,
@@ -1094,6 +1096,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   setHitCourt: (hitId: ID, place: HitRequest['place']) => Promise<boolean>;
   /** "I'm in": joins, and resolves the group chat to open (or a sentence saying why not). */
   joinHit: (hitId: ID) => Promise<{ conversationId?: ID; error?: string; reason?: 'age' | 'limit' }>;
+  /** Open hits, fetched afresh: a hit opened from an alert, posted since this phone last had the list. False when the server did not answer. */
+  refreshHits: () => Promise<boolean>;
   /**
    * "Can't make it" on a hit you joined: your spot goes back, you leave the
    * hit's chat (as leaving it from the chat does), and the poster gets a
@@ -2733,7 +2737,7 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
   const allLogged = newestFirst.length === count && newestFirst.every((a) => a.status === 'logged' && isTennisActivity(a));
   if (count > FOLD_OVER) {
     const ids = newestFirst.map((a) => a.id);
-    const href = ids.length ? foundHref(ids) : '/workouts-found';
+    const href = popUp.workoutsFound(ids);
     showToast({
       title: allLogged ? `${count} tennis sessions logged` : foundTitle(count, newestFirst.length === count && allTennisFound(ids, [], newestFirst)),
       body: allLogged ? foundLine(ids, [], newestFirst) : ids.length ? `${foundLine(ids, [], newestFirst)}. Tap to log.` : 'Tap to log them.',
@@ -2750,7 +2754,7 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
       title: allLogged ? `${count} tennis sessions logged` : `${count} ${allTennis ? 'tennis sessions' : 'workouts'} picked up`,
       body: allLogged ? 'Open one to add a photo or the score.' : 'Each one is in Notifications, ready to log.',
       glyph: 'session',
-      href: '/notifications',
+      href: popUp.trackerConnected(),
       action: { label: 'See them', onPress: () => router.push('/notifications') },
       ...(holdMs ? { holdMs } : {}),
     });
@@ -2758,7 +2762,7 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
   }
   const a = newestFirst[0];
   if (!a) return;
-  const href = `/compose?activity=${a.id}`;
+  const href = popUp.workoutFound(a.id);
   // Logged for you by the server (migration 185); who sees it is the player's setting (migration 193).
   if (a.status === 'logged' && isTennisActivity(a)) {
     const seen = seenBy?.(a) ?? 'Only you can see it';
@@ -3013,7 +3017,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         conversations: prev.conversations.filter((c) => c.id !== conversationId),
         messages: prev.messages.filter((m) => m.conversationId !== conversationId),
       }));
-      showToast({ title: `You’re no longer in ${groupName(had, stateRef.current.users, me)}`, icon: 'people-outline' });
+      showToast({ title: `You’re no longer in ${groupName(had, stateRef.current.users, me)}`, icon: 'people-outline', href: popUp.leftChat() });
       return 'gone';
     }
     const kept = chatUnhidden(me, got);
@@ -5210,7 +5214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Who the server took (never someone blocked, or a teen you don't follow both ways).
         const took = await remote.inviteToHit(hit.id, invite).catch(() => null);
         if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took } : h)) }));
-        else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Only you can see it for now. Call it off and post it again.', icon: 'alert-circle-outline' });
+        else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Only you can see it for now. Call it off and post it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
       }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
@@ -5231,6 +5235,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. Try again.', icon: 'alert-circle-outline' });
     }
   }, [requireUser]);
+
+  const refreshHits = useCallback(async (): Promise<boolean> => {
+    const me = stateRef.current.currentUserId;
+    // The demo and a guest hold all there is: nothing to ask.
+    if (!live(me)) return true;
+    const hits = await remote.fetchHits(me).catch(() => null);
+    if (!hits || stateRef.current.currentUserId !== me) return false;
+    setState((prev) => (sameRows(prev.hitRequests, hits) ? prev : { ...prev, hitRequests: hits }));
+    return true;
+  }, []);
 
   const joinHit = useCallback(async (hitId: ID) => {
     const me = requireUser();
@@ -5997,11 +6011,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
       title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
       // (Discover in the Feed's place on the iPhone, DISCOVER: it is there, or, a session with no photo or clip, in
-      // Community's activity, where a tap on the note takes it.)
+      // Community's activity. A tap on the note opens the post itself.)
       body: post.groupId ? 'It is in the group’s feed.'
         : DISCOVER ? (sessionOnly(post) ? 'It is live in Community.' : post.kind === 'clip' ? 'It is in Discover and on your profile.' : 'It is live in Discover.')
           : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
-      href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark', reveal: post.id,
+      href: popUp.posted(post.id), icon: post.kind === 'clip' ? 'play' : 'checkmark',
     };
     // A carousel's later photos are sent after the cover, each its own file.
     const extraPhotos = (post.imageUrls ?? []).slice(1);
@@ -6092,7 +6106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // finding the other photos missing later.
           if (hosted.imageUrls && dropped.includes('image_urls')) {
             hosted = { ...hosted, imageUrls: undefined };
-            toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert' });
+            toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
           }
           // Kept in the note a few seconds more: Home rebuilds its pages around the new post now.
           void noteStep(POST_LANDED_STEP);
@@ -6469,7 +6483,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const celebration = {
         userId: me, targetId: story.id, targetKind: 'post' as const, preview: `Instant${story.caption ? ` · ${snippet(story.caption, 60)}` : ''}`,
         title: 'Instant posted', body: 'Up for 24 hours, then kept in your archive.',
-        href: '/', icon: 'camera' as const,
+        href: popUp.instantPosted(story.id), icon: 'camera' as const,
       };
       if (!live(me)) {
         setState((prev) => celebratePosted({ ...prev, stories: [story, ...prev.stories] }, celebration));
@@ -6480,7 +6494,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // strip across the top counts the upload up, and a failure says so
       // instead of leaving a hit only this phone can see. Once it lands it
       // goes to the very top of Home.
-      startUpload(story.id, 'Posting Instant', story.thumbnailUrl ?? story.imageUrl);
+      startUpload(story.id, 'Posting Instant', story.thumbnailUrl ?? story.imageUrl, undefined, 'instant');
       (async () => {
         try {
           const local = [isLocalMedia(story.imageUrl), isLocalMedia(story.videoUrl), isLocalMedia(story.thumbnailUrl) && story.thumbnailUrl !== story.imageUrl];
@@ -6815,7 +6829,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => celebratePosted({ ...prev, questions: [question, ...prev.questions] }, {
         userId: me, targetId: question.id, targetKind: 'question', preview: snippet(question.title),
         title: 'Question posted', body: 'The community can see it now.',
-        href: `/question/${question.id}`, icon: 'chatbubbles',
+        href: popUp.threadPosted(question.id), icon: 'chatbubbles',
       }));
       // The poll is saved once its thread is, since it hangs off the thread.
       if (live(me, question.id)) void remote.upsertQuestion(question).then((r) => {
@@ -7075,7 +7089,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const local = question.videoUrl && isLocalMedia(question.videoUrl) ? question.videoUrl : null;
         if (!local) void saveQuestion(question);
         else {
-          startUpload(question.id, 'Uploading your clip');
+          startUpload(question.id, 'Uploading your clip', undefined, undefined, 'coach-question');
           coachClipsUploading.current.add(question.id);
           // The words are kept on the phone until the question is saved: an app closed mid-upload
           // opens Ask a coach with them typed next time (the clip is picked again).
@@ -7099,7 +7113,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               const saved = { ...question, videoUrl: undefined, mediaLabel: undefined };
               setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === question.id ? saved : q)) }));
               const done = saveQuestion(saved);
-              showToast({ title: 'Your clip did not upload', body: `The question is up without it. ${e.message}`, icon: 'alert-circle-outline' });
+              showToast({ title: 'Your clip did not upload', body: `The question is up without it. ${e.message}`, icon: 'alert-circle-outline', href: popUp.coachQuestionPosted(question.id) });
               return done;
             })
             // Saved, refused, deleted meanwhile or kept for "Ask again": the phone's note of its words goes.
@@ -10441,10 +10455,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const them = stateRef.current.users.find((u) => u.id === who);
     if (them?.isPrivate) {
       setState((prev) => ({ ...prev, followRequests: prev.followRequests.some((r) => r.fromId === me && r.toId === who) ? prev.followRequests : [...prev.followRequests, { fromId: me!, toId: who, createdAt: new Date().toISOString() }] }));
-      showToast({ title: `Asked to follow @${them.handle}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline' });
+      showToast({ title: `Asked to follow @${them.handle}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
     } else {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
-      showToast({ title: them?.handle ?? handle ? `You're following @${them?.handle ?? handle}` : "You're following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline' });
+      showToast({ title: them?.handle ?? handle ? `You're following @${them?.handle ?? handle}` : "You're following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
   };
   const followInviter = async () => {
@@ -11024,6 +11038,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openHitNow,
       setHitCourt,
       joinHit,
+      refreshHits,
       leaveHit,
       cancelHit,
       recentHits,
@@ -11284,6 +11299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openHitNow,
       setHitCourt,
       joinHit,
+      refreshHits,
       leaveHit,
       cancelHit,
       recentHits,
@@ -11711,6 +11727,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       : { ...state, ...unreported, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false }),
     [state, unreported, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest],
   );
+  // For a tap that comes from outside the pages (a phone alert, a pop-up, the posting strip): what the app holds at that
+  // moment, the same as every page reads, asked for only then (features/notifications/goTo).
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  useEffect(() => keepHeld(() => valueRef.current), []);
 
   return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}>{children}</MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
