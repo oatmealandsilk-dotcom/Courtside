@@ -23,6 +23,7 @@ import { nearbyMapSettled } from '@/components/NearbyMap';
 import { colors } from '@/theme';
 import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { openDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
+import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -139,7 +140,7 @@ function TabsLayoutBody() {
     const i = TAB_PATHS.indexOf(pathname);
     if (i >= 0) lensLand(i);
   };
-  const { ready, currentUserId, remoteLoaded, snapshotShown, isGuest } = useApp();
+  const { ready, currentUserId, remoteLoaded, snapshotShown, isGuest, guestLoaded } = useApp();
   guestRef.current = isGuest;
   // The old address's topic, and once more when it is known who is looking: a guest's Feed has a section fewer, so its
   // Discussions is built anew then, on All.
@@ -179,6 +180,9 @@ function TabsLayoutBody() {
     });
     return () => { live = false; if (idle !== undefined) window.cancelIdleCallback(idle); };
   }, [curtainDown, feedEarly, currentUserId, dataIn, touring]);
+  // A guest opens on the Feed instead: Community's open hits are asked for once it has its posts, so the first swipe there
+  // brings them in. (Its map, a big download, still waits for Community itself.)
+  useEffect(() => { if (isGuest && guestLoaded && isPhone) warmGuestHits(); }, [isGuest, guestLoaded, isPhone]);
   // Community opens at its top whenever you come to it from another tab (the
   // tabs stay mounted, so it used to sit wherever you last left it). Coming
   // back from a thread is not a tab change, so your place is kept. Same rule

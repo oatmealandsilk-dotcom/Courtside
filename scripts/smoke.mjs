@@ -741,15 +741,15 @@ class Page {
     await this.tapAt(at.x, at.y);
     return at;
   }
-  /** A finger's flick sideways across something (-1 to the left, 1 to the right), as a photo is turned to the next. */
-  async flick(spec, way, timeout) {
+  /** A finger's flick sideways across something (-1 to the left, 1 to the right), as a photo is turned to the next. `held` looks at the page with the finger still down, part of the way. */
+  async flick(spec, way, timeout, held) {
     const at = await this.waitForStill(spec, timeout);
     log('flick', describe(spec), way < 0 ? 'left' : 'right');
     const touch = (type, x) => this.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
     const from = at.x - way * 110;
     await touch('touchStart', from);
     for (let i = 1; i <= 12; i += 1) { await sleep(14); await touch('touchMove', from + way * i * 18); }
-    await touch('touchEnd');
+    try { await held?.(); } finally { await touch('touchEnd'); }
   }
   /** Picks these files in the file box that `open` brings up, as a person would (Chrome hands the box to the tester instead of showing it). */
   async chooseFiles(files, open) {
@@ -1268,6 +1268,43 @@ const STEPS = [
     },
     expect: [{ label: 'I\'m in' }, { label: 'Log in' }],
   },
+  // What a guest's swipe from the Feed slides in is a copy of Community as it last stood: its map and its hits are there from
+  // the first moment, not only once it has landed (Oct 22, owner: "Nothing framing in or out"). Looked at with the finger
+  // still down, so nothing here hangs on timing.
+  ...(ONE_COMMUNITY ? [{
+    name: 'guest-community-swipe',
+    title: 'Guest mode: a swipe from the Feed brings Community in whole, map and hits',
+    async run(page) {
+      const shows = `(() => {
+        // Part of the way, the copy is at the left; the page itself goes right with the Feed, out of sight under it.
+        const card = [...document.querySelectorAll('[aria-label="Map of courts near you"]')].filter((e) => e.getBoundingClientRect().width > 0).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+        if (!card) return null;
+        const copy = card.closest('[aria-hidden="true"]');
+        const drawing = card.querySelector('canvas');
+        let up = 1;
+        for (let el = drawing; el && el !== card; el = el.parentElement) up *= Number(getComputedStyle(el).opacity);
+        const hits = [...(copy ?? document).querySelectorAll('[role="button"]')].filter((e) => e.textContent.trim() === "I'm in" && e.getBoundingClientRect().width > 0).length;
+        // (The copy's drawing is a still, so its picture can be read: a blank one has a single colour.)
+        const ctx = copy && drawing ? drawing.getContext('2d') : null;
+        const px = ctx && drawing.width ? new Uint32Array(ctx.getImageData(0, 0, drawing.width, drawing.height).data.buffer) : null;
+        return { copy: !!copy, words: card.innerText.replace(/\\s+/g, ' ').trim(), hits, map: !!drawing && drawing.getBoundingClientRect().width > 0 && up > 0.99, blank: px ? px.every((v) => v === px[0]) : null };
+      })()`;
+      await page.reveal({ label: 'Show courts near me' });
+      let here = null;
+      await page.waitUntil(async () => { here = await page.eval(shows); return here?.map; }, MAP_TIMEOUT, 'the map').catch(() => log('the guest’s map did not draw (its server out of reach?): only the hits are checked'));
+      if (!here?.hits) throw new Error('Community shows no open hits before the swipe');
+      await page.tap({ label: 'Feed' });
+      await pickFeedSection(page, 'Posts');
+      let copied = null;
+      await page.flick({ label: /^Kai's clip/ }, 1, undefined, async () => { await sleep(120); copied = await page.eval(shows); });
+      log(`Community: ${JSON.stringify(here)}; the copy a swipe brings in: ${JSON.stringify(copied)}`);
+      if (!copied?.copy) throw new Error('a swipe right from the Feed’s Posts does not bring Community in');
+      if (copied.hits !== here.hits || !/open hits?/.test(copied.words)) throw new Error(`a guest’s swipe brings Community in without its hits (${copied.hits} of ${here.hits}; its map says "${copied.words}")`);
+      if (here.map && (!copied.map || copied.blank)) throw new Error('a guest’s swipe brings Community in with an empty map');
+      await page.waitForStill({ label: 'Show courts near me' });
+    },
+    expect: [{ label: 'Log in' }],
+  }] : []),
   // An old link or bookmark to Community's Discussions, or to one of its topics, opens the Feed's, on that topic.
   ...(ONE_COMMUNITY ? [{
     name: 'guest-old-address',
