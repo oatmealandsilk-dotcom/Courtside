@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -49,6 +49,7 @@ const TOPICS: (QuestionTopic | 'all')[] = [
 /** A topic asked for by name; anything unknown is all of them. */
 const asTopic = (value: string | undefined): QuestionTopic | 'all' => (value && value in TOPIC_META ? (value as QuestionTopic) : 'all');
 
+const WEB = Platform.OS === 'web';
 const SORT_LABEL = { new: 'New', hot: 'Hot', top: 'Top', unanswered: 'Unanswered' } as const;
 const SORT_HINT = { new: 'Newest first', hot: 'Busiest right now', top: 'Most upvoted', unanswered: 'Nobody has replied yet' } as const;
 
@@ -61,7 +62,8 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   const channel = topicChannel(tab);
   // A topic asked for before this tab was built is kept for it, the same as the section.
   const [topic, setTopic] = useState<QuestionTopic | 'all'>(() => asTopic(preview ? undefined : askedSection(channel)));
-  // A topic picked from a thread's label may sit off the end of the strip: the strip slides it into view.
+  // A topic picked from a thread's label may sit off the end of the strip: the strip slides it into view. (On the website,
+  // opened on one by a link, it is there from the start: as its chip is first laid out, below.)
   const topicStrip = useRef<ScrollView>(null);
   const chipX = useRef<Record<string, number>>({});
   useEffect(() => { const x = chipX.current[topic]; if (x !== undefined) topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: true }); }, [topic]);
@@ -206,7 +208,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
         <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
           {TOPICS.map((t) => (
             // The picked topic is filled in the section's own colour, so it is plain which one is on.
-            <View key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }}>
+            <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; }}>
               <Chip
                 label={t === 'all' ? 'All' : TOPIC_META[t].label}
                 selected={topic === t}

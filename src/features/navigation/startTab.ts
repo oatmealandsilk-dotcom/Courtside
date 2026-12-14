@@ -50,6 +50,7 @@ export function isTabPage(pathname: string): boolean {
  * takes you there from somewhere else: another tab, or a page opened on top.
  * Only a swipe from the Feed lands on Discussions, the page next door,
  * because that is where the finger went (TabsPager, the tabs' web layout).
+ * (Not where Community is one page, DISCUSSIONS_IN_FEED: it is the map then.)
  *
  * A section asked for just before that the tab has not taken yet (a topic
  * chip, a thread's back swipe, "Find players" on an empty list) is left

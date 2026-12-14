@@ -26,6 +26,8 @@ export interface GuestCourtsCanvasProps {
   onCourt: (court: Court) => void;
   /** The map has drawn its streets once. */
   onDrawn?: () => void;
+  /** Handed the way to take a still of the map as it is drawn now, and null as the map goes (for GuestCourtsMap's sliding copy). */
+  onStill?: (take: (() => HTMLElement | null) | null) => void;
 }
 
 const CSS_ID = 'cs-guest-pin-css';
@@ -33,6 +35,18 @@ const ME_CSS = `.cs-guest-me{width:16px;height:16px;border-radius:999px;box-sizi
 .cs-guest-me-halo{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:999px;opacity:.22;animation:cs-guest-me 2.4s ease-out infinite;pointer-events:none}
 @keyframes cs-guest-me{0%{transform:scale(.4);opacity:.35}100%{transform:scale(1.25);opacity:0}}
 @media (prefers-reduced-motion:reduce){.cs-guest-me-halo{animation:none}}`;
+
+/** The map in `el` as a picture: `streets` (its drawing, copied) with its courts over them where they are now, in the middle of whatever it is put in. */
+function stillOf(el: HTMLElement, streets: HTMLCanvasElement): HTMLElement | null {
+  const still = el.cloneNode(true) as HTMLElement;
+  const drawing = still.querySelector('canvas');
+  if (!drawing) return null;
+  drawing.width = streets.width;
+  drawing.height = streets.height;
+  drawing.getContext('2d')?.drawImage(streets, 0, 0);
+  Object.assign(still.style, { inset: 'auto', left: '50%', top: '50%', width: drawing.style.width, height: drawing.style.height, transform: 'translate(-50%, -50%)' });
+  return still;
+}
 
 /**
  * The guest's courts map (guest mode, Oct 29): MapLibre in the page, the
@@ -44,7 +58,7 @@ const ME_CSS = `.cs-guest-me{width:16px;height:16px;border-radius:999px;box-sizi
  * Reached only through WebMap (the one door to the map engine), so the
  * engine stays out of the app's first download.
  */
-export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, still, onCourt, onDrawn }: GuestCourtsCanvasProps) {
+export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, still, onCourt, onDrawn, onStill }: GuestCourtsCanvasProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const { theme } = useTheme();
@@ -52,6 +66,8 @@ export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, sti
   tap.current = onCourt;
   const drawn = useRef(onDrawn);
   drawn.current = onDrawn;
+  const handStill = useRef(onStill);
+  handStill.current = onStill;
   // Where the map was last sent, so a new place (and only a new place) moves it.
   const aimed = useRef<string>('');
   const view = useRef({ center, zoom });
@@ -78,6 +94,8 @@ export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, sti
         zoom: view.current.zoom,
         interactive: false,
         attributionControl: false,
+        // Its size is followed below.
+        trackResize: false,
       });
     } catch {
       return undefined;
@@ -87,6 +105,26 @@ export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, sti
     // A street tile that fails is only a gap in the drawing: never an error on the page.
     m.on('error', () => undefined);
     m.once('idle', () => drawn.current?.());
+    // The streets as they last came to rest, copied as they are drawn (the map's own canvas reads blank at any other moment).
+    const streets = document.createElement('canvas');
+    m.on('idle', () => {
+      const from = m.getCanvas();
+      streets.width = from.width;
+      streets.height = from.height;
+      streets.getContext('2d')?.drawImage(from, 0, 0);
+      handStill.current?.(() => stillOf(el, streets));
+    });
+    // Out of sight (another tab on show) it has no size: left as it is, or it is drawn again small and then again on the
+    // way back, in view. Back at the size it had, there is nothing to redo (as WebMap).
+    const size = () => (el.clientWidth && el.clientHeight ? `${el.clientWidth}x${el.clientHeight}` : '');
+    let sized = size();
+    const watcher = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
+      if (!size() || size() === sized) return;
+      sized = size();
+      m.resize();
+      m.redraw();
+    }) : null;
+    watcher?.observe(el);
     const zoomClass = () => {
       const z = m.getZoom();
       el.classList.toggle('cs-close', z >= CLOSE_ZOOM_NAMES);
@@ -97,7 +135,7 @@ export function GuestCourtsCanvas({ center, zoom, fit = null, fly, pins, me, sti
     m.on('zoom', zoomClass);
     map.current = m;
     setMapGen((g) => g + 1);
-    return () => { m.remove(); if (map.current === m) map.current = null; };
+    return () => { handStill.current?.(null); watcher?.disconnect(); m.remove(); if (map.current === m) map.current = null; };
   }, [theme]);
   // A new place: flown to (the visitor just said where they are), or simply there.
   useEffect(() => {

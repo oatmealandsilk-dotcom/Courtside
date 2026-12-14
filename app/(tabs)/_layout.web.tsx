@@ -1,5 +1,6 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import React, { startTransition, useEffect, useRef, useState } from 'react';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 import Discuss from './discuss';
 import Home from './index';
 import Coaches from './coaches';
@@ -21,7 +22,9 @@ import { useCurtainDown } from '@/features/feed/warmup';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { nearbyMapSettled } from '@/components/NearbyMap';
 import { colors } from '@/theme';
-import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
+import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
+import { askDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
+import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -64,13 +67,28 @@ export default function TabsLayout() {
 function TabsLayoutBody() {
   useTheme();
   const pathname = usePathname();
-  const params = useGlobalSearchParams<{ section?: string }>();
+  const params = useGlobalSearchParams<{ section?: string; topic?: string }>();
   // A link or bookmark naming a Community section (/discuss?section=discussions)
   // opens on it: asked once, before Discuss builds and reads askedSection.
+  // With Discussions the Feed's alone (DISCUSSIONS_IN_FEED), an old address of Community's, or of a topic there
+  // (/discuss?topic=gear), opens the Feed's, on that topic ('all' for none): once, under the launch screen. Its address
+  // then names them (/?section=discussions&topic=gear), so a refresh opens them again: '/' comes in through the splash,
+  // whose way into the app keeps none of its words, so those are read from the browser itself.
+  const oldTopic = useRef<string | null>(null);
   useState(() => {
-    const s = typeof params.section === 'string' ? params.section : undefined;
-    if (pathname === '/discuss' && (s === 'players' || s === 'discussions')) requestSection('/discuss', s);
+    const root = DISCUSSIONS_IN_FEED && typeof window !== 'undefined' && window.location.pathname === '/' ? new URLSearchParams(window.location.search) : null;
+    const word = (name: 'section' | 'topic') => root?.get(name) ?? (pathname === '/discuss' && typeof params[name] === 'string' ? params[name] : undefined);
+    const s = word('section');
+    const topic = word('topic');
+    if (DISCUSSIONS_IN_FEED && (s === 'discussions' || (!s && topic))) oldTopic.current = topic || 'all';
+    else if (pathname === '/discuss' && (s === 'players' || s === 'discussions')) requestSection('/discuss', s);
   });
+  useEffect(() => {
+    const topic = oldTopic.current;
+    if (!topic) return;
+    askDiscussions();
+    router.navigate({ pathname: '/(tabs)', params: { section: 'discussions', ...(topic === 'all' ? null : { topic }) } });
+  }, []);
   // A page turn the tutorial asks for (see pageSlide) plays on this same
   // surface, with the page it is heading for as the one sliding in: it may
   // be further along than the next stop (the Feed to the map), the way the
@@ -131,8 +149,15 @@ function TabsLayoutBody() {
     const i = TAB_PATHS.indexOf(pathname);
     if (i >= 0) lensLand(i);
   };
-  const { ready, currentUserId, remoteLoaded, snapshotShown, isGuest } = useApp();
+  const { ready, currentUserId, remoteLoaded, snapshotShown, isGuest, guestLoaded } = useApp();
   guestRef.current = isGuest;
+  // The old address's topic, and once more when it is known who is looking: a guest's Feed has a section fewer, so its
+  // Discussions is built anew then, on All.
+  useEffect(() => {
+    if (!oldTopic.current) return;
+    requestSection(topicChannel('/'), oldTopic.current);
+    if (ready) oldTopic.current = null;
+  }, [ready]);
   // Whether "Want this to log itself next time?" may follow a session logged by hand (afterLogConnect).
   useAfterLogConnectWatch();
   const { isPhone } = useResponsive();
@@ -164,6 +189,9 @@ function TabsLayoutBody() {
     });
     return () => { live = false; if (idle !== undefined) window.cancelIdleCallback(idle); };
   }, [curtainDown, feedEarly, currentUserId, dataIn, touring]);
+  // A guest opens on the Feed instead: Community's open hits are asked for once it has its posts, so the first swipe there
+  // brings them in. (Its map, a big download, still waits for Community itself.)
+  useEffect(() => { if (isGuest && guestLoaded && isPhone) warmGuestHits(); }, [isGuest, guestLoaded, isPhone]);
   // Community opens at its top whenever you come to it from another tab (the
   // tabs stay mounted, so it used to sit wherever you last left it). Coming
   // back from a thread is not a tab change, so your place is kept. Same rule
@@ -175,6 +203,7 @@ function TabsLayoutBody() {
   // there is no swipe in from the Feed, and the browser's Back button should find the section left.
   // (On a phone-width window, Back from the Feed does open Discussions, at its top: the price of
   // never having the section change in plain view on a swipe in.)
+  // Community as one page (DISCUSSIONS_IN_FEED) has no section to put back: only its top.
   const lastTab = useRef(pathname);
   const swipes = useRef(isPhone);
   swipes.current = isPhone;
@@ -183,20 +212,22 @@ function TabsLayoutBody() {
     if (lastTab.current === '/discuss' && pathname !== '/discuss') {
       requestScrollToTop('/discuss', true);
       // Out of sight, as background work: the tab you are going to is drawn first (as the phone's row).
-      if (swipes.current) requestSection('/discuss', 'discussions', { background: true });
+      if (swipes.current && !DISCUSSIONS_IN_FEED) requestSection('/discuss', 'discussions', { background: true });
     }
     lastTab.current = pathname;
   }, [pathname]);
   // Opened on another tab (a link straight to the Feed): Community was never left, so it is put
   // on Discussions now, the section a swipe from the Feed brings in. Not when a page asked for one.
   useEffect(() => {
-    if (swipes.current && TAB_PATHS.includes(pathname) && pathname !== '/discuss' && askedSection('/discuss') === undefined) requestSection('/discuss', 'discussions', { background: true });
+    if (!DISCUSSIONS_IN_FEED && swipes.current && TAB_PATHS.includes(pathname) && pathname !== '/discuss' && askedSection('/discuss') === undefined) requestSection('/discuss', 'discussions', { background: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // A guest reads the tabs (guest mode, Oct 17); only the phone app sends signed-out to sign-in.
   if (ready && !currentUserId && !isGuest) return <Redirect href="/sign-in" />;
   return (
-    <SwipeSurface slideRef={slide} onSwipe={swipe} onProgress={lensProgress} onRest={lensRest} onCommit={direction => {
+    // (On from the map, a slow drag turns the page once it is half way, as it did when Discussions was the next page there:
+    // everywhere else a little over a quarter does.)
+    <SwipeSurface slideRef={slide} commitAt={DISCUSSIONS_IN_FEED && pathname === '/discuss' ? 0.5 : undefined} onSwipe={swipe} onProgress={lensProgress} onRest={lensRest} onCommit={direction => {
       lensSettling.current = true;
       const next = destination(direction);
       if (next) setPendingTab(next.pathname);
@@ -212,7 +243,10 @@ function TabsLayoutBody() {
       // second, live copy played with sound before you got there).
       // (The Feed as Discover, WEB_DISCOVER: a picture of the section it lands on.)
       if (next.pathname === '/') return <TabFocus active={false}>{WEB_DISCOVER ? <Home previewSection={next.section || 'posts'}/> : <Home/>}</TabFocus>;
-      if (next.pathname === '/discuss') return <Discuss previewSection={next.section}/>;
+      // Community as one page (DISCUSSIONS_IN_FEED) slides in on its map: a picture of it too, so its map is drawn as it
+      // last was (cardShot), never seen loading beside the finger, and it counts as no visit. Its Open to hit faces are
+      // there from the start as well: they fade in as someone turns up, not on the way in.
+      if (next.pathname === '/discuss') return DISCUSSIONS_IN_FEED ? <TabFocus active={false}><LayoutAnimationConfig skipEntering><Discuss previewSection={next.section}/></LayoutAnimationConfig></TabFocus> : <Discuss previewSection={next.section}/>;
       if (next.pathname === '/coaches') return <Coaches/>;
       return <Profile previewSection={next.section}/>;
     }}>
