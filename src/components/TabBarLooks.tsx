@@ -789,7 +789,9 @@ const StretchLens = React.memo(function StretchLens({ geo, fallback, color, alph
     if (calm || lensTrail.value < 0 || leapt) {
       cancelAnimation(lensTrail);
       lensTrail.value = at;
-      trailAim.value = now.goal;
+      // (In a browser, placed with the front already on its way: the website opening on Community and going straight on to
+      // the Feed's Discussions. The back is sent after it next, or it stayed behind, the capsule over both tabs.)
+      trailAim.value = WEB_BAR && Math.abs(at - now.goal) > 0.001 ? -1 : now.goal;
       return;
     }
     if (now.rides) { trailAim.value = -1; lensTrail.value = withSpring(at, TRAIL_RIDE); return; }
