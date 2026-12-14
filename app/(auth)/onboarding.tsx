@@ -620,7 +620,7 @@ function OnboardingSteps() {
             <Field accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder={skillSystem === 'UTR' ? 'e.g. 6.0' : 'e.g. 3.5'} keyboardType="decimal-pad" selectTextOnFocus />
           </View>
           <View style={styles.v2System}>
-            <SegmentedControl<'NTRP' | 'UTR'> accessibilityLabel="Rating system" value={skillSystem} onChange={changeSystem} segments={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
+            <SegmentedControl<'NTRP' | 'UTR'> calm accessibilityLabel="Rating system" value={skillSystem} onChange={changeSystem} segments={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
           </View>
         </View>
         <View style={styles.v2NoteRow}>
@@ -706,18 +706,18 @@ function OnboardingSteps() {
       <View style={[styles.twoCol, styles.v2GameRow]}>
         <View style={{ flex: 1 }}>
           <Group label="Hand">
-            <SegmentedControl<Handedness> value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+            <SegmentedControl<Handedness> calm value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
           </Group>
         </View>
         <View style={{ flex: 1 }}>
           <Group label="Backhand">
-            <SegmentedControl<Backhand> value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+            <SegmentedControl<Backhand> calm value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
           </Group>
         </View>
       </View>
       <View style={[styles.v2Section, styles.v2GameRow]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupLabel}>Surface</Text>
-        <SegmentedControl<SurfacePreference> value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+        <SegmentedControl<SurfacePreference> calm value={surface} onChange={pick(setSurface)} segments={SURFACES} />
       </View>
       {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlockV2 : null}
     </>
@@ -781,7 +781,7 @@ function OnboardingSteps() {
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Group label="Rating system">
-                    <SegmentedControl<'NTRP' | 'UTR'>
+                    <SegmentedControl<'NTRP' | 'UTR'> calm
                       value={skillSystem}
                       onChange={changeSystem}
                       segments={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]}
@@ -880,17 +880,17 @@ function OnboardingSteps() {
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Group label="Hand">
-                    <SegmentedControl<Handedness> value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+                    <SegmentedControl<Handedness> calm value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
                   </Group>
                 </View>
                 <View style={{ flex: 1.3 }}>
                   <Group label="Backhand">
-                    <SegmentedControl<Backhand> value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+                    <SegmentedControl<Backhand> calm value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
                   </Group>
                 </View>
               </View>
               <Group label="Preferred surface">
-                <SegmentedControl<SurfacePreference> value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+                <SegmentedControl<SurfacePreference> calm value={surface} onChange={pick(setSurface)} segments={SURFACES} />
               </Group>
               {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlock : null}
             </>
@@ -902,11 +902,11 @@ function OnboardingSteps() {
           {step === 3 ? (
             <>
               <Group label="Fitness">
-                <SegmentedControl<FitnessLevel> value={fitnessLevel} onChange={pick(setFitnessLevel)} segments={FITNESS} wrap />
+                <SegmentedControl<FitnessLevel> calm value={fitnessLevel} onChange={pick(setFitnessLevel)} segments={FITNESS} wrap />
               </Group>
               <Group label="Sessions per week">
                 {trackerLine ? <Text style={styles.fixed}>{trackerLine}</Text> : (
-                  <SegmentedControl<string>
+                  <SegmentedControl<string> calm
                     value={sessionsPerWeek === undefined ? '' : String(sessionsPerWeek)}
                     onChange={(v) => pick(setSessionsPerWeek)(Number(v))}
                     segments={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: String(n) }))}
@@ -931,7 +931,7 @@ function OnboardingSteps() {
             <>
               <Field label="Next tournament" value={tournamentName} onChangeText={setTournamentName} />
               <Group label="Starts in">
-                <SegmentedControl<string>
+                <SegmentedControl<string> calm
                   value={String(tournamentDays)}
                   onChange={(v) => pick(setTournamentDays)(Number(v))}
                   segments={WINDOWS.map((w) => ({ value: String(w.value), label: w.label }))}

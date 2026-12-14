@@ -94,6 +94,7 @@ export default function Activity() {
       <View style={{ paddingBottom: spacing.lg }}>
         <SegmentedControl<Section>
           slide
+          calm
           value={section}
           onChange={setSection}
           segments={[
