@@ -10,10 +10,12 @@ import { useRestKey } from '@/components/ui/restMotion';
 
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Collapse, Field, Screen } from '@/components/ui';
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
-import type { CoachApplication, CoachSpecialty } from '@/data/types';
+import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -52,6 +54,44 @@ const asLink = (raw: string) => {
 const isUtrLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*utrsports\.net\/\S+/i.test(asLink(raw));
 const isUstaLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*usta\.com\/\S*/i.test(asLink(raw));
 
+interface Resume { uri: string; name: string; mimeType?: string }
+/** An application still being filled in, the page it is on included. */
+interface Draft {
+  step: number; fullName: string; email: string; phone: string; utr: string; utrLink: string; ntrp: string; ntrpLink: string; years: string;
+  certifications: string; specialties: CoachSpecialty[]; clients: string; resume: Resume | null; references: string; about: string;
+}
+/**
+ * Kept while the app is open, so leaving the form (the iPhone's swipe back closes all six pages at once) costs
+ * nothing: it opens again as it was. One at a time, for the account that typed it, and never written to the phone:
+ * it holds a phone number and an email.
+ */
+let kept: { who: ID; draft: Draft } | null = null;
+
+/** Where your application stands when there is one, else the form. */
+export default function CoachApply() {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUser, currentUserId, coachApplications, error } = useApp();
+  // The newest one: a second try after a "no" stands in front of the first.
+  const existing = coachApplications.filter((a) => a.userId === currentUserId)
+    .reduce<(typeof coachApplications)[number] | undefined>((best, a) => (best && Date.parse(best.createdAt) >= Date.parse(a.createdAt) ? best : a), undefined);
+  const [submitted, setSubmitted] = useState(false);
+  const [reapplying, setReapplying] = useState(false);
+  // Opened cold (the alert, a reload): the account comes first, so someone who applied never sees the empty form.
+  // A form already open stays open.
+  const loading = useStillLoading() && !error;
+  const formFor = useRef<ID | null | undefined>(undefined);
+
+  // Already applied (or just did): where it stands, instead of the form. A
+  // turned-down applicant can start a fresh one.
+  if ((submitted || existing) && !reapplying) {
+    return <ApplicationStatus application={existing} me={currentUser} justSent={submitted} onApplyAgain={() => { setReapplying(true); setSubmitted(false); }} />;
+  }
+  if (loading && formFor.current !== currentUserId) {
+    return <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
+  }
+  formFor.current = currentUserId;
+  return <ApplyForm key={currentUserId ?? 'guest'} who={currentUserId} me={currentUser} onSent={() => { setSubmitted(true); setReapplying(false); }} />;
+}
 
 /**
  * Applying to coach, one step at a time, the way the setup quiz works: a
@@ -60,37 +100,45 @@ const isUstaLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*usta\.com\/\S*/i
  * page shows everything before it is sent. The rating step asks for a link
  * to the applicant's UTR or USTA page, so a reviewer can check it in a click.
  */
-export default function CoachApply() {
+function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSent: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
-  const { currentUser, coachApplications, actions } = useApp();
-  const existing = coachApplications.find((a) => a.userId === currentUser?.id);
+  const { actions } = useApp();
+  // What this account had typed before leaving, if anything.
+  const [start] = useState(() => (kept && kept.who === who ? kept.draft : null));
 
-  const [step, setStep] = useState(0);
-  const [fullName, setFullName] = useState(currentUser?.name ?? '');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [utr, setUtr] = useState('');
-  const [utrLink, setUtrLink] = useState('');
-  const [ntrp, setNtrp] = useState('');
-  const [ntrpLink, setNtrpLink] = useState('');
+  const [step, setStep] = useState(start?.step ?? 0);
+  const [fullName, setFullName] = useState(start?.fullName ?? me?.name ?? '');
+  const [email, setEmail] = useState(start?.email ?? '');
+  const [phone, setPhone] = useState(start?.phone ?? '');
+  const [utr, setUtr] = useState(start?.utr ?? '');
+  const [utrLink, setUtrLink] = useState(start?.utrLink ?? '');
+  const [ntrp, setNtrp] = useState(start?.ntrp ?? '');
+  const [ntrpLink, setNtrpLink] = useState(start?.ntrpLink ?? '');
   const [whereOpen, setWhereOpen] = useState(false);
-  const [years, setYears] = useState('');
-  const [certifications, setCertifications] = useState('');
-  const [specialties, setSpecialties] = useState<CoachSpecialty[]>([]);
-  const [clients, setClients] = useState('');
-  const [resume, setResume] = useState<{ uri: string; name: string; mimeType?: string } | null>(null);
-  const [references, setReferences] = useState('');
-  const [about, setAbout] = useState('');
+  const [years, setYears] = useState(start?.years ?? '');
+  const [certifications, setCertifications] = useState(start?.certifications ?? '');
+  const [specialties, setSpecialties] = useState<CoachSpecialty[]>(start?.specialties ?? []);
+  const [clients, setClients] = useState(start?.clients ?? '');
+  const [resume, setResume] = useState<Resume | null>(start?.resume ?? null);
+  const [references, setReferences] = useState(start?.references ?? '');
+  const [about, setAbout] = useState(start?.about ?? '');
   // A page's problems show only after Continue was tapped on it, never while someone is still typing.
   const [tried, setTried] = useState<Set<number>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [reapplying, setReapplying] = useState(false);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!who || sent.current) return;
+    const draft: Draft = { step, fullName, email, phone, utr, utrLink, ntrp, ntrpLink, years, certifications, specialties, clients, resume, references, about };
+    // Opened and left untouched, there is nothing to keep (and someone else's stays theirs).
+    const typed = step > 0 || fullName !== (me?.name ?? '') || !!(email || phone || utr || utrLink || ntrp || ntrpLink || years || certifications || specialties.length || clients || resume || references || about);
+    if (typed) kept = { who, draft };
+    else if (kept?.who === who) kept = null;
+  }, [who, me?.name, step, fullName, email, phone, utr, utrLink, ntrp, ntrpLink, years, certifications, specialties, clients, resume, references, about]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const progress = useRef(new Animated.Value(1 / STEPS.length)).current;
+  const progress = useRef(new Animated.Value((step + 1) / STEPS.length)).current;
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     Animated.timing(progress, { toValue: (step + 1) / STEPS.length, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -117,7 +165,7 @@ export default function CoachApply() {
     }
     if (page === 2) {
       if (yearsNumber <= 0) p.years = 'How many years you have coached, as a number.';
-      if (certifications.trim().length < 4) p.certifications = 'Your certifications, or "none yet".';
+      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or "none yet".';
       if (!specialties.length) p.specialties = 'Pick at least one thing you coach.';
     }
     if (page === 4) {
@@ -170,7 +218,9 @@ export default function CoachApply() {
         references: references.trim(),
         about: about.trim(),
       }, resume ?? undefined);
-      setSubmitted(true);
+      sent.current = true;
+      if (kept?.who === who) kept = null;
+      onSent();
     } catch (error) {
       setSendError(error instanceof Error ? error.message : 'Could not send your application. Check your connection and try again.');
     } finally {
@@ -184,12 +234,6 @@ export default function CoachApply() {
     const file = !picked.canceled ? picked.assets[0] : undefined;
     if (file) setResume({ uri: file.uri, name: file.name, mimeType: file.mimeType ?? undefined });
   };
-
-  // Already applied (or just did): where it stands, instead of the form. A
-  // turned-down applicant can start a fresh one.
-  if ((submitted || existing) && !reapplying) {
-    return <ApplicationStatus application={existing} me={currentUser} onApplyAgain={() => { setReapplying(true); setSubmitted(false); setStep(0); }} />;
-  }
 
   const last = step === STEPS.length - 1;
   const error = (key: string) => (now[key] ? <Text style={styles.fieldError}>{now[key]}</Text> : null);
@@ -403,6 +447,7 @@ function TurningArrow({ open }: { open: boolean }) {
 }
 
 const styleDefinitions = StyleSheet.create({
+  wait: { paddingVertical: 60, alignItems: 'center' },
   root: { flex: 1, backgroundColor: colors.bg },
   head: { paddingHorizontal: spacing.xl, gap: spacing.xs, paddingBottom: spacing.md, maxWidth: 560, width: '100%', alignSelf: 'center' },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },

@@ -1,21 +1,28 @@
 import { PRESS_DIM } from '@/theme/press';
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeInDown } from 'react-native-reanimated';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { LiveDot } from '@/components/LiveDot';
 import { Avatar, Button, Screen } from '@/components/ui';
 import type { CoachApplication, User } from '@/data/types';
 import { usePaidBooking } from '@/features/coaching/bookings';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
+import { useStillLoading } from '@/lib/useStillLoading';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 
 type Status = CoachApplication['status'];
+
+/** The longest the page waits for the newest answer before showing the one it has. */
+const ASK_MS = 3000;
 
 /**
  * What the page says, in the voice of someone at the club who is on it.
@@ -45,10 +52,40 @@ const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(
  * a notice: the steps it goes through, done ones ticked, the current one
  * pulsing, with what was sent beside it and something useful to do while
  * waiting. The one button is whatever the next step really is.
+ *
+ * The "you're approved" and "not approved" alerts open it, and an answer only
+ * comes with a fresh load: one still waiting asks for it first, and draws what
+ * it has if that is slow. `justSent`: sent this moment, so it shows at once.
  */
-export function ApplicationStatus({ application, me, onApplyAgain }: { application?: CoachApplication; me?: User | null; onApplyAgain: () => void }) {
+export function ApplicationStatus({ application, me, justSent = false, onApplyAgain }: { application?: CoachApplication; me?: User | null; justSent?: boolean; onApplyAgain: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const status: Status = application?.status ?? 'submitted';
+  const { actions } = useApp();
+  const refresh = actions.refresh;
+  const undecided = status === 'submitted' || status === 'in-review';
+  const [asking, setAsking] = useState(undecided && !justSent);
+  // Opened with the app itself, the account's own load is on its way and is the newest there is: that is waited for.
+  const still = useStillLoading();
+  const wasLoading = useRef(still);
+  useEffect(() => {
+    if (!asking || still) return undefined;
+    let here = true;
+    const drawn = () => { if (here) setAsking(false); };
+    if (wasLoading.current) drawn();
+    else void refresh({ quiet: true }).catch(() => false).then(drawn);
+    return () => { here = false; };
+  }, [asking, still, refresh]);
+  useEffect(() => {
+    if (!asking) return undefined;
+    const slow = setTimeout(() => setAsking(false), ASK_MS);
+    return () => clearTimeout(slow);
+  }, [asking]);
+  // Back in the app with the page still open (the alert tapped on the lock screen): asked again.
+  useEffect(() => {
+    if (!undecided) return undefined;
+    const sub = AppState.addEventListener('change', (next) => { if (next === 'active') void refresh({ quiet: true }).catch(() => false); });
+    return () => sub.remove();
+  }, [undecided, refresh]);
   const words = WORDS[status];
   const paid = usePaidBooking();
   const STEPS = stepsFor(paid);
@@ -59,8 +96,10 @@ export function ApplicationStatus({ application, me, onApplyAgain }: { applicati
   const filed = application?.createdAt ? new Date(application.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Today';
   const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} yrs coaching` : null].filter(Boolean).join(' · ');
 
+  if (asking) return <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
+
   return (
-    <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}>
+    <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')} onRefresh={isDesktopBrowser() ? undefined : refresh}>
       <View style={styles.page}>
         <Reanimated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{words.title}</Text>
@@ -134,6 +173,7 @@ export function ApplicationStatus({ application, me, onApplyAgain }: { applicati
 }
 
 const styleDefinitions = StyleSheet.create({
+  wait: { paddingVertical: 60, alignItems: 'center' },
   page: { gap: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, maxWidth: 560, width: '100%', alignSelf: 'center' },
   head: { gap: spacing.sm },
   title: { ...typography.display, color: colors.text },
