@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { SessionSheet, SessionSheetHeader } from '@/components/session/SessionSheet';
-import { POPUP_LOOK } from '@/components/session/popupLook';
+import { BETTER, POPUP_LOOK, betterPeek } from '@/components/session/popupLook';
 import { StageRail } from '@/components/StageRail';
 import { getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
 import { useApp } from '@/store/AppContext';
@@ -87,6 +87,10 @@ export default function SessionStatsSheet() {
   // today's look still stops above it.
   const insets = useSafeAreaInsets();
   const bleed = POPUP_LOOK !== 'button';
+  const { height } = useWindowDimensions();
+  // A match with no numbers still has its score, so it may open as tall as it needs ('better'); anything else with none fits in less.
+  const low = sparse && !(BETTER && post?.session?.kind === 'match');
+  const peek = low ? 0.46 : BETTER && post?.session && postZones(post.session) ? betterPeek(height) : 0.64;
 
   return (
     <>
@@ -95,7 +99,7 @@ export default function SessionStatsSheet() {
         ownBack
         closeSignal={closeSignal}
         onDismissed={leave}
-        peekFraction={sparse ? 0.46 : 0.64}
+        peekFraction={peek}
         fitContent={short && !staged}
         contentHeight={short && contentH ? contentH : undefined}
         active={focused}

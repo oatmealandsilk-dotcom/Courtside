@@ -30,3 +30,10 @@ export const BETTER = POPUP_LOOK === 'better';
 
 /** A label in the look's own words: tiny capitals as today, or normal words. */
 export const labelWords = (caps: string, plain: string) => (BETTER ? plain : caps);
+
+/**
+ * How much of the screen it opens over, with heart rate zones on it: 64%, as
+ * today; on a phone shorter than the 6.3-inch ones, as much as all five zones
+ * need (the court's name takes a line of its own on those), never over 72%.
+ */
+export const betterPeek = (height: number) => (height >= 870 ? 0.64 : Math.max(0.64, Math.min(0.72, 576 / Math.max(1, height))));

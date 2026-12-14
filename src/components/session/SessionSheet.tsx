@@ -29,8 +29,8 @@ import { corner } from '@/theme/look';
 import { BETTER, POPUP_LOOK, labelWords, shareInHeader } from './popupLook';
 
 
-/** How far in from its right end the share tip's pointer sits, under the share button's middle (the × and its gap, 20 in from the edge). */
-const SHARE_POINTER = 20 + 30 + 10 + 15 - 12 - 6;
+/** How far in from its right end the share tip's pointer sits, under the share button's middle (past the × and the gap between them). */
+const SHARE_POINTER = 30 + 10 + 15 - 6;
 
 /** "6:12" and "pm". */
 function clockParts(iso: string): { time: string; mark: string } {
@@ -174,7 +174,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
 
   const peopleRow = shown.length || (court && !sparse) ? (
     <View style={[styles.peopleRow, BETTER && styles.peopleRowBetter]}>
-      <View style={[styles.people, BETTER && styles.peopleBetter]}>
+      {/* 'better': nobody else on it, so the court starts the line rather than standing alone at the right. */}
+      {BETTER && !shown.length ? null : <View style={[styles.people, BETTER && styles.peopleBetter]}>
         {shown.map((p, i) => (
           <View key={p.id} style={[styles.person, p.pending && styles.pending]}>
             <Avatar name={p.name} seed={p.id} size={28} />
@@ -189,7 +190,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
             ) : null}
           </View>
         ))}
-      </View>
+      </View>}
       {court && !sparse ? (
         <Pressable accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={[styles.court, BETTER && styles.courtBetter]}>
           <Ionicons name="location-outline" size={13} color={colors.textMuted} />
@@ -201,8 +202,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
 
   return (
     <View style={styles.body}>
-      {/* 'better': the tip points up at the small share button, over the empty side of the time. */}
-      {BETTER && shareTip.shown ? <TipBubble tip="share-session" on="page" shown onClose={shareTip.close} pointer="up" pointerRight={SHARE_POINTER} style={styles.shareTip} /> : null}
+      {/* 'better': the same first-time tip, pointing up at the small share button; in the page, so it covers nothing. */}
+      {BETTER && shareTip.shown ? <TipBubble tip="share-session" words={'Share it like Strava:\nyour stats as a story.'} on="page" shown onClose={shareTip.close} pointer="up" pointerRight={SHARE_POINTER} style={styles.shareTip} /> : null}
       <View style={styles.hero}>
         <Duration minutes={s.minutes} size={68} color={colors.text} unitColor={colors.textMuted} play={play} delay={120} duration={900} />
         {result ? (
@@ -293,7 +294,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         <Pop delay={play ? 400 : 0} duration={260} from={1} rise={8} style={styles.only}>
           <View style={styles.onlyHead}>
             <Ionicons name="eye-off-outline" size={12} color={colors.textMuted} />
-            <Text style={styles.label} maxFontSizeMultiplier={1.2}>{labelWords('ONLY YOU', 'Only you')}</Text>
+            <Text style={BETTER ? styles.words : styles.label} maxFontSizeMultiplier={1.2}>{labelWords('ONLY YOU', 'Only you')}</Text>
           </View>
           <View style={styles.onlyRow}>
             {owner.map((o) => (
@@ -335,7 +336,7 @@ function Column({ label, children }: { label: string; children: React.ReactNode 
   return (
     <View style={styles.column}>
       {children}
-      <Text style={styles.label} numberOfLines={1} maxFontSizeMultiplier={1.2}>{label}</Text>
+      <Text style={BETTER ? styles.words : styles.label} numberOfLines={1} maxFontSizeMultiplier={1.2}>{label}</Text>
     </View>
   );
 }
@@ -347,7 +348,7 @@ const styleDefinitions = StyleSheet.create({
   eyebrow: { ...font('600'), fontSize: 11, letterSpacing: 0.88, color: colors.textMuted, flex: 1 },
   // 'better': what it was and when, in normal words.
   eyebrowBetter: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: 0 },
-  shareTip: { top: -4, right: 12, alignItems: 'flex-end' },
+  shareTip: { position: 'relative', alignSelf: 'flex-end', alignItems: 'flex-end', marginBottom: -4 },
   close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: PRESS_DIM },
   body: { paddingHorizontal: 20, paddingBottom: 28, gap: 14 },
@@ -371,7 +372,7 @@ const styleDefinitions = StyleSheet.create({
   vs: { ...font('400'), fontSize: 15, color: colors.textMuted },
   handle: { ...font('600'), fontSize: 15, color: colors.text, flexShrink: 1 },
   // 'better': the court's whole name, at the right when it fits beside who played, else on a line of its own.
-  peopleRowBetter: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  peopleRowBetter: { flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8, rowGap: 8 },
   peopleBetter: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   courtBetter: { maxWidth: '100%', flexShrink: 1 },
   ruleBetter: { marginTop: 0, marginBottom: 0 },
@@ -382,6 +383,7 @@ const styleDefinitions = StyleSheet.create({
   column: { gap: 3 },
   zones: { gap: 6, marginTop: 4 },
   label: { ...font('600'), fontSize: 11, letterSpacing: 0.66, color: colors.textMuted },
+  words: { ...font('500'), fontSize: 13, lineHeight: 16, color: colors.textMuted },
   // A calm filled tile, no outline: the dashed edge read as unfinished (Oct 6, owner). 17 = the old 16 plus its 1pt border, so nothing moves.
   only: { borderRadius: corner(18), backgroundColor: colors.bgElevated, padding: 17, gap: 12, marginTop: 4 },
   onlyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
