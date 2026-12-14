@@ -31,7 +31,7 @@ import { openPlacePicker } from '@/features/places/picker';
 import { PreparingRing } from '@/components/PreparingRing';
 import { TagPlayers } from '@/components/TagPlayers';
 import { AttachSessionStats } from '@/components/AttachSessionStats';
-import { pickCaption, statsOf, type SessionPick } from '@/features/activity/recent';
+import { numbersOf, pickCaption, statsOf, type SessionPick } from '@/features/activity/recent';
 import { openSessionPicker } from '@/features/activity/sessionPicker';
 import { firstName, isActive, nextRole, tagsOnSession } from '@/features/activity/sessionTags';
 import { addToBank, getBank } from '@/features/compose/mediaBank';
@@ -44,7 +44,7 @@ import { AddScore, ScoreField } from '@/components/session/ScoreField';
 import { canScore, readScore, scoreText, setsWinner, tookScoreNotKept } from '@/features/activity/score';
 import { ZoneGlyph } from '@/components/session/ZoneGlyph';
 import { HealthShareRow } from '@/components/session/HealthShareRow';
-import { availableShare, chosenShare, loggedNumbers, type HealthNumbers } from '@/features/activity/healthShare';
+import { availableShare, chosenShare, type HealthNumbers } from '@/features/activity/healthShare';
 import { keptAvgHr, keptKcal, readManualStats, wholeNumber, type ManualRead } from '@/features/activity/manualStats';
 import { ManualStats } from '@/components/session/ManualStats';
 import { useHealthChoice } from '@/features/activity/useHealthChoice';
@@ -276,20 +276,23 @@ function Compose() {
     setOpened((o) => (o?.type === 'tracker' && !o.session ? { ...o, session: lateLog } : o));
   }, [lateLog?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The log entry being posted, as your log has it now: a score added from here ("Add score", Oct 6)
-  // goes on the card straight away. Only its score and result follow; which session it is stays held.
+  // goes on the card straight away. Only its score and result follow, and the length of one that logged
+  // itself, set on that same page (Dec 14, sessionLength.ts); which session it is stays held.
   const heldLog = opened?.session;
   const liveLog = heldLog ? sessions.find((x) => x.id === heldLog.id) : undefined;
   useEffect(() => {
     if (!liveLog) return;
     setOpened((o) => {
       if (!o?.session || o.session.id !== liveLog.id) return o;
-      if (scoreText(o.session.sets) === scoreText(liveLog.sets) && o.session.won === liveLog.won && o.session.kind === liveLog.kind) return o;
+      const length = liveLog.trackerMinutes === undefined ? null : { minutes: liveLog.minutes, trackerMinutes: liveLog.trackerMinutes };
+      const sameLength = !length || (o.session.minutes === length.minutes && o.session.trackerMinutes === length.trackerMinutes);
+      if (scoreText(o.session.sets) === scoreText(liveLog.sets) && o.session.won === liveLog.won && o.session.kind === liveLog.kind && sameLength) return o;
       const { sets: _s, won: _w, ...rest } = o.session;
       // What it was too, changed from here on a session the server logged for you (migration 185).
-      const session: PracticeSession = { ...rest, kind: liveLog.kind, ...(liveLog.won !== undefined ? { won: liveLog.won } : {}), ...(liveLog.sets?.length ? { sets: liveLog.sets } : {}) };
+      const session: PracticeSession = { ...rest, kind: liveLog.kind, ...length, ...(liveLog.won !== undefined ? { won: liveLog.won } : {}), ...(liveLog.sets?.length ? { sets: liveLog.sets } : {}) };
       return o.type === 'tracker' ? { ...o, session } : { type: 'logged', session };
     });
-  }, [liveLog?.id, scoreText(liveLog?.sets), liveLog?.won, liveLog?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [liveLog?.id, scoreText(liveLog?.sets), liveLog?.won, liveLog?.kind, liveLog?.minutes, liveLog?.trackerMinutes]); // eslint-disable-line react-hooks/exhaustive-deps
   // A tennis session of yours with no score yet: a quiet "Add score" by its card (Oct 6), as on Share.
   const addScoreTo = liveLog && liveLog.userId === currentUserId && canScore(liveLog.kind) && !liveLog.fromSessionId && !liveLog.sets?.length ? liveLog.id : undefined;
   // Known to be an adult: a place on a post (below). "Share health data" starts on for
@@ -329,7 +332,7 @@ function Compose() {
   // "Share health data": remembered on this phone for the next post, one choice per account.
   const [health, setHealth] = useHealthChoice(currentUserId);
   // The numbers a session's post shares: only those chosen that it has, a tracker's or (Oct 8) the ones typed into your log.
-  const shareFor = (pick: SessionPick) => chosenShare(health, availableShare(pick.type === 'tracker' ? pick.activity : loggedNumbers(pick.session)));
+  const shareFor = (pick: SessionPick) => chosenShare(health, availableShare(numbersOf(pick)));
   // Opened from the weekly challenge: its tag starts the caption, which is what makes the clip an entry.
   // A challenge takes a clip and nothing else: no Post, Instant or Thread here,
   // the phone's videos open straight away, and a photo is never taken.
@@ -1747,7 +1750,7 @@ function Compose() {
             <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logRows}>
               {whoRow}
               {opened?.type === 'tracker' ? (
-                <HealthShareRow line={!!whoRow} activity={opened.activity} choice={health} onChoice={setHealth} />
+                <HealthShareRow line={!!whoRow} activity={numbersOf(opened) ?? {}} choice={health} onChoice={setHealth} />
               ) : typedNumbers ? (
                 // The numbers typed in above, by the same switch and rules as a tracker's (Oct 8).
                 <HealthShareRow line={!!whoRow} activity={typedNumbers} choice={health} onChoice={setHealth} />

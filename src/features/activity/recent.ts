@@ -2,7 +2,9 @@ import type { DetectedActivity, HealthShareKey, ID, Post, PracticeSession, Sessi
 import { localDay } from '@/features/practice/stats';
 import { duration } from '@/lib/format';
 import type { TennisFlags } from './flags';
-import { activityDay, activityHour, activityTitle, activityWhen, dayWords, loggedLabel, loggedTitle, sessionFromActivity, sessionFromLogged, sessionTitle, statsSourceOf } from './format';
+import { activityDay, activityHour, activityStart, activityTitle, activityWhen, dayWords, loggedLabel, loggedTitle, sessionFromActivity, sessionFromLogged, sessionTitle, statsSourceOf } from './format';
+import { loggedNumbers, type HealthNumbers } from './healthShare';
+import { cutShort, lengthSet, sessionMinutes } from './sessionLength';
 import { isTennisActivity } from './workouts';
 
 /*
@@ -91,11 +93,23 @@ export function recentSessions({ me, sessions, activities, flags, days = ATTACH_
 }
 
 /**
+ * The health numbers it can share: its tracker's, or (Oct 8) the ones typed
+ * into a session logged by hand. None once its length is set shorter than
+ * the recording they are for (sessionLength.ts).
+ */
+export function numbersOf(pick: SessionPick): HealthNumbers | undefined {
+  if (pick.type === 'logged') return loggedNumbers(pick.session);
+  return cutShort(pick.session, pick.activity.minutes) ? undefined : pick.activity;
+}
+
+/**
  * What the post will carry. Health numbers only those chosen ("Share health
- * data"): a tracker's, or (Oct 8) the ones typed into a session logged by hand.
+ * data") of the ones it has (numbersOf); a length its player set is the post's too.
  */
 export function statsOf(pick: SessionPick, share: HealthShareKey[]): SessionDetail {
-  return pick.type === 'tracker' ? sessionFromActivity(pick.activity, share) : sessionFromLogged(pick.session, share);
+  if (pick.type === 'logged') return sessionFromLogged(pick.session, share);
+  const stats = sessionFromActivity(pick.activity, numbersOf(pick) ? share : []);
+  return lengthSet(pick.session) ? { ...stats, minutes: sessionMinutes(pick.activity, pick.session) } : stats;
 }
 
 /** "Tennis" or "Run" (what the tracker called it), "Match · Won", "Run" (a fitness session logged from a run). */
@@ -134,10 +148,10 @@ export function sourceWord(a: Pick<DetectedActivity, 'source' | 'device'>): stri
   }
 }
 
-/** "Today, 6:12–7:36 pm · 1h 24m · WHOOP" or "Yesterday · 1h 30m · By hand". */
+/** "Today, 6:12–7:36 pm · 1h 24m · WHOOP" or "Yesterday · 1h 30m · By hand"; only when it started beside a length its player set. */
 export function pickLine(pick: SessionPick): string {
-  const when = pick.type === 'tracker' ? activityWhen(pick.activity) : dayWords(pick.session.day);
-  const minutes = pick.type === 'tracker' ? pick.activity.minutes : pick.session.minutes;
+  const minutes = pick.type === 'tracker' ? sessionMinutes(pick.activity, pick.session) : pick.session.minutes;
+  const when = pick.type === 'logged' ? dayWords(pick.session.day) : minutes === pick.activity.minutes ? activityWhen(pick.activity) : activityStart(pick.activity);
   return `${when} · ${duration(minutes)} · ${pickSource(pick)}`;
 }
 

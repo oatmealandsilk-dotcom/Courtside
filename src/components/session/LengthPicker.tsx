@@ -13,6 +13,9 @@ const clamp = (m: number) => Math.max(MIN, Math.min(MAX, m));
 /** Five minutes a tap, on the fives: 1h 02m goes up to 1h 05m, down to 1h 00m. */
 const upFive = (m: number) => clamp(Math.floor(m / 5) * 5 + 5);
 const downFive = (m: number) => clamp(Math.ceil(m / 5) * 5 - 5);
+/** The same, but never past `stop` on the way: 60 goes up to 62, then 65. */
+const up = (m: number, stop?: number) => (stop != null && stop > m && stop < upFive(m) ? stop : upFive(m));
+const down = (m: number, stop?: number) => (stop != null && stop < m && stop > downFive(m) ? stop : downFive(m));
 /** Where it starts when nothing is picked yet. */
 const START = 60;
 
@@ -24,8 +27,11 @@ const START = 60;
  * starts at an hour and says so, so what will be saved is always on screen.
  * Plain buttons, so it is the same on a phone and in a browser; each step
  * ticks under the finger like the phone's own pickers.
+ *
+ * On a session that logged itself (its Edit page, Dec 14) the minutes also
+ * stop at `stop`, the tracker's own time, so it can always be put back.
  */
-export function LengthPicker({ minutes, onChange }: { minutes: number | null; onChange: (minutes: number) => void }) {
+export function LengthPicker({ minutes, onChange, stop }: { minutes: number | null; onChange: (minutes: number) => void; stop?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   // The hour it shows is the hour it saves: nothing picked becomes an hour at once.
   useEffect(() => { if (minutes == null) onChange(START); }, [minutes, onChange]);
@@ -48,8 +54,8 @@ export function LengthPicker({ minutes, onChange }: { minutes: number | null; on
         label="Minutes"
         value={String(mins).padStart(2, '0')}
         unit="m"
-        onMinus={() => set(downFive(shown))}
-        onPlus={() => set(upFive(shown))}
+        onMinus={() => set(down(shown, stop))}
+        onPlus={() => set(up(shown, stop))}
         minusOff={shown <= MIN}
         plusOff={shown >= MAX}
       />

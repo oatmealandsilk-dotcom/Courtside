@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
+import { Collapse } from '@/components/ui/Collapse';
 import { Chips, FormFold, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { WhoYouPlayed } from '@/components/WhoYouPlayed';
 import { KIND_LABEL, activityDay, activityTitle, activityWhen, dayWords, fromWho, loggedLabel, privateLine, sessionEyebrow } from '@/features/activity/format';
@@ -23,6 +24,7 @@ import { canScore, readScore, scoreText, setsWinner, tookScoreNotKept } from '@/
 import { computeStats } from '@/features/practice/stats';
 import { andList, canTagKind, firstName as firstOfName, isActive, tagsOnSession } from '@/features/activity/sessionTags';
 import { pickSource, postOf, postedIndex, sourceOn } from '@/features/activity/recent';
+import { canSetLength, cutShort, wholeLine, withLength } from '@/features/activity/sessionLength';
 import { formatDistance, isTennisActivity, workoutIcon, workoutName } from '@/features/activity/workouts';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { hitPrefill, prefillFor } from '@/features/hits/followUp';
@@ -97,8 +99,9 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * From a hit, its people are offered first. Opened on a session already
  * logged (?edit=, a row in Your sessions), the sheet is its score and that
  * part, so people can be tagged after the fact; one logged by hand can also
- * change its length and day there (Oct 6). A copy of someone else's session
- * (from their tag) is theirs to tag, so it says so instead.
+ * change its length and day there (Oct 6), and one that logged itself its
+ * length (Dec 14, owner: a watch nobody stopped; sessionLength.ts). A copy of
+ * someone else's session (from their tag) is theirs to tag, so it says so instead.
  *
  * Logged by hand, "+ Add calories & heart rate" (Oct 8, owner) opens two
  * optional number boxes at the foot, closed to start with so logging stays
@@ -319,11 +322,22 @@ function LogSession() {
   // A session logged by hand can change its day and length here too (Oct 6), shown as saved until
   // something is picked. A tracker's keeps the tracker's day and time; a copy of someone else's is theirs.
   const timeEditable = editScoring && !editing?.activityId;
+  // One that logged itself keeps the tracker's day, but its length can be put right (Dec 14, owner), by the same control.
+  const lengthEditable = timeEditable || (editScoring && canSetLength(editing));
   const [pickedMinutes, setPickedMinutes] = useState<number | null>(null);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const editMinutes = pickedMinutes ?? editing?.minutes ?? null;
   const editDay = pickedDay ?? editing?.day ?? localDay(new Date());
-  const timeChanged = !!editing && timeEditable && (editDay !== editing.day || editMinutes !== editing.minutes);
+  const timeChanged = !!editing && lengthEditable && (editDay !== editing.day || editMinutes !== editing.minutes);
+  // Its tracker's own recording: as this phone holds it (two weeks), else what the log remembers. Set shorter, the
+  // recording's heart rate and calories come off (sessionLength.ts), and the page says so before Save.
+  const recording = editing?.activityId ? detectedActivities.find((x) => x.id === editing.activityId && x.userId === currentUserId) : undefined;
+  const recorded = canSetLength(editing) ? recording?.minutes ?? editing?.trackerMinutes ?? editing?.minutes : undefined;
+  const shortened = !!editing && recorded != null && editMinutes != null && cutShort(withLength(editing, editMinutes, recorded), recorded);
+  const lengthNote = shortened ? wholeLine(recording ?? posts.find((p) => p.authorId === currentUserId && p.session?.sessionId === editing.id)?.session, recorded) : undefined;
+  // Folding away, it keeps its words until it is gone.
+  const noteShown = useRef<string | undefined>(undefined);
+  if (lengthNote) noteShown.current = lengthNote;
   // Anyone who accepted is asked again once the day or length changes (the server does it, migration 62): said before Save.
   const reasked = timeChanged ? editTags.filter((t) => t.status === 'accepted').map((t) => firstOf(t.taggedId)) : [];
   const saveEdit = async () => {
@@ -487,7 +501,7 @@ function LogSession() {
   const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } }) : router.back());
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={edit && !timeEditable ? 0.46 : 0.7} header={header}>
+    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
@@ -511,9 +525,13 @@ function LogSession() {
           ) : (
             <>
               {/* How long, as the log has it: hours and minutes (Oct 7). */}
-              {timeEditable ? (
+              {lengthEditable ? (
                 <Section title="How long">
-                  <LengthPicker minutes={editMinutes} onChange={setPickedMinutes} />
+                  <View>
+                    <LengthPicker minutes={editMinutes} onChange={setPickedMinutes} stop={recorded} />
+                    {/* Under the buttons, so they stay where the finger is; what is below glides down for it. */}
+                    <Collapse open={!!lengthNote}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.hint, styles.lengthNote]}>{noteShown.current}</Text></Collapse>
+                  </View>
                 </Section>
               ) : null}
               {/* Any tennis session's score (Oct 6): a match's as before; a practice's or drills' is optional and only the sets. */}
@@ -542,7 +560,7 @@ function LogSession() {
                   <DayPicker value={editDay} onChange={setPickedDay} />
                 </Section>
               ) : null}
-              {reasked.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>Changing the day or length asks {andList(reasked)} to confirm again.</Text> : null}
+              {reasked.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>Changing the {timeEditable ? 'day or length' : 'length'} asks {andList(reasked)} to confirm again.</Text> : null}
               {error ? <Text style={styles.error}>{error}</Text> : null}
               <Submit label="Save" onPress={() => { void saveEdit(); }} busy={saving} />
             </>
@@ -728,6 +746,7 @@ const styleDefinitions = StyleSheet.create({
   notice: { ...typography.smallStrong, color: colors.text },
   numbers: { ...typography.caption, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   hint: { ...typography.small, color: colors.textFaint },
+  lengthNote: { paddingTop: spacing.sm },
   hide: { alignSelf: 'center', paddingVertical: spacing.xs },
   hideText: { ...typography.smallStrong, color: colors.textMuted },
   // The quieter of the two buttons: Save's size and shape, outlined rather than filled.

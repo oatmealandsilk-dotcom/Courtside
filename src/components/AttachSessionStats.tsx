@@ -7,8 +7,9 @@ import { FormRow } from '@/components/FormRow';
 import { HealthShareRow } from '@/components/session/HealthShareRow';
 import { SessionStrip } from '@/components/session/SessionStrip';
 import { fromWho } from '@/features/activity/format';
-import { availableShare, chosenShare, loggedNumbers, type HealthChoice } from '@/features/activity/healthShare';
-import { statsOf, type SessionPick } from '@/features/activity/recent';
+import { availableShare, chosenShare, type HealthChoice } from '@/features/activity/healthShare';
+import { numbersOf, statsOf, type SessionPick } from '@/features/activity/recent';
+import { lengthSet } from '@/features/activity/sessionLength';
 import { pendingNote, tagsOnSession, withOnNewPost } from '@/features/activity/sessionTags';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -58,7 +59,7 @@ export function AttachSessionStats({ pick, attached, onAttach, health, onHealth,
   // The session from your log this is (a tracker's, once logged), and who on it is still to answer.
   const logged = pick.session;
   // The numbers it can share: its tracker's, or those typed into your log (Oct 8).
-  const numbers = activity ?? loggedNumbers(logged);
+  const numbers = numbersOf(pick);
   const share = chosenShare(health, availableShare(numbers));
   const stats = currentUserId ? withOnNewPost(statsOf(pick, share), currentUserId, sessions, sessionTags, users) ?? statsOf(pick, share) : statsOf(pick, share);
   const waitingOn = logged ? tagsOnSession(sessionTags, logged.id, currentUserId)
@@ -97,8 +98,8 @@ export function AttachSessionStats({ pick, attached, onAttach, health, onHealth,
             </View>
           ) : null}
           {justLogged ? <Text style={styles.note}>Logged too. It counts toward your streak.</Text> : null}
-          {/* The post always carries the tracker's own time (the server rebuilds it, migration 58), so a length changed on the log sheet is called out rather than quietly replaced. */}
-          {activity && loggedMinutes != null && loggedMinutes !== activity.minutes ? (
+          {/* The post always carries the tracker's own time (the server rebuilds it, migration 58), so a length changed on the log sheet is called out rather than quietly replaced. One that logged itself carries the length you set (migration 220). */}
+          {activity && loggedMinutes != null && loggedMinutes !== activity.minutes && !lengthSet(logged) ? (
             <Text style={styles.note}>{`The post shows ${fromWho(activity)}’s time, not the length you logged.`}</Text>
           ) : null}
         </>

@@ -182,6 +182,14 @@ export interface PracticeSession {
    */
   autoLogged?: boolean;
   /**
+   * Only on a session that logged itself: how long the tracker's own recording
+   * is, once you have set the length yourself (Dec 14, migration 220, column
+   * tracker_minutes; the server's alone to write). Null: you have not, so
+   * `minutes` is the tracker's. Absent: any other session, or a server that
+   * cannot keep a length yet, and then none can be set (sessionLength.ts).
+   */
+  trackerMinutes?: number | null;
+  /**
    * What a fitness session logged from a workout was, as its short name
    * ('run', 'strength'; see features/activity/workouts.ts), so it can still
    * say "Run" after the workout's own record goes at 30 days (migration 107,
