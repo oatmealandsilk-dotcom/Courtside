@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Reanimated, { runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
@@ -19,6 +19,8 @@ import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { archivedStories } from '@/features/stories/stories';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { useApp } from '@/store/AppContext';
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography, lift } from '@/theme';
 import { corner } from '@/theme/look';
@@ -53,7 +55,7 @@ export default function Archive() {
   // Instants hidden (features/stories/instantsSwitch): Archive is your archived posts alone, with no tabs over them.
   const instantsOn = useInstantsOn() === true;
   // Your own posts, put-away ones included; the feed never carries those.
-  useEffect(() => { if (currentUserId) void actions.loadPostsOf(currentUserId); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loads = usePostsOf(currentUserId);
   const [tab, setTab] = useState<Tab>('stories');
   const index = TABS.indexOf(tab);
   const [tabWidth, setTabWidth] = useState(0);
@@ -149,6 +151,10 @@ export default function Archive() {
             </View>
           ))}
         </View>
+      ) : loads.state === 'loading' ? (
+        <View style={styles.wait}><CourtSpinner size={28} /></View>
+      ) : loads.state === 'failed' ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
       ) : (
         <EmptyState icon="archive-outline" title="No archived posts" body="Open one of your posts and choose Archive to put it away." />
       )}
@@ -245,6 +251,7 @@ function Section({ id, places, active, children }: { id: Tab; places: Map<Tab, n
 }
 
 const styleDefinitions = StyleSheet.create({
+  wait: { alignItems: 'center', paddingVertical: 60 },
   flex: { flex: 1 },
   // The profile's tab row: two words, a count beside each, one line that slides.
   tabs: { flexDirection: 'row', marginHorizontal: spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

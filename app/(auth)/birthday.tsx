@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
@@ -16,7 +16,9 @@ import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useAndroidBack } from '@/lib/androidBack';
-import { goBack } from '@/lib/goBack';
+import { goBack, pageAfterGate } from '@/lib/goBack';
+import { TERMS_VERSION } from '@/lib/legal';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
@@ -50,7 +52,10 @@ export default function Birthday() {
   const short = useWindowDimensions().height < 720;
   // The date boxes are scrolled clear of the keyboard as they are tapped (a short phone, a big keyboard).
   const keyboard = useKeyboardReveal();
-  const { currentUserId, currentUser, actions } = useApp();
+  const { currentUserId, currentUser, remoteLoaded, onboardingComplete, termsVersion, actions } = useApp();
+  // Where this page leads, read as it leaves (pageAfterGate): the terms, or the first setup question.
+  const next = useRef<Href>('/');
+  next.current = pageAfterGate({ known: isSupabaseConfigured && remoteLoaded && termsVersion !== undefined, agreed: termsVersion === TERMS_VERSION, setUp: onboardingComplete });
   // Opened from Settings to add a birthday later: a page on top of the app, with a way back.
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromSettings = from === 'settings';
@@ -85,8 +90,8 @@ export default function Birthday() {
   useEffect(() => { if (blocked && currentUserId && noAge) void actions.removeNewAccountOnBlockedPhone(); }, [blocked, currentUserId, noAge, actions]);
   // The age is on file after all (the sign-up form's birthday was saved a
   // moment after this page opened): carry on into the app rather than ask again.
-  useEffect(() => { if (currentUser?.ageGroup && !blocked && !fromSettings) leave(() => router.replace('/')); }, [currentUser?.ageGroup, blocked, fromSettings, leave]);
-  const done = () => (fromSettings ? goBack() : leave(() => router.replace('/')));
+  useEffect(() => { if (currentUser?.ageGroup && !blocked && !fromSettings) leave(() => router.replace(next.current)); }, [currentUser?.ageGroup, blocked, fromSettings, leave]);
+  const done = () => (fromSettings ? goBack() : leave(() => router.replace(next.current)));
 
   // The date as typed or as rolled, in one shape.
   const parts = look === 'a'
@@ -118,7 +123,7 @@ export default function Birthday() {
     setError('');
     try {
       await actions.skipBirthday();
-      leave(() => router.replace('/'));
+      leave(() => router.replace(next.current));
     } catch {
       setError('Could not save that. Check your connection and try again.');
     } finally {

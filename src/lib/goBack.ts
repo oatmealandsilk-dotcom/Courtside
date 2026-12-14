@@ -1,4 +1,9 @@
+import { useCallback, useEffect } from 'react';
+import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
+import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
+import { usePreventRemove } from 'expo-router/build/react-navigation/core/usePreventRemove';
+import { useScopedConfirm } from '@/lib/confirm';
 import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
 
 /**
@@ -72,6 +77,42 @@ export function sheetOnTop(): boolean {
     }
   } catch { /* Not up yet. */ }
   return false;
+}
+
+/**
+ * Whether setup is what the page on show was opened from: down from the top page, a setup or sign-in page (the (auth)
+ * ones) comes before the tabs. Find friends from the last setup page, and the guidelines from "I agree", are ordinary
+ * pages over setup; the bottom bar must not offer the app from them before setup is done. It stops at the tabs, so a
+ * setup page left under the app never counts.
+ */
+export function openedFromSetup(): boolean {
+  try {
+    if (!rootNavigation?.isReady()) return false;
+    const look = (state: NavState | undefined, depth: number): boolean | null => {
+      if (!state?.routes || depth > 8) return null;
+      for (let i = state.index ?? state.routes.length - 1; i >= 0; i--) {
+        const route = state.routes[i];
+        if (route.name === '(tabs)') return false;
+        if (route.name === '(auth)') return true;
+        const inner = look(route.state as NavState | undefined, depth + 1);
+        if (inner !== null) return inner;
+      }
+      return null;
+    };
+    return look(rootNavigation.getRootState() as NavState | undefined, 0) ?? false;
+  } catch { /* Not up yet. */ }
+  return false;
+}
+
+/**
+ * Where the birthday page and the terms lead, for someone signing up: straight to what comes next (the terms, then the
+ * first setup question), without the logo screen playing again in between. Anyone else, and any doubt, goes by '/':
+ * only that page decides whether an account is set up, and it waits for the server to say (Oct 20).
+ */
+export function pageAfterGate({ known, agreed, setUp }: { known: boolean; agreed: boolean; setUp: boolean }): Href {
+  if (!known) return '/';
+  if (!agreed) return '/agree';
+  return setUp ? '/' : '/onboarding';
 }
 
 /** Calls `onChange` after each change of page, once the screens have redrawn for it; returns the way to stop. */
@@ -153,4 +194,57 @@ export function goBack(fallback: Href = HOME) {
   if (router.canGoBack()) router.back();
   // '/' is the splash screen's address too (see HOME): Home is meant.
   else router.replace(fallback === '/' ? HOME : fallback);
+}
+
+/**
+ * Set while a page with something unsaved is up in a browser: asked first about every Back there, and true keeps it from the
+ * router. Listened for from the app's first code, since the router's own listener, once it is there, is told before any later one.
+ */
+let browserBackHeld: (() => boolean) | null = null;
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('popstate', (e) => { if (browserBackHeld?.()) e.stopImmediatePropagation(); }, true);
+}
+
+/**
+ * "Discard changes?" before an edit page with something typed and not saved goes away, whichever way it is left: its back
+ * arrow, the iPhone's edge swipe, Android's or the browser's Back, a tap on a tab. Keep editing (or a tap outside) leaves
+ * everything as it was; Discard carries on to wherever that tap was going.
+ *
+ * Drawn only while there is something to lose (`{unsaved ? <AskBeforeLeaving … /> : null}`), never with the page: telling the
+ * stack of pages about it redraws the stack, which a page sliding in must not wait for. `saved` is set true just before the
+ * page saves and goes back, so leaving after Save asks nothing.
+ */
+export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
+  const navigation = useNavigation();
+  const confirm = useScopedConfirm();
+  const ask = useCallback((discard: () => void) => confirm({
+    title: 'Discard changes?',
+    confirmLabel: 'Discard',
+    cancelLabel: 'Keep editing',
+    destructive: true,
+    onConfirm: () => { saved.current = true; discard(); },
+  }), [confirm, saved]);
+  usePreventRemove(true, ({ data }) => {
+    const go = () => navigation.dispatch(data.action);
+    if (saved.current) go(); else ask(go);
+  });
+  // The browser's own Back changes the address first and never asks the stack (see browserBackHeld): it is put forward again,
+  // so the address stays this page's while the question is up and after Keep editing.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let undoing: ReturnType<typeof setTimeout> | null = null;
+    const hold = () => {
+      // Only while this page is the one showing: Back from a page opened over it (Change handle, Game details) is that page's.
+      if (saved.current || !navigation.isFocused()) return false;
+      // The address coming forward again, our own doing.
+      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
+      undoing = setTimeout(() => { undoing = null; }, 400);
+      window.history.go(1);
+      ask(() => goBack());
+      return true;
+    };
+    browserBackHeld = hold;
+    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
+  }, [ask, navigation, saved]);
+  return null;
 }

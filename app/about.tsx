@@ -8,10 +8,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { MAP_CREDITS } from '@/components/map/credits';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { openLegal } from '@/lib/legal';
-import { colors, radius, spacing, typography, font, wordmarkFont } from '@/theme';
+import { colors, spacing, typography, font, wordmarkFont } from '@/theme';
 import { forced } from '@/features/noBoxes/demoForce';
 
 // The real version, from the app's own settings, so this never goes stale.
@@ -90,13 +91,7 @@ const styleDefinitions = StyleSheet.create({
   version: { ...typography.small, color: colors.textFaint },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', paddingBottom: spacing.xl },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
+  card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },

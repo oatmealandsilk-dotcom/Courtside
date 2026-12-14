@@ -16,7 +16,7 @@ import { TITLE_MAX, autoTitleOf, editsAsTitle, postWords, titledBody } from '@/f
 import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
-import { Button, Field, Toggle } from '@/components/ui';
+import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
@@ -77,13 +77,13 @@ export default function EditPost() {
   }, [filled, post, question]);
 
   // Not here yet (a link, a reload): asked for once the app is up; until the answer, a spinner, never "not yours".
-  const [looked, setLooked] = useState(false);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   const here = !!(post || question);
   useEffect(() => {
     if (!ready || here || looked || !id) return undefined;
     let on = true;
     const ask: Promise<unknown> = isQuestion ? actions.loadThread(id) : actions.loadPost(id);
-    void ask.catch(() => undefined).finally(() => { if (on) setLooked(true); });
+    void ask.then(() => 'gone' as const, () => 'failed' as const).then((got) => { if (on) setLooked(got); });
     return () => { on = false; };
   }, [ready, here, looked, id, isQuestion, actions]);
   // The sheet opens only as tall as what is in it.
@@ -182,7 +182,10 @@ export default function EditPost() {
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
       <ScrollView ref={keyboard.scroller} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {!filled ? (
-          looked
+          looked === 'failed'
+            ? (
+              <EmptyState icon="cloud-offline-outline" title={isQuestion ? 'Couldn’t load this thread' : 'Couldn’t load this post'} body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
+            ) : looked
             ? <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
             : <View style={styles.wait}><CourtSpinner size={26} /></View>
         ) : !mine ? (

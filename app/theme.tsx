@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Screen, Toggle } from '@/components/ui';
 import { TOGGLE } from '@/components/ui/toggleLook';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { Wash } from '@/components/Wash';
 import { AUTO_DARK_AVAILABLE, liveTheme, pickedTheme, remapFor, setAutoDark, shownWithAutoDark, themeList, themes, useAutoDark, useTheme, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
 import { FADE_MS, FadeCopy, FadeFill, FadeSpot, FadeText, useThemeFade, type FadeStore } from '@/theme/ThemeFade';
@@ -115,18 +116,21 @@ const styleDefinitions = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.md + 1,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    // Settings' own card (settingsCard), its edge apart.
+    borderRadius: settingsCard.borderRadius,
+    boxShadow: settingsCard.boxShadow,
   },
-  cardEdge: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  cardEdge: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: settingsCard.borderRadius, borderWidth: settingsCard.borderWidth, borderColor: colors.border },
   // A card's words and edge in the court being left, laid exactly over the live ones.
   cardCopy: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
+    // With its edge, the live card's padding exactly, so no word moves as the copy fades.
+    padding: spacing.md + 1 - settingsCard.borderWidth,
+    borderRadius: settingsCard.borderRadius,
+    borderWidth: settingsCard.borderWidth,
     borderColor: colors.border,
   },
   // The court as a tiny page: its ground with its wash faintly on it, nothing else.
@@ -161,7 +165,7 @@ const AutoDarkRow = memo(function AutoDarkRow({ onChange, styles, fade }: { onCh
   const night = themes.night;
   return (
     <View style={[styles.card, styles.autoRow]}>
-      <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={radius.lg} testID="theme-fade-card" />)} />
+      <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={settingsCard.borderRadius} testID="theme-fade-card" />)} />
       <View style={[styles.swatch, { flexDirection: 'row', borderColor: light.border }]}>
         <View style={[styles.half, { backgroundColor: light.bg }]} />
         <View style={[styles.half, { backgroundColor: night.bg }]} />
@@ -214,7 +218,7 @@ const ThemeCard = memo(function ThemeCard({ option, active, onPick, styles, fade
   return (
     <Pressable accessibilityRole="radio" aria-checked={active} accessibilityLabel={`${option.label} theme`} onPress={pick}>
       <Animated.View style={[styles.card, cardStyle]}>
-        <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={radius.lg} testID="theme-fade-card" />)} />
+        <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={settingsCard.borderRadius} testID="theme-fade-card" />)} />
         {/* Clean's white page vanished on its own white card: a firmer edge and a small mark of its green (Nov 27). */}
         <View style={[styles.swatch, { backgroundColor: palette.bg, borderColor: option.name === 'clean' ? palette.borderStrong : palette.border }]}>
           <Wash theme={option.name} height={48} strength={0.7} fade={palette.bg} swatch />

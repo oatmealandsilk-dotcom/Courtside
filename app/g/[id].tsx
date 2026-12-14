@@ -13,6 +13,7 @@ import { Tappable } from '@/components/Tappable';
 import type { FeedGroupCard } from '@/data/types';
 import { INVITE_FULL, inviterName, toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm } from '@/lib/confirm';
@@ -121,7 +122,15 @@ function GroupPage() {
     message: group?.ask ? 'You’ll need the admin’s yes to come back.' : 'You can join again with the link.',
     confirmLabel: 'Leave',
     destructive: true,
-    onConfirm: () => { setLeaving(group ?? null); void act(() => actions.leaveFeedGroup(id)).then(() => goBack('/groups')); },
+    onConfirm: async () => {
+      setLeaving(group ?? null); setBusy(true); setNote(null);
+      // Back only once you are really out. It didn't go through: the page stays and says so in a toast, since
+      // Leave sits under the whole member list and a line up by the group's name could be out of sight.
+      try { await actions.leaveFeedGroup(id); goBack('/groups'); } catch (e) {
+        setLeaving(null); setBusy(false);
+        groupFailed(e);
+      }
+    },
   });
 
   if (!group && card === undefined && cardFailed) {

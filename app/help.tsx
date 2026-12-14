@@ -1,10 +1,11 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { settingsCard } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { replayTour } from '@/features/tour/tourStore';
@@ -12,8 +13,12 @@ import { TOUR_ON } from '@/features/tour/tourSeen';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { usePaidBooking } from '@/features/coaching/bookings';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { SCALES } from '@/features/players/ratingScales';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
+
+const range = (scale: 'NTRP' | 'UTR') => `${SCALES[scale].min.toFixed(1)}–${SCALES[scale].max.toFixed(1)}`;
 
 /**
  * The answers, as things stand for this person: the payment answer only once
@@ -24,12 +29,21 @@ import { colors, radius, spacing, typography } from '@/theme';
 function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean; paidBooking: boolean; instantsOn: boolean }): { title: string; body: string }[] {
   return [
   {
+    title: 'How do I find someone to hit with?',
+    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. ${DISCOVER ? 'To post your own, open a court on the map and tap Find someone to play.' : 'To post your own, tap Looking for a hit? under Open hits.'}`,
+  },
+  {
+    title: 'How do I log a session?',
+    body: `Tap + and then Session. Start one when you get on court, or log one you have already played.${Platform.OS === 'ios' ? ' Sessions from a connected watch show up there to log.' : ''}`,
+  },
+  {
     title: 'How does the feed decide what I see?',
-    body: (instantsOn ? 'Home mixes clips, Instants and Community threads' : 'Home mixes clips, photos and Community threads') + ', leaning toward newer ones, and deals them in a fresh order each time you open it. Things you have not seen come before things you have, and new players’ first posts appear near the top so they get a welcome. Muting someone removes their posts without unfollowing.',
+    body: `${DISCOVER ? 'Discover' : 'The Feed'} mixes clips, ${instantsOn ? 'Instants' : 'photos'} and Community threads` + ', leaning toward newer ones, and deals them in a fresh order each time you open it. Things you have not seen come before things you have, and new players’ first posts appear near the top so they get a welcome. Muting someone removes their posts without unfollowing.',
   },
   {
     title: 'What is my NTRP or UTR badge?',
-    body: 'It is the rating you chose when you joined. To change it: Profile → Edit profile → Rating. NTRP runs 1.0–7.0, UTR 1–16. It only changes when you change it; nothing here rates you automatically.',
+    // The ranges are the ones the rating box takes (ratingScales), so Help never asks for a number it then refuses.
+    body: `It is the rating you chose when you joined. To change it: Profile → Edit profile → Rating. NTRP runs ${range('NTRP')}, UTR ${range('UTR')}. It only changes when you change it; nothing here rates you automatically.`,
   },
   {
     title: 'How do I ask a coach?',
@@ -45,7 +59,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   ...(aiCoachOn ? [{
     title: 'Is the AI coach medical advice?',
-    body: 'No. It builds training weeks from your profile, calendar, and any injury notes you add, and it will cap volume around those notes — but it is general training information, not a diagnosis. See a professional for pain.',
+    body: 'No. It builds training weeks from your profile, calendar, and any injury notes you add, and it will cap volume around those notes. It is general training information, not a diagnosis. See a professional for pain.',
   }] : []),
   {
     title: 'How do I block or report someone?',
@@ -53,7 +67,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'Where do my videos go?',
-    body: isSupabaseConfigured ? 'Videos you post are uploaded to your account and shown only where you post them. Anything you delete is removed.' : 'In this demo build, nothing is uploaded — videos stay on your device and disappear when you close the app.',
+    body: isSupabaseConfigured ? 'Videos you post are uploaded to your account and shown only where you post them. Anything you delete is removed.' : 'In this demo build, nothing is uploaded. Videos stay on your device and disappear when you close the app.',
   },
   {
     title: 'How do I change the look?',
@@ -93,30 +107,20 @@ export default function Help() {
           );
         })}
       </View>
-      <View style={styles.links}>
-        {/* The first-run tutorial again, from Community on the map, where the app opens (admins only until it is switched on for everyone). */}
-        {TOUR_ON || currentUser?.isAdmin ? (
-          <Pressable accessibilityRole="button" onPress={replayTour} style={styles.link}>
-            <Ionicons name="compass-outline" size={19} color={colors.text} />
-            <Text style={styles.linkText}>Show the tutorial</Text>
+      <View style={[styles.card, styles.links]}>
+        {[
+          // The first-run tutorial again, from Community on the map, where the app opens (admins only until it is switched on for everyone).
+          ...(TOUR_ON || currentUser?.isAdmin ? [{ icon: 'compass-outline' as const, label: 'Show the tutorial', role: 'button' as const, open: replayTour }] : []),
+          { icon: 'book-outline' as const, label: 'Community Guidelines', role: 'link' as const, open: () => router.push('/guidelines') },
+          { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy') },
+          { icon: 'information-circle-outline' as const, label: 'About CourtSide', role: 'link' as const, open: () => router.push('/about') },
+        ].map((link, index) => (
+          <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={[styles.row, index > 0 && styles.rowBorder]}>
+            <Ionicons name={link.icon} size={19} color={colors.text} />
+            <Text style={styles.question}>{link.label}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>
-        ) : null}
-        <Pressable accessibilityRole="link" onPress={() => router.push('/guidelines')} style={styles.link}>
-          <Ionicons name="book-outline" size={19} color={colors.text} />
-          <Text style={styles.linkText}>Community Guidelines</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.link}>
-          <Ionicons name="shield-checkmark-outline" size={19} color={colors.text} />
-          <Text style={styles.linkText}>Privacy center</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => router.push('/about')} style={styles.link}>
-          <Ionicons name="information-circle-outline" size={19} color={colors.text} />
-          <Text style={styles.linkText}>About CourtSide</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        ))}
       </View>
     </Screen>
   );
@@ -124,18 +128,10 @@ export default function Help() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
+  card: settingsCard,
+  links: { marginTop: spacing.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   question: { ...typography.body, color: colors.text, flex: 1 },
   answer: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
-  links: { paddingTop: spacing.xl, gap: spacing.xs },
-  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  linkText: { ...typography.body, color: colors.text, flex: 1 },
 });

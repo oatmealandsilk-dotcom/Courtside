@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import * as haptics from '@/lib/haptics';
@@ -15,11 +15,13 @@ import { PageSwipeBack, pageSwipeStrip } from '@/components/PageSwipeBack';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { friendUp } from '@/features/players/friendUp';
 import { Avatar, Chip, EmptyState, Screen } from '@/components/ui';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { isOnlyLink } from '@/lib/links';
-import { useApp } from '@/store/AppContext';
+import { AppStateLater, useApp, useMyId } from '@/store/AppContext';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
@@ -60,6 +62,17 @@ interface Thread {
 }
 
 /**
+ * Under a chat, the inbox keeps up as background work, as the tabs do (AppStateLater): every message sent or received
+ * used to redraw all its rows in the same go as the bubble. On top again, it reads the app as it is. The page is one
+ * lasting element, so being covered or uncovered does not itself redraw it.
+ */
+export default function Inbox() {
+  const focused = useIsFocused();
+  return <AppStateLater hidden={!focused}>{BODY}</AppStateLater>;
+}
+const BODY = <InboxBody />;
+
+/**
  * DM inbox — threads newest first, pinned ones on top, unread in bold, search by name.
  *
  * Players get a Coaches section for the people they are paying or asking;
@@ -78,9 +91,9 @@ interface Thread {
  * Above the chats, the people you can message who are up to hit today, a
  * tap from a chat with them.
  */
-export default function Inbox() {
+function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, currentUserId, currentUser, blockedIds, hitRequests, actions, lastSeen } = useApp();
+  const { conversations, messages, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
   const [search, setSearch] = useState('');
   // Found the chats on your own: the "Your chats live here" tip on Profile is never needed.
   useEffect(() => { learned('messages'); }, []);
@@ -107,19 +120,23 @@ export default function Inbox() {
   }, []);
   // "typing…" in a row while someone types in that chat (Oct 4, owner). Heard
   // straight from their phone; it holds while they have a message on the go and goes when they send.
+  // As background work: a typing signal never goes ahead of a scroll, or of a letter typed in the chat on top.
   const [typingIn, setTypingIn] = useState<Record<string, { userId: string; at: number }>>({});
-  useEffect(() => actions.watchInboxTyping((conversationId, userId, stopped) => setTypingIn((t) => {
-    if (!stopped) return { ...t, [conversationId]: { userId, at: Date.now() } };
-    if (t[conversationId]?.userId !== userId) return t;
-    const next = { ...t }; delete next[conversationId]; return next;
-  })), [actions]);
+  useEffect(() => actions.watchInboxTyping((conversationId, userId, stopped) => {
+    const at = Date.now();
+    startTransition(() => setTypingIn((t) => {
+      if (!stopped) return { ...t, [conversationId]: { userId, at } };
+      if (t[conversationId]?.userId !== userId) return t;
+      const next = { ...t }; delete next[conversationId]; return next;
+    }));
+  }), [actions]);
   useEffect(() => {
     if (!Object.keys(typingIn).length) return;
-    const timer = setInterval(() => setTypingIn((cur) => {
+    const timer = setInterval(() => startTransition(() => setTypingIn((cur) => {
       const now = Date.now();
       const next = Object.fromEntries(Object.entries(cur).filter(([, v]) => now - v.at < 7000));
       return Object.keys(next).length === Object.keys(cur).length ? cur : next;
-    }), 1000);
+    })), 1000);
     return () => clearInterval(timer);
   }, [typingIn]);
   const isCoach = Boolean(currentUser?.isCoach);
@@ -196,21 +213,23 @@ export default function Inbox() {
     if (!currentUserId) return [];
     const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
     const now = Date.now();
-    // Up for it by their own word today, or by the map's ring (the same "open" a player wears there).
-    const open = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now);
+    // Up for it by their own word today, or by the map's ring (the same "open" a player wears there), or a friend who tapped Up to hit (friendUp).
+    const open = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now);
     return users
       .filter((u) => u.id !== currentUserId && open(u) && !blockedIds.includes(u.id) && (talking.has(u.id) || actions.canMessage(u.id)))
       // The people you already talk to first.
       .sort((a, b) => Number(talking.has(b.id)) - Number(talking.has(a.id)))
       .slice(0, 12);
-  }, [users, all, currentUserId, blockedIds, actions, lastSeen]);
+  }, [users, all, currentUserId, blockedIds, followingIds, actions, lastSeen]);
   const openWith = (u: User) => {
     const chat = currentUserId ? findDirectChat(conversations, currentUserId, u.id) : undefined;
     router.push(`/messages/${chat ? chat.id : actions.openConversationWith(u.id)}`);
   };
 
   const emptyCopy =
-    section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
+    // A search that matches no chat says so, in any section: you may well have chats (New message's own words).
+    search.trim() ? { title: 'No chats found', body: 'Try their name or username.' }
+    : section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
     : section === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
     : section === 'clients' ? { title: 'No clients yet', body: 'Players who message you about coaching land here.' }
     : { title: 'No messages yet', body: 'Find a player in Community and start a conversation.' };
@@ -432,8 +451,9 @@ function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActi
   // A muted chat's news is still news, but quiet: no bold, no brand colour.
   const loud = unread && !muted;
   // The flame after the name: a one-to-one chat's other player only, never a group (3 days or more).
-  const { currentUserId } = useApp();
+  const currentUserId = useMyId();
   const streak = group ? 0 : shownStreak(other, currentUserId);
+  const notSent = !!last?.failed && !last.sending && last.senderId === currentUserId;
   return (
     <Pressable
       accessibilityRole="link"
@@ -461,7 +481,10 @@ function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActi
         </View>
         <View style={styles.rowBottom}>
           <Text numberOfLines={1} style={[styles.preview, loud && styles.unreadPreview, typing && styles.typingPreview]} accessibilityLiveRegion="polite">
-            {typing ?? line(said)}
+            {typing ?? (notSent
+              // Yours that never went out says so here too, not only inside the chat (its words when it is words; else just that).
+              ? <><Text style={styles.notSent}>Not sent</Text>{last?.kind === 'text' && last.body.trim() && said === last.body ? `: ${said}` : ''}</>
+              : line(said))}
           </Text>
           {unread ? <View style={[styles.dot, muted && styles.dotMuted]} /> : null}
         </View>
@@ -499,6 +522,7 @@ const styleDefinitions = StyleSheet.create({
   unreadTime: { color: colors.brand, ...font('600') },
   preview: { ...typography.small, fontSize: 14, color: colors.textMuted, flex: 1 },
   typingPreview: { color: colors.brand, fontStyle: 'italic' },
+  notSent: { color: colors.danger },
   unreadPreview: { color: colors.text, ...font('500') },
   dot: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.brand },
   dotMuted: { backgroundColor: colors.textFaint },

@@ -57,7 +57,7 @@ export function GroupInviteCard({ groupId, name: named, sentAt, onLongPress }: {
       onPress={() => router.push({ pathname: '/g/[id]', params: { id: groupId } })}
       style={styles.card}
     >
-      <Text style={styles.kind}>GROUP INVITE</Text>
+      <Text style={styles.kind}>Group invite</Text>
       <View style={styles.row}>
         <View style={gone && styles.dim}><GroupTile name={name} look={look} size={44} /></View>
         <View style={styles.words}>
@@ -84,7 +84,7 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.surface,
     gap: spacing.sm,
   },
-  kind: { ...typography.caption, color: colors.brand },
+  kind: { ...typography.smallStrong, color: colors.textMuted },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   words: { flex: 1, minWidth: 0, gap: 2 },
   name: { ...typography.bodyStrong, color: colors.text },

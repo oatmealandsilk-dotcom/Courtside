@@ -17,6 +17,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen, Toggle } from '@/components/ui';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
@@ -32,7 +33,7 @@ import { audienceValue } from '@/features/activity/autoLogSharing';
 import { HitGlyph } from '@/components/HitGlyph';
 import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { TextScale } from '@/theme/textScale';
-import { LESS_AI, corner } from '@/theme/look';
+import { LESS_AI } from '@/theme/look';
 
 /**
  * Friend alerts (Oct 30, owner: "Make it hard to turn off friend alerts"): on is
@@ -128,13 +129,13 @@ export default function Settings() {
   // back on at the next start. Asking for Your courts is what finds out.
   useEffect(() => { if (courtExtras === null && currentUserId) void actions.loadFollowedCourts(); }, [courtExtras, currentUserId, actions]);
   const mapAlerts = courtExtras === true;
-  // Android (Oct 5): whether the phone lets CourtSide send alerts at all. A
-  // "Don't allow" (or a dismissed question) on Android 13 left every switch
+  // Whether the phone lets CourtSide send alerts at all (Android since Oct 5, the iPhone too since Dec 14). A
+  // "Don't allow", or a question never asked (a new iPhone player is not asked at sign-up), left every switch
   // below on with nothing arriving, and no way back from the app. Read again
   // each time the app comes back to the front (after the phone's Settings).
   const [alertsOff, setAlertsOff] = useState<{ canAskAgain: boolean } | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'android') return undefined;
+    if (Platform.OS === 'web') return undefined;
     const check = () => { void Notifications.getPermissionsAsync().then((p) => setAlertsOff(p.granted ? null : { canAskAgain: p.canAskAgain })).catch(() => undefined); };
     check();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
@@ -363,8 +364,7 @@ const styleDefinitions = StyleSheet.create({
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
   sectionNote: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm },
   // Borderless grouped list: the list is a shade off the page, rows are separated by hairlines that start past the icons.
-  // Flatter than the app's usual lift: a settings list should sit on the page, not float (Oct 2).
-  card: { boxShadow: '0px 1px 3px rgba(42, 36, 24, 0.05)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },

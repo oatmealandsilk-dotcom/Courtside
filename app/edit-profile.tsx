@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -95,6 +95,8 @@ export default function EditProfile() {
     // A number on one scale means nothing on the other: start from the middle of the new one.
     setRatingText((next === 'UTR' ? 6 : 3.5).toFixed(1));
   };
+  // Set as Save goes back, so it never asks about what it has just saved.
+  const leaving = useRef(false);
   const saveAll = () => {
     if (checking) return;
     setChecking(true);
@@ -105,6 +107,7 @@ export default function EditProfile() {
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
+      leaving.current = true;
       actions.updateIdentity({ name: name.trim(), bio: bio.trim(), location: location.trim(), cityAt: location.trim() ? cityAt : null });
       if (!(EDIT_PROFILE_V2 && official)) saveRating();
       // Opened from a link or after a reload there is no page behind it: the profile, then.
@@ -129,6 +132,15 @@ export default function EditProfile() {
     || location.trim() !== (currentUser.location ?? '').trim()
     || (!!location.trim() && !sameAt(cityAt, currentUser.cityAt))
     || ratingChanged
+  );
+  // Something you typed that going back would lose: it asks first. Not the photo (saved already), nor your town's spot on
+  // its own (a refresh can round it while the page is open); a rating that won't do yet was typed too.
+  const shownRating = shownFor(prof);
+  const unsaved = !!currentUser && filled.current && (
+    name.trim() !== currentUser.name.trim()
+    || bio.trim() !== (currentUser.bio ?? '').trim()
+    || location.trim() !== (currentUser.location ?? '').trim()
+    || (showRating && (ratingOk ? ratingChanged : ratingText.trim() !== shownRating.text))
   );
   const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || !changed;
 
@@ -157,6 +169,7 @@ export default function EditProfile() {
           <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
         ) : (
           <View style={styles.page}>
+            {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
             {/* A chosen photo saves at once (Instagram's way, Oct 4); everything below waits for Save. */}
             <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} label="Edit picture" accessibilityLabel="Change profile photo" onChange={(uri) => {
               setAvatarUrl(uri);
@@ -226,6 +239,7 @@ export default function EditProfile() {
         <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
       ) : (
         <View style={{ gap: 20 }}>
+          {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
           {/* Instagram's way (Oct 4, owner): a chosen photo saves at once, without Save changes.
               Only the photo: anything typed above still waits for Save changes. */}
           <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} onChange={(uri) => {

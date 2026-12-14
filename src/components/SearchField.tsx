@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, typography } from '@/theme';
+import { inputCorner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
 
 interface Props {
@@ -19,7 +20,10 @@ interface Props {
   onKeyPress?: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => void;
   placeholder?: string;
   accessibilityLabel?: string;
-  /** Where the page puts it: in a row beside a Back button, `{ flex: 1 }`; in a column it needs nothing. */
+  /**
+   * Where the page puts it: in a row beside a Back button, `{ flex: 1 }`; in a column it needs nothing. A page's own search
+   * (Search, Messages), placed with this, has Community's search corner; without it (inviting people to a group) it is the pill.
+   */
   style?: StyleProp<ViewStyle>;
 }
 
@@ -68,7 +72,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
         // A search field to VoiceOver; on the web the role would make the box a page landmark instead.
         accessibilityRole={Platform.OS === 'web' ? undefined : 'search'}
         accessibilityLabel={accessibilityLabel}
-        style={[styles.input, focused && styles.inputFocused]}
+        style={[styles.input, !!style && styles.inputPage, focused && styles.inputFocused]}
       />
       {value ? (
         <Pressable
@@ -103,6 +107,8 @@ const styleDefinitions = StyleSheet.create({
     paddingVertical: 10,
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   } as object,
+  // Community's search corner, not a pill of its own.
+  inputPage: { borderRadius: inputCorner(radius.pill) },
   inputFocused: { borderColor: colors.borderStrong },
   clear: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
 });

@@ -92,7 +92,7 @@ export default function SignIn() {
   // A first visit (no accounts on this device) opens on the welcome, not on a form.
   const [started, setStarted] = useState(asked === 'create' || asked === 'sign-in');
   // A link sent by email: the form gives way to a panel saying where it went.
-  const [sent, setSent] = useState<{ kind: 'reset' | 'confirm'; to: string } | null>(() => (forced('inbox') ? { kind: 'confirm', to: 'you@example.com' } : null));
+  const [sent, setSent] = useState<{ kind: 'reset' | 'confirm'; to: string; from?: 'sign-up' | 'log-in' } | null>(() => (forced('inbox') ? { kind: 'confirm', to: 'you@example.com' } : null));
   const { leave, curtain } = useLeave();
   const switchingAccount = switching ? savedAccounts.find((a) => a.id === switching) ?? null : null;
   const pick = async (id: string) => {
@@ -133,6 +133,8 @@ export default function SignIn() {
   useEffect(() => { void isDeviceBlocked().then(setAgeBlocked); }, []);
   const birthDate = toBirthDate(birth.month, birth.day, birth.year);
   const [busy, setBusy] = useState(false);
+  // "Forgot password?" sending its email: its own flag, so the main button never says it is logging in.
+  const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Apple and Google sit at the top of the form, so what went wrong with them is said up there too.
   const [providerError, setProviderError] = useState<string | null>(null);
@@ -226,6 +228,20 @@ export default function SignIn() {
     ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (name.trim().length > 0 && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
 
+  // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
+  // order (a missed tick can be off the screen with the keyboard up). Never asks for the birthday, which is optional
+  // (Apple 5.1.1(v)); a phone already turned away for age keeps "Create account", as nothing can be added there.
+  const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
+  const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
+    : !name.trim() ? 'Add your name'
+    : !handleFits || handleGone ? 'Pick a username'
+    : !birthBlank && !birthDate ? 'Finish your birthday'
+    : birthBlank && !over13 ? 'Tick 13 or older to continue'
+    : !email.includes('@') ? 'Add your email'
+    : password.length < 6 ? 'Password needs 6 characters'
+    : !agreed ? 'Agree to the terms to continue'
+    : undefined;
+
   // Apple's own button, iPhone only, above Google: App Review asks for it wherever another company's sign-in is offered.
   const [appleReady, setAppleReady] = useState(false);
   useEffect(() => { if (Platform.OS === 'ios') AppleAuthentication.isAvailableAsync().then(setAppleReady).catch(() => setAppleReady(false)); }, []);
@@ -257,7 +273,7 @@ export default function SignIn() {
     return 'carried';
   };
   const apple = async () => {
-    if (busy || via) return;
+    if (busy || resetting || via) return;
     setVia('apple');
     setError(null);
     setProviderError(null);
@@ -276,7 +292,7 @@ export default function SignIn() {
     }
   };
   const google = async () => {
-    if (busy || via) return;
+    if (busy || resetting || via) return;
     setVia('google');
     setError(null);
     setProviderError(null);
@@ -298,19 +314,19 @@ export default function SignIn() {
     }
   };
   const forgot = async () => {
-    if (busy) return;
+    if (busy || resetting) return;
     if (!email.includes('@')) { setError('Type your email above first, then tap Forgot password.'); return; }
-    setBusy(true); setError(null); setNotice(null);
+    setResetting(true); setError(null); setNotice(null);
     try {
       await actions.requestPasswordReset(email);
       setSent({ kind: 'reset', to: email.trim() });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send the reset email.');
-    } finally { setBusy(false); }
+    } finally { setResetting(false); }
   };
 
   const submit = async () => {
-    if (!ready || busy) return;
+    if (!ready || busy || resetting) return;
     setBusy(true);
     // Signing in lands on Find Players: its map engine starts coming now, while the
     // button says "Signing in…", rather than once the page is already up (Oct 21).
@@ -333,14 +349,22 @@ export default function SignIn() {
         dropCarriedBirthDate();
         const result = await actions.signUp(email, password, name, cleanHandle, birthDate ?? undefined);
         if (result === 'confirm') {
-          setSent({ kind: 'confirm', to: email.trim() });
+          setSent({ kind: 'confirm', to: email.trim(), from: 'sign-up' });
           setMode('sign-in');
+          return;
+        }
+        // The email may already have an account (said no more surely than that): the Log in form, what they typed kept.
+        if (result === 'taken') {
+          setMode('sign-in');
+          setNotice('You may already have an account with this email. Try logging in.');
           return;
         }
       }
       leave(() => router.replace('/'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not log in.');
+      // An account whose email was never confirmed: on to the inbox page, which can send that email again.
+      if (isSupabaseConfigured && mode === 'sign-in' && err instanceof Error && /confirm/i.test(err.message)) setSent({ kind: 'confirm', to: email.trim(), from: 'log-in' });
+      else setError(err instanceof Error ? err.message : 'Could not log in.');
     } finally {
       setBusy(false);
     }
@@ -380,7 +404,8 @@ export default function SignIn() {
   // the saved ones, from the form to the welcome. From there it leaves the app.
   // Back from the inbox panel: the form fades back in (on the page's first draw it simply shows, with the page).
   const [leftInbox, setLeftInbox] = useState(false);
-  const backToForm = () => { setLeftInbox(true); setSent(null); setError(null); };
+  // To the form they came from: "Wrong email?" after signing up is Create account again, with what they typed.
+  const backToForm = () => { if (sent?.from === 'sign-up') setMode('sign-up'); setLeftInbox(true); setSent(null); setError(null); setNotice(null); };
   // The welcome fading out on the web (see WEB above): kept on screen, untouchable, until its fade ends.
   const [leaving, setLeaving] = useState(false);
   const welcomeFade = useSharedValue(1);
@@ -405,7 +430,7 @@ export default function SignIn() {
     else backToWelcome();
   };
   useAndroidBack(() => {
-    if (busy || via || switching) return true;
+    if (busy || resetting || via || switching) return true;
     if (sent) { backToForm(); return true; }
     if (showBack) { goBackHere(); return true; }
     return false;
@@ -463,7 +488,7 @@ export default function SignIn() {
               {PLAIN ? null : <View style={styles.inboxIcon}><Ionicons name="mail-open-outline" size={28} color={colors.brand} /></View>}
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle]}>Check your inbox</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                We sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
+                {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. When you signed up, we' : 'We'} sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
                 {sent.kind === 'reset' ? 'Follow the link to create a new password. It expires in one hour.'
                   : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then log in here.'}
               </Text>
@@ -477,7 +502,7 @@ export default function SignIn() {
                     {canContinue
                       ? <InkButton label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
                       : <InkButton label="Back to log in" onPress={backToForm} />}
-                    <TextAction label={(sent.kind === 'reset' ? busy : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? busy : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
+                    <TextAction label={(sent.kind === 'reset' ? resetting : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? resetting : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
                   </PlainActions>
                   {canContinue ? (
                     <Pressable accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={[styles.linkButton, styles.plainLinkLeft]}>
@@ -496,8 +521,8 @@ export default function SignIn() {
                   </Pressable>
                 )}
                 {sent.kind === 'reset' ? (
-                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void forgot(); }} hitSlop={8} style={styles.linkButton}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{busy ? 'Sending…' : 'Resend email'}</Text>
+                  <Pressable accessibilityRole="button" disabled={resetting} onPress={() => { void forgot(); }} hitSlop={8} style={styles.linkButton}>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resetting ? 'Sending…' : 'Resend email'}</Text>
                   </Pressable>
                 ) : (
                   <Pressable accessibilityRole="button" disabled={resending} onPress={() => { void resendConfirm(); }} hitSlop={8} style={styles.linkButton}>
@@ -652,7 +677,7 @@ export default function SignIn() {
                       {mode === 'sign-in' ? (
                         <Animated.View key="forgot" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.forgot}>
                           <Pressable accessibilityRole="button" accessibilityLabel="Forgot password" onPress={forgot} hitSlop={8} style={styles.forgotTap}>
-                            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Forgot password?</Text>
+                            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resetting ? 'Sending…' : 'Forgot password?'}</Text>
                           </Pressable>
                         </Animated.View>
                       ) : (
@@ -673,7 +698,7 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} busy={busy} />
+                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} waiting={missing} busy={busy} />
                   {isSupabaseConfigured ? (
                     <>
                       <Pressable
