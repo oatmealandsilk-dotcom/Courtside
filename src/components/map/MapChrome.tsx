@@ -81,7 +81,7 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
-import { NEAR_HIT_MILES } from '@/features/hits/visible';
+import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
@@ -1815,25 +1815,23 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
 
 /**
  * The map's "Open hits" chip (MAP_HITS_TAB, Dec 13, owner: "a tab on the top of the map that has open hits, where people
- * can see the cards"): every open hit as a card in a row that swipes side to side, the near ones first (soonest first),
- * then those further away. People on the map off (mapPeople, Apple 5.1.2(i)): a card says when, where and what, never
- * whose hit it is; its tap opens the hit's own page, where its poster and I'm in are. With none: how to post one.
+ * can see the cards"): the open hits Community lists, as cards in a row that swipes side to side, in Community's order
+ * (mapModel's listHits: yours first, then the near ones soonest first, then those further away). People on the map off
+ * (mapPeople, Apple 5.1.2(i)): a card says when, where and what, never whose hit it is; its tap opens the hit's own page,
+ * where its poster and I'm in are. With none: how to post one.
  */
-export function HitsSheet({ hits, cityName, onClose }: { /** Each hit with how far it is. */ hits: { hit: HitRequest; miles: number }[]; cityName: string; onClose: () => void }) {
+export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In order, each with how far it is (none for a place only typed). */ hits: ListedHit[]; /** How many of them are near you. */ near: number; cityName: string; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const pull = useDragToClose(onClose, true);
   const { width: windowW } = useWindowDimensions();
   const [rowW, setRowW] = useState(0);
-  const near = hits.filter((h) => h.miles <= NEAR_HIT_MILES);
-  const far = hits.filter((h) => h.miles > NEAR_HIT_MILES).sort((a, b) => a.miles - b.miles);
-  const list = [...near, ...far];
   const one = list.length === 1;
   const w = rowW || windowW;
   // On a computer's wide map, cards a phone's width rather than one across the screen.
   const cardW = Math.min(360, Math.max(200, Math.round(one ? w - spacing.lg * 2 : w - spacing.lg - spacing.md - HIT_BOX_PEEK)));
   const place = cityName || 'you';
-  const title = near.length ? `${near.length} open ${near.length === 1 ? 'hit' : 'hits'} near ${place}`
-    : far.length ? `${far.length} open ${far.length === 1 ? 'hit' : 'hits'} further away` : `No open hits near ${place} yet`;
+  const title = near ? `${near} open ${near === 1 ? 'hit' : 'hits'} near ${place}`
+    : list.length ? `${list.length} open ${list.length === 1 ? 'hit' : 'hits'} further away` : `No open hits near ${place} yet`;
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1875,18 +1873,18 @@ export function HitsSheet({ hits, cityName, onClose }: { /** Each hit with how f
 }
 
 /** One open hit as a card over the map: when, where, what and how many spots, never whose it is (only your own says so). */
-function MapHitCard({ hit, miles }: { hit: HitRequest; miles: number }) {
+function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId, users } = useApp();
   const left = Math.max(0, hit.spots - joinedCount(hit));
   const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
-  const far = isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
+  const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far}, ${what}, ${spots}`}
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
       onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
       style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
     >
@@ -1894,7 +1892,7 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles: number }) {
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}<Text style={styles.mapHitMuted}>{` · ${far}`}</Text></Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}{far ? <Text style={styles.mapHitMuted}>{` · ${far}`}</Text> : null}</Text>
       <View style={styles.mapHitFoot}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhat} numberOfLines={1}>{mine ? `Your hit · ${what}` : what}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.mapHitSpots, !left && styles.mapHitMuted]}>{spots}</Text>

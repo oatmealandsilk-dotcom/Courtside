@@ -64,9 +64,8 @@ import { setMapLead, type MapLead } from '@/features/tour/mapLead';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
-import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits as openHitsOf } from '@/features/hits/visible';
-import { hitArea } from '@/features/hits/flexible';
-import { hitListOrder, isMyHit } from '@/features/hits/order';
+import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
+import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
 import { labelOf, looksPublic } from '@/features/places/courtName';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
@@ -74,7 +73,7 @@ import { handPlace, type FoundPlace } from '@/features/places/geocode';
 import { usePlaceSearch } from '@/features/places/usePlaceSearch';
 import { openCourt, playHere } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
-import { isRoughSpot, placeFor } from '@/features/players/positions';
+import { isRoughSpot } from '@/features/players/positions';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
@@ -148,12 +147,6 @@ const NO_POSTS: Post[] = [];
  * (HomePane) has them, for the "Friends' activity" heading in its head (FeedHeading), so they are worked out once.
  */
 const HomeListContext = createContext<Post[]>(NO_POSTS);
-/**
- * "Further away" stops here (Oct 5): a player in Boise was offered a hit in
- * Raleigh, about 2,000 miles off. Beyond it a hit is still on the full map,
- * for anyone who goes looking there.
- */
-const FURTHER_MILES = 100;
 /** "New on CourtSide": joined this recently. */
 const NEW_DAYS = 14;
 /** New players shown before "Show more". */
@@ -373,54 +366,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // a typed place from another city waits under "Further away". Measured from you, so a player away
   // from home with Location on sees the local players' hits near, not their home town's.
   const { openHits, furtherHits } = useMemo(() => {
-    // Yours, one you joined, or one by someone you follow: kept wherever it is.
-    const keep = (hit: (typeof seenHits)[number]) => hit.authorId === currentUserId || hit.joinedIds.includes(currentUserId ?? '') || followingIds.includes(hit.authorId);
-    // Nowhere to measure from (no city, no spot): only those, never a list
-    // from every city with no distances. The "Where do you play?" card above
-    // is the way to the rest.
-    if (!youAt) return { openHits: seenHits.filter(keep).map((hit) => ({ hit, miles: undefined as number | undefined })), furtherHits: [] };
-    const near: { hit: (typeof seenHits)[number]; miles: number | undefined }[] = [];
-    const typed: typeof near = [];
-    const far: typeof near = [];
-    const farTyped: typeof near = [];
-    const usersById = new Map(users.map((u) => [u.id, u]));
-    for (const hit of seenHits) {
-      // A flexible hit (no court yet) is measured to its rough area, the same way: near, further, or too far.
-      const spot = hitSpot(hit) ?? hitArea(hit);
-      if (!spot) {
-        const seen = lastSeen[hit.authorId];
-        const author = usersById.get(hit.authorId);
-        // Their profile's town as a spot (picked from the search, or a city the app knows by name): a town, never where they are.
-        const known = author && !author.cityAt && author.location?.trim() ? placeFor(author.location) : undefined;
-        const town = author?.cityAt ?? (known ? { lat: known.lat, lng: known.lng } : null);
-        // Nothing to tell by (no shared spot, no city on either profile): kept with the near ones, as before.
-        const local = hit.authorId === currentUserId
-          || (seen ? milesBetween(youAt, seen) <= NEAR_HIT_MILES
-            : town ? milesBetween(youAt, town) <= IN_TOWN_MILES
-              : !author || !myCity || !author.location?.trim() || sameCity(author));
-        // Known to be in another part of the country: not "further away", just elsewhere (unless it is one to keep).
-        const away = seen ? milesBetween(youAt, seen) : town ? milesBetween(youAt, town) : undefined;
-        if (!local && away !== undefined && away > FURTHER_MILES && !keep(hit)) continue;
-        (local ? typed : farTyped).push({ hit, miles: undefined });
-        continue;
-      }
-      const miles = milesBetween(youAt, spot);
-      // Yours, one you joined, or a friend's stays, wherever it is.
-      if (miles > FURTHER_MILES && !keep(hit)) continue;
-      (miles <= NEAR_HIT_MILES ? near : far).push({ hit, miles });
-    }
-    return { openHits: [...near, ...typed], furtherHits: [...far, ...farTyped] };
+    // (features/hits/listed: the map's Open hits chip lists the same ones.)
+    const { near, further } = nearAndFurther(seenHits, { from: youAt, users, lastSeen, me: currentUserId, myTown: currentUser?.location, followingIds, townMiles: IN_TOWN_MILES });
+    return { openHits: near, furtherHits: further };
   }, [seenHits, youAt?.lat, youAt?.lng, lastSeen, users, currentUserId, myCity, followingIds]); // eslint-disable-line react-hooks/exhaustive-deps
   // The order the list shows them in (Oct 7, audit items 18 and 19): the hits you posted or are in
   // first, wherever they are (one far off no longer waits folded under "Further away"), then the
   // ones with a spot, then the full ones. Only the order: which hits show, and the map's count of
   // them, are worked out above as before.
   const { listedHits, listedFurther } = useMemo(() => {
-    const hitOf = (item: (typeof openHits)[number]) => item.hit;
-    return {
-      listedHits: hitListOrder([...openHits, ...furtherHits.filter((x) => isMyHit(x.hit, currentUserId))], hitOf, currentUserId),
-      listedFurther: hitListOrder(furtherHits.filter((x) => !isMyHit(x.hit, currentUserId)), hitOf, currentUserId),
-    };
+    const { listed, further } = inListOrder({ near: openHits, further: furtherHits }, currentUserId);
+    return { listedHits: listed, listedFurther: further };
   }, [openHits, furtherHits, currentUserId]);
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);

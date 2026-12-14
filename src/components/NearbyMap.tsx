@@ -1452,8 +1452,6 @@ export function NearbyMap(props: NearbyMapProps) {
             : !model.homeKnown ? 'where'
               : listOpen ? (model.filter === 'hits' ? 'hits' : 'list') : 'bare';
   const bare = stageKey === 'bare';
-  // The Open hits chip's cards, each with how far it is.
-  const hitRows = model.hits.map(({ hit, at }) => ({ hit, miles: milesBetween(home, at) }));
   // Under a card, its own colour runs on beneath the home indicator, so no map shows below it; it
   // lies over the card's foot, so the card's shadow never darkens it into a band (Oct 7), and it rises and
   // sinks with its card. With nothing up the map runs to the bottom edge, and only the buttons keep clear
@@ -1551,7 +1549,7 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : foot(stageKey === 'where' ? (
             <WhereCard locating={locating} onLocation={onToggleLocation} />
           ) : stageKey === 'hits' ? (
-            <HitsSheet hits={hitRows} cityName={cityName} onClose={() => setListOpen(false)} />
+            <HitsSheet hits={model.listHits.rows} near={model.listHits.near} cityName={cityName} onClose={() => setListOpen(false)} />
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (

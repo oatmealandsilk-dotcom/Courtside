@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
 import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
+import { inListOrder, nearAndFurther, type ListedHit } from '@/features/hits/listed';
 import { sameCourt } from '@/features/places/court';
 import { looksPublic } from '@/features/places/courtName';
 import { townNameAt } from '@/features/places/search';
@@ -58,6 +59,8 @@ export const COURTS_MIN_ZOOM = 10;
 
 /** Inside this many miles someone counts as in your town. */
 export const IN_TOWN_MILES = 30;
+/** The Open hits chip's cards while it is off: none worked out. */
+const NO_LISTED: { near: number; rows: ListedHit[] } = { near: 0, rows: [] };
 
 /**
  * How close to a big city's middle you must be for the card to be that city (Oct 30, owner: "it shouldn't always show
@@ -352,12 +355,11 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   const homeView = useMemo(() => (homeKnown ? { center: home, zoom: null as number | null } : wideView()), [homeKnown, home]);
   // Open hits with a spot, for flags: the same filters as Find Players (called
   // off, past, blocked, muted, the teen rule). A place only typed has no spot.
-  const hits = useMemo<PlacedHit[]>(() => {
+  const seenHits = useMemo(() => {
     const usersById = new Map(users.map((u) => [u.id, u]));
-    return openHits(hitRequests, { blockedIds, mutedIds })
-      .filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }))
-      .flatMap((hit) => { const at = hitSpot(hit); return at ? [{ hit, at }] : []; });
+    return openHits(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
   }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
+  const hits = useMemo<PlacedHit[]>(() => seenHits.flatMap((hit) => { const at = hitSpot(hit); return at ? [{ hit, at }] : []; }), [seenHits]);
   // Opened on a hit (?hit=…): where it is, once the hits are in. Only a hit
   // you may see: one you may not (a minor's, a blocked player's, one called
   // off) opens the map on your town, the same as an id that does not exist.
@@ -715,6 +717,16 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     fixLat !== undefined && fixLng !== undefined ? { lat: fixLat, lng: fixLng } : mineLat !== undefined && mineLng !== undefined ? { lat: mineLat, lng: mineLng } : null,
     profileCity,
   ), [fixLat, fixLng, mineLat, mineLng, profileCity]);
+  // The Open hits chip's cards (HitsSheet): the very hits Community lists under Open hits, in its order, measured from the
+  // same spot (features/hits/listed), the ones with no court on them (Court flexible, a place only typed) included. Only
+  // the full map has the chip, and only while it is on is the list worked out.
+  const hitsAsked = !card && filter === 'hits';
+  const listHits = useMemo(() => {
+    if (!hitsAsked) return NO_LISTED;
+    const found = nearAndFurther(seenHits, { from: nearYou, users, lastSeen, me: currentUserId, myTown: me.location, followingIds, townMiles: IN_TOWN_MILES });
+    const { listed, further } = inListOrder(found, currentUserId);
+    return { near: found.near.length, rows: [...listed, ...further] };
+  }, [hitsAsked, seenHits, nearYou, users, lastSeen, currentUserId, me.location, followingIds]);
   // Counting from where you are (not a far-off card town): then Find Players hands the card
   // its list's own count instead (hitCount), which has the hits at places only typed too.
   const cardFrom = nearYou && city && milesBetween(nearYou, city) > IN_TOWN_MILES ? city : nearYou;
@@ -725,7 +737,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     home, homeKnown, homeView, mePos, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
     place, pickPlace, clearPlace, placeSearch, placeRows: placeCourts.rows, placeLoading: placeCourts.loading, placeFailed: placeCourts.failed, retryPlace: placeCourts.retry,
     courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
-    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, pickCourt, hits, selectedHit, selectHit, nearestCourts,
+    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts,
   };
 }
 
