@@ -303,8 +303,11 @@ function Compose() {
   useEffect(() => {
     if (!opened) return undefined;
     let on = true;
-    void actions.loadMySessionPosts().finally(() => { if (on) setPostsChecked(true); });
-    return () => { on = false; };
+    const done = () => { if (on) setPostsChecked(true); };
+    // Five seconds at most: on a dead connection the answer can be a minute away, and Share would stay grey all of it.
+    const cap = setTimeout(done, 5000);
+    void actions.loadMySessionPosts().finally(done);
+    return () => { on = false; clearTimeout(cap); };
   }, [!!opened]); // eslint-disable-line react-hooks/exhaustive-deps
   // The server's own post of a session that logged itself (migration 193) is not this session posted.
   const openedPosted = !!opened && posts.some((p) => p.authorId === currentUserId && !p.autoLogged && (opened.type === 'tracker' ? p.session?.activityId === opened.activity.id : p.session?.sessionId === opened.session.id));
@@ -502,8 +505,9 @@ function Compose() {
     return () => { on = false; };
   }, [canSuggest, hereLat, hereLng]);
 
-  // A session's post needs its stats or a picture; anything else needs a picture.
-  const canSubmit = liveOnly || (opened ? (withStats && postsChecked) || !!media?.uri : !!media?.uri && (mode !== 'clip' || media.kind === 'video'));
+  // A session's post needs its stats or a picture; anything else needs a picture. With the stats on it waits for
+  // the check of your posts even with a photo picked: sent before that, it would go up without its stats (sweep, Dec 14).
+  const canSubmit = liveOnly || (opened ? (withStats ? postsChecked : !!media?.uri) : !!media?.uri && (mode !== 'clip' || media.kind === 'video'));
   // "Add session stats" is for a Post or a Clip, never a challenge entry (the
   // weekly clip stays exactly as it was) and never a story or an instant.
   const statsRow = !opened && !entering && !inChallenge && (mode === 'post' || mode === 'clip');
@@ -638,6 +642,9 @@ function Compose() {
   const [players, setPlayers] = useState<SessionPlayer[]>([]);
   const [opponentText, setOpponentText] = useState('');
   const [busy, setBusy] = useState<null | 'log' | 'share'>(null);
+  // Share was tapped and the words are being checked (up to four seconds on a slow connection): the button shows
+  // it from the tap. Its own state, not `busy`: shareFromLog has ways out that never clear that one.
+  const [checking, setChecking] = useState(false);
   // Saved, and by which button: the moment plays on that button (a tick, the streak rolling up) before the page goes.
   const [ticked, setTicked] = useState<false | 'log' | 'share'>(false);
   const [logError, setLogError] = useState('');
@@ -1048,7 +1055,10 @@ function Compose() {
     sent.current = true;
     // Words CourtSide refuses (migration 117) are said here, before a photo or
     // clip starts going up, and the draft stays as it is.
-    void actions.wordsRefused([body, logMode ? logTitle : '', location]).then((refused) => {
+    const words = [body, logMode ? logTitle : '', location];
+    if (words.some((t) => t.trim())) setChecking(true);
+    void actions.wordsRefused(words).then((refused) => {
+      setChecking(false);
       if (!refused) { submitNow(); return; }
       sent.current = false;
       haptics.reject();
@@ -1572,7 +1582,7 @@ function Compose() {
             bar={false}
             onBack={leaveLog}
             // The dock has Post session; while the keyboard hides the dock, Post is up here.
-            right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || !!busy || !!ticked} /> : undefined}
+            right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || !!busy || checking || !!ticked} /> : undefined}
           >
             <View style={styles.logTop}>
               <LogComposerTop
@@ -1725,7 +1735,7 @@ function Compose() {
           {keysUp ? null : (
             <LogDock
               canJustLog={!openedLog || autoOpen}
-              busy={busy}
+              busy={busy ?? (checking ? 'share' : null)}
               ticked={ticked}
               error={logError}
               // Logged for you already: Keep private just closes (asked first when something was written or added).
@@ -1780,7 +1790,7 @@ function Compose() {
           title={mode === 'clip' || openedClip ? 'New clip' : mode === 'post' ? 'New post' : mode === 'story' ? 'New story' : 'New Instant'}
           compactTitle
           onBack={formBack}
-          right={keysUp ? <Button label={shareLabel} size="sm" onPress={submit} disabled={shareOff} /> : undefined}
+          right={keysUp ? <Button label={shareLabel} size="sm" onPress={submit} disabled={shareOff || checking} /> : undefined}
         >
           <View style={mode === 'story' || mode === 'hit' ? styles.form : null}>
             {/* Opened for a tracker's session that never came (hidden, gone after 30 days): a plain new post. */}
@@ -1947,7 +1957,7 @@ function Compose() {
           <View style={{ height: DOCK_ROOM + insets.bottom }} />
         </Screen>
         {keysUp ? null : (
-          <LogDock canJustLog={false} busy={null} ticked={false} error="" onJustLog={() => undefined} onShare={submit} shareDisabled={shareOff} label={shareLabel} />
+          <LogDock canJustLog={false} busy={checking ? 'share' : null} ticked={false} error="" onJustLog={() => undefined} onShare={submit} shareDisabled={shareOff} label={shareLabel} />
         )}
       </View>
     </View>
