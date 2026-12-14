@@ -28,7 +28,7 @@ import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedTodayTone, todayClip } from '@/features/places/playedToday';
 import { joinedCount } from '@/features/hits/audience';
-import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
+import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
@@ -80,6 +80,9 @@ import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
+import { NEAR_HIT_MILES } from '@/features/hits/visible';
+import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
 const PLAIN = noBoxes(25);
@@ -346,6 +349,8 @@ const CHIP_REACH = { top: 6, bottom: 6 };
 
 const FILTERS: { key: MapFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  // The open hits near you, as cards along the bottom (HitsSheet).
+  ...(MAP_HITS_TAB ? [{ key: 'hits' as const, label: 'Open hits' }] : []),
   // Only the people you follow, named on their pins.
   { key: 'following', label: 'Following' },
   { key: 'open', label: 'Open to hit' },
@@ -1808,6 +1813,96 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
   );
 }
 
+/**
+ * The map's "Open hits" chip (MAP_HITS_TAB, Dec 13, owner: "a tab on the top of the map that has open hits, where people
+ * can see the cards"): every open hit as a card in a row that swipes side to side, the near ones first (soonest first),
+ * then those further away. People on the map off (mapPeople, Apple 5.1.2(i)): a card says when, where and what, never
+ * whose hit it is; its tap opens the hit's own page, where its poster and I'm in are. With none: how to post one.
+ */
+export function HitsSheet({ hits, cityName, onClose }: { /** Each hit with how far it is. */ hits: { hit: HitRequest; miles: number }[]; cityName: string; onClose: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const pull = useDragToClose(onClose, true);
+  const { width: windowW } = useWindowDimensions();
+  const [rowW, setRowW] = useState(0);
+  const near = hits.filter((h) => h.miles <= NEAR_HIT_MILES);
+  const far = hits.filter((h) => h.miles > NEAR_HIT_MILES).sort((a, b) => a.miles - b.miles);
+  const list = [...near, ...far];
+  const one = list.length === 1;
+  const w = rowW || windowW;
+  // On a computer's wide map, cards a phone's width rather than one across the screen.
+  const cardW = Math.min(360, Math.max(200, Math.round(one ? w - spacing.lg * 2 : w - spacing.lg - spacing.md - HIT_BOX_PEEK)));
+  const place = cityName || 'you';
+  const title = near.length ? `${near.length} open ${near.length === 1 ? 'hit' : 'hits'} near ${place}`
+    : far.length ? `${far.length} open ${far.length === 1 ? 'hit' : 'hits'} further away` : `No open hits near ${place} yet`;
+  return (
+    <GestureDetector gesture={pull.gesture}>
+    <Animated.View style={[styles.sheet, pull.style]}>
+      <View style={styles.grabber} />
+      <View style={styles.sheetHead}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.sheetTitle} numberOfLines={1}>{title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
+          <Ionicons name="close" size={18} color={colors.textMuted} />
+        </Pressable>
+      </View>
+      {list.length ? (
+        <ScrollView
+          horizontal
+          scrollEnabled={!one}
+          showsHorizontalScrollIndicator={false}
+          onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); if (next && next !== rowW) setRowW(next); }}
+          snapToInterval={cardW + spacing.md}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          disableIntervalMomentum
+          style={[styles.hitBoxes, !one && Platform.OS === 'web' ? styles.hitBoxesSnapWeb : null]}
+          contentContainerStyle={styles.hitBoxesRow}
+        >
+          {list.map(({ hit, miles }) => (
+            <View key={hit.id} style={[{ width: cardW }, Platform.OS === 'web' ? styles.hitBoxSnapWeb : null]}>
+              {mapPeopleOn ? <HitCard hit={hit} miles={miles} fill /> : <MapHitCard hit={hit} miles={miles} />}
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.hitsEmpty}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitsEmptyText}>Post a time and place, and players can tap I’m in.</Text>
+          <InkButton label="Post a hit" onPress={() => router.push('/hit-request/new')} />
+        </View>
+      )}
+    </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** One open hit as a card over the map: when, where, what and how many spots, never whose it is (only your own says so). */
+function MapHitCard({ hit, miles }: { hit: HitRequest; miles: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUserId } = useApp();
+  const left = Math.max(0, hit.spots - joinedCount(hit));
+  const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
+  const far = isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit)}`;
+  const mine = hit.authorId === currentUserId;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far}, ${what}, ${spots}`}
+      onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
+      style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
+    >
+      <View style={styles.mapHitTop}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+      </View>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}<Text style={styles.mapHitMuted}>{` · ${far}`}</Text></Text>
+      <View style={styles.mapHitFoot}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhat} numberOfLines={1}>{mine ? `Your hit · ${what}` : what}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.mapHitSpots, !left && styles.mapHitMuted]}>{spots}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 /** The card's label (PreviewOverlay's `label`): how far in from the card's edge it sits, as Up to hit does. */
 const LABEL_EDGE = 12;
 /** headingTweaks 1A: the least gap between the label in the middle and Up to hit. */
@@ -2418,6 +2513,17 @@ const styleDefinitions = StyleSheet.create({
   hitBoxesSnapWeb: { scrollSnapType: 'x mandatory', scrollPaddingLeft: spacing.lg } as object,
   hitBoxSnapWeb: { scrollSnapAlign: 'start' } as object,
   hitSheetCard: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  // The Open hits chip's cards (MapHitCard): the time leads, the court under it, what and the spots at its foot.
+  mapHit: { gap: 4, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgElevated },
+  mapHitTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  mapHitWhen: { ...typography.title, fontSize: 19, color: colors.text, flex: 1, minWidth: 0 },
+  mapHitPlace: { ...typography.body, ...font('500'), color: colors.text },
+  mapHitFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  mapHitWhat: { ...typography.small, color: colors.textMuted, flexShrink: 1, minWidth: 0 },
+  mapHitSpots: { ...typography.smallStrong, color: colors.brand },
+  mapHitMuted: { color: colors.textMuted },
+  hitsEmpty: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md },
+  hitsEmptyText: { ...typography.body, color: colors.textMuted },
   cityless: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, gap: 4 },
   citylessDisc: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   citylessTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },

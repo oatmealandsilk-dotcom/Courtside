@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as maplibregl from 'maplibre-gl';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { CardCredit, ChipsNoteLine, CitylessCard, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
+import { CardCredit, ChipsNoteLine, CitylessCard, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, HitsSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
 import { CardStage } from '@/components/map/CardStage';
 import { CARD_HEIGHT, CARD_ZOOM, onCard } from '@/components/map/cardFit';
 import type { NearbyMapProps } from '@/components/NearbyMap.types';
@@ -302,6 +302,9 @@ export function NearbyMap(props: NearbyMapProps) {
   const hint = useRef<CardHint | null>(null);
   if (!expanded && !cardShown && !photoIn) hint.current = cardHint(me.id);
   const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard, seed: expanded ? props.growFrom?.courts : null });
+  // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
+  const { filter: mapFilter, setFilter: setMapFilter } = model;
+  useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);
   // The full map's side of the check-in zoom: your pin waits, and lands as the camera settles on you.
   const swoop = useMapSwoop(expanded && zoomOn, !!model.mePos);
   // A fix held back while the card is seen (cardHold): what the card says comes from the place it shows, not the new fix,
@@ -907,8 +910,10 @@ export function NearbyMap(props: NearbyMapProps) {
         : model.selectedHit ? `h:${model.selectedHit.hit.id}`
           : model.place ? `place:${model.place.id}`
             : !model.homeKnown || forced('where') ? 'where'
-              : listOpen ? 'list' : 'bare';
+              : listOpen ? (model.filter === 'hits' ? 'hits' : 'list') : 'bare';
   const bare = stageKey === 'bare';
+  // The Open hits chip's cards, each with how far it is.
+  const hitRows = model.hits.map(({ hit, at }) => ({ hit, miles: milesBetween(home, at) }));
   // Under a card, its own colour runs on beneath the home indicator, so no map shows below it; it
   // lies over the card's foot, so the card's shadow never darkens it into a band (Oct 7), and it rises and
   // sinks with its card. With nothing up the map runs to the bottom edge, and only the buttons keep clear
@@ -977,6 +982,8 @@ export function NearbyMap(props: NearbyMapProps) {
             <View pointerEvents="none" style={{ height: Math.max(insets.bottom, spacing.md) }} />
           ) : foot(stageKey === 'where' ? (
             <WhereCard locating={locating} onLocation={onToggleLocation} />
+          ) : stageKey === 'hits' ? (
+            <HitsSheet hits={hitRows} cityName={cityName} onClose={() => setListOpen(false)} />
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (

@@ -24,7 +24,8 @@ import { isOpenToHit } from '@/features/players/openToHit';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import { show as showToast } from '@/lib/toast';
 
-export type MapFilter = 'all' | 'following' | 'open' | 'near' | 'level' | 'coaches';
+/** The map's chips. 'hits' (Open hits) changes nobody on the map: it opens the open hits as cards (MapChrome's HitsSheet). */
+export type MapFilter = 'all' | 'hits' | 'following' | 'open' | 'near' | 'level' | 'coaches';
 /**
  * A player set down on the map, with how far that is from you, and when
  * they were last there. `rough`: the pin is only about a kilometre out, so

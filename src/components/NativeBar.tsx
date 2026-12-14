@@ -18,7 +18,7 @@ import { BAR_RECEDE } from '@/features/compose/createMenu';
 import { LENS_TABS } from '@/features/navigation/barLens';
 import { useFeedOnPicture, useRowOnFeed } from '@/features/navigation/barOverMedia';
 import { barCompact } from '@/features/navigation/barShrink';
-import { NATIVE_BAR, NEW_BAR, nativeBarRoom, nativeBarSetup, nativeBarWord } from '@/features/navigation/tabBarLook';
+import { NATIVE_BAR, NEW_BAR, nativeBarRoom, nativeBarSetup, nativeBarTitle, nativeBarWord, plusEven } from '@/features/navigation/tabBarLook';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { brandShadow } from '@/theme/fillMode';
 import { darkColors, themes, useTheme } from '@/theme/ThemeProvider';
@@ -232,7 +232,7 @@ export const NativeBar = React.memo(function NativeBar({
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   // The words' size and the five places (tabBarLook's NATIVE_BUBBLE).
-  const setup = useMemo(() => nativeBarSetup(width), [width]);
+  const setup = useMemo(() => nativeBarSetup(width, undefined, plusEven(IOS_MAJOR)), [width]);
   const placeX = (i: number) => setup.places[i];
   const c = themes[theme];
   const darkPage = inkOn(c.bg) === '#FFFFFF';
@@ -318,7 +318,7 @@ export const NativeBar = React.memo(function NativeBar({
       <Tabs.Screen
         key={item.route}
         screenKey={item.route}
-        title={item.label}
+        title={nativeBarTitle(item.route, item.label, IOS_MAJOR)}
         badgeValue={item.route === 'profile' ? badge : undefined}
         tabBarItemAccessibilityLabel={item.label}
         specialEffects={noEffects}

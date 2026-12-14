@@ -194,7 +194,7 @@ export type NativeBarSetup = { word: number | null; places: readonly number[] };
  * points: within 1 point for both options at every width, with Bold Text off (Nov 4; before, 'today' scaled the
  * 402-point places and was up to 12 points off on a 440-point phone).
  */
-export function nativeBarSetup(width: number, bubble: NativeBubble = NATIVE_BUBBLE): NativeBarSetup {
+export function nativeBarSetup(width: number, bubble: NativeBubble = NATIVE_BUBBLE, even = false): NativeBarSetup {
   const look = BUBBLES[bubble];
   const k = (look.word ?? 10) / 10;
   const words = LIT_WORDS_10.map((w) => w * k);
@@ -208,7 +208,8 @@ export function nativeBarSetup(width: number, bubble: NativeBubble = NATIVE_BUBB
     places = [0, 1, 2, 3, 4].map((i) => start + w / 2 + (i * (span - w)) / 4);
   } else {
     // Stretched: the five buttons, overlapping, fill the glass (432 on a 402-point screen).
-    const want = [words[0], words[1], 0, words[2], words[3]].map((w) => Math.max(w + APPLE_BAR.want, APPLE_BAR.least));
+    // (PLUS_EVEN: Profile made as wide as Community, so both sides of the + are the same.)
+    const want = [words[0], words[1], 0, words[2], even ? words[0] : words[3]].map((w) => Math.max(w + APPLE_BAR.want, APPLE_BAR.least));
     const stretch = (span + 4 * APPLE_BAR.overlap) / want.reduce((a, b) => a + b, 0);
     let x = start;
     places = want.map((w) => { const middle = x + (w * stretch) / 2; x += w * stretch - APPLE_BAR.overlap; return middle; });
@@ -234,6 +235,21 @@ export function nativeBarSetup(width: number, bubble: NativeBubble = NATIVE_BUBB
  * iOS 27 and later, the words stay as they are.
  */
 const IOS26_ROW = { side: 28, perPlace: 41.2, spare: 2, words9: 158.6, least: 7 } as const;
+
+/**
+ * Both sides of our + the same on Apple's bar (Dec 14, owner: "is the plus button not centered?"). The + was in the exact
+ * middle, but Apple spaces the tabs by their words, so Discover stood 59 points from it and Coaching 69 (402-point
+ * iPhone, iOS 27). Profile, the last word, gets invisible room either side until it is as wide as Community, the first:
+ * Discover and Coaching already take the same least width, so the two halves of the bar mirror each other. iOS 27 and
+ * later only: iOS 26 has no room to spare for it (IOS26_ROW: a point more and it cuts every word), so it is as it was.
+ * false: the words alone, as before.
+ */
+export const PLUS_EVEN: boolean = true;
+/** No-break spaces: room Apple's bar counts (a plain space at an end is dropped) and nothing anyone sees. */
+const ROOM = '\u00A0'.repeat(4);
+export const plusEven = (iosMajor: number): boolean => PLUS_EVEN && iosMajor >= 27;
+/** A tab's word as Apple's bar is given it (what is read aloud is the plain word, its own label). */
+export const nativeBarTitle = (route: string, label: string, iosMajor: number): string => (route === 'profile' && plusEven(iosMajor) ? `${ROOM}${label}${ROOM}` : label);
 
 /**
  * The words' size on Apple's bar (null: Apple's own) for a screen `width` points wide on iOS `iosMajor` (26 for 26.6.1),

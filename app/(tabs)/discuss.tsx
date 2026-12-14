@@ -31,6 +31,7 @@ import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
+import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { Highlighted } from '@/components/CourtSearch';
@@ -950,7 +951,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
   const homeSlots: FeedSlot[] = HOME_FEED && !search ? [
-    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, node: homeHitsRow() }] : []),
+    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: OPEN_HITS_FIRST ? 0 : HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST, node: homeHitsRow() }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
     // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)

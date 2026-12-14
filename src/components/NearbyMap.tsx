@@ -9,7 +9,7 @@ import Reanimated, { Easing, FadeOut, cancelAnimation, runOnJS, useAnimatedStyle
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CardCredit, ChipsNoteLine, CitylessCard, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
+import { CardCredit, ChipsNoteLine, CitylessCard, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, HitsSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
 import { CardStage } from '@/components/map/CardStage';
 import { warmMapEngine } from '@/components/map/engineCopy';
 import { MapCanvas, type CanvasMarker, type MapCanvasHandle, type MapLoadStatus, type MapVeil } from '@/components/map/MapCanvas';
@@ -618,6 +618,9 @@ export function NearbyMap(props: NearbyMapProps) {
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
   // (The same `seen` as the held fix's: a town's late answer, its name or its middle, waits while the card is seen too.)
   const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On, seen: () => frozen.current || ((cardUp || photoIn) && inViewNow()) });
+  // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
+  const { filter: mapFilter, setFilter: setMapFilter } = model;
+  useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);
   // The full map's side of the check-in zoom: your pin waits, and lands as the camera settles on you.
   const swoop = useMapSwoop(expanded && zoomOn, !!model.mePos);
   // A fix held back while the card is seen (cardHold): what the card says comes from the place it shows, not the new fix,
@@ -1447,8 +1450,10 @@ export function NearbyMap(props: NearbyMapProps) {
         : model.selectedHit ? `h:${model.selectedHit.hit.id}`
           : model.place ? `place:${model.place.id}`
             : !model.homeKnown ? 'where'
-              : listOpen ? 'list' : 'bare';
+              : listOpen ? (model.filter === 'hits' ? 'hits' : 'list') : 'bare';
   const bare = stageKey === 'bare';
+  // The Open hits chip's cards, each with how far it is.
+  const hitRows = model.hits.map(({ hit, at }) => ({ hit, miles: milesBetween(home, at) }));
   // Under a card, its own colour runs on beneath the home indicator, so no map shows below it; it
   // lies over the card's foot, so the card's shadow never darkens it into a band (Oct 7), and it rises and
   // sinks with its card. With nothing up the map runs to the bottom edge, and only the buttons keep clear
@@ -1541,6 +1546,8 @@ export function NearbyMap(props: NearbyMapProps) {
             <View pointerEvents="none" style={{ height: Math.max(insets.bottom, spacing.md) }} />
           ) : foot(stageKey === 'where' ? (
             <WhereCard locating={locating} onLocation={onToggleLocation} />
+          ) : stageKey === 'hits' ? (
+            <HitsSheet hits={hitRows} cityName={cityName} onClose={() => setListOpen(false)} />
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (

@@ -2504,6 +2504,8 @@ export interface FeedSlot {
    * end, in order, once the posts are in, and kept where it was first shown (a later page goes under it).
    */
   after: number;
+  /** The page's first row, above every item (the iPhone's Community: Open hits, OPEN_HITS_FIRST). With it gone, the first item leads again. */
+  first?: boolean;
   node: React.ReactNode;
 }
 
@@ -2602,6 +2604,10 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   // (And the order each was seated in, so one put away after it was seen keeps its room: placeExtras' `ghost`.)
   const extraRank = useRef(new Map<string, number>());
   const oneBetween = spaced && rollup && !everything;
+  // The page's first rows (a slot's `first`): drawn once, they stay; one that comes while the reader is further down waits
+  // for the next pull, so nothing above their thumb moves.
+  const firstDrawn = useRef(new Set<string>());
+  const scrolledPast = useRef(false);
   const data = useMemo<InPageRow[]>(() => {
     if (oneBetween) {
       // Kept: every page row as last drawn down to the lowest row seen, and the one after it (half on screen at the foot).
@@ -2616,6 +2622,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
           if (item.kind === 'feed') above = item.row.kind === 'gap' ? item.row.parts[item.row.parts.length - 1].key : item.key;
           continue;
         }
+        // (Nothing above a page's first row, so it is never kept under another.)
         if (above && !pinned.current.has(item.key)) pinned.current.set(item.key, above);
       }
       // The follow block in its own spot (useGalleryFeed's startAt: 4B's, the rows as drawn), its place taken; the page's
@@ -2629,7 +2636,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         extras.push({ key: startRow.key, target: 1, tail: true, under: i < rows.length ? rows[i].key : null, rank: -1 });
         extraItems.set(startRow.key, feedItem(startRow));
       }
-      [...slots].sort((a, b) => a.after - b.after).forEach((slot, i) => {
+      slots.filter((slot) => !slot.first).sort((a, b) => a.after - b.after).forEach((slot, i) => {
         const key = `slot:${slot.key}`;
         extras.push({ key, target: 1 + SPACE_EVERY * (i + 1), tail: postsIn, rank: slot.after });
         extraItems.set(key, { key, kind: 'slot', node: slot.node });
@@ -2644,6 +2651,11 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       const places = placeExtras(rows.map((r) => ({ key: r.key, photo: r.kind === 'post', parts: r.kind === 'gap' ? r.parts.map((x) => x.key) : undefined })), head, extras, pinned.current, listEnded);
       const out: InPageRow[] = [];
       const draw = (key: string) => { const item = extraItems.get(key); if (item) out.push(item); };
+      for (const slot of slots) {
+        if (!slot.first || (scrolledPast.current && !firstDrawn.current.has(slot.key))) continue;
+        firstDrawn.current.add(slot.key);
+        out.push({ key: `slot:${slot.key}`, kind: 'slot', node: slot.node });
+      }
       rows.forEach((row, i) => {
         out.push(feedItem(row));
         (places.after.get(i) ?? []).forEach(draw);
@@ -2693,6 +2705,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const reopen = useCallback(() => {
     placed.current.clear();
     pinned.current.clear();
+    scrolledPast.current = false;
     itemsSeen.current = new Set();
     setPlacing((x) => x + 1);
     reopenFeed();
@@ -2718,6 +2731,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<InPageRow>[] }) => {
     // (7 'one': every row of the list on screen, the page's own too, so what the reader has seen keeps its place.)
     for (const t of viewableItems) if (t.isViewable && t.item) itemsSeen.current.add(t.item.key);
+    if (viewableItems.length) scrolledPast.current = viewableItems.every((t) => (t.index ?? 0) > 0);
     onScreenNow(viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : [])));
   }).current;
   // On an iPhone, a second pair beside it: the rows mostly on screen a moment, for the clip card that plays by itself
