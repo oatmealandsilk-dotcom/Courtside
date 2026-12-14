@@ -137,7 +137,7 @@ export default function FindGroups() {
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,
     confirmLabel: 'Cancel request',
-    onConfirm: () => { void actions.leaveFeedGroup(g.id).catch(() => undefined); },
+    onConfirm: () => { void actions.leaveFeedGroup(g.id).catch((e) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' })); },
   });
 
   // The Start a group sheet takes this one's place.
