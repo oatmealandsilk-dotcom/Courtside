@@ -10,6 +10,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { ClipStill, useStill } from './ClipStill';
+import { even, evenWeb } from './even';
 import type { QuestionItem } from './model';
 import { useLine } from './useCoaching';
 import { cutToLines, MORE, widthOf } from './words';
@@ -46,7 +47,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
       style={({ pressed }) => [styles.row, !first && styles.line, pressed && styles.pressed]}
     >
       <View style={styles.words}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title} numberOfLines={3}>{item.title}</Text>
+        <Text {...even} maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, evenWeb]} numberOfLines={3}>{item.title}</Text>
         <View style={styles.answer}>
           <View aria-hidden style={styles.face}><Avatar name={item.face.name} seed={item.face.seed} uri={item.face.uri} size={FACE} /></View>
           <View style={styles.said}>

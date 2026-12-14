@@ -9,6 +9,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { ClipStill, useStill } from '../ClipStill';
+import { even, evenWeb } from '../even';
 import type { AnsweredYou } from '../model';
 import { useLine } from '../useCoaching';
 import { cutToLines } from '../words';
@@ -38,7 +39,7 @@ export function Answered({ first, answer }: { first: string; answer: AnsweredYou
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{ago}</Text>
             </View>
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.question]} numberOfLines={3}>{answer.question.title}</Text>
+          <Text {...even} maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.question, evenWeb]} numberOfLines={3}>{answer.question.title}</Text>
         </View>
         {clip ? <ClipStill clip={clip} /> : null}
       </View>

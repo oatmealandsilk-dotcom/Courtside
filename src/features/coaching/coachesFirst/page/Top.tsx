@@ -10,6 +10,7 @@ import { useMyId } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { even, evenWeb } from '../even';
 import { coachFacts, ownWords } from '../model';
 import { useLine } from '../useCoaching';
 import { teachesLine } from '../words';
@@ -40,8 +41,8 @@ export function Top({ coach, user }: { coach: Coach; user: User }) {
         </View>
       </View>
       <View style={styles.about}>
-        {teaches ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.teaches}>{teaches}</Text> : null}
-        {words ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.body}>{words}</Text> : null}
+        {teaches ? <Text {...even} maxFontSizeMultiplier={TextScale.CARD} style={[styles.teaches, evenWeb]}>{teaches}</Text> : null}
+        {words ? <Text {...even} maxFontSizeMultiplier={TextScale.BODY} style={[styles.body, evenWeb]}>{words}</Text> : null}
         {seal ? (
           <View style={styles.seal}>
             {coach.verified ? <Ionicons name="shield-checkmark" size={14} color={colors.brand} style={styles.shield} /> : null}
