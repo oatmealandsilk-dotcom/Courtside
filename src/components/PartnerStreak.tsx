@@ -214,9 +214,12 @@ export function PartnerStreakCard({ userId, name }: { userId: ID; name: string }
  * In your Tennis profile (Activity): every streak you have going, longest
  * first, each opening that player's profile. Nothing while you have none.
  */
-export function PartnerStreaksBox({ gap = 0 }: {
+export function PartnerStreaksBox({ gap = 0, head, wrap }: {
   /** The page's own gap between sections: the box carries it inside its fold, so while closed it takes no room at all. */
   gap?: number;
+  /** On Your sessions (Dec 14, monthLook): that page's own heading and card round the same rows. */
+  head?: React.ReactNode;
+  wrap?: (rows: React.ReactNode) => React.ReactNode;
 } = {}) {
   const streaks = usePartnerStreaks();
   const { users } = useApp();
@@ -228,10 +231,12 @@ export function PartnerStreaksBox({ gap = 0 }: {
       {rows.length ? (
         <View style={{ paddingTop: gap }}>
           {/* No count circle beside the heading (Oct 25, "D all for less ai", item 10). */}
-          <SectionHead title="Partner streaks" count={rows.length > 1 && !LESS_AI_ROUND2 ? rows.length : undefined} />
-          <Box>
-            {rows.map((p, i) => <StreakRow key={p.userId} p={p} first={i === 0} />)}
-          </Box>
+          {head ?? <SectionHead title="Partner streaks" count={rows.length > 1 && !LESS_AI_ROUND2 ? rows.length : undefined} />}
+          {wrap ? wrap(rows.map((p, i) => <StreakRow key={p.userId} p={p} first={i === 0} />)) : (
+            <Box>
+              {rows.map((p, i) => <StreakRow key={p.userId} p={p} first={i === 0} />)}
+            </Box>
+          )}
         </View>
       ) : null}
     </Collapse>

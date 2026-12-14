@@ -13,6 +13,7 @@
     "smoke": "node scripts/smoke.mjs",
     "rank-check": "node scripts/rank-check.mjs",
     "where-check": "node scripts/where-check.mjs",
+    "month-check": "node scripts/month-check.mjs",
     "update": "node scripts/publish-update.mjs",
     "postinstall": "patch-package"
   },

@@ -150,7 +150,8 @@ function ToComposer({ activity, hit }: { activity: string; hit?: string }) {
  */
 function LogSession() {
   const styles = useThemedStyles(styleDefinitions);
-  const { activity, hit, edit, focus, hand } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string }>();
+  // `day`: the day it was played, already chosen (an empty day on the Tennis profile's calendar).
+  const { activity, hit, edit, focus, hand, day: onDay } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string; day?: string }>();
   const { actions, detectedActivities, remoteLoaded, ready, hitRequests, currentUserId, users, posts, stories, sessions, sessionTags, sessionTagsReady, manualStatsReady } = useApp();
   // The box you type in stays above a phone's keyboard, and so do the names listed under it.
   const { scroller, onScroll, reveal } = useKeyboardReveal();
@@ -228,7 +229,8 @@ function LogSession() {
   // The day it was played (Oct 6: any of the last four weeks, not just today or yesterday). From a hit, the hit's day; never one still to come.
   const [playedOn, setPlayedOn] = useState(() => {
     const today = localDay(new Date());
-    return fromHit?.day && fromHit.day < today ? fromHit.day : today;
+    const from = fromHit?.day ?? (/^\d{4}-\d\d-\d\d$/.test(onDay ?? '') ? onDay : undefined);
+    return from && from < today ? from : today;
   });
   // Calories and average heart rate typed in (Oct 8): folded away until asked for, never on a tracker's session.
   const [statsOpen, setStatsOpen] = useState(false);
