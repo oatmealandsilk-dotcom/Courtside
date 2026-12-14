@@ -1260,7 +1260,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
           <View ref={railRef} onLayout={() => placeRef.current(false)} style={[styles.rail, roomy && styles.railDesktop]}>
             {TOOLS.map(({ key, label, icon }) => (
               <Pressable key={key} ref={(node) => { wordRefs.current[key] = node; }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tool === key }} onPress={() => switchTool(key)} style={pressable(styles.word)}>
-                <Ionicons name={tool === key ? (icon.replace('-outline', '') as keyof typeof Ionicons.glyphMap) : icon} size={22} color={tool === key ? colors.brand : 'rgba(255,255,255,0.62)'} />
+                <Ionicons name={tool === key ? (icon.replace('-outline', '') as keyof typeof Ionicons.glyphMap) : icon} size={22} color={tool === key ? colors.onMedia : 'rgba(255,255,255,0.62)'} />
                 <Text style={[styles.wordText, tool === key && styles.wordTextOn]}>{label}</Text>
               </Pressable>
             ))}
@@ -1328,8 +1328,8 @@ const styleDefinitions = StyleSheet.create({
   words: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   word: { minWidth: 52, height: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
   wordText: { ...typography.caption, letterSpacing: 0.2, color: 'rgba(255,255,255,0.62)' },
-  wordTextOn: { color: colors.brand },
-  wordLine: { position: 'absolute', bottom: 6, width: 20, height: 2, borderRadius: 1, backgroundColor: colors.brand },
+  wordTextOn: { color: colors.onMedia },
+  wordLine: { position: 'absolute', bottom: 6, width: 20, height: 2, borderRadius: 1, backgroundColor: colors.onMedia },
   action: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   actionText: { ...typography.smallStrong, color: 'white' },
   speedRow: { height: STRIP_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
@@ -1349,10 +1349,10 @@ const styleDefinitions = StyleSheet.create({
   levelText: { ...typography.smallStrong, color: 'white', minWidth: 44, textAlign: 'right', fontVariant: ['tabular-nums'] },
   readoutRow: { height: 24, marginTop: spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   readout: { ...typography.small, color: 'rgba(255,255,255,0.7)', fontVariant: ['tabular-nums'] },
-  readoutStrong: { ...typography.smallStrong, color: colors.brand, fontVariant: ['tabular-nums'] },
+  readoutStrong: { ...typography.smallStrong, color: colors.onMedia, fontVariant: ['tabular-nums'] },
   rail: { height: 56, marginTop: spacing.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   railDesktop: { justifyContent: 'center', gap: spacing.xxl },
-  railLine: { position: 'absolute', left: 0, bottom: 0, width: 20, height: 2, borderRadius: 1, backgroundColor: colors.brand },
+  railLine: { position: 'absolute', left: 0, bottom: 0, width: 20, height: 2, borderRadius: 1, backgroundColor: colors.onMedia },
   // White like everything else on the stage: the theme's red does not read on black.
   error: { ...typography.caption, color: 'white', letterSpacing: 0, marginTop: spacing.sm },
 });
