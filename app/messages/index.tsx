@@ -227,7 +227,9 @@ function InboxBody() {
   };
 
   const emptyCopy =
-    section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
+    // A search that matches no chat says so, in any section: you may well have chats (New message's own words).
+    search.trim() ? { title: 'No chats found', body: 'Try their name or username.' }
+    : section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
     : section === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
     : section === 'clients' ? { title: 'No clients yet', body: 'Players who message you about coaching land here.' }
     : { title: 'No messages yet', body: 'Find a player in Community and start a conversation.' };
