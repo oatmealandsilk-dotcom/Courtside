@@ -64,8 +64,8 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
  *
  * - 'photo': your post's photo (or clip's cover, or one you choose) edge to
  *   edge, the card small over its lower left, clear of Instagram's buttons;
- * - 'story': the same photo with no card on it: the post's title, the numbers
- *   and the heart rate zones straight on it (FullPhotoStory.tsx);
+ * - 'story': the same photo with no card on it: the post's title, the
+ *   score or the time big, and the heart rate zones as a thin bar, straight on it (FullPhotoStory.tsx);
  * - 'card':  the card itself filling the story;
  * - 'sticker': the card alone on a see-through ground, to lay over a story
  *   of your own;
@@ -105,7 +105,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   const height = Math.round((width * 16) / 9);
   const common = { session: story.session, author: story.author, eyebrow: story.eyebrow, place: story.place, hidden, brand: true, play: false, picture: true } as const;
 
-  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={photo} hidden={hidden} onPhotoLoad={onPhotoLoad} />;
+  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={photo} onPhotoLoad={onPhotoLoad} />;
 
   if (design === 'card') {
     return (
