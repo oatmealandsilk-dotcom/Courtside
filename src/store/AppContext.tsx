@@ -2237,6 +2237,13 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
     const ours = data.userState && settingsBase ? withServerSettings(prev, settingsBase, data.userState) : null;
     // Someone blocked here whose block the server had not heard of: its answer may still follow them, or have them following you.
     const blockedHere = new Set(ours && data.userState ? ours.blockedIds.filter((id) => !data.userState!.blockedIds.includes(id)) : []);
+    // A load knows your saves only among the posts it brings (the newest page). For those its word stands; older ones you
+    // saved stay saved, as Saved itself found them (it is asked again in full the next time it opens, loadSavedPosts).
+    const pageSaves = new Set(data.savedPostIds);
+    const savedPostIds = fromSnapshot || prev.currentUserId !== me ? data.savedPostIds : [
+      ...data.savedPostIds.filter((id) => !prev.saved.postIds.includes(id)),
+      ...prev.saved.postIds.filter((id) => pageSaves.has(id) || !remotePosts.has(id)),
+    ];
     const merged: AppState = {
       ...prev,
       users,
@@ -2318,7 +2325,7 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       remoteLoaded: fromSnapshot ? prev.remoteLoaded : true,
       snapshotShown: fromSnapshot ? true : prev.snapshotShown,
       ready: true,
-      saved: { ...prev.saved, postIds: data.savedPostIds, questionIds: ours ? ours.saved.questionIds : data.userState ? data.userState.savedQuestionIds : prev.saved.questionIds },
+      saved: { ...prev.saved, postIds: savedPostIds, questionIds: ours ? ours.saved.questionIds : data.userState ? data.userState.savedQuestionIds : prev.saved.questionIds },
       currentUserId: me,
       // Finished the quiz on any device, or (older accounts) set a goal in it.
       onboardingComplete: prev.onboardingComplete || !!self?.profile.onboardedAt || (self?.profile.goals.length ?? 0) > 0,
@@ -2397,7 +2404,14 @@ function addPosts(prev: AppState, got: { posts: Post[]; comments: Comment[] }): 
   const haveComment = new Set(prev.comments.map((c) => c.id));
   const freshComments = got.comments.filter((c) => !haveComment.has(c.id));
   if (!fresh.length && !freshComments.length) return prev;
-  return { ...prev, posts: [...prev.posts, ...fresh], comments: [...prev.comments, ...freshComments] };
+  // Each post says who saved it: one of yours shows its bookmark filled wherever it came from (the feed further down, a
+  // player's page, search), and a tap takes the save off rather than saving it twice.
+  const me = prev.currentUserId;
+  const mine = me ? fresh.filter((p) => p.savedBy?.includes(me) && !prev.saved.postIds.includes(p.id)).map((p) => p.id) : [];
+  return {
+    ...prev, posts: [...prev.posts, ...fresh], comments: [...prev.comments, ...freshComments],
+    ...(mine.length ? { saved: { ...prev.saved, postIds: [...prev.saved.postIds, ...mine] } } : {}),
+  };
 }
 
 /**
@@ -3417,6 +3431,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const mine = began.state.currentUserId === me || copyUp.current?.currentUserId === me;
       const since: SinceLoad | null = mine ? { held, touched: doing.current.touched(held.at), drafts: new Map(draftChats.current) } : null;
       setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null, since));
+      // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
+      loadedSaved.current = null;
       // Your settings row came down (or there is none): what is on screen may be saved from now on,
       // and whatever here the server does not have yet is sent.
       if (!data.userStateFailed) landSettings(me, data.userState, settingsBase, new Set([...data.questions, ...stateRef.current.questions].map((q) => q.id)));
@@ -3676,7 +3692,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Someone else signed in: what the last one had on its way, and the chats begun here that were theirs, are not this one's.
   useEffect(() => {
     if (!state.currentUserId) return;
-    if (doingFor.current && doingFor.current !== state.currentUserId) { doing.current.clear(); draftChats.current.clear(); startingChats.current.clear(); }
+    if (doingFor.current && doingFor.current !== state.currentUserId) {
+      doing.current.clear(); draftChats.current.clear(); startingChats.current.clear();
+      // Nor were their players' posts, saves and searches asked for as this one.
+      for (const key of [...loadedProfiles.current.keys()]) if (!key.startsWith(`${state.currentUserId}:`)) loadedProfiles.current.delete(key);
+      if (loadedSaved.current?.me !== state.currentUserId) loadedSaved.current = null;
+      searchedTerms.current.clear();
+    }
     doingFor.current = state.currentUserId;
   }, [state.currentUserId]);
   // A new account: nothing said about anyone yet.
@@ -7283,9 +7305,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const key = term.trim().toLowerCase().replace(/\s+/g, ' ');
     if (key.length < 2 || searchedTerms.current.has(key)) return;
     searchedTerms.current.add(key);
-    const got = live(stateRef.current.currentUserId) ? await remote.searchPosts(key).catch(() => null) : await apiSearchPosts(key);
+    const me = stateRef.current.currentUserId;
+    const got = live(me) ? await remote.searchPosts(key).catch(() => null) : await apiSearchPosts(key);
     // A failed ask may be asked again on the next keystroke.
     if (!got) { searchedTerms.current.delete(key); return; }
+    // Asked as another account: not this one's to see.
+    if (stateRef.current.currentUserId !== me) return;
     setState((prev) => addPosts(prev, got));
   }, []);
   /** Opening Saved: everything bookmarked, however far back, not only what the feed holds. */
@@ -7293,12 +7318,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !live(me)) return Promise.resolve(!isSupabaseConfigured);
     if (loadedSaved.current?.me === me) return loadedSaved.current.ask;
+    const began = Date.now();
     const ask = (async () => {
       const got = await remote.fetchSavedPosts(me).catch(() => null);
       if (!got || stateRef.current.currentUserId !== me) return false;
+      // Every save you have: one taken off on another phone goes here too. What you saved or took off since it was asked
+      // stays as you left it, and an answer that stopped part way only adds.
+      const since = doing.current.touched(began);
       setState((prev) => {
         const next = addPosts(prev, got);
-        const ids = [...got.ids, ...prev.saved.postIds.filter((id) => !got.ids.includes(id))];
+        const here = new Set(prev.saved.postIds);
+        const theirs = new Set(got.ids);
+        const ids = [
+          ...prev.saved.postIds.filter((id) => !theirs.has(id) && (got.partial || since.has(`save:${id}`))),
+          ...got.ids.filter((id) => here.has(id) || !since.has(`save:${id}`)),
+        ];
         return { ...next, saved: { ...next.saved, postIds: ids } };
       });
       return !got.partial;
