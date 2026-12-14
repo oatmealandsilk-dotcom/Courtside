@@ -197,9 +197,9 @@ export function monthsBack(things: Map<string, DayThings>, today: string): Month
 
 /* ---------------------------------- posts ---------------------------------- */
 
-/** The picture a post shows small: the first photo, or a clip's cover. */
+/** The picture a post shows small: the first photo, or a clip's cover. One put away in your archive, or taken down, shows none (it still counts as posted). */
 export const pictureOf = (p: Post): string | undefined =>
-  (p.kind === 'clip' || p.videoUrl ? p.thumbnailUrl : p.imageUrls?.[0] ?? p.imageUrl ?? p.thumbnailUrl) || undefined;
+  (p.archived || p.removed ? undefined : p.kind === 'clip' || p.videoUrl ? p.thumbnailUrl : p.imageUrls?.[0] ?? p.imageUrl ?? p.thumbnailUrl) || undefined;
 
 export interface SessionPosts { post?: Post; auto?: Post }
 
