@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
@@ -895,9 +895,14 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   setReadReceiptsEnabled: (enabled: boolean) => void;
   /** With Supabase: email and password. Without it: the demo handle. */
   signIn: (identity: string, password?: string) => Promise<void>;
-  /** Creates the account. Resolves 'confirm' when the project wants the email verified first. */
+  /**
+   * Creates the account. Resolves 'confirm' when the project wants the email
+   * verified first, and 'taken' when this email may already have an account:
+   * nothing was made and no email is coming, so the page stays where it is and
+   * offers Log in. ('taken' starts coming with plan item 1.22.)
+   */
   /** With the sign-up form's birthday, which is saved as the account is made. */
-  signUp: (email: string, password: string, name: string, handle: string, birthDate?: string) => Promise<'session' | 'confirm'>;
+  signUp: (email: string, password: string, name: string, handle: string, birthDate?: string) => Promise<'session' | 'confirm' | 'taken'>;
   /** Resolves once the account is loaded, or false if the person backed out. */
   signInWithGoogle: () => Promise<boolean>;
   signInWithApple: () => Promise<boolean>;
@@ -909,7 +914,12 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    */
   signOut: (options?: { keepLogin?: boolean }) => void;
   /* Account centre */
-  accountInfo: () => Promise<{ email: string; providers: string[]; createdAt: string; lastSignInAt: string | null; emailConfirmed: boolean } | null>;
+  /**
+   * The signed-in account. `onSaved` hears it first from the login saved on this phone, with no trip to the
+   * server (also offline); the server's own answer follows as what this resolves with. Throws when the server
+   * could not say: keep what `onSaved` gave. Null in the demo, where `onSaved` is never called.
+   */
+  accountInfo: (onSaved?: (saved: AccountInfo) => void) => Promise<AccountInfo | null>;
   changePassword: (password: string) => Promise<void>;
   /** Agree to the current terms, for an account that has not yet (a Google sign-up, or one made before). */
   acceptTerms: () => Promise<void>;
@@ -1097,6 +1107,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    */
   addPost: (input: NewPostInput, options?: { quiet?: boolean }) => ID;
   /**
+   * "Try again" on a post that failed on its way up: the same post under the same id, so it can never go up twice.
+   * Nothing happens for an id with no failed post kept (today none is: plan item 1.6 keeps them, and says which can be tried).
+   */
+  retryPost: (postId: ID) => void;
+  /**
    * One of your posts still going up from this phone (its photo or clip on
    * the way): in nobody's list until it lands, but the Share session screen
    * that opens straight after posting draws it from here meanwhile.
@@ -1252,6 +1267,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   askCoach: (input: NewCoachQuestionInput) => ID;
   /** Resolves 'blocked' when its words were refused (migration 117), as addComment does, and 'failed' when it did not save for any other reason; either way it comes off the question. */
   replyToCoachQuestion: (questionId: ID, body: string) => Promise<'blocked' | 'failed' | undefined>;
+  /** One coach question and its replies, read again as its page opens. Says nothing about how it went: what is here stays when it could not. */
+  loadCoachQuestion: (questionId: ID) => Promise<void>;
   toggleReplyHelpful: (replyId: ID) => void;
   /** The asker deletes their question, and the coaches' answers with it. Puts it back with a toast if the server refuses. */
   deleteCoachQuestion: (questionId: ID) => void;
@@ -1319,15 +1336,20 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * not be the last: messages you deleted for yourself are left out of it.
    */
   loadOlderMessages: (conversationId: ID) => Promise<{ added: number; more: boolean | null }>;
-  /** One chat fetched fresh as it opens, so it never shows an old copy for long. */
-  syncConversation: (conversationId: ID) => Promise<void>;
+  /**
+   * One chat fetched fresh as it opens, so it never shows an old copy for long. Resolves 'ok' when it is here,
+   * 'gone' when it is not there for you (the only answer that means "not found"), and null when it could not be
+   * asked: no connection, or nobody signed in yet (ask again once currentUserId is there).
+   */
+  syncConversation: (conversationId: ID) => Promise<'ok' | 'gone' | null>;
   /** "Typing…" in a chat: `ping` while you type; `onTyping` hears the others. No-op in the demo. */
   watchTyping: (conversationId: ID, onTyping: (userId: ID, stopped?: boolean) => void) => { ping: () => void; stop: () => void; off: () => void };
   watchInboxTyping: (onTyping: (conversationId: ID, userId: ID, stopped?: boolean) => void) => () => void;
   /**
    * Every reply in a thread, loaded when it is opened. With `applyAfter` (the thread page, with taps that answer sooner),
    * they are asked for at once and put in once it settles (the page has landed), so the app's redraw for them never
-   * lands in the page's slide.
+   * lands in the page's slide. Will throw on a connection error (plan item H, 1.11), so every caller catches:
+   * after it resolves, a thread the app still does not hold is really gone.
    */
   loadThread: (questionId: ID, applyAfter?: Promise<unknown>) => Promise<void>;
   /** Asks which thread is the Question of the week (and brings the thread in when the app does not have it). */
@@ -1352,18 +1374,30 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadThreads: (topic: QuestionTopic | 'all', older: boolean) => Promise<boolean | null>;
   /** The next page of older feed posts. Resolves with the ones that were added. */
   loadMorePosts: () => Promise<Post[]>;
-  /** One player's own posts, loaded when their profile is opened. */
-  loadPostsOf: (userId: ID) => Promise<void>;
+  /**
+   * One player's own posts, loaded when their profile is opened: once, and a second call meanwhile waits for the
+   * same ask. Resolves true when they are all here (the demo always is), false when they, or some of them, could
+   * not be read or nobody is signed in yet; asking again then really asks again.
+   */
+  loadPostsOf: (userId: ID) => Promise<boolean>;
+  /**
+   * People the app may not hold yet (someone who joined since it opened), brought into `users`. 'found' when any
+   * of them is here now, 'none' when the server answered and has none of them, 'failed' when it could not be asked.
+   */
+  loadPeople: (ids: ID[]) => Promise<'found' | 'none' | 'failed'>;
   /** Search reaching past what is loaded: posts matching the words, fetched and kept. Each term is asked once per session. */
   searchPosts: (term: string) => Promise<void>;
-  /** Brings one post into memory (a page opened from a link). Resolves true when it exists. */
+  /**
+   * Brings one post into memory (a page opened from a link). Resolves true when it exists, false only when it is
+   * really gone: it will throw on a connection error (plan item H, 1.11; until then that is false too), so every caller catches.
+   */
   loadPost: (postId: ID) => Promise<boolean>;
-  /** Everything bookmarked, loaded when Saved is opened. */
-  loadSavedPosts: () => Promise<void>;
+  /** Everything bookmarked, loaded when Saved is opened. Resolves true when it is all here, false when it, or some of it, could not be read (see loadPostsOf). */
+  loadSavedPosts: () => Promise<boolean>;
   /** Whether a chat is with someone you are blocked with, either way. */
   isChatBlocked: (conversationId: ID) => Promise<boolean>;
-  /** Someone's followers and following, loaded when their list is opened. */
-  loadFollowsOf: (userId: ID) => Promise<void>;
+  /** Someone's followers and following, loaded when their list is opened. Resolves false when they could not be read or nobody is signed in yet. */
+  loadFollowsOf: (userId: ID) => Promise<boolean>;
   /** Admins only: every report, the reported post or hit, and a decision on one. Null when they could not be loaded. */
   loadReports: () => Promise<AdminReport[] | null>;
   /** Admins only: how many reports are open, counted by the database (no rows fetched), for Settings' Reports row. Null when it could not say. */
@@ -2707,14 +2741,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * everyone left) goes, with a note saying so: that is how a removed person
    * finds out. `open`: the chat is on screen, so nothing in it counts as unread.
    */
-  const refreshChat = useCallback(async (conversationId: ID, open = false) => {
+  const refreshChat = useCallback(async (conversationId: ID, open = false): Promise<'ok' | 'gone' | null> => {
     const me = stateRef.current.currentUserId;
-    if (!me || !live(me, conversationId)) return;
+    if (!me) return null;
+    // Nothing to ask (the demo): it is here or it is not.
+    if (!live(me, conversationId)) return stateRef.current.conversations.some((c) => c.id === conversationId) ? 'ok' : 'gone';
     const got = await remote.fetchConversationState(me, conversationId).catch(() => null);
-    if (!got || stateRef.current.currentUserId !== me) return;
+    if (!got || stateRef.current.currentUserId !== me) return null;
     if (got === 'gone') {
       const had = stateRef.current.conversations.find((c) => c.id === conversationId);
-      if (!had || !isGroupChat(had)) return;
+      if (!had || !isGroupChat(had)) return 'gone';
       removedChats.current.set(conversationId, { me, chat: { conversation: had, messages: stateRef.current.messages.filter((m) => m.conversationId === conversationId) } });
       setState((prev) => ({
         ...prev,
@@ -2722,10 +2758,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         messages: prev.messages.filter((m) => m.conversationId !== conversationId),
       }));
       showToast({ title: `You’re no longer in ${groupName(had, stateRef.current.users, me)}`, icon: 'people-outline' });
-      return;
+      return 'gone';
     }
     const kept = chatUnhidden(me, got);
     setState((prev) => applyFetchedChat(prev, kept, me, open ? conversationId : undefined));
+    return 'ok';
   }, []);
   // The newest message time the server itself gave, from the first load, the
   // live updates and catch-ups (everything up to it is here), for catching up
@@ -3724,6 +3761,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const invitedBy = await peekReferrer().catch(() => null);
     const session = await remoteAuth.signUp(email, password, name, handle, birthDate, invitedBy);
     if (!session) return 'confirm' as const;
+    if (session === 'taken') return 'taken' as const;
     // The birthday typed on the sign-up form is kept before the account
     // opens, so it is never asked for a second time.
     if (birthDate) {
@@ -3765,7 +3803,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   }, [loadRemote]);
 
-  const accountInfo = useCallback(async () => (isSupabaseConfigured ? remoteAuth.account() : null), []);
+  const accountInfo = useCallback(async (onSaved?: (saved: AccountInfo) => void) => (isSupabaseConfigured ? remoteAuth.account(onSaved) : null), []);
   const changePassword = useCallback((password: string) => remoteAuth.updatePassword(password), []);
   const acceptTerms = useCallback(async () => {
     await remoteAuth.acceptTerms();
@@ -5296,6 +5334,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const outgoing = useRef(new Map<ID, Post>());
   const outgoingPost = useCallback((postId: ID): Post | undefined => outgoing.current.get(postId), []);
 
+  /** Plan item 1.6 keeps a failed post and sends it again here. Until then none is kept, so there is nothing to send. */
+  const retryPost = useCallback((_postId: ID) => undefined, []);
   const addPost = useCallback(
     (input: NewPostInput, options?: { quiet?: boolean }): ID => {
       const me = requireUser();
@@ -6361,6 +6401,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [requireUser],
   );
 
+  /** Plan item 1.21 asks the server here. Until then what the opening load brought stands. */
+  const loadCoachQuestion = useCallback(async (_questionId: ID) => undefined, []);
   const replyToCoachQuestion = useCallback(
     (questionId: ID, body: string, parentAnswerId?: ID): Promise<'blocked' | 'failed' | undefined> => {
       const me = requireUser();
@@ -6574,8 +6616,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const seenThisSession = useRef<Set<string>>(new Set());
   // Follows fetched on demand join the ones already here, once each.
-  const mergeFollowEdges = useCallback((edges: { followerId: ID; followingId: ID }[]) => {
-    if (!edges.length) return;
+  const mergeFollowEdges = useCallback((edges: { followerId: ID; followingId: ID }[] | null) => {
+    if (!edges?.length) return;
     setState((prev) => {
       const key = (e: { followerId: ID; followingId: ID }) => `${e.followerId}>${e.followingId}`;
       const have = new Set(prev.followEdges.map(key));
@@ -6585,9 +6627,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   // One page of posts at a time (the one on its way, if any), and one ask per profile per session.
   const loadingMore = useRef<Promise<Post[]> | null>(null);
-  const loadedProfiles = useRef(new Set<ID>());
+  // Each ask is kept under the account that made it, and dropped when it fails, so the next one really asks.
+  // (Plan item 1.3 also clears them on every change of account: coming back to the first one empties its saved list but not its ask.)
+  const loadedProfiles = useRef(new Map<string, Promise<boolean>>());
   const searchedTerms = useRef(new Set<string>());
-  const loadedSaved = useRef(false);
+  const loadedSaved = useRef<{ me: ID; ask: Promise<boolean> } | null>(null);
   // Reports, for admins. The database decides who may read and act on them.
   const loadReports = useCallback(async (): Promise<AdminReport[] | null> => (live(stateRef.current.currentUserId) ? remote.fetchReports().catch(() => null) : []), []);
   const countOpenReports = useCallback(async (): Promise<number | null> => (live(stateRef.current.currentUserId) ? remote.countOpenReports().catch(() => null) : 0), []);
@@ -6890,8 +6934,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   // Opening someone's followers or following: their follows come in then.
   const loadFollowsOf = useCallback(async (userId: ID) => {
-    if (!live(stateRef.current.currentUserId, userId)) return;
-    mergeFollowEdges(await remote.fetchFollowEdges([userId], true));
+    const me = stateRef.current.currentUserId;
+    // Nothing to ask (the demo holds them all); signed out of the live app, nobody was asked.
+    if (!live(me, userId)) return !isSupabaseConfigured || !!me;
+    const edges = await remote.fetchFollowEdges([userId], true).catch(() => null);
+    mergeFollowEdges(edges);
+    return !!edges;
   }, [mergeFollowEdges]);
   // Whether a chat is with someone you are blocked with (either way), so it cannot be written in.
   const isChatBlocked = useCallback(async (conversationId: ID) => {
@@ -7008,16 +7056,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => addPosts(prev, got));
     return true;
   }, []);
-  const loadPostsOf = useCallback(async (userId: ID) => {
-    if (!live(stateRef.current.currentUserId, userId) || loadedProfiles.current.has(userId)) return;
-    loadedProfiles.current.add(userId);
-    const got = await remote.fetchUserPosts(userId);
-    if (!got) return;
-    // Taps answering sooner (pressV2's TAP_FAST: admins first): written as background work. The answer lands as the
-    // player's page slides in, and the whole app's redraw for it went ahead of any tap meanwhile (Nov 4, owner:
-    // "Tapping on someone's profile ... takes way too long to respond").
-    const write = () => setState((prev) => addSessionNames(addPosts(prev, got), got.posts));
-    if (tapFastOn()) startTransition(write); else write();
+  const loadPostsOf = useCallback((userId: ID): Promise<boolean> => {
+    const me = stateRef.current.currentUserId;
+    // Nothing to ask (the demo holds them all); signed out of the live app, nobody was asked.
+    if (!live(me, userId)) return Promise.resolve(!isSupabaseConfigured || !!me);
+    const key = `${me}:${userId}`;
+    const asked = loadedProfiles.current.get(key);
+    if (asked) return asked;
+    const ask = (async () => {
+      const got = await remote.fetchUserPosts(userId).catch(() => null);
+      if (!got || stateRef.current.currentUserId !== me) return false;
+      // Taps answering sooner (pressV2's TAP_FAST: admins first): written as background work. The answer lands as the
+      // player's page slides in, and the whole app's redraw for it went ahead of any tap meanwhile (Nov 4, owner:
+      // "Tapping on someone's profile ... takes way too long to respond").
+      const write = () => setState((prev) => addSessionNames(addPosts(prev, got), got.posts));
+      if (tapFastOn()) startTransition(write); else write();
+      return !got.partial;
+    })();
+    loadedProfiles.current.set(key, ask);
+    void ask.then((ok) => { if (!ok) loadedProfiles.current.delete(key); });
+    return ask;
+  }, []);
+  /** Plan item 1.7 asks the server here (one request for all of them). Until then: whether they are already held, and never a guess about the rest. */
+  const loadPeople = useCallback(async (ids: ID[]): Promise<'found' | 'none' | 'failed'> => {
+    if (stateRef.current.users.some((u) => ids.includes(u.id))) return 'found';
+    return isSupabaseConfigured ? 'failed' : 'none';
   }, []);
   /**
    * Search looking past the posts the app happens to hold (the newest page,
@@ -7034,17 +7097,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => addPosts(prev, got));
   }, []);
   /** Opening Saved: everything bookmarked, however far back, not only what the feed holds. */
-  const loadSavedPosts = useCallback(async () => {
+  const loadSavedPosts = useCallback((): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
-    if (!live(me) || loadedSaved.current) return;
-    loadedSaved.current = true;
-    const got = await remote.fetchSavedPosts(me!);
-    if (!got) return;
-    setState((prev) => {
-      const next = addPosts(prev, got);
-      const ids = [...got.ids, ...prev.saved.postIds.filter((id) => !got.ids.includes(id))];
-      return { ...next, saved: { ...next.saved, postIds: ids } };
-    });
+    if (!me || !live(me)) return Promise.resolve(!isSupabaseConfigured);
+    if (loadedSaved.current?.me === me) return loadedSaved.current.ask;
+    const ask = (async () => {
+      const got = await remote.fetchSavedPosts(me).catch(() => null);
+      if (!got || stateRef.current.currentUserId !== me) return false;
+      setState((prev) => {
+        const next = addPosts(prev, got);
+        const ids = [...got.ids, ...prev.saved.postIds.filter((id) => !got.ids.includes(id))];
+        return { ...next, saved: { ...next.saved, postIds: ids } };
+      });
+      return !got.partial;
+    })();
+    const mine = { me, ask };
+    loadedSaved.current = mine;
+    void ask.then((ok) => { if (!ok && loadedSaved.current === mine) loadedSaved.current = null; });
+    return ask;
   }, []);
   // Signed in, the first load already brought the threads (the newest 300): nothing more to page in.
   const loadThreads = useCallback(async (): Promise<boolean | null> => false, []);
@@ -10163,6 +10233,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateIdentity,
       toggleLike,
       addPost,
+      retryPost,
       outgoingPost,
       toggleArchivePost,
       togglePinPost,
@@ -10212,6 +10283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
+      loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
       deleteAnswer,
@@ -10237,6 +10309,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       canPinQuestion,
       loadMorePosts,
       loadPostsOf,
+      loadPeople,
       searchPosts,
       loadPost,
       loadSavedPosts,
@@ -10420,6 +10493,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateIdentity,
       toggleLike,
       addPost,
+      retryPost,
       outgoingPost,
       toggleArchivePost,
       togglePinPost,
@@ -10469,6 +10543,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
+      loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
       deleteAnswer,
@@ -10494,6 +10569,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       canPinQuestion,
       loadMorePosts,
       loadPostsOf,
+      loadPeople,
       searchPosts,
       loadPost,
       loadSavedPosts,
@@ -10789,7 +10865,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addGuest(got);
         return true;
       },
-      loadPostsOf: async () => undefined,
+      // What came with the page is all a guest may see: nothing more to ask for, so never "couldn't load".
+      loadPostsOf: async () => true, loadSavedPosts: async () => true, loadFollowsOf: async () => true,
+      loadPeople: async (ids: ID[]) => (!guestRef.current ? 'failed' : guestRef.current.users.some((u) => ids.includes(u.id)) ? 'found' : 'none'),
       recordView: () => undefined, noteFeedSignal: () => undefined, markStoryViewed: () => undefined,
       watchComments: () => () => undefined, catchUpNotifications: async () => undefined, markNotificationsRead: () => undefined,
       loadRecentSessionPosts: async () => false, loadMySessionPosts: async () => false,

@@ -14,7 +14,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session as AuthSession, type User as AuthUser } from '@supabase/supabase-js';
 import { ANDROID_OAUTH_KEY, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
@@ -2582,16 +2582,17 @@ export const remote = {
   /**
    * The follows around some people: whom they follow, and (with `andFollowers`)
    * who follows them. For a profile's follower list when it is opened, and for
-   * "mutual" counts in search (whom the people you follow follow).
+   * "mutual" counts in search (whom the people you follow follow). Null when
+   * they could not be read, never an empty list that looks like nobody.
    */
-  async fetchFollowEdges(userIds: ID[], andFollowers: boolean): Promise<{ followerId: ID; followingId: ID }[]> {
+  async fetchFollowEdges(userIds: ID[], andFollowers: boolean): Promise<{ followerId: ID; followingId: ID }[] | null> {
     const ids = userIds.filter((id) => UUID_RE.test(id)).slice(0, 150);
     if (!ids.length) return [];
     const db = need();
     const list = ids.join(',');
     const { data, error } = await allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id')
       .or(andFollowers ? `follower_id.in.(${list}),following_id.in.(${list})` : `follower_id.in.(${list})`).order('follower_id').order('following_id').range(from, to), 10000);
-    if (error) fail('follow lists')(error);
+    if (error) { fail('follow lists')(error); return null; }
     return data.map((e) => ({ followerId: e.follower_id, followingId: e.following_id }));
   },
 
@@ -3507,9 +3508,10 @@ export const remote = {
    * Everything one player has posted, newest first, plus the posts they were
    * tagged in — so their grid and their counts are whole however old the
    * posts are. Your own put-away posts come too (nobody else's do: the
-   * database does not hand them over).
+   * database does not hand them over). `partial`: some of the tagged ones
+   * could not be read.
    */
-  async fetchUserPosts(userId: ID): Promise<{ posts: Post[]; comments: Comment[] } | null> {
+  async fetchUserPosts(userId: ID): Promise<{ posts: Post[]; comments: Comment[]; partial: boolean } | null> {
     if (!UUID_RE.test(userId)) return null;
     const db = need();
     const [own, tagged, played, unlisted] = await Promise.all([
@@ -3539,16 +3541,17 @@ export const remote = {
     const entries = unlisted.error ? [] : sessionEntries(unlisted.data);
     // The posts not already here, a handful at a time (one long list of ids makes a web address the database refuses).
     const missing = [...new Set(entries.map((e) => e.postId))].filter((id) => !byId.has(id));
+    let partial = !!tagged.error || !!played.error;
     for (let at = 0; at < missing.length; at += 100) {
       const { data, error } = await db.from('posts').select(POST_SELECT).in('id', missing.slice(at, at + 100));
-      if (error) { fail('session-tagged posts')(error); break; }
+      if (error) { fail('session-tagged posts')(error); partial = true; break; }
       for (const row of (data ?? []) as FullPostRow[]) byId.set(row.id, row);
     }
     for (const { postId, entry } of entries) {
       const row = byId.get(postId);
       if (row) byId.set(postId, withSessionPlayer(row, entry));
     }
-    return toPostsHeld([...byId.values()]);
+    return { ...(await toPostsHeld([...byId.values()])), partial };
   },
   /**
    * Your own posts from the last two months that carry a session, put away
@@ -3583,24 +3586,25 @@ export const remote = {
   /**
    * The posts this player bookmarked, however far back they go, so nothing
    * quietly drops off the Saved page once the app holds more than it opened
-   * with.
+   * with. `partial`: some of them could not be read.
    */
-  async fetchSavedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; ids: ID[] } | null> {
+  async fetchSavedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; ids: ID[]; partial: boolean } | null> {
     const db = need();
     const saves = await allRows<{ post_id: string }>((from, to) => db.from('post_saves').select('post_id, created_at').eq('user_id', me).order('created_at', { ascending: false }).range(from, to), 3000);
     if (saves.error) { fail('saved posts')(saves.error); return null; }
     const ids = saves.data.map((row) => row.post_id);
     const rows: FullPostRow[] = [];
+    let partial = false;
     // Asked for in handfuls: one long list of ids makes a web address the
     // database refuses.
     for (let at = 0; at < ids.length; at += 100) {
       const { data, error } = await db.from('posts').select(POST_SELECT).in('id', ids.slice(at, at + 100));
-      if (error) { fail('saved posts')(error); break; }
+      if (error) { fail('saved posts')(error); partial = true; break; }
       rows.push(...((data ?? []) as FullPostRow[]));
     }
     // Newest save first, and one an admin removed is no longer saved for anyone.
     const live = new Set(rows.filter((row) => !row.removed_at).map((row) => row.id));
-    return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)) };
+    return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)), partial };
   },
 
   /** One thread by its id, for a link to one older than the first load brought. */
@@ -5690,13 +5694,29 @@ export async function finishAndroidGoogle(returnUrl: string) {
   }
 }
 
+/** The account as its login describes it: the email, the ways in, and when it was made. */
+export interface AccountInfo { email: string; providers: string[]; createdAt: string; lastSignInAt: string | null; emailConfirmed: boolean }
+const toAccountInfo = (user: AuthUser): AccountInfo => ({
+  email: user.email ?? '',
+  providers: (user.identities ?? []).map((i) => i.provider),
+  createdAt: user.created_at,
+  lastSignInAt: user.last_sign_in_at ?? null,
+  emailConfirmed: Boolean(user.email_confirmed_at),
+});
+
 export const auth = {
   async signIn(email: string, password: string) {
     const { data, error } = await need().auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw new Error(error.message);
     return data.session;
   },
-  async signUp(email: string, password: string, name: string, handle: string, birthDate?: string, invitedBy?: string | null) {
+  /**
+   * The new account's login; null when the email has to be confirmed first;
+   * 'taken' when this email may already have an account. 'taken' is not given
+   * yet (it still reads as null): plan item 1.22 turns it on, with the page's
+   * words for it (sign-in.tsx) already there.
+   */
+  async signUp(email: string, password: string, name: string, handle: string, birthDate?: string, invitedBy?: string | null): Promise<AuthSession | 'taken' | null> {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const { data, error } = await need().auth.signUp({
       email: email.trim(),
@@ -5882,17 +5902,20 @@ export const auth = {
       return null;
     }
   },
-  async account() {
+  /**
+   * The signed-in account. `onSaved` hears it first from the login saved on
+   * this phone (when there is one to read), before the server is asked; what
+   * this resolves with is the server's own answer, so it goes on top. Throws
+   * when the server could not say: what `onSaved` was given still stands.
+   */
+  async account(onSaved?: (saved: AccountInfo) => void): Promise<AccountInfo> {
+    if (onSaved) {
+      const saved = await need().auth.getSession().then((r) => r.data.session?.user, () => undefined);
+      if (saved) onSaved(toAccountInfo(saved));
+    }
     const { data, error } = await need().auth.getUser();
     if (error || !data.user) throw new Error(error?.message ?? 'Not logged in');
-    const providers = (data.user.identities ?? []).map((i) => i.provider);
-    return {
-      email: data.user.email ?? '',
-      providers,
-      createdAt: data.user.created_at,
-      lastSignInAt: data.user.last_sign_in_at ?? null,
-      emailConfirmed: Boolean(data.user.email_confirmed_at),
-    };
+    return toAccountInfo(data.user);
   },
   /** Sends the "set a new password" email. The link signs them in on the site, where the account page takes the new password. */
   async requestPasswordReset(email: string) {
