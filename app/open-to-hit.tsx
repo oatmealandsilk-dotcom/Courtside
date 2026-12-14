@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { DragSheet } from '@/components/DragSheet';
+import { openToHitNote } from '@/components/UpToday';
 import { ChipStrip, Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { onTeenMap } from '@/features/players/mapPrivacy';
 import { ageUnknown } from '@/features/players/age';
@@ -132,7 +133,7 @@ export default function OpenToHitSheet() {
       const leads = !(await appleWouldAsk());
       showToast({
         title: 'You’re open to hit',
-        body: mapWords('Friends see it on the map once you tap Up to hit.', 'Tap Up to hit so friends see you’re nearby.'),
+        body: mapWords('Friends see it on the map once you tap Up to hit.', openToHitNote(currentUser)),
         icon: 'navigate-outline',
         ...(leads ? { action: { label: 'Up to hit', onPress: checkIn.press } } : {}),
       });

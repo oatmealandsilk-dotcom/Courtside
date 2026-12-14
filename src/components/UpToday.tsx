@@ -14,6 +14,7 @@ import type { FillFace } from '@/features/cityBoard/fill';
 import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
+import { notKnownAdult } from '@/features/players/age';
 import { friendUp } from '@/features/players/friendUp';
 import { isOpenToHit, laterUntil, tillLabel } from '@/features/players/openToHit';
 import { isRoughSpot, type LatLng } from '@/features/players/positions';
@@ -57,6 +58,15 @@ const C_ITEM = 68;
 /** The small row under the map (belowMap, HOME_LOOK 'map-feed'): a touch smaller, so your face and five more sit in one row on the screen, none cut at its edge. */
 const B_FACE = 40;
 const B_ITEM = 64;
+
+/**
+ * The note after I'm free (here and the Open to hit sheet): who can see it. Players who share your profile's town see an
+ * adult's ring (useUpToday), so the town is the profile's, never where the phone is; a teen's is friends only.
+ */
+export function openToHitNote(me: Pick<User, 'ageGroup' | 'location'>): string {
+  const town = notKnownAdult(me) ? '' : (me.location ?? '').split(',')[0].trim();
+  return town ? `Players in ${town} can see it.` : 'Friends who follow you back can see it.';
+}
 
 /** Someone open to hit, near you: who, how far (not for a friend who only tapped Up to hit), when they were last there, and until when they are open. */
 interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; until?: string; /** Free today in your town (not a friend's check-in): their profile's town, never a spot or a distance. */ town?: string }
@@ -234,7 +244,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         const leads = !!onCheckIn && !(await appleWouldAsk());
         showToast({
           title: 'You’re open to hit',
-          body: mapWords('Friends see it on the map once you tap Up to hit.', 'Tap Up to hit so friends see you’re nearby.'),
+          body: mapWords('Friends see it on the map once you tap Up to hit.', openToHitNote(me)),
           icon: 'navigate-outline',
           ...(leads && onCheckIn ? { action: { label: 'Up to hit', onPress: onCheckIn } } : {}),
         });
