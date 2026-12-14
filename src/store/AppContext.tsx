@@ -4432,9 +4432,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   // Parts of your own profile that did not save, said once with one Try again: the words and the rating of one Save fail together.
-  const unsavedMine = useRef<{ me: ID; again: Map<'words' | 'profile', () => void>; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  const unsavedMine = useRef<{ me: ID; again: Map<'words' | 'profile', { send: () => void; drop?: () => void }>; timer: ReturnType<typeof setTimeout> | null } | null>(null);
   useEffect(() => () => { if (unsavedMine.current?.timer) clearTimeout(unsavedMine.current.timer); }, []);
-  const sayUnsaved = useCallback((me: ID, what: 'words' | 'profile', again: () => void) => {
+  const sayUnsaved = useCallback((me: ID, what: 'words' | 'profile', again: { send: () => void; drop?: () => void }) => {
     if (unsavedMine.current?.me !== me) unsavedMine.current = { me, again: new Map(), timer: null };
     const mine = unsavedMine.current;
     mine.again.set(what, again);
@@ -4444,9 +4444,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!mine.again.size || stateRef.current.currentUserId !== me) return;
       showToast({
         title: 'Couldn’t save your profile', body: 'Check your connection and try again.', icon: 'cloud-offline-outline',
-        action: { label: 'Try again', onPress: () => { const sends = [...mine.again.values()]; mine.again.clear(); if (stateRef.current.currentUserId === me) sends.forEach((send) => send()); } },
+        action: { label: 'Try again', onPress: () => { const all = [...mine.again.values()]; mine.again.clear(); if (stateRef.current.currentUserId === me) all.forEach((one) => one.send()); } },
         // Put away without it: what could not be saved is let go, not sent along with some later change.
-        onClosed: (how) => { if (how !== 'action' && how !== 'replaced') mine.again.clear(); },
+        onClosed: (how) => { if (how === 'action' || how === 'replaced') return; mine.again.forEach((one) => one.drop?.()); mine.again.clear(); },
       });
     }, 400);
   }, []);
@@ -4471,9 +4471,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (r === 'failed' && mine()) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); if (mine()) r = await send(); }
       if (!mine()) return;
       if (r !== 'failed') { profileUnsaved.current = null; unsavedMine.current?.again.delete('profile'); return; }
-      sayUnsaved(me!, 'profile', () => {
-        patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...unsaved.patch } }));
-        savePlayerProfile({});
+      sayUnsaved(me!, 'profile', {
+        send: () => { patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...unsaved.patch } })); savePlayerProfile({}); },
+        drop: () => { if (mine()) profileUnsaved.current = null; },
       });
     })();
   }, [patchCurrentUser, sayUnsaved]);
@@ -4482,9 +4482,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (input: PlayerProfile) => {
       // Stamped and saved with the account, so no device asks again.
       const profile: PlayerProfile = { ...input, onboardedAt: input.onboardedAt ?? new Date().toISOString() };
+      const was = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId)?.profile;
       patchCurrentUser((u) => ({ ...u, profile }));
       setState((prev) => ({ ...prev, onboardingComplete: true }));
-      savePlayerProfile(profile);
+      // Only what changed is kept for another try: the rest, should it fail, may be newer from another phone by then.
+      const keys = [...new Set([...Object.keys(was ?? {}), ...Object.keys(profile)])] as (keyof PlayerProfile)[];
+      savePlayerProfile(Object.fromEntries(keys.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(profile[k])).map((k) => [k, profile[k]])));
     },
     [patchCurrentUser, savePlayerProfile],
   );
@@ -4518,7 +4521,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (stateRef.current.currentUserId !== me || (r === 'failed' && !latest())) return;
       putBack(out.has);
       // Words refused (migration 117) have their own toast; no signal has this one, whose Try again writes the same words once more.
-      if (r === 'failed') sayUnsaved(me!, 'words', () => updateIdentity(words));
+      if (r === 'failed') sayUnsaved(me!, 'words', { send: () => updateIdentity(words) });
     };
     (async () => {
       let avatarUrl = patch.avatarUrl;
