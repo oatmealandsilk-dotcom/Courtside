@@ -23,6 +23,8 @@ import { colors, radius, spacing, typography } from '@/theme';
  * failed strip does: up there it sits over Back, Share and Community's buttons.
  */
 const LOOKED_FOR = new Set(['/', '/profile']);
+/** The pages of the bottom bar: going from one to another is opening it; closing a sheet or a page over the same one is not. */
+const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Long enough to read it and tap, as the trim's is (finishUpload). */
 const READ_MS = 12_000;
 /** Follows the page and the clock only while a post is waiting, so the strip is not drawn again at every page the rest of the time. */
@@ -32,7 +34,13 @@ function Waiting({ onChange, onOpen }: { onChange: (up: boolean) => void; onOpen
   const [read, setRead] = useState(false);
   useEffect(() => { const t = setTimeout(() => setRead(true), READ_MS); return () => clearTimeout(t); }, []);
   useEffect(() => { onChange(here || !read); }, [here, read, onChange]);
-  useEffect(() => { if (here) onOpen(); }, [path, here, onOpen]);
+  // The last of the bar's pages that was on show: a strip swiped away stays away when comments, likes or a menu close over it.
+  const tab = useRef<string | null>(TABS.has(path) ? path : null);
+  useEffect(() => {
+    if (!TABS.has(path) || tab.current === path) return;
+    tab.current = path;
+    if (here) onOpen();
+  }, [path, here, onOpen]);
   useEffect(() => () => onChange(true), [onChange]);
   return null;
 }
