@@ -295,7 +295,7 @@ export default function AskCoach() {
             ref={bodyBox}
             value={body}
             onChangeText={setBody}
-            placeholder="Details"
+            placeholder="Details (a sentence or two)"
             placeholderTextColor={colors.textFaint}
             multiline
             textAlignVertical="top"
