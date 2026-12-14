@@ -1,6 +1,6 @@
 import type { Coach, CoachApplication, CoachingRequest, CoachQuestion, CoachReply, CoachReview, ID, User } from '@/data/types';
 import { turnaround } from '@/features/coaching/bookings';
-import { shownInList } from '@/features/hiddenWords/hiddenWords';
+import { hiddenCoachRepliesOn, shownInList } from '@/features/hiddenWords/hiddenWords';
 import { clipLength, stillOf } from '@/lib/clipStill';
 import { firstOf, oneParagraph } from './words';
 
@@ -42,7 +42,7 @@ export interface QuestionItem {
   /** new: a coach answered you and you have not opened it. said: answered. waiting: not yet. private: a booking. */
   state: 'new' | 'said' | 'waiting' | 'private';
   face: Face;
-  /** "Tomás answered you", "Tomás", "You". */
+  /** "Tomás answered you", "Tomás", "You"; or all there is to say ("A coach replied"), with no `words`. */
   lead: string;
   /** What the coach said, or where it stands. */
   words: string;
@@ -79,8 +79,11 @@ export function questionItem(question: CoachQuestion, { replies, users, me, open
   }
   const asker = users.get(question.authorId);
   const who = { face: faceOf(asker, question.authorId, 'Player'), lead: mine ? 'You' : firstOf(asker?.name, 'A player') };
-  // Answered, but the words are not here (not loaded, or hidden by your Hidden words): said plainly, never "waiting".
-  if (question.replyIds.length) return { ...base, ...who, state: 'said', words: 'Answered', quote: false };
+  // No answer you can read: the row says what the question's own page says. One your Hidden words hid is there, under
+  // Hidden replies; one by a coach you blocked, reported or taken down is gone, so the question waits again.
+  const hidden = hiddenCoachRepliesOn(replies, question.id, me, question.authorId).at(-1);
+  if (question.resolved) return { ...base, ...who, state: 'said', lead: 'Answered', words: '', quote: false };
+  if (hidden) return { ...base, state: 'said', face: faceOf(users.get(hidden.coachUserId), hidden.coachUserId, 'Coach'), lead: 'A coach replied', words: '', quote: false };
   return { ...base, ...who, state: 'waiting', words: 'Waiting for a coach', quote: false };
 }
 

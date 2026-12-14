@@ -37,14 +37,16 @@ const save = (source, to) => {
     .replace(/from '\.\/words'/, "from './words.mjs'"));
 };
 // Two small functions out of files that also hold hooks: their own text, nothing copied by hand.
-const only = (file, name) => {
+const only = (file, ...names) => {
   const source = read(file);
-  const start = source.indexOf(`export function ${name}(`);
-  assert.ok(start >= 0, `${name} is in ${file}`);
-  return source.slice(start, source.indexOf('\n}', start) + 2);
+  return names.map((name) => {
+    const start = source.indexOf(`export function ${name}(`);
+    assert.ok(start >= 0, `${name} is in ${file}`);
+    return source.slice(start, source.indexOf('\n}', start) + 2);
+  }).join('\n');
 };
 save(only('src/features/coaching/bookings.ts', 'turnaround'), 'bookings.mjs');
-save(only('src/features/hiddenWords/hiddenWords.ts', 'shownInList'), 'hiddenWords.mjs');
+save(only('src/features/hiddenWords/hiddenWords.ts', 'shownInList', 'hiddenCoachRepliesOn'), 'hiddenWords.mjs');
 save(read('src/lib/clipStill.ts'), 'clipStill.mjs');
 save(read('src/features/coaching/coachesFirst/words.ts'), 'words.mjs');
 save(read('src/features/coaching/coachesFirst/model.ts'), 'model.mjs');
@@ -124,9 +126,18 @@ check('never quoted: an answer taken down, or one your Hidden words hid', () => 
   const questions = [ask('q', ME, DAY, ['r1', 'r2'])];
   const replies = [say('r1', 'q', 'tomas', HOUR, 'Taken down.', { removed: { at: at(0) } }), say('r2', 'q', 'mira', HOUR, 'Hidden.', { hiddenByWords: true })];
   const [row] = model.tabQuestions(lists(questions, replies));
-  assert.equal(row.words, 'Answered');
+  assert.equal(row.lead, 'A coach replied');
+  assert.equal(row.words, '');
   assert.equal(row.quote, false);
   assert.equal(model.tabQuestions(lists([ask('gone', 'dev', DAY, [], { removed: { at: at(0) } })], [])).length, 0);
+});
+
+check('an answer you cannot read (its coach blocked, reported or taken down): as the question’s own page says it', () => {
+  const said = (question, replies = []) => { const [r] = model.tabQuestions(lists([question], replies)); return `${r.state}: ${r.lead} ${r.words}`.trim(); };
+  assert.equal(said(ask('q', ME, DAY, ['r1'])), 'waiting: You Waiting for a coach');
+  assert.equal(said(ask('q', 'dev', DAY, ['r1'])), 'waiting: Dev Waiting for a coach');
+  assert.equal(said(ask('q', ME, DAY, ['r1']), [say('r1', 'q', 'tomas', HOUR, 'Gone.', { removed: { at: at(0) } })]), 'waiting: You Waiting for a coach');
+  assert.equal(said(ask('q', ME, DAY, ['r1'], { resolved: true })), 'said: Answered');
 });
 
 check('a private booking waits with yours and never shows what was said in it', () => {

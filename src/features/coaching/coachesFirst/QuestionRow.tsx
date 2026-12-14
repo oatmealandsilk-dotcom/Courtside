@@ -63,7 +63,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.text} numberOfLines={2}>{words}</Text>
               </>
             ) : (
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.text} numberOfLines={2}><Text style={styles.lead}>{item.lead}</Text>{GAP}{words}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.text} numberOfLines={2}><Text style={styles.lead}>{item.lead}</Text>{item.words ? GAP : null}{words}</Text>
             )}
           </View>
         </View>
