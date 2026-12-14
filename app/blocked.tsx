@@ -23,7 +23,7 @@ export default function Blocked() {
       ) : (
         blocked.map((user) => (
           <View key={user.id} style={styles.row}>
-            <Avatar name={user.name} seed={user.avatarSeed} size={44} />
+            <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{user.name}</Text>
               <Text style={styles.handle}>@{user.handle}</Text>
