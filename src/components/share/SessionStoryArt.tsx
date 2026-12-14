@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { SessionCard } from '@/components/session/SessionCard';
+import { FullPhotoStory } from '@/components/share/FullPhotoStory';
 import { SessionStamp } from '@/components/share/SessionStamp';
 import { HeartRateOverlay, heartRateOf } from '@/components/share/HeartRateOverlay';
 import { ShadedMark, type Halo } from '@/components/share/ShadedMark';
@@ -13,14 +14,17 @@ import { scoreScale } from '@/features/activity/score';
 import { formatDistance } from '@/features/activity/workouts';
 import type { ID } from '@/data/types';
 import type { SessionStory } from '@/features/share/sessionStory';
+import { storyFullOn } from '@/features/share/storyFullLook';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /** The pictures a session can be shared as, in the order they are offered. */
-export type StoryDesign = 'photo' | 'card' | 'sticker' | 'overlay' | 'heart';
+export type StoryDesign = 'photo' | 'story' | 'card' | 'sticker' | 'overlay' | 'heart';
 export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
   { key: 'photo', label: 'Photo' },
+  // Behind its own switch (storyFullLook.ts), off.
+  ...(storyFullOn ? [{ key: 'story' as const, label: 'Story' }] : []),
   { key: 'card', label: 'Card' },
   { key: 'sticker', label: 'Sticker' },
   // Clear is no longer a design of its own but the first colour dot (Oct 15, owner: "there should not be
@@ -30,10 +34,13 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
 
 /**
  * The designs laid over a story of your own as a see-through sticker:
- * everything but Photo and Card, and Card too when the Clear colour dot is
+ * everything but Photo, Story and Card, and Card too when the Clear colour dot is
  * picked (`clear`: it has nothing filled then).
  */
-export const seeThrough = (design: StoryDesign, clear = false) => design !== 'photo' && (design !== 'card' || clear);
+export const seeThrough = (design: StoryDesign, clear = false) => !onPhoto(design) && (design !== 'card' || clear);
+
+/** The designs with your photo behind them, which offer "Choose a photo": Photo and Story. */
+export const onPhoto = (design: StoryDesign) => design === 'photo' || design === 'story';
 
 /** The designs drawn in a court's colours, which the share screen's colour dots change: Photo, Card and Sticker. */
 export const themed = (design: StoryDesign) => design === 'photo' || design === 'card' || design === 'sticker';
@@ -57,6 +64,8 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
  *
  * - 'photo': your post's photo (or clip's cover, or one you choose) edge to
  *   edge, the card small over its lower left, clear of Instagram's buttons;
+ * - 'story': the same photo with no card on it: the post's title, the numbers
+ *   and the heart rate zones straight on it (FullPhotoStory.tsx);
  * - 'card':  the card itself filling the story;
  * - 'sticker': the card alone on a see-through ground, to lay over a story
  *   of your own;
@@ -95,6 +104,8 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   const source = useMemo(() => (photo ? { uri: photo } : undefined), [photo]);
   const height = Math.round((width * 16) / 9);
   const common = { session: story.session, author: story.author, eyebrow: story.eyebrow, place: story.place, hidden, brand: true, play: false, picture: true } as const;
+
+  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={photo} hidden={hidden} onPhotoLoad={onPhotoLoad} />;
 
   if (design === 'card') {
     return (

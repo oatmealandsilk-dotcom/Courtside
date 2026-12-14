@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareDensity } from '@/components/share/density';
-import { SessionStoryArt, seeThrough, storyDesigns, themed, type StoryDesign } from '@/components/share/SessionStoryArt';
+import { SessionStoryArt, onPhoto, seeThrough, storyDesigns, themed, type StoryDesign } from '@/components/share/SessionStoryArt';
 import { ShareActions } from '@/components/share/ShareActions';
 import { EmptyState, Screen } from '@/components/ui';
 import { postedIndex, sourceOn } from '@/features/activity/recent';
@@ -47,6 +47,10 @@ import { corner } from '@/theme/look';
  * Instagram's own steps, when an older iPhone build hands the picture over by
  * the clipboard, stay on a line under the buttons until you change design.
  *
+ * Behind a switch that is off (features/share/storyFullLook.ts, Dec 14): Story, after
+ * Photo, your photo filling the whole story with the title, the numbers and the
+ * heart rate zones straight on it.
+ *
  * Since Oct 15: every see-through design previewed on a checkerboard, never
  * your photo; colour dots under the names that redraw Photo, Card and
  * Sticker in another court's colours (these pictures only, never the app),
@@ -73,6 +77,9 @@ const CHROME_H = 424;
 const POSTED_LINE = 20;
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
+
+/** Six designs' names at their normal size, without the space between them: what they need to stay on one line (Story). */
+const SIX_NAMES_W = 262;
 
 /** What a colour dot paints with: a court, or Clear (nothing filled, no court's colours). */
 type Paint = ThemeName | 'clear';
@@ -146,7 +153,7 @@ function Checker({ check = CHECK, light = false }: { check?: number; light?: boo
 }
 
 /**
- * One design's card in the row: the picture, its checkerboard when see-through, and Photo's
+ * One design's card in the row: the picture, its checkerboard when see-through, and Photo's (and Story's)
  * "Choose a photo". On its own and memoised, so the row crossing halfway to the next design
  * (which changes the one showing) does not redraw every card while the swipe is still moving.
  */
@@ -162,7 +169,7 @@ const DesignCard = memo(function DesignCard({ design, label, court, story, cardW
       <ThemeScope theme={court}>
         <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} clear={clear} />
       </ThemeScope>
-      {design === 'photo' ? (
+      {onPhoto(design) ? (
         <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
           <View style={styles.photoChip}>
             <Ionicons name="image-outline" size={14} color={colors.onMedia} />
@@ -224,7 +231,7 @@ export default function ShareSession() {
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
   const upload = useUploadState(posted ? postParam : undefined);
 
-  const { height: windowH } = useWindowDimensions();
+  const { height: windowH, fontScale } = useWindowDimensions();
   const [pageW, setPageW] = useState(0);
   // Narrow enough that the designs either side peek in, the way Strava's share screen shows there is more to swipe (Oct 5, owner).
   const chrome = CHROME_H + (posted ? POSTED_LINE : 0);
@@ -260,8 +267,14 @@ export default function ShareSession() {
   const choosePhotoRef = useRef<() => Promise<void>>(async () => {});
   const onChoosePhoto = useCallback(() => { void choosePhotoRef.current(); }, []);
   const [index, setIndex] = useState<number | null>(null);
-  const shownIndex = Math.min(index ?? (story?.photo ? 0 : 1), designs.length - 1);
+  const shownIndex = Math.min(index ?? (story?.photo ? 0 : designs.findIndex((d) => d.key === 'card')), designs.length - 1);
   const design: StoryDesign = designs[shownIndex].key;
+
+  // With Story there are six names: on a narrow phone, or with the phone's text turned up, they sit closer and
+  // grow less so all six stay on the one line. The five of today are as they were.
+  const six = designs.length > 5;
+  const namesPad = six ? Math.max(4, Math.min(spacing.sm, (pageW - 8 - SIX_NAMES_W * Math.min(TextScale.CARD, fontScale)) / 12)) : spacing.sm;
+  const namesScale = six ? Math.max(1, Math.min(TextScale.CARD, (pageW - 8 - 48) / SIX_NAMES_W)) : TextScale.CARD;
 
   const pager = useRef<ScrollView>(null);
   const placed = useRef(false);
@@ -298,8 +311,9 @@ export default function ShareSession() {
   // The out-of-sight copy that is photographed, and whether its photo has drawn.
   const stage = useRef<View>(null);
   const size = stageSize();
-  const [loaded, setLoaded] = useState<{ uri: string; ok: boolean } | null>(null);
-  const photoState = photo ? (loaded?.uri === photo ? (loaded.ok ? 'ready' : 'failed') : 'loading') : 'none';
+  const [loaded, setLoaded] = useState<{ uri: string; design: StoryDesign; ok: boolean } | null>(null);
+  // Per design: Photo and Story each draw the photo anew, so one's being in does not mean the other's is.
+  const photoState = photo ? (loaded?.uri === photo && loaded.design === design ? (loaded.ok ? 'ready' : 'failed') : 'loading') : 'none';
   const waitFor = useRef(photoState);
   waitFor.current = photoState;
   useEffect(() => { warmStory(); }, []);
@@ -360,7 +374,7 @@ export default function ShareSession() {
     setSteps(null);
     try {
       // The photo has to have drawn in the hidden copy first: a few seconds at most.
-      if (design === 'photo') {
+      if (onPhoto(design)) {
         for (let t = 0; t < 50 && waitFor.current === 'loading'; t += 1) await new Promise((r) => setTimeout(r, 100));
       }
       // A see-through design goes into a story as a sticker: the whole story, sharper (Oct 16, see drawBigCopy).
@@ -385,7 +399,7 @@ export default function ShareSession() {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, exif: false });
       if (result.canceled || !result.assets[0]) return;
       setPicked(result.assets[0].uri);
-      if (shownIndex !== 0) goTo(0);
+      if (!onPhoto(design)) goTo(0);
     } catch {
       showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
     }
@@ -423,7 +437,7 @@ export default function ShareSession() {
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.stage, size]}>
         <View ref={stage} collapsable={false} style={size}>
           <ThemeScope theme={courtOf(design)}>
-            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} clear={clearOf(design)} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.ok === ok ? was : { uri: photo, ok })); }} />
+            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} clear={clearOf(design)} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
           </ThemeScope>
         </View>
       </View>
@@ -474,8 +488,8 @@ export default function ShareSession() {
                 {designs.map((d, i) => {
                   const on = i === shownIndex;
                   return (
-                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => goTo(i)} style={styles.design}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
+                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
+                      <Text maxFontSizeMultiplier={namesScale} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
                       <View style={[styles.designDot, on && styles.designDotOn]} />
                     </Pressable>
                   );

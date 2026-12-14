@@ -1,5 +1,6 @@
 import type { DetectedActivity, ID, Post, PracticeSession, SessionDetail, User } from '@/data/types';
-import { sessionFromLogged, statsSourceOf, whatWord } from '@/features/activity/format';
+import { sessionFromLogged, sessionTitle, statsSourceOf, whatWord } from '@/features/activity/format';
+import { autoTitleOf, postWords } from '@/features/activity/postTitle';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { inviteLink } from '@/features/invite/referral';
 import { notKnownAdult } from '@/features/players/age';
@@ -26,6 +27,8 @@ import { notKnownAdult } from '@/features/players/age';
 
 export interface SessionStory {
   session: SessionDetail;
+  /** The post's title as its card shows it ("Evening practice"), or for a session never posted the one it would get. */
+  title: string;
   /** The post's photo or its clip's cover: the first design's background. */
   photo?: string;
   /** The court or place, already cleared for this person (see above). */
@@ -72,6 +75,7 @@ export function storyFromPost(post: Post, me: User | undefined): SessionStory | 
   if (!post.session) return null;
   return {
     session: post.session,
+    title: postWords(post).title ?? autoTitleOf(post, post.session),
     photo: post.imageUrl || post.thumbnailUrl || undefined,
     place: placeFor(me, post.court?.name ?? post.location),
     eyebrow: storyEyebrow(post.session, dayOf(post.createdAt)),
@@ -95,5 +99,5 @@ export function storyFromLog(s: PracticeSession, me: User | undefined, activity?
   };
   // A session logged from a hit keeps where it was in its note: "At Alder Park".
   const at = s.note?.startsWith('At ') ? s.note.slice(3).split(' · ')[0] : undefined;
-  return { session, place: placeFor(me, at), eyebrow: storyEyebrow(session), invite: inviteFor(me), author: me?.name };
+  return { session, title: s.day ? sessionTitle(whatWord(session), { day: s.day }) : whatWord(session), place: placeFor(me, at), eyebrow: storyEyebrow(session), invite: inviteFor(me), author: me?.name };
 }
