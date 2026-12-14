@@ -728,6 +728,43 @@ function withServerSettings(s: AppState, base: string, got: UserState | null): P
 }
 
 /**
+ * Your settings as a load would show them: the server's row (`got`), with what was changed here since `base` on top, and of
+ * your saved threads only the ones the app holds (`threads`, as dropFixtures leaves them; null: all of them).
+ */
+function settingsShown(s: AppState, base: string, got: UserState | null, threads: ReadonlySet<ID> | null): ReturnType<typeof withServerSettings> {
+  const next = withServerSettings(s, base, got);
+  return threads ? { ...next, saved: { ...next.saved, questionIds: next.saved.questionIds.filter((id) => threads.has(id)) } } : next;
+}
+
+/** Your settings as the server keeps them (remote.saveUserState). A switch an older database lacks is left out, so the rest still saves. */
+function settingsRow(s: AppState): UserState {
+  return {
+    mutedIds: s.mutedIds, blockedIds: s.blockedIds, savedQuestionIds: s.saved.questionIds, paymentMethods: s.paymentMethods,
+    defaultPaymentId: s.defaultPaymentId, showActivity: s.prefs.showActivity, pushLikes: s.prefs.pushLikes, pushCoach: s.prefs.pushCoach,
+    pushMessages: s.prefs.pushMessages, pushActivity: s.prefs.pushActivity,
+    pushMapFriends: s.prefs.pushMapFriends, pushMapHits: s.prefs.pushMapHits, pushMapPlayers: s.prefs.pushMapPlayers, pushCourts: s.prefs.pushCourts,
+    // Sent only once the database is known to have it (migration 89).
+    contactsFindable: s.contactsFindableLive ? s.prefs.contactsFindable : undefined,
+    // The weekly recap's alert (migration 130): a database without it leaves it out by itself.
+    pushRecap: s.prefs.pushRecap,
+    // Migration 146's two switches; the same.
+    pushJoined: s.joinAlertsLive ? s.prefs.pushJoined : undefined,
+    pushStreak: s.prefs.pushStreak,
+    pushQuestions: s.questionAlertsLive ? s.prefs.pushQuestions : undefined,
+    pushHitNudges: s.hitNudgeAlertsLive ? s.prefs.pushHitNudges : undefined,
+    pushPartnerStreak: s.partnerStreakAlertsLive ? s.prefs.pushPartnerStreak : undefined,
+    pushCatchUp: s.catchUpAlertsLive ? s.prefs.pushCatchUp : undefined,
+    autoLog: s.autoLogLive ? s.prefs.autoLog : undefined,
+  };
+}
+
+/** Settings not saved: tried again this much later, then four times as long each time, up to SETTINGS_RETRY_MAX_MS (and at once when the app comes back). */
+const SETTINGS_RETRY_MS = 4000;
+const SETTINGS_RETRY_MAX_MS = 5 * 60_000;
+/** The last try at saving settings before an account leaves this phone: never longer in the way than this. */
+const LAST_SAVE_MS = 3000;
+
+/**
  * An account's own settings as a new account starts with them: what logging
  * out, deleting the account or switching leaves on this device, so the next
  * account signed in here never starts with the last one's blocks, mutes,
@@ -2103,20 +2140,7 @@ function snapshotOf(s: AppState, me: ID): RemoteData {
     conversations: s.conversations.filter((c) => !isDirectChat(c) || c.messageIds.length > 0), messages: s.messages, questions: s.questions, answers: s.answers,
     coachQuestions: s.coachQuestions, coachReplies: s.coachReplies, coachingRequests: s.coachingRequests, notifications: s.notifications,
     userState: {
-      mutedIds: s.mutedIds, blockedIds: s.blockedIds, savedQuestionIds: s.saved.questionIds, paymentMethods: s.paymentMethods,
-      defaultPaymentId: s.defaultPaymentId, showActivity: s.prefs.showActivity, pushLikes: s.prefs.pushLikes, pushCoach: s.prefs.pushCoach,
-      pushMessages: s.prefs.pushMessages,
-      pushActivity: s.prefs.pushActivity,
-      pushMapFriends: s.prefs.pushMapFriends, pushMapHits: s.prefs.pushMapHits, pushMapPlayers: s.prefs.pushMapPlayers, pushCourts: s.prefs.pushCourts,
-      contactsFindable: s.contactsFindableLive ? s.prefs.contactsFindable : undefined,
-      pushRecap: s.prefs.pushRecap,
-      pushJoined: s.joinAlertsLive ? s.prefs.pushJoined : undefined,
-      pushStreak: s.prefs.pushStreak,
-      pushQuestions: s.questionAlertsLive ? s.prefs.pushQuestions : undefined,
-      pushHitNudges: s.hitNudgeAlertsLive ? s.prefs.pushHitNudges : undefined,
-      pushPartnerStreak: s.partnerStreakAlertsLive ? s.prefs.pushPartnerStreak : undefined,
-      pushCatchUp: s.catchUpAlertsLive ? s.prefs.pushCatchUp : undefined,
-      autoLog: s.autoLogLive ? s.prefs.autoLog : undefined,
+      ...settingsRow(s),
       constraints: self?.profile.constraints,
     },
     tips: s.tips, coachApplications: s.coachApplications, coaches: s.coaches, coachReviews: s.coachReviews, coachResults: s.coachResults,
@@ -2145,7 +2169,7 @@ function idsIn(data: RemoteData): Set<string> {
  * (fromSnapshot); `snap` is what that copy put up, so the fresh load can take
  * off anything the server no longer has.
  */
-function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean): AppState {
+function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null): AppState {
     const remoteUsers = new Set(data.users.map((u) => u.id));
     const remotePosts = new Set(data.posts.map((p) => p.id));
     const remoteStories = new Set(data.stories.map((s) => s.id));
@@ -2190,14 +2214,19 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       }, ...users.filter((u) => u.id !== me)];
     }
     const self = users.find((u) => u.id === me);
+    // Your settings: the server's, with anything changed here that it does not have yet (a block whose save failed, say)
+    // kept on top, never undone by the load (`settingsBase`: what the server was last known to have).
+    const ours = data.userState && settingsBase ? withServerSettings(prev, settingsBase, data.userState) : null;
+    // Someone blocked here whose block the server had not heard of: its answer may still follow them, or have them following you.
+    const blockedHere = new Set(ours && data.userState ? ours.blockedIds.filter((id) => !data.userState!.blockedIds.includes(id)) : []);
     return dropFixtures({
       ...prev,
       users,
       posts: [...data.posts, ...prev.posts.filter((p) => !remotePosts.has(p.id) && !(gone(p.id) && p.createdAt >= postFloor))],
       comments: [...data.comments, ...prev.comments.filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
       stories: [...data.stories, ...prev.stories.filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
-      followingIds: data.followingIds,
-      followEdges: data.followEdges,
+      followingIds: blockedHere.size ? data.followingIds.filter((id) => !blockedHere.has(id)) : data.followingIds,
+      followEdges: blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges,
       followRequests: data.followRequests,
       // The feed carries on from the oldest post that came with the open.
       feed: { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
@@ -2228,11 +2257,11 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       reviewRequests: prev.reviewsOff || data.notifications.some((n) => n.kind === 'review' && !prev.notifications.some((x) => x.id === n.id)) ? null : prev.reviewRequests,
       tips: [...data.tips, ...prev.tips.filter((t) => !data.tips.some((x) => x.id === t.id) && !gone(t.id))],
       coachApplications: [...data.coachApplications, ...prev.coachApplications.filter((a) => !data.coachApplications.some((x) => x.id === a.id))],
-      mutedIds: data.userState ? data.userState.mutedIds : prev.mutedIds,
-      blockedIds: data.userState ? data.userState.blockedIds : prev.blockedIds,
+      mutedIds: ours ? ours.mutedIds : data.userState ? data.userState.mutedIds : prev.mutedIds,
+      blockedIds: ours ? ours.blockedIds : data.userState ? data.userState.blockedIds : prev.blockedIds,
       blockedMeIds: data.blockedMeIds ?? prev.blockedMeIds,
-      paymentMethods: data.userState && data.userState.paymentMethods.length ? data.userState.paymentMethods : prev.paymentMethods,
-      defaultPaymentId: data.userState?.defaultPaymentId ?? prev.defaultPaymentId,
+      paymentMethods: ours ? ours.paymentMethods : data.userState && data.userState.paymentMethods.length ? data.userState.paymentMethods : prev.paymentMethods,
+      defaultPaymentId: ours ? ours.defaultPaymentId : data.userState?.defaultPaymentId ?? prev.defaultPaymentId,
       // The settings row carries map_visibility only once migration 63 has run: its key says the map's round 2 is live.
       mapVisibility: data.userState && data.userState.mapVisibility !== undefined ? data.userState.mapVisibility : prev.mapVisibility,
       mapLive: data.userState && data.userState.mapVisibility !== undefined ? true : prev.mapLive,
@@ -2240,7 +2269,7 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       autoLogSharing: data.userState && data.userState.autoLogSharing !== undefined ? data.userState.autoLogSharing : prev.autoLogSharing,
       // The settings row carries map_answered_at only once migration 78 has run.
       teenMap: data.userState?.teenMap ?? (data.userState ? 'off' : prev.teenMap),
-      prefs: data.userState
+      prefs: ours ? ours.prefs : data.userState
         ? {
           showActivity: data.userState.showActivity, pushLikes: data.userState.pushLikes, pushCoach: data.userState.pushCoach, pushMessages: data.userState.pushMessages ?? true, pushActivity: data.userState.pushActivity ?? true,
           pushMapFriends: data.userState.pushMapFriends ?? true, pushMapHits: data.userState.pushMapHits ?? true, pushMapPlayers: data.userState.pushMapPlayers ?? true, pushCourts: data.userState.pushCourts ?? true,
@@ -2270,7 +2299,7 @@ function mergeRemote(prev: AppState, data: RemoteData, me: ID, email: string | n
       remoteLoaded: fromSnapshot ? prev.remoteLoaded : true,
       snapshotShown: fromSnapshot ? true : prev.snapshotShown,
       ready: true,
-      saved: { ...prev.saved, postIds: data.savedPostIds, questionIds: data.userState ? data.userState.savedQuestionIds : prev.saved.questionIds },
+      saved: { ...prev.saved, postIds: data.savedPostIds, questionIds: ours ? ours.saved.questionIds : data.userState ? data.userState.savedQuestionIds : prev.saved.questionIds },
       currentUserId: me,
       // Finished the quiz on any device, or (older accounts) set a goal in it.
       onboardingComplete: prev.onboardingComplete || !!self?.profile.onboardedAt || (self?.profile.goals.length ?? 0) > 0,
@@ -3021,10 +3050,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // demo, where there is no database.
   // Your own settings (mutes, blocks, saved threads, payment methods, switches) follow the account.
   const settingsNow = settingsJson(state);
+  /** Keeps the saved copy now (keepCopy, below: it needs these). */
+  const keepCopyRef = useRef<((me: ID) => void) | null>(null);
   // Kept with whose they were: a different account signed in starts from what it loaded, never from the last one's.
+  // `json` is what was last sent up (or came down); '' while something here is still to send.
   const settingsSeen = useRef<{ who: ID; json: string } | null>(null);
-  // Changes made here, and how many of them have been saved: equal when nothing is on its way up.
+  // Your settings as the server has them for certain: read from it, or saved with its yes. What was changed here since is
+  // told apart by this, so an answer without it never undoes it (a block whose save failed used to undo itself with no
+  // word on the next return to the app, Dec 14). Kept with the saved copy too, so closing the app does not lose the difference.
+  const settingsKept = useRef<{ who: ID; json: string } | null>(null);
+  // Changes made here, and how many of them have had an answer: equal when nothing is on its way up.
   const settingsCount = useRef({ made: 0, saved: 0 });
+  // Saves that failed in a row, whether that has been said, and the timer to the next try.
+  const settingsMissed = useRef<{ times: number; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ times: 0, told: false, timer: null });
+  // Bumped to send what is still to send again.
+  const [settingsTry, setSettingsTry] = useState(0);
+  const settingsToSend = (me: ID | null) => !!me && settingsSeen.current?.who === me && settingsSeen.current.json === '';
+  const restSettings = () => {
+    if (settingsMissed.current.timer) clearTimeout(settingsMissed.current.timer);
+    settingsMissed.current = { times: 0, told: false, timer: null };
+  };
   // The account whose settings row has been read from the server since it
   // signed in here. Until it has, the lists on screen may be empty only
   // because the read failed, so they are never sent up as they are: that
@@ -3038,6 +3083,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const zoneAge = useRef<{ who: ID; years?: number } | null>(null);
   /**
+   * Your settings row came down (`got`; null: there is none). Noted as what the server has, and whatever here it does not
+   * have is marked to be sent (the effect below sends it). `base` is what the server was known to have as that read set off.
+   */
+  const landSettings = useCallback((me: ID, got: UserState | null, base: { who: ID; json: string } | null, threads: ReadonlySet<ID> | null) => {
+    const s = stateRef.current;
+    settingsRead.current = me;
+    // One of yours was saved (or they were read again) since that read set off: what is known is newer than this answer.
+    if (settingsKept.current?.who === me && settingsKept.current !== base) return;
+    const from = base?.who === me ? base.json : settingsJson(s);
+    const server = got ? settingsJson({ ...s, ...settingsShown(s, settingsJson(s), got, threads) }) : from;
+    const here = settingsJson({ ...s, ...settingsShown(s, from, got, threads) });
+    settingsKept.current = { who: me, json: server };
+    if (here === server) { settingsSeen.current = { who: me, json: server }; return; }
+    // On its way up already: its own answer says the rest.
+    if (settingsCount.current.saved !== settingsCount.current.made) return;
+    settingsSeen.current = { who: me, json: '' };
+    setSettingsTry((n) => n + 1);
+  }, []);
+  /**
    * Your settings row as just read (`got`; null: there is none), taken as
    * what the server has, with any change made here meanwhile kept on top
    * (and then sent up by the effect below).
@@ -3046,59 +3110,91 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     if (s.currentUserId !== me) return;
     if (got) zoneAge.current = { who: me, years: got.ageYears };
-    const base = settingsSeen.current?.who === me && settingsSeen.current.json ? settingsSeen.current.json : settingsJson(s);
-    const changedHere = settingsJson(s) !== base;
-    const merged = withServerSettings(s, base, got);
-    settingsRead.current = me;
-    // Nothing changed here: taken as already saved. A change made here goes up, on top of the server's.
-    settingsSeen.current = { who: me, json: changedHere ? '' : settingsJson({ ...s, ...merged }) };
+    const kept = settingsKept.current?.who === me ? settingsKept.current
+      : settingsSeen.current?.who === me && settingsSeen.current.json ? settingsSeen.current : null;
+    const merged = withServerSettings(s, kept?.json ?? settingsJson(s), got);
+    if (settingsKept.current?.who !== me) settingsKept.current = kept;
+    landSettings(me, got, kept, null);
     setState((prev) => (prev.currentUserId === me ? { ...prev, ...merged } : prev));
-  }, []);
+  }, [landSettings]);
   useEffect(() => {
     // Signed out: whoever signs in next (the same account too) starts from what it loads, not from this.
-    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; return undefined; }
+    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; settingsKept.current = null; restSettings(); return undefined; }
     if (!isSupabaseConfigured || !remoteLoaded || !UUID.test(currentUserForLive)) return undefined;
     if (settingsSeen.current?.who !== currentUserForLive) { settingsSeen.current = { who: currentUserForLive, json: settingsNow }; return undefined; }
     if (settingsSeen.current.json === settingsNow) return undefined;
+    const me = currentUserForLive;
+    // Not sent, or not read, this time: again after a wait, longer each time, and at once when the app comes back (below).
+    const later = () => {
+      const missed = settingsMissed.current;
+      missed.times += 1;
+      if (missed.timer) clearTimeout(missed.timer);
+      const wait = Math.min(SETTINGS_RETRY_MAX_MS, SETTINGS_RETRY_MS * 4 ** (missed.times - 1));
+      missed.timer = setTimeout(() => { missed.timer = null; if (settingsToSend(stateRef.current.currentUserId)) setSettingsTry((n) => n + 1); }, wait);
+    };
     if (settingsRead.current !== currentUserForLive) {
       // A change made before your settings could be read: read them now,
       // and the change goes up on top of them (takeServerSettings).
-      const me = currentUserForLive;
       let on = true;
       const t = setTimeout(() => {
-        void remote.fetchUserState(me).then((got) => { if (on && settingsRead.current !== me) takeServerSettings(me, got); }).catch(() => undefined);
+        void remote.fetchUserState(me).then((got) => { if (on && settingsRead.current !== me) takeServerSettings(me, got); }).catch(() => {
+          if (!on || settingsRead.current === me) return;
+          if (settingsKept.current?.who !== me && settingsSeen.current?.who === me && settingsSeen.current.json) settingsKept.current = settingsSeen.current;
+          settingsSeen.current = { who: me, json: '' };
+          later();
+        });
       }, 400);
       return () => { on = false; clearTimeout(t); };
     }
     settingsSeen.current = { who: currentUserForLive, json: settingsNow };
     const made = ++settingsCount.current.made;
     const settled = () => { settingsCount.current.saved = Math.max(settingsCount.current.saved, made); };
+    /** Still to send, unless something newer is already on its way. */
+    const unsent = () => { if (settingsSeen.current?.who === me && settingsSeen.current.json === settingsNow) settingsSeen.current = { who: me, json: '' }; };
     let sent = false;
     const s = stateRef.current;
     const t = setTimeout(() => {
       sent = true;
-      void remote.saveUserState(currentUserForLive, {
-        mutedIds: s.mutedIds, blockedIds: s.blockedIds, savedQuestionIds: s.saved.questionIds, paymentMethods: s.paymentMethods,
-        defaultPaymentId: s.defaultPaymentId, showActivity: s.prefs.showActivity, pushLikes: s.prefs.pushLikes, pushCoach: s.prefs.pushCoach,
-        pushMessages: s.prefs.pushMessages, pushActivity: s.prefs.pushActivity,
-        pushMapFriends: s.prefs.pushMapFriends, pushMapHits: s.prefs.pushMapHits, pushMapPlayers: s.prefs.pushMapPlayers, pushCourts: s.prefs.pushCourts,
-        // Sent only once the database is known to have it (migration 89).
-        contactsFindable: s.contactsFindableLive ? s.prefs.contactsFindable : undefined,
-        // The weekly recap's alert (migration 130): a database without it leaves it out by itself.
-        pushRecap: s.prefs.pushRecap,
-        // Migration 146's two switches; the same.
-        pushJoined: s.joinAlertsLive ? s.prefs.pushJoined : undefined,
-        pushStreak: s.prefs.pushStreak,
-        pushQuestions: s.questionAlertsLive ? s.prefs.pushQuestions : undefined,
-        pushHitNudges: s.hitNudgeAlertsLive ? s.prefs.pushHitNudges : undefined,
-        pushPartnerStreak: s.partnerStreakAlertsLive ? s.prefs.pushPartnerStreak : undefined,
-        pushCatchUp: s.catchUpAlertsLive ? s.prefs.pushCatchUp : undefined,
-        autoLog: s.autoLogLive ? s.prefs.autoLog : undefined,
-      }).finally(settled);
+      void remote.saveUserState(me, settingsRow(s)).catch(() => false).then((ok) => {
+        settled();
+        if (stateRef.current.currentUserId !== me) return;
+        if (ok) {
+          // Only now is it known to be there.
+          settingsKept.current = { who: me, json: settingsNow };
+          if (settingsJson(stateRef.current) === settingsNow) settingsSeen.current = { who: me, json: settingsNow };
+          restSettings();
+          return;
+        }
+        unsent();
+        // A newer change has gone up, or is on its way: this one no longer matters.
+        if (!settingsToSend(me)) return;
+        later();
+        // Kept with the saved copy at once: it is still to send if the app is closed now.
+        keepCopyRef.current?.(me);
+        if (settingsMissed.current.times < 2 || settingsMissed.current.told) return;
+        settingsMissed.current.told = true;
+        const was = settingsKept.current?.who === me ? (JSON.parse(settingsKept.current.json) as { b?: ID[] }).b ?? [] : [];
+        const blocks = stateRef.current.blockedIds.some((id) => !was.includes(id));
+        showToast({ title: blocks ? 'Your block hasn’t saved yet' : 'Your change hasn’t saved yet', body: 'We’ll keep trying. Check your connection.', icon: 'cloud-offline-outline' });
+      });
     }, 400);
     // Never sent (a newer change took its place, or the account changed): nothing of it is on its way up.
-    return () => { clearTimeout(t); if (!sent) settled(); };
-  }, [settingsNow, remoteLoaded, currentUserForLive, takeServerSettings]);
+    return () => { clearTimeout(t); if (!sent) { settled(); unsent(); } };
+  }, [settingsNow, settingsTry, remoteLoaded, currentUserForLive, takeServerSettings]);
+  // Leaving the app's root (a hot reload): no timer outlives it.
+  useEffect(() => () => { if (settingsMissed.current.timer) clearTimeout(settingsMissed.current.timer); }, []);
+  /**
+   * One last try at settings the server does not have, as this account leaves the phone (Log out, a switch): after that
+   * nothing here can save them. Never in the way for long, and a failure is let go.
+   */
+  const lastSettingsSave = (me: ID | null): Promise<void> => {
+    const s = stateRef.current;
+    if (!live(me) || s.currentUserId !== me || settingsRead.current !== me || settingsKept.current?.who !== me || settingsKept.current.json === settingsJson(s)) return Promise.resolve();
+    return Promise.race([
+      remote.saveUserState(me!, settingsRow(s)).then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_MS); }),
+    ]);
+  };
   // Back to the front: your mutes, blocks and saved threads as the server has
   // them now. The save above sends whole lists, so a phone left open since
   // before a block made on another device would otherwise undo it with its
@@ -3106,6 +3202,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return undefined;
     const me = currentUserForLive;
+    // Something here is still to send: it goes first, and the server's lists are left for the next time.
+    if (settingsToSend(me)) { setSettingsTry((n) => n + 1); return undefined; }
     // Read only once every change made here is saved, and used only if none was made meanwhile.
     const asked = settingsCount.current.made;
     if (settingsCount.current.saved !== asked) return undefined;
@@ -3120,10 +3218,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const lists = { mutedIds: got.mutedIds, blockedIds: got.blockedIds, saved: { ...s.saved, questionIds: got.savedQuestionIds } };
       // Taken as already saved, so it is not sent straight back.
       settingsSeen.current = { who: me, json: settingsJson({ ...s, ...lists }) };
+      settingsKept.current = settingsSeen.current;
       setState((prev) => (prev.currentUserId === me ? { ...prev, mutedIds: got.mutedIds, blockedIds: got.blockedIds, saved: { ...prev.saved, questionIds: got.savedQuestionIds } } : prev));
     }).catch(() => undefined);
     return () => { on = false; };
   }, [remoteLoaded, currentUserForLive, liveEpoch, takeServerSettings]);
+
+  /**
+   * Keeps the copy of what is on screen for the next open (data/snapshot), with anything in it the server does not have yet
+   * marked as such. Only for an account whose own data is up: loaded, or its saved copy opened with no connection.
+   */
+  const keepCopy = useCallback((me: ID) => {
+    const s = stateRef.current;
+    if (s.currentUserId !== me || !UUID.test(me) || !(s.remoteLoaded || copyUp.current?.currentUserId === me)) return;
+    const kept = settingsKept.current?.who === me && settingsKept.current.json !== settingsJson(s) ? { settingsBase: settingsKept.current.json } : null;
+    void saveSnapshot(me, { ...snapshotOf(s, me), ...kept });
+  }, []);
+  keepCopyRef.current = keepCopy;
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3200,6 +3311,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const showSnapshot = useCallback((me: ID, data: RemoteData) => {
     snapshotIds.current = idsIn(data);
+    // What the server was known to have as that copy was kept: anything changed on it, then or now, is told apart by this.
+    if (settingsRead.current !== me && data.userState) {
+      const s = stateRef.current;
+      const threads = new Set(data.questions.map((q) => q.id));
+      settingsKept.current = {
+        who: me,
+        // (A saved thread the copy does not hold is not shown, so it is not taken for one you took off since.)
+        json: data.settingsBase ? JSON.stringify({ ...JSON.parse(data.settingsBase), s: (JSON.parse(data.settingsBase) as { s: ID[] }).s.filter((id) => threads.has(id)) })
+          : settingsJson({ ...s, ...settingsShown(s, settingsJson(s), data.userState, threads) }),
+      };
+    }
     setState((prev) => (prev.remoteLoaded || (prev.currentUserId && prev.currentUserId !== me) ? prev : mergeRemote(prev, data, me, null, null, true)));
     // Find Players' own copy (data/snapshot's MapCopy): the map card's pins, the Open to hit rings and
     // New on CourtSide, at once, until the map's fresh load replaces them (Oct 21). Never over a fresh one.
@@ -3229,6 +3351,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [dropMapCopy]);
 
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
+    // Your settings as the server was known to have them when the load that landed set off.
+    let keptThen = settingsKept.current;
     try {
       // The network can miss on a cold open; the load is tried a few times
       // before giving up, and giving up never means "start the quiz again".
@@ -3237,6 +3361,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // asked afresh alongside the load, not after it. The feed waits for it before dealing from the top.
       void loadFeedScores({ force: true, userId: me });
       for (let attempt = 0; ; attempt += 1) {
+        keptThen = settingsKept.current;
         try { data = await fetchRemote(me); break; } catch (e) {
           // Your profile missed this load though it is there (see ownProfileRow): tried again, as for any
           // failed load. After the last try it is a failed load too ("Could not load your account / Try
@@ -3256,11 +3381,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // One deleted for yourself a moment ago, before the server had it, stays gone too.
       const shown = { ...data, messages: unhidden(me, data.messages) };
       if (data.userState) zoneAge.current = { who: me, years: data.userState.ageYears };
-      setState((prev) => mergeRemote(prev, shown, me, email, snap, false));
-      // Your settings row came down (or there is none): what is on screen may be saved from now on.
-      if (!data.userStateFailed) settingsRead.current = me;
+      // (The saved copy may have gone up while it loaded: then what that copy knew.)
+      const settingsBase = keptThen?.who === me ? keptThen : settingsKept.current?.who === me ? settingsKept.current : null;
+      setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null));
+      // Your settings row came down (or there is none): what is on screen may be saved from now on,
+      // and whatever here the server does not have yet is sent.
+      if (!data.userStateFailed) landSettings(me, data.userState, settingsBase, new Set([...data.questions, ...stateRef.current.questions].map((q) => q.id)));
       // The next open starts from this, straight after the logo.
-      setTimeout(() => { const s = stateRef.current; if (s.currentUserId === me && s.remoteLoaded) void saveSnapshot(me, snapshotOf(s, me)); }, 2500);
+      setTimeout(() => { if (stateRef.current.remoteLoaded) keepCopy(me); }, 2500);
       // An ask that arrived while the app was closed gets its notification now.
       setState((prev) => data.followRequests
         .filter((r) => r.toId === me && !prev.notifications.some((n) => n.kind === 'follow-request' && n.actorId === r.fromId && n.userId === me))
@@ -3442,8 +3570,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Tokens only refresh while the app is in front.
     const sub = DeviceState.addEventListener('change', (status) => {
       const s = stateRef.current;
-      // Leaving the app: keep a copy of what is on screen for the next open.
-      if (status !== 'active' && s.remoteLoaded && s.currentUserId && UUID.test(s.currentUserId)) void saveSnapshot(s.currentUserId, snapshotOf(s, s.currentUserId));
+      // Leaving the app: keep a copy of what is on screen for the next open (one opened with no connection too: what was
+      // done on it is only here).
+      if (status !== 'active' && s.currentUserId) keepCopy(s.currentUserId);
       // Back, after opening offline on the saved copy: try the real load again.
       if (status === 'active' && s.currentUserId && s.snapshotShown && !s.remoteLoaded) void loadRemote(s.currentUserId);
       if (Platform.OS === 'web') return;
@@ -3473,6 +3602,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Keep a ref so async actions read fresh state without re-creating callbacks.
   const stateRef = React.useRef(state);
   stateRef.current = state;
+  // The app as it first stood on the saved copy, while that copy's account is the one on screen: what came from the copy
+  // is told apart from what was done since. Null without one, and once another account is here.
+  const copyUp = useRef<AppState | null>(null);
+  const copySeen = useRef(false);
+  if (!state.snapshotShown) { copySeen.current = false; copyUp.current = null; }
+  else if (!copySeen.current) { copySeen.current = true; copyUp.current = state.remoteLoaded ? null : state; }
+  else if (copyUp.current && copyUp.current.currentUserId !== state.currentUserId) copyUp.current = null;
   // Counts every account arriving on screen (a sign-in, a switch, the same account again), so a
   // Log out still finishing never takes away the login of whoever signed in after it (signOut).
   const signInTurn = useRef(0);
@@ -3842,7 +3978,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (isSupabaseConfigured) {
       // This phone stops getting the account's alerts while the session can still take its address off (as Log out does),
       // and your Up to hit ends (endCheckInFor).
-      await Promise.all([endCheckInFor(me), forgetPushToken()]);
+      await Promise.all([endCheckInFor(me), forgetPushToken(), lastSettingsSave(me)]);
       try { await remoteAuth.signOutEverywhere(); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
     }
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch).
@@ -3859,6 +3995,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const switchAccount = useCallback(async (id: ID) => {
     const saved = stateRef.current.savedAccounts.find((a) => a.id === id);
     if (!saved) throw new Error('That account is not saved on this device.');
+    // Settings of this account still to send (a block that has not saved) go up while its login is the one in use.
+    await lastSettingsSave(stateRef.current.currentUserId);
     let session;
     try {
       // The renewed login is saved the moment it exists, so a dropped connection after it can't leave a spent one in the list.
@@ -3937,6 +4075,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const leaving = stateRef.current.currentUserId;
     // Your Up to hit ends on the server first, while the login still exists (endCheckInFor); Add account keeps it.
     const checkedOut = options.keepLogin ? Promise.resolve() : endCheckInFor(leaving);
+    // And any setting still to send (a block that has not saved) has its last try.
+    const settingsSent = lastSettingsSave(leaving);
     if (leaving) void clearSnapshot(leaving);
     // Nor the pictures of its map card, or where that card was (cardShot).
     clearCardShots();
@@ -3952,7 +4092,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Someone signed in while those were still going (the sign-in screen is quick): the login on this
     // device is theirs by then, so it is left alone rather than ended in their place.
     const turnAt = signInTurn.current;
-    if (isSupabaseConfigured) void Promise.all([checkedOut, forgetPushToken()]).finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()));
+    if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken()]).finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()));
     if (endLogin && leaving) void forgetAccount(leaving).catch(() => undefined);
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch): only signing out
     // stops them, never an open that merely could not read the session (useWorkoutWatch).

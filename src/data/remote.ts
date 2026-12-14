@@ -574,6 +574,11 @@ export interface RemoteData {
   /** Your settings row could not be read this time (not the same as having none): `userState` is null for that reason. */
   userStateFailed?: boolean;
   /**
+   * Only in a saved copy, and only when something in its settings never reached the server (a block made with no signal, say):
+   * what the server was last known to have, so the next open still knows to send it.
+   */
+  settingsBase?: string;
+  /**
    * The server, asked by this very account, says it has no profile row yet:
    * a brand-new sign-up whose row is still being made. Only then does the
    * app stand in a blank profile (and send you to setup). Missing otherwise.
@@ -2077,7 +2082,8 @@ export const remote = {
     if (error) throw error;
     return data ? toUserState(data as UserStateRow) : null;
   },
-  async saveUserState(me: ID, s: UserState) {
+  /** True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again. */
+  async saveUserState(me: ID, s: UserState): Promise<boolean> {
     const row: Record<string, unknown> = {
       user_id: me, muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
       default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach, updated_at: new Date().toISOString(),
@@ -2131,6 +2137,7 @@ export const remote = {
       ({ error } = await send());
     }
     if (error) fail('settings save')(error);
+    return !error;
   },
 
   /* ------------------------------ messages ------------------------------ */
