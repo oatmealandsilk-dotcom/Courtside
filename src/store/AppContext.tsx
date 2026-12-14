@@ -7660,6 +7660,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // can't be stopped, so each is unsent the moment the server has it (see
   // calledBack), and it never reaches anyone.
   const withdrawn = useRef(new Set<ID>());
+  /**
+   * Whether a message of yours is still wanted while its photos or recording go up: false once it was taken back, or left
+   * the chat any other way. Not drawn yet is not gone: asked in the very moment it was sent, before the screen had it, a
+   * photo sent with the Send button stopped there without a word (Dec 14).
+   */
+  const stillWanted = (messageId: ID) => {
+    let drawn = false;
+    return () => {
+      if (stateRef.current.messages.some((m) => m.id === messageId)) { drawn = true; return true; }
+      return !drawn && !withdrawn.current.has(messageId);
+    };
+  };
   /** Voice recordings this phone put up itself (deliverVoice): only these are ever taken down if their message never lands. */
   const voiceUploads = useRef(new Set<string>());
   /** After a message's save: true when it was deleted meanwhile, and it is then taken back off the server (its photos too). */
@@ -7766,7 +7778,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     const audio = message.audio;
     if (!me || !audio) return;
-    const stillThere = () => stateRef.current.messages.some((m) => m.id === message.id);
+    const stillThere = stillWanted(message.id);
     let url = audio.url;
     if (!/^https?:/i.test(url)) {
       try { url = await uploadMedia(me, url, 'audio'); } catch {
@@ -7816,7 +7828,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const photos = message.photos ?? [];
     if (!me || !photos.length) return undefined;
     const setFailed = () => patchMessage(message.id, { sending: undefined, failed: true });
-    const stillThere = () => stateRef.current.messages.some((m) => m.id === message.id);
+    const stillThere = stillWanted(message.id);
     const sent: ChatPhoto[] = [];
     setSendProgress(message.id, 0);
     // A new chat starts on the server first: its photos' shelf is only open to the chat's people.
