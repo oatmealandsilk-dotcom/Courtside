@@ -12,8 +12,12 @@ import { TOUR_ON } from '@/features/tour/tourSeen';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { usePaidBooking } from '@/features/coaching/bookings';
+import { DISCOVER } from '@/features/community/communityMapLook';
+import { SCALES } from '@/features/players/ratingScales';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { colors, radius, spacing, typography } from '@/theme';
+
+const range = (scale: 'NTRP' | 'UTR') => `${SCALES[scale].min.toFixed(1)}–${SCALES[scale].max.toFixed(1)}`;
 
 /**
  * The answers, as things stand for this person: the payment answer only once
@@ -25,11 +29,12 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   return [
   {
     title: 'How does the feed decide what I see?',
-    body: (instantsOn ? 'Home mixes clips, Instants and Community threads' : 'Home mixes clips, photos and Community threads') + ', leaning toward newer ones, and deals them in a fresh order each time you open it. Things you have not seen come before things you have, and new players’ first posts appear near the top so they get a welcome. Muting someone removes their posts without unfollowing.',
+    body: `${DISCOVER ? 'Discover' : 'The Feed'} mixes clips, ${instantsOn ? 'Instants' : 'photos'} and Community threads` + ', leaning toward newer ones, and deals them in a fresh order each time you open it. Things you have not seen come before things you have, and new players’ first posts appear near the top so they get a welcome. Muting someone removes their posts without unfollowing.',
   },
   {
     title: 'What is my NTRP or UTR badge?',
-    body: 'It is the rating you chose when you joined. To change it: Profile → Edit profile → Rating. NTRP runs 1.0–7.0, UTR 1–16. It only changes when you change it; nothing here rates you automatically.',
+    // The ranges are the ones the rating box takes (ratingScales), so Help never asks for a number it then refuses.
+    body: `It is the rating you chose when you joined. To change it: Profile → Edit profile → Rating. NTRP runs ${range('NTRP')}, UTR ${range('UTR')}. It only changes when you change it; nothing here rates you automatically.`,
   },
   {
     title: 'How do I ask a coach?',

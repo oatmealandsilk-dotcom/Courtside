@@ -100,7 +100,7 @@ export default function Saved() {
             icon="bookmark-outline"
             title="Nothing saved yet"
             body="Tap the bookmark on any clip or post to keep it here."
-            action={{ label: 'Browse the feed', onPress: goHome }}
+            action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }}
           />
         )
       ) : savedQuestions.length ? (

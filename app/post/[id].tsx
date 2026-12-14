@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { goBack, goHome } from '@/lib/goBack';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -48,7 +49,7 @@ function PostDetail() {
     return (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
         {looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
-          : looked || post ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
+          : looked || post ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
       </Screen>
     );
   }

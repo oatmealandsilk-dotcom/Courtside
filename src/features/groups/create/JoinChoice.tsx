@@ -62,7 +62,7 @@ export function ListedCard({ listed, onChange }: { listed: boolean; onChange: (l
       accessibilityRole="switch"
       accessibilityState={{ checked: listed }}
       accessibilityLabel="Show in Find groups"
-      accessibilityHint={listed ? 'People can find it from the + on the Feed.' : 'Hidden. Only people with your invite link can find it.'}
+      accessibilityHint={listed ? 'People can find it in Find groups.' : 'Hidden. Only people with your invite link can find it.'}
       onPress={() => { (listed ? haptics.untap : haptics.tap)(); onChange(!listed); }}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
@@ -71,7 +71,7 @@ export function ListedCard({ listed, onChange }: { listed: boolean; onChange: (l
       </View>
       <View style={styles.words}>
         <Text style={styles.title}>Show in Find groups</Text>
-        <Text style={styles.line}>{listed ? 'People can find it from the + on the Feed.' : 'Hidden. Only people with your invite link can find it.'}</Text>
+        <Text style={styles.line}>{listed ? 'People can find it in Find groups.' : 'Hidden. Only people with your invite link can find it.'}</Text>
       </View>
       {/* The card is the switch: this one only shows where it is. */}
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
