@@ -154,18 +154,21 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   }, !previewSection);
   // The simulator's proof (demo builds only): "dsection to=discussions" or "to=posts", as a tap on the row would.
   useEffect(() => (previewSection ? undefined : simAction('dsection', (q) => { comingSection.current = null; setLocalSection(q.to === 'discussions' ? 'discussions' : 'posts'); })), [previewSection]);
+  // A picture of the tab (a thread's swipe back shows Discussions): Posts is never in sight there, so it is an empty
+  // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
+  // tab is what slides in under a finger (or the tutorial's slide), built as the finger starts to move: the section it
+  // lands on is drawn (Posts as it was last dealt, `picture`), the two out of sight beside it are empty pages.
+  const standIn = (value: Section) => !!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts');
   const sectionPanes: Record<Section, React.ReactNode> = {
-    // A picture of the tab (a thread's swipe back shows Discussions): Posts is never in sight there, so it is an empty
-    // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
-    // tab is what slides in under a finger (or the tutorial's slide): there Posts is drawn as it was last dealt (`picture`).
-    posts: previewSection && !WEB_DISCOVER ? <View key="posts" style={styles.standIn} />
+    posts: standIn('posts') ? <View key="posts" style={styles.standIn} />
       : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} column={cardColumn} paused={!!previewSection || section !== 'posts'} preview={false} picture={!!previewSection} />,
-    discussions: (
+    discussions: standIn('discussions') ? <View key="discussions" style={styles.standIn} /> : (
       <PaneScroller key="discussions" memoryKey="discover:discussions" active={section === 'discussions'} scrollRef={threadsRef} offsetY={threadsY} inStrip={threadsStrip} onRefresh={refresh} column={column}>
         <DiscussionsSection tab="/" preview={!!previewSection} shown={section === 'discussions'} offsetY={threadsY} />
       </PaneScroller>
     ),
-    activities: <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
+    activities: standIn('activities') ? <View key="activities" style={styles.standIn} />
+      : <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
   };
   return (
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
