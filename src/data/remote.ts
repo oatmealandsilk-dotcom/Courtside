@@ -2522,6 +2522,28 @@ export const remote = {
     if (error) fail('media remove')(error);
   },
 
+  /**
+   * These people's profiles, for anyone met after the opening load (they joined since, then wrote, followed or posted):
+   * the columns it reads, all of them in one ask. Someone with no profile any more is simply not in the answer. Throws
+   * when it could not be read. Your own row is asked for along with them: an answer without it was read signed out, when
+   * every profile reads as none at all (see ownProfileRow), and says nothing about who is there.
+   */
+  async fetchPeople(me: ID, userIds: ID[]): Promise<User[]> {
+    const ids = [...new Set(userIds)].filter((id) => UUID_RE.test(id) && id !== me);
+    const people: User[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const some = [me, ...ids.slice(i, i + 100)];
+      const named = await need().from('profiles').select(PROFILE_COLUMNS).in('id', some);
+      const { data, error } = missingColumn(named.error) ? await need().from('profiles').select('*').in('id', some) : named;
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as ProfileRow[];
+      if (!rows.some((row) => row.id === me)) throw new Error('Could not check who that is just now.');
+      // As in the opening load: nobody else's town position, and no tournament plans (only friends who follow each other see those, and the next load brings them).
+      people.push(...rows.filter((row) => row.id !== me).map((row) => toUser({ ...row, city_lat: null, city_lng: null, profile: { ...(row.profile ?? {}), tournaments: [] } }, 0, 0)));
+    }
+    return people;
+  },
+
   /** One conversation with its messages — for one that just started on another phone. Null when it cannot be had, for whatever reason. */
   async fetchConversation(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[] } | null> {
     const got = await remote.fetchConversationState(me, conversationId);

@@ -765,6 +765,11 @@ const SETTINGS_RETRY_MS = 4000;
 const SETTINGS_RETRY_MAX_MS = 5 * 60_000;
 /** The last try at saving settings before an account leaves this phone: never longer in the way than this. */
 const LAST_SAVE_MS = 3000;
+/** How long what someone new to this phone did waits for their name before it is shown without it (meet). */
+const MEET_MS = 4000;
+/** When people could not be read, how soon they are asked for again (three times longer after each miss, up to the second number). */
+const PEOPLE_RETRY_MS = 15_000;
+const PEOPLE_RETRY_MAX_MS = 10 * 60_000;
 
 /**
  * An account's own settings as a new account starts with them: what logging
@@ -1818,6 +1823,26 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   return { ...prev, messages, conversations };
 }
 
+/** People just read from the server, added to the ones held (a copy already here stays as it is). */
+function addPeople(prev: AppState, got: User[]): AppState {
+  const have = new Set(prev.users.map((u) => u.id));
+  const fresh = got.filter((u) => !have.has(u.id));
+  return fresh.length ? { ...prev, users: [...prev.users, ...fresh] } : prev;
+}
+
+/** Everyone something here is by, or with, whose profile this phone does not hold. Never anyone blocked, either way. */
+function unknownPeople(s: AppState): ID[] {
+  const known = new Set<ID>([...s.users.map((u) => u.id), ...s.blockedIds, ...s.blockedMeIds]);
+  const out = new Set<ID>();
+  const by = (id: ID | undefined) => { if (id && !known.has(id) && UUID.test(id)) out.add(id); };
+  for (const c of s.conversations) c.participantIds.forEach(by);
+  for (const m of s.messages) by(m.senderId);
+  for (const n of s.notifications) by(n.actorId);
+  for (const h of s.hitRequests) { by(h.authorId); h.joinedIds.forEach(by); }
+  for (const list of [s.posts, s.comments, s.stories, s.questions, s.answers]) for (const x of list) by(x.authorId);
+  return [...out];
+}
+
 /** A chat's messages by these ids, once each, oldest first (ids with no message here are left out). */
 function inOrder(ids: ID[], byId: Map<ID, Message>): Message[] {
   return [...new Set(ids)].map((id) => byId.get(id)).filter((m): m is Message => !!m).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
@@ -2824,6 +2849,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!set?.size) return got;
     return { conversation: { ...got.conversation, messageIds: got.conversation.messageIds.filter((id) => !set.has(id)) }, messages: got.messages.filter((m) => !set.has(m.id)) };
   };
+  /*
+   * People met after the opening load, which is the only one that brings everyone: they joined since, then wrote to you,
+   * followed you, posted or said yes to a hit. Asked for together, never one by one, and added to the ones held. Someone
+   * the server has no profile for (a deleted account) is asked about once per account signed in here.
+   */
+  const people = useRef<{ me: ID | null; none: Set<ID>; asking: Map<ID, Promise<Set<ID> | null>> }>({ me: null, none: new Set(), asking: new Map() });
+  const loadPeople = useCallback(async (ids: ID[]): Promise<'found' | 'none' | 'failed'> => {
+    const me = stateRef.current.currentUserId;
+    const here = new Set(stateRef.current.users.map((u) => u.id));
+    const missing = [...new Set(ids)].filter((id) => !here.has(id));
+    const some = ids.some((id) => here.has(id));
+    if (!missing.length) return some ? 'found' : 'none';
+    // The demo holds everyone there is; signed out of the live app, nobody was asked.
+    if (!live(me)) return some ? 'found' : isSupabaseConfigured ? 'failed' : 'none';
+    if (people.current.me !== me) people.current = { me, none: new Set(), asking: new Map() };
+    const book = people.current;
+    const want = missing.filter((id) => UUID.test(id) && !book.none.has(id));
+    const fresh = want.filter((id) => !book.asking.has(id));
+    if (fresh.length) {
+      const ask: Promise<Set<ID> | null> = remote.fetchPeople(me!, fresh).then((got) => {
+        // Another account meanwhile: not its answer to keep.
+        if (stateRef.current.currentUserId !== me) return null;
+        const found = new Set(got.map((u) => u.id));
+        for (const id of fresh) if (!found.has(id)) book.none.add(id);
+        if (got.length) setState((prev) => (prev.currentUserId === me ? addPeople(prev, got) : prev));
+        return found;
+      }).catch(() => null).finally(() => { for (const id of fresh) book.asking.delete(id); });
+      for (const id of fresh) book.asking.set(id, ask);
+    }
+    const answers = await Promise.all([...new Set(want.map((id) => book.asking.get(id)))]);
+    if (some || answers.some((found) => found && want.some((id) => found.has(id)))) return 'found';
+    return answers.some((found) => !found) ? 'failed' : 'none';
+  }, []);
+  /** Whoever of these is new to this phone, read before what they did is shown, so it comes with their name. Never waits long. */
+  const meet = async (ids: ID[]): Promise<void> => {
+    const s = stateRef.current;
+    const known = new Set<ID>([...s.users.map((u) => u.id), ...s.blockedIds, ...s.blockedMeIds]);
+    const strangers = ids.filter((id) => !known.has(id) && UUID.test(id));
+    if (!strangers.length || !live(s.currentUserId)) return;
+    let cap: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([loadPeople(strangers), new Promise<void>((resolve) => { cap = setTimeout(resolve, MEET_MS); })]);
+    clearTimeout(cap);
+  };
   /**
    * One chat fetched as it stands now and laid over what is here: who is in
    * it, its name, photo, admins and your mute, and its newest messages. A
@@ -2851,6 +2919,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return 'gone';
     }
     const kept = chatUnhidden(me, got);
+    // A chat with one person is nothing without them: someone new to this phone comes first.
+    if (!isGroupChat(got.conversation)) { await meet(got.conversation.participantIds); if (stateRef.current.currentUserId !== me) return null; }
     setState((prev) => applyFetchedChat(prev, kept, me, open ? conversationId : undefined));
     return 'ok';
   }, []);
@@ -2882,6 +2952,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const strangers = [...new Set(fresh.map((m) => m.conversationId).filter((cid) => !known.has(cid)))];
     // A chat someone else started (or a group you were added to) while you were away arrives whole.
     const started = (await Promise.all(strangers.map((cid) => remote.fetchConversation(me, cid).catch(() => null)))).filter(Boolean).map((got) => chatUnhidden(me, got!));
+    await meet(started.flatMap((got) => got.conversation.participantIds));
+    if (stateRef.current.currentUserId !== me) return;
     setState((prev) => {
       let next = started.reduce((acc, got) => (acc.conversations.some((c) => c.id === got.conversation.id) ? acc : { ...acc, conversations: [got.conversation, ...acc.conversations], messages: [...acc.messages, ...got.messages.filter((m) => !acc.messages.some((p) => p.id === m.id))] }), prev);
       next = mergeFetchedMessages(next, fresh.filter((m) => next.conversations.some((c) => c.id === m.conversationId)), me);
@@ -2983,12 +3055,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (system) void refreshChat(message.conversationId);
           // Someone else's message drops in as a banner at the top (MessageBanner decides whether it shows);
           // never one your Hidden words hid (migration 117), as no alert came for it either.
-          else if (message.senderId !== me && !message.hiddenByWords) heardMessage(message);
+          else if (message.senderId !== me && !message.hiddenByWords) {
+            if (stateRef.current.users.some((u) => u.id === message.senderId)) heardMessage(message);
+            // Someone new to this phone: the banner waits for their name (unless the message was taken back meanwhile).
+            else void meet([message.senderId]).then(() => { if (stateRef.current.currentUserId === me && stateRef.current.messages.some((m) => m.id === message.id)) heardMessage(message); });
+          }
           return;
         }
-        void remote.fetchConversation(me, message.conversationId).then((fetched) => {
+        void remote.fetchConversation(me, message.conversationId).then(async (fetched) => {
           if (!fetched) return;
           const got = chatUnhidden(me, fetched);
+          await meet(got.conversation.participantIds);
+          if (stateRef.current.currentUserId !== me) return;
           setState((prev) => prev.conversations.some((c) => c.id === got.conversation.id) ? prev : {
             ...prev,
             conversations: [got.conversation, ...prev.conversations],
@@ -3320,6 +3398,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const since = new Date((newest ? Date.parse(newest) : Date.now() - 31 * 86_400_000) - 5000).toISOString();
     const fresh = await remote.fetchNotificationsSince(me!, since).catch(() => [] as Notification[]);
     heardNotes(me!, fresh);
+    await meet(fresh.map((n) => n.actorId));
     if (!fresh.length || stateRef.current.currentUserId !== me) return;
     setState((prev) => {
       const add = fresh.filter((n) => !prev.notifications.some((x) => x.id === n.id));
@@ -3828,6 +3907,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (opennessTimer.current) clearTimeout(opennessTimer.current);
     if (courtTimer.current) clearTimeout(courtTimer.current);
   }, []);
+  // Anyone new to this phone in whatever just came in (a chat, a notification, a hit, a post further down) is read a
+  // moment later, all together (loadPeople). Only once the opening load is in: until then most people are still to come.
+  const peopleMissed = useRef({ times: 0, until: 0 });
+  const [peopleTry, setPeopleTry] = useState(0);
+  useEffect(() => { peopleMissed.current = { times: 0, until: 0 }; }, [liveEpoch, state.currentUserId]);
+  useEffect(() => {
+    const me = state.currentUserId;
+    if (!live(me) || !state.remoteLoaded) return undefined;
+    const t = setTimeout(() => {
+      const book = people.current;
+      const want = unknownPeople(stateRef.current).filter((id) => book.me !== me || (!book.none.has(id) && !book.asking.has(id)));
+      const missed = peopleMissed.current;
+      if (!want.length || Date.now() < missed.until) return;
+      void loadPeople(want).then((answer) => {
+        if (stateRef.current.currentUserId !== me || peopleMissed.current !== missed) return;
+        if (answer !== 'failed') { peopleMissed.current = { times: 0, until: 0 }; return; }
+        // Not read this time: again after a wait, longer each time, or as soon as the app comes back to the front.
+        const wait = Math.min(PEOPLE_RETRY_MAX_MS, PEOPLE_RETRY_MS * 3 ** missed.times);
+        peopleMissed.current = { times: missed.times + 1, until: Date.now() + wait };
+        setPeopleTry((n) => n + 1);
+      });
+    }, Math.max(80, peopleMissed.current.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [state.currentUserId, state.remoteLoaded, state.users, state.conversations, state.messages, state.notifications, state.hitRequests, state.posts, state.comments, state.stories, state.questions, state.answers, liveEpoch, peopleTry, loadPeople]);
   const seeing = useMemo(() => {
     const me = state.currentUserId;
     const agesOnProfiles = state.agesOnProfiles;
@@ -7376,6 +7479,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(stateRef.current.currentUserId, postId)) return false;
     const got = await remote.fetchPost(postId);
     if (!got?.posts.length) return false;
+    // (While the opening load is still on its way, it is what brings everyone.)
+    if (stateRef.current.remoteLoaded) await meet([...got.posts, ...got.comments].map((x) => x.authorId));
     setState((prev) => addPosts(prev, got));
     return true;
   }, []);
@@ -7399,11 +7504,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loadedProfiles.current.set(key, ask);
     void ask.then((ok) => { if (!ok) loadedProfiles.current.delete(key); });
     return ask;
-  }, []);
-  /** Plan item 1.7 asks the server here (one request for all of them). Until then: whether they are already held, and never a guess about the rest. */
-  const loadPeople = useCallback(async (ids: ID[]): Promise<'found' | 'none' | 'failed'> => {
-    if (stateRef.current.users.some((u) => ids.includes(u.id))) return 'found';
-    return isSupabaseConfigured ? 'failed' : 'none';
   }, []);
   /**
    * Search looking past the posts the app happens to hold (the newest page,
