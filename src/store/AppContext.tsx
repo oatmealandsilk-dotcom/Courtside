@@ -5090,8 +5090,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     placeMine(fix, got.until);
     void loadLastSeen();
     onFix?.({ lat: fix.lat, lng: fix.lng });
-    // Up to hit went through: a moment alerts plainly help (the "why turn on alerts" card, off until he picks it).
-    void askForAlertsAt('up-to-hit');
     return null;
   }, [loadLastSeen]);
 

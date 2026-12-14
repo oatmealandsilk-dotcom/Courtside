@@ -15,6 +15,7 @@ import { afterLanding, swoopAsks, swoopFinding, swoopFound } from '@/features/pl
 import type { LatLng } from '@/features/players/positions';
 import { appleLocationFirst, locationAllowed } from '@/lib/geo';
 import { mapWords } from '@/features/players/mapPeople';
+import { askForAlertsAt } from '@/features/push/alertsWhy';
 
 /**
  * Location on this phone (Settings, "Use my location"): where you are, for
@@ -257,6 +258,9 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
           about: 'up-to-hit',
           icon: 'checkmark-circle-outline',
         });
+        // Up to hit went through: a moment alerts plainly help (the "why turn on alerts" card). Asked for with this note, so
+        // the card comes once the note has gone, never over the zoom while it is still on its way down to you.
+        void askForAlertsAt('up-to-hit');
       };
       const tip = () => { if (first) void showHideTip(opened ? 'map' : where); };
       if (landing) {

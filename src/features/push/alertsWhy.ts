@@ -16,7 +16,7 @@ import * as Device from 'expo-device';
  * On, the phone no longer asks at sign-up. Instead, at a moment where alerts
  * plainly help, a small card (AlertsWhyHost, the "Who can see you" card's
  * look) says why, with two or three reasons tied to that moment:
- *   up-to-hit  right after Up to hit goes through
+ *   up-to-hit  after Up to hit goes through, with its own note (after the zoom, when there is one)
  *   hit        after posting an open hit, or joining one
  *   follow     after following someone
  * "Turn on alerts" then shows Apple's own question; "Not now" never does.
