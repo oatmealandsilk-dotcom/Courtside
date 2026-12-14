@@ -88,12 +88,8 @@ export default function Invite() {
       actions.countReferrals().then((n) => { if (on) setJoined(n); }),
       actions.fetchMyInvitees().then((list) => { if (on) setPeople(list); }),
       onboarding ? null : actions.fetchMyAffiliate().then(
-        (stats) => {
-          // Null is also "could not ask": someone already known to be an affiliate stays one.
-          const now = stats ?? (known?.userId === userId ? known.stats : null);
-          known = { userId, stats: now };
-          if (on) setAffiliate(now);
-        },
+        (stats) => { known = { userId, stats }; if (on) setAffiliate(stats); },
+        // Could not ask: someone already known to be an affiliate stays one.
         () => { if (on) setAffiliate((was) => (was === undefined ? null : was)); },
       ),
     ]).then(() => { if (on) setLoaded(true); });

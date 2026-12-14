@@ -1316,7 +1316,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   claimPendingReferral: () => Promise<void>;
   countReferrals: () => Promise<number>;
   fetchMyInvitees: () => Promise<Invitee[] | null>;
-  /** My own earnings as an affiliate (migration 147), or null for anyone who is not one (or before the migration): the Invites page is then the plain one. */
+  /** My own earnings as an affiliate (migration 147), or null for anyone who is not one: the Invites page is then the plain one. Rejects when it could not be asked. */
   fetchMyAffiliate: () => Promise<AffiliateStats | null>;
   /** Find friends from contacts (migration 88): which of these numbers and emails are players. */
   matchContacts: (phones: string[], emails: string[]) => Promise<ContactMatch[] | 'limit' | null>;

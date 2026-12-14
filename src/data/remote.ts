@@ -3070,12 +3070,14 @@ export const remote = {
   /**
    * My own numbers as an affiliate (migration 147): earned, paid, owed, counted,
    * and my short code when I have one (migration 157).
-   * Null for everyone who is not on the server's affiliates list, and while the
-   * function is missing or could not be asked: the Invites page is then the plain one.
+   * Null for everyone who is not on the server's affiliates list: the Invites page is
+   * then the plain one. Throws when it could not be asked (no connection, the function
+   * missing), so the page can tell that from a no (an affiliate taken off the list).
    */
   async fetchMyAffiliate(): Promise<AffiliateStats | null> {
     const { data, error } = await need().rpc('my_affiliate_stats');
-    if (error || !data || typeof data !== 'object') return null;
+    if (error) throw new Error(error.message);
+    if (!data || typeof data !== 'object') return null;
     const row = data as Partial<AffiliateStats> & { affiliate?: boolean };
     if (row.affiliate !== true) return null;
     const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
