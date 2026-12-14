@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useNavigation, usePreventRemove } from 'expo-router/react-navigation';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -12,8 +13,8 @@ import { BrandWash } from '@/components/ui/BrandWash';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { BookingsPanel } from './coach-bookings';
 import { QuestionsPanel } from './coach-inbox';
-import type { CoachService, CoachSpecialty } from '@/data/types';
-import { confirm } from '@/lib/confirm';
+import type { CoachService, CoachSpecialty, ID } from '@/data/types';
+import { confirm, useScopedConfirm } from '@/lib/confirm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { money } from '@/lib/format';
@@ -46,6 +47,15 @@ type Section = 'page' | 'services' | 'payouts';
 /** The page's Save button: nothing to save, edits waiting, saving, just saved. */
 type SaveState = 'clean' | 'dirty' | 'saving' | 'done';
 
+/**
+ * Edits not saved yet, kept while the app is open when a tab tapped on the bar (or an alert) closes the studio:
+ * the page is gone before a question could be asked, so they are there when it opens again. This coach's only.
+ */
+interface Unsaved { headline: string; credentials: string; specialties: CoachSpecialty[]; years: string; reply: number; draft: Draft | null; draftFrom: string }
+let unsaved: (Unsaved & { who: ID }) | null = null;
+/** The ways back a person takes on purpose: the arrow and Android's Back, the iPhone's swipe, the browser's Back. */
+const BACK_ACTIONS = ['GO_BACK', 'POP', 'RESET'];
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Credentials as saved: one per line, blank lines dropped, eight at most. */
 const credentialList = (text: string) => text.split('\n').map((c) => c.trim()).filter(Boolean).slice(0, 8);
@@ -68,12 +78,14 @@ export default function CoachStudio() {
   const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
 
-  // The form starts from the saved page, so it opens with nothing to save.
-  const [headline, setHeadline] = useState(() => coach?.headline ?? '');
-  const [credentials, setCredentials] = useState(() => coach?.credentials.join('\n') ?? '');
-  const [specialties, setSpecialties] = useState<CoachSpecialty[]>(() => coach?.specialties ?? []);
-  const [years, setYears] = useState(() => (coach?.yearsCoaching ? String(coach.yearsCoaching) : ''));
-  const [reply, setReply] = useState(() => coach?.responseTimeHours ?? 48);
+  // The form starts from the saved page, so it opens with nothing to save (unless edits were kept, see Unsaved).
+  const [back] = useState(() => (coach && unsaved?.who === currentUserId ? unsaved : null));
+  useEffect(() => { if (back && unsaved === back) unsaved = null; }, [back]);
+  const [headline, setHeadline] = useState(() => back?.headline ?? coach?.headline ?? '');
+  const [credentials, setCredentials] = useState(() => back?.credentials ?? coach?.credentials.join('\n') ?? '');
+  const [specialties, setSpecialties] = useState<CoachSpecialty[]>(() => back?.specialties ?? coach?.specialties ?? []);
+  const [years, setYears] = useState(() => back?.years ?? (coach?.yearsCoaching ? String(coach.yearsCoaching) : ''));
+  const [reply, setReply] = useState(() => back?.reply ?? coach?.responseTimeHours ?? 48);
   const filled = useRef(!!coach);
   useEffect(() => {
     if (!coach || filled.current) return;
@@ -86,10 +98,13 @@ export default function CoachStudio() {
   }, [coach]);
 
   // One place for a coach: what is waiting (paid bookings, free questions) and their page.
-  const [tab, setTab] = useState<'bookings' | 'questions' | 'page' | null>(null);
+  const [tab, setTab] = useState<'bookings' | 'questions' | 'page' | null>(back ? 'page' : null);
   // The tab it opens on is picked once, so handling the last waiting item does not switch tabs underneath.
   const firstTab = useRef<'bookings' | 'questions' | 'page' | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(back?.draft ?? null);
+  // The service as the editor opened on it: the same still, there is nothing in it to lose.
+  const draftFrom = useRef(back?.draftFrom ?? '');
+  const openDraft = (next: Draft) => { draftFrom.current = JSON.stringify(next); setDraft(next); };
   const [busy, setBusy] = useState<string | null>(null);
   // What went wrong, said under the part it went wrong in.
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
@@ -127,6 +142,45 @@ export default function CoachStudio() {
     }
     return () => { focusChecked.current = false; };
   }, [waitingOnStripe, cameBack, actions]));
+
+  // What Save would send, and whether it differs from the page as saved.
+  const pagePatch = {
+    headline: headline.trim(),
+    credentials: credentialList(credentials),
+    specialties,
+    yearsCoaching: yearsNumber(years),
+    responseTimeHours: reply,
+  };
+  const dirty = !!coach && filled.current && (
+    pagePatch.headline !== coach.headline.trim()
+    // The saved list read the same way the form is, so stray blank lines in it never count as a change.
+    || pagePatch.credentials.join('\n') !== credentialList(coach.credentials.join('\n')).join('\n')
+    || [...specialties].sort().join() !== [...coach.specialties].sort().join()
+    || pagePatch.yearsCoaching !== yearsNumber(String(coach.yearsCoaching))
+    || reply !== coach.responseTimeHours
+  );
+  // Leaving with any of that unsaved asks first, as a group's page does; a tab tapped on the bar has moved on
+  // already, so then it is kept instead (see Unsaved).
+  const draftTouched = !!draft && JSON.stringify(draft) !== draftFrom.current;
+  const ask = useScopedConfirm();
+  const navigation = useNavigation();
+  usePreventRemove(dirty || draftTouched, ({ data }) => {
+    const leave = () => navigation.dispatch(data.action);
+    if (!BACK_ACTIONS.includes(data.action.type)) {
+      if (currentUserId) unsaved = { who: currentUserId, headline, credentials, specialties, years, reply, draft: draftTouched ? draft : null, draftFrom: draftFrom.current };
+      setTimeout(leave, 0);
+      return;
+    }
+    // The browser has already stepped back: it steps forward again, so its address is this page's while it is asked.
+    if (Platform.OS === 'web' && data.action.type === 'RESET') window.history.forward();
+    ask({
+      title: 'Discard your changes?',
+      message: dirty ? 'Your changes to your page won’t be saved.' : 'Your service won’t be saved.',
+      confirmLabel: 'Discard',
+      destructive: true,
+      onConfirm: leave,
+    });
+  });
 
   // Pulling down brings new questions and bookings; what is being typed on the page is left alone.
   const refresh = isDesktopBrowser() ? undefined : actions.refresh;
@@ -174,22 +228,6 @@ export default function CoachStudio() {
     try { await work(); } catch (e) { setError({ key, message: e instanceof Error ? e.message : 'That did not save. Try again.' }); } finally { setBusy(null); }
   };
 
-  // What Save would send, and whether it differs from the page as saved.
-  const pagePatch = {
-    headline: headline.trim(),
-    credentials: credentialList(credentials),
-    specialties,
-    yearsCoaching: yearsNumber(years),
-    responseTimeHours: reply,
-  };
-  const dirty = filled.current && (
-    pagePatch.headline !== coach.headline.trim()
-    // The saved list read the same way the form is, so stray blank lines in it never count as a change.
-    || pagePatch.credentials.join('\n') !== credentialList(coach.credentials.join('\n')).join('\n')
-    || [...specialties].sort().join() !== [...coach.specialties].sort().join()
-    || pagePatch.yearsCoaching !== yearsNumber(String(coach.yearsCoaching))
-    || reply !== coach.responseTimeHours
-  );
   const saveState: SaveState = pageSave === 'saving' ? 'saving' : pageSave === 'done' && !dirty ? 'done' : dirty ? 'dirty' : 'clean';
   const savePage = async () => {
     if (pageSave === 'saving' || !dirty) return;
@@ -385,7 +423,7 @@ export default function CoachStudio() {
                   key={s.id}
                   accessibilityRole="button"
                   accessibilityLabel={`${s.title}, ${money(s.priceCents)}, ${KIND_LABEL[s.kind]}, within ${turnaround(s.turnaroundHours)}${active ? '' : ', paused'}. Edit`}
-                  onPress={() => setDraft({ id: s.id, kind: s.kind, title: s.title, description: s.description, price: String(s.priceCents / 100), turnaroundHours: s.turnaroundHours, active })}
+                  onPress={() => openDraft({ id: s.id, kind: s.kind, title: s.title, description: s.description, price: String(s.priceCents / 100), turnaroundHours: s.turnaroundHours, active })}
                   style={({ pressed }) => [styles.service, index > 0 && styles.line, pressed && styles.rowPressed]}
                 >
                   <View style={[styles.kindIcon, !active && styles.kindIconOff]}>
@@ -405,7 +443,7 @@ export default function CoachStudio() {
             {coach.services.length ? null : <Text style={[styles.muted, styles.emptyRow]}>Nothing yet.</Text>}
             {draft && !editing ? <View style={styles.line}>{editor}</View> : null}
             {draft ? null : (
-              <Pressable accessibilityRole="button" onPress={() => setDraft(blank())} style={({ pressed }) => [styles.add, styles.line, pressed && styles.rowPressed]}>
+              <Pressable accessibilityRole="button" onPress={() => openDraft(blank())} style={({ pressed }) => [styles.add, styles.line, pressed && styles.rowPressed]}>
                 <View style={styles.addIcon}><Ionicons name="add" size={20} color={colors.brand} /></View>
                 <Text style={styles.addText}>Add a service</Text>
               </Pressable>
