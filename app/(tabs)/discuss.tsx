@@ -170,8 +170,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   useSimTrace(previewSection ? 'DiscussPreview' : 'Discuss');
   // A picture of the page (a thread's swipe back), with taps that answer sooner (admins first): it loads nothing and
   // leaves out what is never in sight. The real tab under the thread already loaded it all (Nov 3 review).
+  // (A picture of Discussions, that is. The website's picture of the map's page, Community as one page there, is all in
+  // sight as you swipe back from the Feed: whole, with your town's players in it, so none of them turn up on landing.)
   const tapFast = useTapFast();
-  const pictureOnly = !!previewSection && tapFast;
+  const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
   const { questions, users, currentUserId, currentUser, blockedIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
   // The section lives here, not in the address: listening to the address made
