@@ -579,8 +579,13 @@ const CARD_COVER_OUT = FadeOut.duration(160);
 /** ...and back over a card made ahead once the reel that grew out of it has gone (ReelBack's dissolve). */
 const CARD_COVER_BACK = FadeIn.duration(200);
 
-type CardPlayState = { id: string | null; live: boolean; ahead: string | null };
-/** One list's playing card: which (null: none), whether it plays now or is held still, and the card made ahead (INSTANT). */
+type CardPlayState = { id: string | null; live: boolean; ahead: string | null; kept: string | null };
+const NO_CARD: CardPlayState = { id: null, live: false, ahead: null, kept: null };
+/**
+ * One list's playing card: which (null: none), whether it plays now or is held still, the card made ahead (INSTANT), and
+ * the one that has just lost its turn and is still partly on screen (`kept`, Dec 14: held on its frame until it has gone
+ * from sight, never put back to its first one under the reader's eye). Two players a list at most, all told.
+ */
 interface CardPlay {
   get: () => CardPlayState; set: (next: CardPlayState) => void; subscribe: (fn: () => void) => () => void;
   /** (INSTANT) The playing card's picture is up (its cover gone): the list may make the one ahead a moment later. */
@@ -589,7 +594,7 @@ interface CardPlay {
   watch: CardWatch | null;
 }
 function createCardPlay(watch: CardWatch | null): CardPlay {
-  let state: CardPlayState = { id: null, live: false, ahead: null };
+  let state: CardPlayState = NO_CARD;
   const subs = new Set<() => void>();
   let shownFn: ((id: string) => void) | null = null;
   return {
@@ -598,7 +603,7 @@ function createCardPlay(watch: CardWatch | null): CardPlay {
     watch,
     get: () => state,
     set: (next) => {
-      if (next.id === state.id && next.live === state.live && next.ahead === state.ahead) return;
+      if (next.id === state.id && next.live === state.live && next.ahead === state.ahead && next.kept === state.kept) return;
       state = next;
       subs.forEach((fn) => fn());
     },
@@ -607,14 +612,14 @@ function createCardPlay(watch: CardWatch | null): CardPlay {
 }
 const CardPlayContext = createContext<CardPlay | null>(null);
 const noSubscribe = () => () => undefined;
-/** This card's player: 0 none, 1 held still, 2 playing, 3 made ahead (INSTANT). Only the card whose answer changed is drawn again. */
+/** This card's player: 0 none, 1 held still (the list not in front, or its turn just over), 2 playing, 3 made ahead (INSTANT). Only the card whose answer changed is drawn again. */
 type CardPlayNow = 0 | 1 | 2 | 3;
 function useCardPlay(postId: string): CardPlayNow {
   const play = useContext(CardPlayContext);
   const read = (): CardPlayNow => {
     if (!play || !postId) return 0;
     const now = play.get();
-    return now.id === postId ? (now.live ? 2 : 1) : now.ahead === postId ? 3 : 0;
+    return now.id === postId ? (now.live ? 2 : 1) : now.kept === postId ? 1 : now.ahead === postId ? 3 : 0;
   };
   return useSyncExternalStore(play ? play.subscribe : noSubscribe, read, read);
 }
@@ -924,7 +929,8 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
       const uri = post.videoUrl;
       if (!uri) return null;
       const bridge: ReelBridge = { uri, player: null, cover: startPicture(post) ?? null, landscape, crop: post.crop };
-      if (playNow.current !== 2) return bridge;
+      // (Or one that has just lost its turn, still on the frame it stopped on.)
+      if (playNow.current !== 2 && !(POST_VIDEOS_ON && playNow.current === 1)) return bridge;
       // Held on the very frame on show: the reel grows out of it (its bridge shows this player) and carries on from it.
       let at: number | undefined;
       const player = clipRef.current?.player ?? null;
@@ -2255,8 +2261,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     let next: CardPlayState;
     // A reel moved in out of the card playing here (or the one made ahead) is up (reelHandOver): the card is held on its
     // frame, its player kept, until that reel has gone, even with this list back in front (Back: the reel shrinking into it).
-    const underReel = reelCovers(was.id) || reelCovers(was.ahead);
-    if (!autoplayRef.current) { stopRest(); next = { id: null, live: false, ahead: null }; }
+    const underReel = reelCovers(was.id) || reelCovers(was.ahead) || reelCovers(was.kept);
+    if (!autoplayRef.current) { stopRest(); next = NO_CARD; }
     else if (lookingRef.current && !underReel && INSTANT && reports.current) {
       stopRest();
       const level = motionLevel();
@@ -2265,10 +2271,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       // play(), so it may happen under a slow finger too (the reel pager does the same).
       // (A browser makes its players off the page's own thread: there, only never while the list flies.)
       const canMake = WEB ? level !== 'fast' : level === 'rest' || level === 'still' || (level === 'slow' && !motion.current.finger && motion.current.speed < PLAY_MAKE_SPEED);
-      const made = (x: string | null) => !!x && (x === was.id || x === was.ahead);
+      const made = (x: string | null) => !!x && (x === was.id || x === was.ahead || x === was.kept);
       const c = candidate.current;
       const id = c === was.id ? c : c && level !== 'fast' && (made(c) || canMake) ? c : null;
-      const want = aheadOf(id);
+      // The card that was playing, its turn over but part of it still on screen: held on its frame till it has gone.
+      const last = was.id && was.id !== id ? was.id : was.kept;
+      const kept = POST_VIDEOS_ON && last && last !== id && rowsSeenNow().includes(last) ? last : null;
+      const want = aheadOf(id ?? kept);
       // Only once the main card has been playing AHEAD_AFTER_MS (never both made at once); with no main card, once the list
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
       const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
@@ -2294,25 +2303,26 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       else if (!canMake && was.ahead && was.ahead !== id) ahead = was.ahead;
       // Its own player fetches it from here on: never both at once.
       if (POST_VIDEOS_ON && id && priming.current?.id === id) { priming.current.stop(); priming.current = null; primed.current.delete(id); }
-      next = { id, live: !!id, ahead: ahead === id ? null : ahead };
+      // (Two players at most: the one ahead waits till the one before has gone from sight.)
+      next = { id, live: !!id, ahead: ahead === id || ahead === kept || (id && kept) ? null : ahead, kept };
     }
     else if (lookingRef.current && !underReel) {
       stopRest();
       // Moving: the card playing goes on (or stops, no longer the main one); a new one waits for rest.
       const id = moving.current && candidate.current !== was.id ? null : candidate.current;
-      next = { id, live: !!id, ahead: null };
+      next = { ...NO_CARD, id, live: !!id };
     }
-    else if (lookingRef.current) { stopRest(); next = { id: was.id, live: false, ahead: was.ahead }; }
+    else if (lookingRef.current) { stopRest(); next = { ...was, live: false }; }
     else {
-      next = { id: was.id, live: false, ahead: was.ahead };
-      if ((was.id || was.ahead) && !restTimer.current) {
+      next = { ...was, live: false };
+      if ((was.id || was.ahead || was.kept) && !restTimer.current) {
         restTimer.current = setTimeout(() => {
           restTimer.current = null;
           const now = cardPlay.get();
-          if (lookingRef.current || reelCovers(now.id) || reelCovers(now.ahead)) return;
+          if (lookingRef.current || reelCovers(now.id) || reelCovers(now.ahead) || reelCovers(now.kept)) return;
           if (SIM_DRIVER && now.id) simLog(`[card] stop ${now.id} rest`);
           if (SIM_DRIVER && now.ahead) simLog(`[card] unmade ${now.ahead} rest`);
-          cardPlay.set({ id: null, live: false, ahead: null });
+          cardPlay.set(NO_CARD);
         }, PLAY_REST_MS);
       }
     }

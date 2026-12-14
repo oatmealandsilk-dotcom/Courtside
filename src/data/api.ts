@@ -13,6 +13,7 @@ import { coachingDemo } from './mock/coachingDemo';
 import { answers, questions } from './mock/discussions';
 import { simClips, simLongThread } from '@/lib/simSeed';
 import { coachQuestions, coachReplies } from './mock/coachQuestions';
+import { demoClips } from './mock/demoClips';
 import { comments, demoLikeNotifications, posts } from './mock/feed';
 import { demoGroupPosts } from './mock/groups';
 import { stories } from './mock/stories';
@@ -215,7 +216,8 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // The demo written posts and threads stay, so the app is never empty,
       // and so does the one clip tagged at a demo court, for its page and reel.
       // (The simulator's proof only, simSeed: a few clips with real video from the Mac; nothing anywhere else.)
-      posts: [...simClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)],
+      // (And the auto-tester's own, ?clips=1: demoClips.)
+      posts: [...simClips(), ...demoClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)],
       // Nobody's live Instants either; only your own old ones, past their day
       // or put away, so the Archive has something to show.
       stories: stories.filter((s) => s.authorId === CURRENT_USER_ID && (s.archived || Date.parse(s.expiresAt) <= Date.now())),
@@ -1355,7 +1357,8 @@ function guestAnswers(threadIds: ID[]): Answer[] {
 /** The guest feed from `before` on (older posts), newest first. */
 export async function fetchGuestFeedPage(before: string | null): Promise<GuestData> {
   if (supabase) return (await guestFeed(before, GUEST_PAGE)) ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [], more: false };
-  const all = posts.filter((p) => demoGuestPost(p) && (!before || Date.parse(p.createdAt) < Date.parse(before)))
+  // (The auto-tester's clips too, ?clips=1: their files are its own server's, not https.)
+  const all = [...demoClips().filter((p) => guestShown(p.authorId)), ...posts.filter(demoGuestPost)].filter((p) => !before || Date.parse(p.createdAt) < Date.parse(before))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const page = all.slice(0, GUEST_PAGE);
   return delay(clone({ ...guestPostsPage(page), more: all.length > GUEST_PAGE }));
