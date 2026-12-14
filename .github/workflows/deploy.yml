@@ -81,6 +81,15 @@ jobs:
           if [ -n "$old" ] && [ ! -f "dist/$old" ]; then
             mkdir -p "$(dirname "dist/$old")"
             curl -fsSL "$site/$old" -o "dist/$old" && echo "kept $old" || echo "previous script not fetchable; skipping"
+            # The pieces that script loads only when needed (the map, the video
+            # shrinker, share pictures) are files of their own, named inside it.
+            # A missing one is left out; nothing here can stop a deploy.
+            parts=$(grep -oE '[A-Za-z0-9_.-]+-[a-f0-9]{32}\.js' "dist/$old" | sort -u || true)
+            for part in $parts; do
+              file="_expo/static/js/web/$part"
+              [ -f "dist/$file" ] && continue
+              curl -fsSL "$site/$file" -o "dist/$file" && echo "kept $part" || rm -f "dist/$file"
+            done
           else
             echo "nothing to keep"
           fi

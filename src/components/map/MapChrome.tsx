@@ -1446,7 +1446,8 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
 /**
  * The court card's "More open hits (N)" row (Oct 29, owner: "Wdym court card only list 2 hits"): when a court
  * has more open hits than the card lists (two, or one beside clips), a last row says how many more and opens
- * the court's page, which lists them all. false: the card as it is, its first one or two hits only.
+ * the court's page, which lists them all. false: only with the boxes below, which show every hit anyway; the plain
+ * rows (people on the map off) always say how many more there are.
  */
 export const COURT_CARD_MORE_HITS: boolean = false;
 
@@ -1577,8 +1578,8 @@ export function CourtSheet({ court, miles, ringed = false, today = false, onClos
   const hits = boxes ? allHits : allHits.slice(0, strip.length ? 1 : 2);
   // With the boxes' row showing, a sideways swipe moves the row, never the card (useDragToClose).
   const pull = useDragToClose(onClose, boxes && hits.length > 1);
-  // The ones the card has no room for (COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
-  const moreHits = COURT_CARD_MORE_HITS ? allHits.length - hits.length : 0;
+  // The ones the card has no room for (always said beside the plain rows; COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
+  const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
     const left = Math.max(0, h.spots - joinedCount(h));
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
@@ -1775,18 +1776,24 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 
 /**
  * People on the map off (mapPeople): a hit tapped on the map as the court card's plain row (its time, format and spots
- * left, never whose it is: only "You" for your own); a tap opens the hit's own page, where its poster and I'm in are.
+ * left, never whose it is: only "You" for your own), with which court and how far under it in quieter words; a tap
+ * opens the hit's own page, where its poster and I'm in are.
  */
-function AnonymousHitRow({ hit }: { hit: HitRequest }) {
+function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
   const left = Math.max(0, hit.spots - joinedCount(hit));
   const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
+  const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (
     <View style={styles.hitRows}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${words}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.hitRow, pressed && styles.postedPressed]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${words}, ${where}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.hitRow, pressed && styles.postedPressed]}>
         <View style={styles.hitTile}><HitGlyph size={18} color={colors.brand} /></View>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitText} numberOfLines={1}>{words}</Text>
+        <View style={styles.listWords}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitWords} numberOfLines={1}>{words}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{where}</Text>
+        </View>
         <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
       </Pressable>
     </View>
@@ -1807,7 +1814,7 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
           <Ionicons name="close" size={18} color={colors.textMuted} />
         </Pressable>
       </View>
-      {mapPeopleOn ? <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View> : <AnonymousHitRow hit={hit} />}
+      {mapPeopleOn ? <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View> : <AnonymousHitRow hit={hit} miles={miles} />}
     </Animated.View>
     </GestureDetector>
   );
@@ -2500,6 +2507,8 @@ const styleDefinitions = StyleSheet.create({
   hitRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: 6, borderRadius: radius.md, backgroundColor: colors.bgElevated },
   hitTile: { width: 28, height: 28, borderRadius: 8, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   hitText: { ...typography.smallStrong, color: colors.text, flex: 1, minWidth: 0 },
+  // The same words with the place under them (AnonymousHitRow).
+  hitWords: { ...typography.smallStrong, color: colors.text },
   // "More open hits (2)" (COURT_CARD_MORE_HITS): a quieter last row, its words in line with the hits' above.
   hitMore: { backgroundColor: 'transparent', paddingVertical: 2 },
   hitMoreGap: { width: 28 },

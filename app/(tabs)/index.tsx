@@ -2135,7 +2135,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
         {PLAIN ? null : <View style={styles.endTile}><MarkDraw size={30} /></View>}
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endTitle, PLAIN && styles.plainEndTitle]}>You found the bottom of CourtSide.</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>Almost nobody scrolls this far. You are one of the first people ever on here — remember this page, it will mean something later.</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>Almost nobody scrolls this far. You are one of the first people ever on here. Remember this page, it will mean something later.</Text>
         {PLAIN ? (
           <PlainActions align="start" style={styles.plainEndActions}>
             <InkButton label="Leave something here" onPress={() => router.push('/compose')} />

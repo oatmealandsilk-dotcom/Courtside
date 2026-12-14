@@ -23,6 +23,7 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { tapFastOn } from '@/features/navigation/pressV2';
 import { pressWaitedForLook } from '@/features/navigation/swipePress';
 import { webHitArea } from '@/lib/webHitArea';
+import { useAhead } from '@/lib/useAhead';
 
 /** The topic word's tap area on the website (hitSlop does nothing there): about 36 px tall, drawn where it was. */
 const TOPIC_HIT = webHitArea(10, 8, { pushedRight: true });
@@ -80,6 +81,8 @@ function QuestionCardInner({
   const meta = topicMeta(question.topic);
   const currentUserId = useMyId();
   const actions = useActions();
+  // The bookmark is drawn from the tap itself, the app's own redraw following behind (useAhead).
+  const { shown: savedNow, send: sendSave } = useAhead(`sq:${question.id}`, saved);
 
   // Taps that answer sooner (pressV2's TAP_FAST, admins first): the card's press look goes to the screen on its own,
   // then the thread is built. A quick tap (lifted before the look's wait was up) asked for both together, and the look
@@ -153,14 +156,14 @@ function QuestionCardInner({
 
         {onToggleSave ? (
           <Tappable
-            accessibilityLabel={saved ? 'Remove from saved' : 'Save this discussion'}
-            onPress={onToggleSave}
+            accessibilityLabel={savedNow ? 'Remove from saved' : 'Save this discussion'}
+            onPress={() => sendSave((on) => !on, onToggleSave)}
             style={styles.action}
           >
             <Ionicons
-              name={saved ? 'bookmark' : 'bookmark-outline'}
+              name={savedNow ? 'bookmark' : 'bookmark-outline'}
               size={20}
-              color={saved ? colors.brand : colors.text}
+              color={savedNow ? colors.brand : colors.text}
             />
           </Tappable>
         ) : null}

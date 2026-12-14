@@ -103,8 +103,11 @@ export default function RootLayout() {
   // Fixes reach the iPhone app without a new build.
   useInstantUpdates();
   // Inter ships in the bundle, so on a phone this resolves before the splash
-  // has gone; in a browser it is one small fetch, kept after that.
-  const [fontsReady] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, ...Ionicons.font });
+  // has gone; on the website public/index.html already declares both fonts, so
+  // it never waits. A font that cannot be had (a dropped connection) never
+  // holds the app shut: it opens with the system's letters in its place.
+  const [fontsLoaded, fontsFailed] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, ...Ionicons.font });
+  const fontsReady = fontsLoaded || !!fontsFailed;
   const launchIsDark = useLaunchDark(!fontsReady);
   // While the fonts load, the launch look itself (splash C: the mark and line are drawn shapes, no
   // fonts needed), so the website's loader hands straight over to the same picture, not a blank screen.
