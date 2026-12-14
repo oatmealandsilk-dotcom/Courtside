@@ -20,7 +20,7 @@ import { afterMenu, confirm, confirmAfterMenu, confirmReport } from '@/lib/confi
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { HiddenComments, HiddenReplyRow } from '@/components/HiddenComments';
 import { hiddenCoachRepliesOn, shownInList } from '@/features/hiddenWords/hiddenWords';
-import { coachQuestionAskedHere, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { coachQuestionAskedHere, keepCoachAnswer, peekCoachAnswer, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -43,10 +43,9 @@ export default function CoachQuestionDetail() {
   // `at`: a coach's reply to open the page at (a reported one, from Reports): scrolled to and lit up.
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
   const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, ready, remoteLoaded, error, actions } = useApp();
-  const [draft, setDraft] = useState('');
-  // What is in the box now, for an answer sent and then refused (see postAnswer).
-  const latestDraft = useRef(draft);
-  latestDraft.current = draft;
+  // An answer left half-written here is still in the box (a coach's only).
+  const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
+  const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
   const [menuOpen, setMenuOpen] = useState(false);
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
@@ -125,9 +124,10 @@ export default function CoachQuestionDetail() {
     // says why, and your answer comes back into the box (if you haven't
     // started another since).
     void actions.replyToCoachQuestion(question.id, text).then((result) => {
-      if ((result === 'blocked' || result === 'failed') && !latestDraft.current.trim()) setDraft(text);
+      // (Left the page meanwhile: they are in the box when it opens again.)
+      if ((result === 'blocked' || result === 'failed') && !peekCoachAnswer(currentUserId, String(id))) writeDraft(text);
     });
-    setDraft('');
+    writeDraft('');
   };
   const moderateQuestion = () => {
     if (removed) {
@@ -336,7 +336,7 @@ export default function CoachQuestionDetail() {
           <Field
             label="Your answer"
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={writeDraft}
             multiline
             onSubmitEditing={postAnswer}
           />

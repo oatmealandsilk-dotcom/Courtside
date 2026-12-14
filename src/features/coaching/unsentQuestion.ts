@@ -23,6 +23,18 @@ export function peekUnsentCoachQuestion(me?: ID | null): UnsentCoachQuestion | n
 export function clearUnsentCoachQuestion(me?: ID | null) { if (peekUnsentCoachQuestion(me)) unsent = null; }
 
 /**
+ * A coach's answer still being written, by whose it is and which question: kept while the app is open, so leaving the
+ * question to look at something, or an answer that did not send, never loses the words.
+ */
+const answers = new Map<string, string>();
+export function keepCoachAnswer(who: ID | null, questionId: ID, text: string) {
+  if (!who) return;
+  if (text.trim()) answers.set(`${who}:${questionId}`, text);
+  else answers.delete(`${who}:${questionId}`);
+}
+export function peekCoachAnswer(who: ID | null, questionId: ID): string { return (who && answers.get(`${who}:${questionId}`)) || ''; }
+
+/**
  * The questions posted from this phone since the app opened. Their page opens before the server has them: should one
  * then come off it, it never posted, where any other question that goes was deleted.
  */
