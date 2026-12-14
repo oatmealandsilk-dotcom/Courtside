@@ -605,6 +605,7 @@ function useCardPlay(postId: string): CardPlayNow {
  */
 const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?: boolean }>(function CardClip({ post, live, ahead = false }, ref) {
   const [ready, setReady] = useState(false);
+  const play = useContext(CardPlayContext);
   // Held under the reel it grew into (moving in): the frame that reel's clip stops on as it closes is this card's too, so
   // the reel shrinks back into the very picture it shows, and the card plays on from there once the reel has gone.
   const own = useRef<ClipVideoHandle | null>(null);
@@ -644,21 +645,38 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   const [framed, setFramed] = useState(false);
   // A player that never says its first frame is in: the cover goes a moment after it can play.
   const [late, setLate] = useState(false);
+  // One that could not load says it is ready too (ClipVideo, so no page waits on it for good), with no picture at all: its
+  // cover stays instead of an empty player, and a new player (a new key) tries again the next time this card is to play.
+  const broke = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!ready) return undefined;
-    const t = setTimeout(() => setLate(true), 400);
+    const t = setTimeout(() => {
+      let failed = false;
+      try { failed = own.current?.player?.status === 'error'; } catch { /* let go */ }
+      if (!failed) { setLate(true); return; }
+      broke.current = true;
+      // Nothing of this one to wait for: the card after it may be made ahead all the same.
+      if (liveNow.current) play?.shown(post.id);
+    }, 400);
     return () => clearTimeout(t);
-  }, [ready]);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!live || !broke.current) return;
+    broke.current = false;
+    setReady(false);
+    setFramed(false);
+    setAttempt((n) => n + 1);
+  }, [live]);
   const cover = post.thumbnailUrl ?? post.imageUrl;
   // Made ahead (INSTANT): its cover stays over its first frame until it plays (or a reel grown out of it is up).
   const hidden = ahead && !underReel && !backFrom;
   const shown = ready && (framed || late) && !hidden;
-  const play = useContext(CardPlayContext);
   useEffect(() => { if (shown && live) play?.shown(post.id); }, [shown, live, play, post.id]);
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} onReady={setReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} onReady={setReady} onFirstFrame={() => setFramed(true)} />
       {/* Always there while the card has a player (empty, see-through, until Back from its reel hands it that reel's
           player): a view put in as the reel shrinks back stops Apple's shrink (simulator, Nov 30). */}
       <VideoView player={backFrom} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
