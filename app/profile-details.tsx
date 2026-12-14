@@ -3,7 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 
@@ -14,6 +14,9 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { PartnerStreaksBox } from '@/components/PartnerStreak';
 import { Duration } from '@/components/session/Duration';
 import { PlayerCard, Swatch, upcoming } from '@/components/tennis/PlayerCard';
+import { MonthPage } from '@/components/tennis/month/MonthPage';
+import { HeaderWord } from '@/components/tennis/month/PlainRows';
+import { TheirPage } from '@/components/tennis/month/TheirPage';
 import { AddRow, Box, Chip, DateTile, DayLead, EmptyRow, MedalGrid, NextMedal, Row, SectionHead, Summary, Tile } from '@/components/tennis/ProfileParts';
 import { PIN_GAP, ProfileTabs } from '@/components/tennis/ProfileTabs';
 import { SectionPager } from '@/components/SectionPager';
@@ -28,6 +31,7 @@ import { firstName, peopleText, peopleWords } from '@/features/activity/sessionT
 import { canScore } from '@/features/activity/score';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { isTennisActivity, workoutIcon } from '@/features/activity/workouts';
+import { useMonthLook } from '@/features/players/month/monthLook';
 import { PROFILE_TABS, type ProfileTab, useProfileTab } from '@/features/players/profileTab';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { dayLabel, dayNumbers, daysUntil, eventDate, newestFirst, shortDate, shortLength, surfaceSlot, tournamentName, weekDays, weekNumbers, weekdayDate } from '@/features/players/tennisProfile';
@@ -71,11 +75,18 @@ import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
  * the player isn't available, and sessions, health and injuries are never
  * drawn for anyone but their owner. Their tournaments are whatever the data
  * layer shares (plans only reach friends who follow each other).
+ *
+ * Since Dec 14 all of that is the page with MONTH_PAGE and MONTH_VISITOR
+ * (features/players/month/monthLook) 'off'. On, yours is your month
+ * (components/tennis/month/MonthPage) and theirs the same calm rows
+ * (TheirPage); the doors below (blocked, private, not found) are the same.
  */
 export default function TennisProfile() {
   const styles = useThemedStyles(styleDefinitions);
   useTheme();
-  const { userId } = useLocalSearchParams<{ userId?: string }>();
+  // `day`: open on that day. `tab`: an old link to one of the three tabs.
+  const { userId, day, tab } = useLocalSearchParams<{ userId?: string; day?: string; tab?: string }>();
+  const look = useMonthLook();
   const { currentUser, currentUserId, users, followingIds, followRequests, blockedIds, actions } = useApp();
   const loading = useStillLoading();
   // The page's scroll, for the tabs to pin themselves at the top and to jump back up to when switched there.
@@ -90,7 +101,7 @@ export default function TennisProfile() {
   const { loadTournamentPlans } = actions;
   useEffect(() => { if (otherId) void loadTournamentPlans(); }, [otherId, loadTournamentPlans]);
 
-  const shell = (children: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef}>{children}</Screen>;
+  const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
     return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" />);
@@ -117,6 +128,13 @@ export default function TennisProfile() {
     );
   }
 
+  if (isMe && look.mine) {
+    // What the Health tab held is the Health page's now; Activity and Game are on the page itself.
+    if (tab === 'health') return <Redirect href="/health" />;
+    const edit = () => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '0' } });
+    return shell(<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />, <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />);
+  }
+  if (!isMe && look.visitor) return shell(<TheirPage user={user} />);
   return shell(isMe ? <Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /> : <Theirs user={user} />);
 }
 
