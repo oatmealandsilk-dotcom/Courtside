@@ -287,6 +287,7 @@ async function readFile(file: File): Promise<PickedMedia | null> {
   const isVideo = file.type.startsWith('video');
   let label = file.name.replace(/\.[^.]+$/, '');
   let cover: string | undefined;
+  let coverFrom: number | undefined;
   let shape: 'portrait' | 'landscape' = 'portrait';
   if (isVideo) {
     lastProbedShape = null;
@@ -294,6 +295,7 @@ async function readFile(file: File): Promise<PickedMedia | null> {
     if (seconds) label = `${label} · ${clock(seconds)}`;
     const shots = await grabFrames(url);
     cover = shots[0]?.dataUrl;
+    coverFrom = shots[0]?.time;
     // The file's own shape, read as its details loaded; the frame grab is a second opinion.
     shape = lastProbedShape ?? (shots.length ? lastShape : 'portrait');
   } else {
@@ -302,7 +304,7 @@ async function readFile(file: File): Promise<PickedMedia | null> {
     cover = url;
     shape = shapeOf(size);
   }
-  return { uri: url, label, kind: isVideo ? 'video' : 'photo', thumbnailUrl: cover, orientation: shape };
+  return { uri: url, label, kind: isVideo ? 'video' : 'photo', thumbnailUrl: cover, coverFrom, orientation: shape };
 }
 
 /** The one file box behind both: reads the chosen file into a playable PickedMedia, or null if closed. */
@@ -342,7 +344,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   const [coverOpen, setCoverOpen] = useState(false);
   const [coverAt, setCoverAt] = useState<number | null>(null);
   const [uploaded, setUploaded] = useState(false);
-  const remembered = useRef<{ thumb?: string; at: number | null; uploaded: boolean } | null>(null);
+  const remembered = useRef<{ thumb?: string; from?: number; at: number | null; uploaded: boolean } | null>(null);
   // Each frame cut (or photo chosen) takes a number; a cut that comes back
   // after a later choice, or after ✕, is dropped rather than landing late.
   const captureSeq = useRef(0);
@@ -411,6 +413,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
         label,
         kind: isVideo ? 'video' : 'photo',
         thumbnailUrl: cover,
+        coverFrom: shots[0]?.time,
         orientation: shape,
       };
       setBusy(false);
@@ -427,7 +430,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   // else the moment picked in the editor's Cover tool, else the clip's start.
   const coverStart = Math.max(keepFrom, coverAt ?? trim?.coverAt ?? keepFrom);
   const openCover = () => {
-    remembered.current = { thumb: value?.thumbnailUrl, at: coverAt, uploaded };
+    remembered.current = { thumb: value?.thumbnailUrl, from: value?.coverFrom, at: coverAt, uploaded };
     setCoverOpen(true);
   };
   const settleCover = (seconds: number) => {
@@ -437,7 +440,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
     const picked = value;
     const mine = ++captureSeq.current;
     const job: Promise<void> = framesAt(picked.uri!, [seconds], 1080)
-      .then((got) => { if (got[0] && mine === captureSeq.current) onChange({ ...picked, thumbnailUrl: got[0].uri }); })
+      .then((got) => { if (got[0] && mine === captureSeq.current) onChange({ ...picked, thumbnailUrl: got[0].uri, coverFrom: seconds }); })
       .catch(() => undefined)
       .finally(() => { if (capture.current === job) capture.current = null; });
     capture.current = job;
@@ -446,7 +449,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
     if (!coverOpen) return;
     captureSeq.current += 1;
     const was = remembered.current;
-    if (was && value && value.thumbnailUrl !== was.thumb) onChange({ ...value, thumbnailUrl: was.thumb });
+    if (was && value && value.thumbnailUrl !== was.thumb) onChange({ ...value, thumbnailUrl: was.thumb, coverFrom: was.from });
     if (was) { setCoverAt(was.at); setUploaded(was.uploaded); }
     setCoverOpen(false);
   };
@@ -483,7 +486,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
         coverUrl.current = url;
         captureSeq.current += 1;
         setUploaded(true);
-        onChange({ ...value, thumbnailUrl: url });
+        onChange({ ...value, thumbnailUrl: url, coverFrom: undefined });
       });
     },
     [onChange, value],
@@ -708,7 +711,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
                 return (
                   <Pressable
                     key={frame.time}
-                    onPress={() => onChange({ ...value, thumbnailUrl: frame.dataUrl })}
+                    onPress={() => onChange({ ...value, thumbnailUrl: frame.dataUrl, coverFrom: frame.time })}
                     accessibilityRole="button"
                     accessibilityLabel={`Use the frame at ${clock(frame.time)} as the cover`}
                     style={[styles.coverTile, active && styles.coverTileActive]}

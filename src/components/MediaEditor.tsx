@@ -11,6 +11,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { PickedMedia } from '@/components/MediaPicker';
 import { VideoSurface, type VideoSurfaceHandle } from '@/components/VideoSurface';
 import { framesAt, type Frame } from '@/features/compose/frames';
+import { sameMoment } from '@/features/compose/firstFrame';
 import { editPhotoRect, measureForEdit } from '@/features/compose/photoEdit';
 import { cropLayer } from '@/lib/crop';
 import * as haptics from '@/lib/haptics';
@@ -47,6 +48,8 @@ export interface EditorInitial {
   crop?: MediaCrop;
   orientation?: 'portrait' | 'landscape';
   cover?: string;
+  /** The moment that cover was cut at; left out when it is a picture of your own. */
+  coverFrom?: number;
   coverAt?: number;
 }
 
@@ -417,10 +420,14 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const coverAtRef = useRef(initial?.coverAt ?? 0);
   // Once a cover is picked in this session, the one brought back from an earlier pass no longer holds.
   const coverRepicked = useRef(false);
+  // The moment the cover on hand was cut at, and whether it is only the clip's start, nobody having picked one: that one
+  // follows the start when it is cut elsewhere.
+  const coverFrom = useRef(initial?.cover ? initial.coverFrom : media.coverFrom);
+  const coverFollows = useRef(!(initial?.cover ?? media.thumbnailUrl) || sameMoment(coverFrom.current, initial?.trimStart));
   const settleCover = (time: number) => {
     if (!media.uri) return;
     coverRepicked.current = true;
-    framesAt(media.uri, [time], 1080).then((got) => { if (got[0]) setCover(got[0].uri); });
+    framesAt(media.uri, [time], 1080).then((got) => { if (got[0]) { setCover(got[0].uri); coverFrom.current = time; coverFollows.current = false; } });
   };
   const scrubTo = (time: number) => {
     const [a, b] = rangeRef.current;
@@ -839,9 +846,16 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     if (isVideo) {
       const trimmed = duration && (range[0] > 0.05 || range[1] < duration - 0.05);
       let poster = cover ?? media.thumbnailUrl;
-      if (!poster && media.uri) poster = (await framesAt(media.uri, [range[0]], 1080))[0]?.uri;
+      // Nobody picked one: the clip's first kept frame, cut at full size (a browser's pick comes with a small one, of the
+      // file's start), and cut again when the start has moved since the last time here.
+      const start = trimmed ? Number(range[0].toFixed(2)) : 0;
+      const follows = coverFollows.current;
+      if (media.uri && follows && (!poster || poster === media.thumbnailUrl || !sameMoment(coverFrom.current, start))) {
+        const first = (await framesAt(media.uri, [start], 1080))[0]?.uri;
+        if (first) { poster = first; coverFrom.current = start; }
+      }
       onDone({
-        media: { ...media, thumbnailUrl: poster },
+        media: { ...media, thumbnailUrl: poster, coverFrom: poster ? coverFrom.current : undefined },
         orientation: frame,
         trimStart: trimmed ? Number(range[0].toFixed(2)) : undefined,
         trimEnd: trimmed ? Number(range[1].toFixed(2)) : undefined,
@@ -850,7 +864,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         volume: !muted && volume > 0 && volume < 1 ? Number(volume.toFixed(2)) : undefined,
         speed: speed !== 1 ? speed : undefined,
         crop: cropChanged ? { scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
-        coverAt: cover !== media.thumbnailUrl ? coverAt : undefined,
+        coverAt: !follows && cover !== media.thumbnailUrl ? coverAt : undefined,
       });
     } else {
       if (!photoTouched || !nat || !media.uri) {

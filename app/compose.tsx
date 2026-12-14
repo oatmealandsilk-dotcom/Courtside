@@ -17,6 +17,7 @@ import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/
 import { CAROUSEL_MAX, SEVERAL_PHOTOS_EVERYWHERE } from '@/features/compose/carousel';
 import { CarouselStrip } from '@/components/CarouselStrip';
 import { MediaEditor, type EditedMedia } from '@/components/MediaEditor';
+import { firstFrameAt } from '@/features/compose/firstFrame';
 import { takePendingShot } from '@/features/compose/pendingShot';
 import { markCreateLeaving, registerCreateClose } from '@/features/compose/createMenu';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
@@ -1114,6 +1115,7 @@ function Compose() {
         videoUrl: media?.kind === 'video' ? media.uri : undefined,
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
+        firstFrameAt: firstFrameAt(media, edit.trimStart),
         session,
       }, { quiet: shareAfter });
       const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
@@ -1152,6 +1154,7 @@ function Compose() {
       videoUrl: media?.kind === 'video' ? media.uri : undefined,
       mediaLabel: media?.label,
       thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
+      firstFrameAt: firstFrameAt(media, edit.trimStart),
       session,
     }, { quiet: shareAfter });
     // The first post is the moment to ask who they hit with, but only after
@@ -1232,6 +1235,7 @@ function Compose() {
         videoUrl: media?.kind === 'video' ? media.uri : undefined,
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
+        firstFrameAt: firstFrameAt(media, edit.trimStart),
         session: postSession ?? undefined,
       }, { quiet: shareAfter });
     } catch {
@@ -1506,7 +1510,7 @@ function Compose() {
     const source = picked ?? media;
     const returning = media !== source;
     const initial = source.kind === 'video'
-      ? { ...edit, orientation: returning ? orientation : undefined, cover: media.thumbnailUrl }
+      ? { ...edit, orientation: returning ? orientation : undefined, cover: media.thumbnailUrl, coverFrom: media.coverFrom }
       : { orientation: returning ? orientation : undefined };
     // Back means "wrong one": straight back into your photos to pick again,
     // not out to the menu. Stories go back to their own library.

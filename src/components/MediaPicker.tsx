@@ -25,6 +25,8 @@ export interface PickedMedia {
   kind: 'photo' | 'video';
   /** Cover frame. Defaults to the first frame of a video, or the photo itself. */
   thumbnailUrl?: string;
+  /** The moment of the video its cover was cut at, in seconds. Left out: a picture of your own, or not known. */
+  coverFrom?: number;
   /** Read from the file's own dimensions when the picker can tell. */
   orientation?: 'portrait' | 'landscape';
   /** How long a video runs, when the phone says (a browser puts it in the label). */
@@ -295,7 +297,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   const [coverOpen, setCoverOpen] = useState(false);
   const [coverAt, setCoverAt] = useState<number | null>(null);
   const [uploaded, setUploaded] = useState(false);
-  const remembered = useRef<{ thumb?: string; at: number | null; uploaded: boolean } | null>(null);
+  const remembered = useRef<{ thumb?: string; from?: number; at: number | null; uploaded: boolean } | null>(null);
   // Each frame cut (or photo chosen) takes a number; a cut that comes back
   // after a later choice, or after ✕, is dropped rather than landing late.
   const captureSeq = useRef(0);
@@ -308,7 +310,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   // else the moment picked in the editor's Cover tool, else the clip's start.
   const coverStart = Math.max(keepFrom, coverAt ?? trim?.coverAt ?? keepFrom);
   const openCover = () => {
-    remembered.current = { thumb: value?.thumbnailUrl, at: coverAt, uploaded };
+    remembered.current = { thumb: value?.thumbnailUrl, from: value?.coverFrom, at: coverAt, uploaded };
     setCoverOpen(true);
   };
   const settleCover = (seconds: number) => {
@@ -318,7 +320,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
     const picked = value;
     const mine = ++captureSeq.current;
     const job: Promise<void> = framesAt(picked.uri!, [seconds], 1080)
-      .then((got) => { if (got[0] && mine === captureSeq.current) onChange({ ...picked, thumbnailUrl: got[0].uri }); })
+      .then((got) => { if (got[0] && mine === captureSeq.current) onChange({ ...picked, thumbnailUrl: got[0].uri, coverFrom: seconds }); })
       .catch(() => undefined)
       .finally(() => { if (capture.current === job) capture.current = null; });
     capture.current = job;
@@ -327,7 +329,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
     if (!coverOpen) return;
     captureSeq.current += 1;
     const was = remembered.current;
-    if (was && value && value.thumbnailUrl !== was.thumb) onChange({ ...value, thumbnailUrl: was.thumb });
+    if (was && value && value.thumbnailUrl !== was.thumb) onChange({ ...value, thumbnailUrl: was.thumb, coverFrom: was.from });
     if (was) { setCoverAt(was.at); setUploaded(was.uploaded); }
     setCoverOpen(false);
   };
@@ -395,7 +397,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       if (result.canceled) return;
       captureSeq.current += 1;
       setUploaded(true);
-      onChange({ ...value, thumbnailUrl: result.assets[0].uri });
+      onChange({ ...value, thumbnailUrl: result.assets[0].uri, coverFrom: undefined });
     } catch { setError('Unable to open your library. Please try again.'); }
   };
 
