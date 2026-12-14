@@ -25,7 +25,8 @@ import { duration, relativeTime } from '@/lib/format';
 import { shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundHref, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
-import { useApp } from '@/store/AppContext';
+import { AppStateLater, useApp } from '@/store/AppContext';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { confirmUnfollow } from '@/lib/confirm';
 import type { DetectedActivity, HitRequest, Notification, NotificationKind, Post, PostKind, User } from '@/data/types';
 import { hitSpot } from '@/features/hits/visible';
@@ -335,7 +336,18 @@ function recapHours(preview: string | undefined | null): string | null {
   return m[0].includes('h') ? `${m[1]}h` : `${m[1]}m`;
 }
 
+/**
+ * Under a page opened from here, the list keeps up as background work, as the tabs do (AppStateLater): what that page
+ * loads used to redraw every row here while it slid in. On top again, it reads the app as it is. The page is one lasting
+ * element, so being covered or uncovered does not itself redraw it.
+ */
 export default function Notifications() {
+  const focused = useIsFocused();
+  return <AppStateLater hidden={!focused}>{BODY}</AppStateLater>;
+}
+const BODY = <NotificationsBody />;
+
+function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
   const { notifications, users, posts, stories, comments, hitRequests, conversations, messages, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, courtRings, sessionTags, detectedActivities, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
