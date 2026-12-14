@@ -4689,9 +4689,10 @@ export const remote = {
       .map((r) => ({ courtId: r.court_id, ...(r.name ? { name: r.name } : {}), lat: r.lat, lng: r.lng, posts: num(r.posts), hits: num(r.hits), lastAt: r.last_at }));
   },
   /**
-   * Played here today (migration 205): for up to 50 courts, what public was there since `since` (your
-   * midnight): posts tagged there and open hits there today everyone may see, with who, so the app can leave
-   * out people you muted. Null when it could not be asked (or the database has no such function yet).
+   * Played here today or yesterday (migration 205): for up to 50 courts, what public was there since `since` (your
+   * midnight of yesterday; the server goes back 50 hours at most since migration 213, 26 before it): posts tagged there
+   * and open hits there everyone may see, with who, so the app can leave out people you muted, and the latest time,
+   * which says which of the two days. Null when it could not be asked (or the database has no such function yet).
    */
   async fetchCourtsToday(ids: string[], since: Date, day: string): Promise<CourtToday[] | null> {
     const { data, error } = await need().rpc('court_played_today', { ids: ids.slice(0, 50), since: since.toISOString() });

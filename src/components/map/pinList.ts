@@ -2,6 +2,7 @@ import type { User } from '@/data/types';
 import type { CanvasMarker } from '@/components/map/pinEngine';
 import { HIT_LIFT, PLAYING_CLASS, agoShort, courtPinHtml, discSize, hitPinHtml, litCourtPinHtml, litFootprint, litHalf, mePinHtml, PLAYED_FAR, pileFaceHtml, playedSize, playerPinClass, playerPinHtml, tagFootprint } from '@/components/map/markers';
 import type { CourtGlow } from '@/features/places/lightUp';
+import type { PlayedDay } from '@/features/places/playedToday';
 import { milesBetween } from '@/features/players/geo';
 import { hitShort } from '@/features/hits/format';
 import { COURTS_MIN_ZOOM, type MapModel, type Placed } from '@/features/players/mapModel';
@@ -75,10 +76,11 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
    */
   glow?: Map<string, CourtGlow> | null;
   /**
-   * Played here today (features/places/playedToday; off until approved): courts with something public there
-   * today wear a soft warm glow. A lit court (glow) keeps its own look. Null: as before.
+   * Played here today or yesterday (features/places/playedToday; off until approved): courts with something public
+   * there today wear a soft warm glow, those whose latest was yesterday a calmer one. A lit court (glow) keeps its own
+   * look. Null: as before.
    */
-  today?: Set<string> | null;
+  today?: Map<string, PlayedDay> | null;
 }): CanvasMarker[] {
   const now = Date.now();
   // Full court pins only on the full map (the model draws none on the card either).
@@ -174,7 +176,8 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
     // Something on: never gathered into a court crowd, above the others, and shown at every zoom (as its hit's flag was).
     // `n`: how many courts it is, for the count on a crowd.
     // Played here today: the soft warm glow (and "Played today" by its name, close in), ahead of the quiet courts in a crowd.
-    const played = !!expanded && !!today?.has(c.id);
+    // Yesterday: the same, calmer, behind today's and still ahead of the quiet ones.
+    const played = (expanded && today?.get(c.id)) || null;
     // Drawn as a court in gold (playedSize; not while it glows green, as courtPinHtml has it): it stands taller than a quiet
     // court's square, so the engine is told its size (cw and ch with the square's few px to spare, lb, and ls zoomed out) and
     // keeps room for all of it.
@@ -182,9 +185,9 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
     const gold = played && !green ? playedSize(on) : null;
     if (gold) taller.set(c.id, Math.round(gold[1] / 2) - 11);
     // Its light reaches further than its pin, so it stands a little under anything else with something to say (an open hit's
-    // number and words, at 2): the light falls behind them, never over them. Still above the quiet courts (1).
-    const z = on ? 4 : gold ? (tag ? 1.9 : 1.8) : tag || played ? 2 : 1;
-    return { id: `c:${c.id}`, lat: c.lat, lng: c.lng, html: courtPinHtml(c, on, ringed, underYou ? undefined : tag, underYou, !!glow && !!tag, hits, played), z, k: 'c' as const, r: (played ? -1e6 : ringed ? 0 : 1e6) - c.count * 1000 + i, sel: on, solo: !!tag, lb: tag && !underYou ? tagFootprint(c, on, tag, !glow, false, gold) : undefined, lbn: tag && !underYou ? tagFootprint(c, on, tag, !glow, true, gold) : undefined, ls: gold ? PLAYED_FAR : glow || !tag ? 0.72 : 1, ...(gold ? { cw: Math.ceil(gold[0] / 2) + 3, ch: Math.ceil(gold[1] / 2) + 3 } : null), n: c.count, g: 'c' as const, role: 'button', label: [c.name, LESS_AI_COURTS && surfaceKind(c.surface) ? `${surfaceAdjective[surfaceKind(c.surface)!]} court${c.count === 1 ? '' : 's'}` : null, tag, played ? 'played here today' : null, hitsSaid].filter(Boolean).join(', '), mz: on || tag ? undefined : COURTS_MIN_ZOOM };
+    // number and words, at 2): the light falls behind them, never over them. Still above the quiet courts (1), today's over yesterday's.
+    const z = on ? 4 : gold ? (tag ? 1.9 : played === 'yesterday' ? 1.7 : 1.8) : tag || played ? 2 : 1;
+    return { id: `c:${c.id}`, lat: c.lat, lng: c.lng, html: courtPinHtml(c, on, ringed, underYou ? undefined : tag, underYou, !!glow && !!tag, hits, played), z, k: 'c' as const, r: (played === 'today' ? -1e6 : played ? -5e5 : ringed ? 0 : 1e6) - c.count * 1000 + i, sel: on, solo: !!tag, lb: tag && !underYou ? tagFootprint(c, on, tag, !glow, false, gold) : undefined, lbn: tag && !underYou ? tagFootprint(c, on, tag, !glow, true, gold) : undefined, ls: gold ? PLAYED_FAR : glow || !tag ? 0.72 : 1, ...(gold ? { cw: Math.ceil(gold[0] / 2) + 3, ch: Math.ceil(gold[1] / 2) + 3 } : null), n: c.count, g: 'c' as const, role: 'button', label: [c.name, LESS_AI_COURTS && surfaceKind(c.surface) ? `${surfaceAdjective[surfaceKind(c.surface)!]} court${c.count === 1 ? '' : 's'}` : null, tag, played ? `played here ${played}` : null, hitsSaid].filter(Boolean).join(', '), mz: on || tag ? undefined : COURTS_MIN_ZOOM };
   });
   // The still card: your city's courts as quiet dots, under everything.
   // The still card shows people and hits only; courts live on the full map (Oct 3, owner).
