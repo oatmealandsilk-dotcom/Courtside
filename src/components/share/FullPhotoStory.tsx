@@ -53,8 +53,8 @@ const SIDE = 20;
 const ROW = 360 - SIDE * 2;
 
 /** The big line's size, how small a long score may get before it takes two lines, and how wide a character is. */
-const BIG = 62;
-const BIG_LEAST = 34;
+const BIG = 54;
+const BIG_LEAST = 33;
 const CHAR = 0.53;
 
 /** The big line's words and size: a score too long for one line breaks between two sets, never inside one. */
@@ -128,7 +128,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
   const lines = main.text.split('\n').length;
   // About how tall the words and their shade come out (with a one-line title), so the shade is as deep at the title
   // whether there is little or much under it.
-  const tall = RISE + 24 + main.size * 1.12 * lines + (quiet.length ? 24 : 0) + (zones ? 18 : 0) + 37 + FOOT;
+  const tall = RISE + 24 + main.size * 1.06 * lines + (quiet.length ? 24 : 0) + (zones ? 16 : 0) + 33 + FOOT;
 
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.court }}>
@@ -145,8 +145,8 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
         </View>
 
         <Text allowFontScaling={false} numberOfLines={2} style={[lift, font('600'), { fontSize: 18 * u, lineHeight: 24 * u, letterSpacing: -0.3 * u }]}>{story.title}</Text>
-        {/* Pulled left by the room a big digit keeps on its own left, so its edge lines up with the small words'. */}
-        <Text allowFontScaling={false} numberOfLines={lines} style={[lift, font('700'), { marginLeft: -main.size * 0.045 * u, marginRight: -SIDE * u, fontSize: main.size * u, lineHeight: main.size * 1.12 * u, letterSpacing: -main.size * 0.035 * u }]}>{main.text}</Text>
+        {/* A wider space between two sets, so each reads on its own. Pulled left by the room a big digit keeps on its own left, so its edge lines up with the small words'. */}
+        <Text allowFontScaling={false} numberOfLines={lines} style={[lift, font('600'), { marginLeft: -main.size * 0.025 * u, marginRight: -SIDE * u, fontSize: main.size * u, lineHeight: main.size * 1.06 * u, letterSpacing: -main.size * (score ? 0.02 : 0.035) * u }]}>{score ? main.text.replace(/ /g, '\u2002') : main.text}</Text>
         {quiet.length ? (
           <View style={[styles.row, { marginTop: 3 * u, gap: 16 * u }]}>
             {quiet.map((q) => <Text key={q} allowFontScaling={false} numberOfLines={1} style={small}>{q}</Text>)}
@@ -155,8 +155,8 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
 
         {zones ? <ZoneBar zones={zones} u={u} /> : null}
 
-        <View style={[styles.foot, { marginTop: 20 * u, gap: 4.5 * u }]}>
-          <BrandMark size={15 * u} color={colors.onMedia} weight={1.7} />
+        <View style={[styles.foot, { marginTop: 16 * u, gap: 4.5 * u }]}>
+          <BrandMark size={15 * u} color={colors.onMedia} weight={2.2} />
           <Text allowFontScaling={false} style={[lift, wordmarkFont('700'), { fontSize: 13.5 * u, lineHeight: 17 * u, letterSpacing: -0.3 * u }]}>CourtSide</Text>
           <View style={styles.grow} />
           {s.activityId && s.source ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('500'), { fontSize: 10.5 * u, lineHeight: 17 * u }]}>{sourceLabel(s.source)}</Text> : null}
@@ -170,7 +170,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
 function ZoneBar({ zones, u }: { zones: number[]; u: number }) {
   const fills = zoneColors('story');
   return (
-    <View style={[styles.row, { marginTop: 14 * u, height: 4 * u, gap: 2 * u, borderRadius: 2 * u, overflow: 'hidden' }]}>
+    <View style={[styles.row, { marginTop: 12 * u, height: 4 * u, gap: 2 * u, borderRadius: 2 * u, overflow: 'hidden' }]}>
       {zones.map((m, i) => (m ? <View key={i} style={{ flexGrow: m, flexBasis: 0, minWidth: 4 * u, backgroundColor: fills[i] }} /> : null))}
     </View>
   );
