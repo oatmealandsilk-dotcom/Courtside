@@ -2599,6 +2599,45 @@ function postsFollowLog(posts: Post[], me: ID, activityId: ID | null, log: Pract
 /** Someone in a list of ids, or not: the list as it is when it already says so. */
 const withOrWithout = (ids: ID[], id: ID, on: boolean): ID[] => (on ? (ids.includes(id) ? ids : [...ids, id]) : ids.includes(id) ? ids.filter((x) => x !== id) : ids);
 
+/** You following someone, or not, with both counts and who follows whom: the store as it is when it already says so. */
+function withFollow(prev: AppState, me: ID, userId: ID, on: boolean): AppState {
+  if (prev.followingIds.includes(userId) === on) return prev;
+  const delta = on ? 1 : -1;
+  return {
+    ...prev,
+    followingIds: withOrWithout(prev.followingIds, userId, on),
+    followEdges: on ? [...prev.followEdges, { followerId: me, followingId: userId }] : prev.followEdges.filter((e) => !(e.followerId === me && e.followingId === userId)),
+    users: prev.users.map((u) =>
+      u.id === me ? { ...u, following: Math.max(0, u.following + delta) }
+      : u.id === userId ? { ...u, followers: Math.max(0, u.followers + delta) }
+      : u,
+    ),
+  };
+}
+
+/** Your ask to follow a private account, waiting or not (its row on their list goes with it). */
+function withAsk(prev: AppState, me: ID, userId: ID, on: boolean): AppState {
+  if (prev.followRequests.some((r) => r.fromId === me && r.toId === userId) === on) return prev;
+  return {
+    ...prev,
+    followRequests: on ? [...prev.followRequests, { fromId: me, toId: userId, createdAt: new Date().toISOString() }] : prev.followRequests.filter((r) => !(r.fromId === me && r.toId === userId)),
+    notifications: on ? prev.notifications : prev.notifications.filter((n) => !(n.kind === 'follow-request' && n.actorId === me && n.userId === userId)),
+  };
+}
+
+/** Someone's ask to follow you, as your notifications list it. */
+const isTheirAsk = (n: Notification, requesterId: ID, me: ID) => n.kind === 'follow-request' && n.actorId === requesterId && n.userId === me;
+
+/** Their ask to follow you, answered here but not on the server (no signal): back on your list, with its notification (`was`: before the answer). */
+function withTheirAsk(prev: AppState, was: AppState, requesterId: ID, me: ID): AppState {
+  const ask = was.followRequests.find((r) => r.fromId === requesterId && r.toId === me);
+  return {
+    ...prev,
+    followRequests: !ask || prev.followRequests.some((r) => r.fromId === requesterId && r.toId === me) ? prev.followRequests : [...prev.followRequests, ask],
+    notifications: putBackPosts(prev.notifications, was.notifications, was.notifications.filter((n) => isTheirAsk(n, requesterId, me))),
+  };
+}
+
 /** Comments a delete took off that did not go through, back on their post or Instant (any already back are left as they are). */
 function putBackComments(prev: AppState, gone: Comment[]): AppState {
   const have = new Set(prev.comments.map((c) => c.id));
@@ -4533,6 +4572,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Kept with the account, so the people you chat with see the change too.
     if (live(me)) saveSwitch(`receipts:${me}`, me, was, enabled, () => remote.updateProfile(me, { readReceipts: enabled }), (has) => {
       // Not saved: the people you chat with see no change.
+      haptics.untap();
       saveReceiptPreference(me, has);
       patchCurrentUser((u) => ({ ...u, readReceiptsEnabled: has }));
       showToast({ title: enabled ? 'Couldn’t turn on read receipts' : 'Couldn’t turn off read receipts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
@@ -5795,8 +5835,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void run.finally(() => { if (writes.current.get(key) === run) writes.current.delete(key); });
   };
 
-  // A switch of yours kept with the account (private, read receipts): saved in the order it was tapped, and when the last
-  // tap did not save, back to what the server has (`back`), so it never claims what nobody else sees. `was`: what it said before this tap.
+  // A switch of yours kept with the account (private, read receipts, following someone): saved in the order it was tapped,
+  // and when the last tap did not save, back to what the server has (`back`), so it never claims what nobody else sees.
+  // `was`: what it said before this tap.
   const switchHas = useRef(new Map<string, boolean>());
   const saveSwitch = (key: string, me: ID, was: boolean, on: boolean, save: () => Promise<boolean>, back: (has: boolean) => void, saved?: () => void) => {
     if (!writes.current.has(key)) switchHas.current.set(key, was);
@@ -5808,7 +5849,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, () => {
       const has = switchHas.current.get(key);
       if (has === undefined || has === on || stateRef.current.currentUserId !== me) return;
-      haptics.untap();
       back(has);
     });
   };
@@ -9678,64 +9718,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const me = prev.currentUserId;
       if (!me || userId === me) return prev;
-      const followed = prev.followingIds.includes(userId);
-      const asked = prev.followRequests.some((r) => r.fromId === me && r.toId === userId);
-      if (!followed && !asked) return prev;
-      let next = prev;
-      if (followed) {
-        next = {
-          ...next,
-          followingIds: next.followingIds.filter((x) => x !== userId),
-          followEdges: next.followEdges.filter((e) => !(e.followerId === me && e.followingId === userId)),
-          users: next.users.map((u) =>
-            u.id === me ? { ...u, following: Math.max(0, u.following - 1) }
-            : u.id === userId ? { ...u, followers: Math.max(0, u.followers - 1) }
-            : u,
-          ),
-        };
-      }
-      if (asked) {
-        next = {
-          ...next,
-          followRequests: next.followRequests.filter((r) => !(r.fromId === me && r.toId === userId)),
-          notifications: next.notifications.filter((n) => !(n.kind === 'follow-request' && n.actorId === me && n.userId === userId)),
-        };
-      }
-      return next;
+      return withAsk(withFollow(prev, me, userId, false), me, userId, false);
     });
   };
+  // A follow, an ask or an answer to one that did not go through: said once, also for many at once (Follow all).
+  const followNoteAt = useRef(0);
+  const sayNotFollowed = (title: string) => {
+    if (Date.now() - followNoteAt.current < 3000) return;
+    followNoteAt.current = Date.now();
+    haptics.untap();
+    showToast({ title, body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+  };
   const toggleFollow = useCallback((userId: ID, quiet?: boolean, noBuzz?: boolean) => {
+    let on: boolean;
     {
       const me = stateRef.current.currentUserId;
       const target = stateRef.current.users.find((u) => u.id === userId);
-      const following = stateRef.current.followingIds.includes(userId);
+      // (As the last tap left it, also when the store has not drawn that yet: two quick taps are a follow and an unfollow.)
+      const following = intended(`follow:${userId}`, stateRef.current.followingIds.includes(userId));
+      const waiting = intended(`ask:${userId}`, !!me && stateRef.current.followRequests.some((r) => r.fromId === me && r.toId === userId));
       // A quick Follow sent after its tap (followAsSeen): only if they are still as its button showed them.
       if (followSeen && followSeen.id === userId) {
-        const now: FollowSeen = following ? 'following'
-          : me && stateRef.current.followRequests.some((r) => r.fromId === me && r.toId === userId) ? 'requested' : 'none';
+        const now: FollowSeen = following ? 'following' : waiting ? 'requested' : 'none';
         if (now !== followSeen.seen) return;
       }
       if (me && userId !== me && target?.isPrivate && !following) {
         // A private account: this is an ask, not a follow. Asking twice takes it back.
-        const asked = stateRef.current.followRequests.some((r) => r.fromId === me && r.toId === userId);
-        if (!noBuzz) asked ? haptics.untap() : haptics.tap();
+        const key = `ask:${userId}`;
+        const asking = !waiting;
+        asked.current.set(key, { on: asking, at: Date.now() });
+        if (!noBuzz) asking ? haptics.tap() : haptics.untap();
         if (live(me, userId)) {
-          if (asked) void doing.current.follow(`ask:${userId}`, remote.cancelFollowRequest(me, userId));
-          else void doing.current.follow(`ask:${userId}`, remote.sendFollowRequest(me, userId), (r) => r !== 'refused').then((r) => { if (r === 'refused') followRefused(userId); });
+          let refused = false;
+          saveSwitch(key, me, waiting, asking, async () => {
+            const r = asking ? await remote.sendFollowRequest(me, userId) : await remote.cancelFollowRequest(me, userId);
+            refused = r === 'refused';
+            return !r;
+          }, (has) => {
+            asked.current.delete(key);
+            if (refused) { followRefused(userId); return; }
+            setState((prev) => (prev.currentUserId === me ? withAsk(prev, me, userId, has) : prev));
+            sayNotFollowed(quiet && noBuzz ? 'Not every follow went through' : asking ? 'Your request didn’t go through' : 'Your request wasn’t taken back');
+          });
         }
         setState((prev) => {
-          const next: AppState = {
-            ...prev,
-            followRequests: asked
-              ? prev.followRequests.filter((r) => !(r.fromId === me && r.toId === userId))
-              : [...prev.followRequests, { fromId: me, toId: userId, createdAt: new Date().toISOString() }],
-            notifications: asked ? prev.notifications.filter((n) => !(n.kind === 'follow-request' && n.actorId === me && n.userId === userId)) : prev.notifications,
-          };
-          return asked ? next : withNotification(next, { userId, actorId: me, kind: 'follow-request', targetId: me, targetKind: 'post' });
+          const next = withAsk(prev, me, userId, asking);
+          return asking && next !== prev ? withNotification(next, { userId, actorId: me, kind: 'follow-request', targetId: me, targetKind: 'post' }) : next;
         });
         return;
       }
-      if (live(me, userId) && userId !== me) void doing.current.follow(`follow:${userId}`, remote.setFollow(me!, userId, !following), (r) => r !== 'refused').then((r) => { if (r === 'refused' && !following) followRefused(userId); });
+      const key = `follow:${userId}`;
+      on = !following;
+      if (me && userId !== me) asked.current.set(key, { on, at: Date.now() });
+      if (live(me, userId) && userId !== me) {
+        let refused = false;
+        saveSwitch(key, me!, following, on, async () => {
+          const r = await remote.setFollow(me!, userId, !following);
+          refused = r === 'refused';
+          return !r;
+        }, (has) => {
+          asked.current.delete(key);
+          if (refused && !following) { followRefused(userId); return; }
+          setState((prev) => (prev.currentUserId === me ? withFollow(prev, me!, userId, has) : prev));
+          sayNotFollowed(quiet && noBuzz ? 'Not every follow went through' : following ? `Couldn’t unfollow${atHandle(userId)}` : `Couldn’t follow${atHandle(userId)}`);
+        });
+      }
       // A follow (not an undo's): a follow back is worth an alert (the "why turn on alerts" card, off until he picks it).
       if (live(me, userId) && userId !== me && !following && !quiet) void askForAlertsAt('follow');
       // The buzz answers the tap itself, not the redraw that follows it.
@@ -9750,24 +9797,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const me = prev.currentUserId;
       if (!me || userId === me) return prev;
-      const following = !prev.followingIds.includes(userId);
-      const delta = following ? 1 : -1;
-      let next: AppState = {
-        ...prev,
-        followingIds: toggleIn(prev.followingIds, userId),
-        followEdges: following
-          ? [...prev.followEdges, { followerId: me, followingId: userId }]
-          : prev.followEdges.filter((e) => !(e.followerId === me && e.followingId === userId)),
-        users: prev.users.map((u) =>
-          u.id === me ? { ...u, following: Math.max(0, u.following + delta) }
-          : u.id === userId ? { ...u, followers: Math.max(0, u.followers + delta) }
-          : u,
-        ),
-      };
-      if (following) {
-        next = withNotification(next, { userId, actorId: me, kind: 'follow', targetId: me, targetKind: 'post' });
-      }
-      return next;
+      const next = withFollow(prev, me, userId, on);
+      return on && next !== prev ? withNotification(next, { userId, actorId: me, kind: 'follow', targetId: me, targetKind: 'post' }) : next;
     });
   }, []);
 
@@ -9786,7 +9817,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const acceptFollowRequest = useCallback((requesterId: ID) => {
     const me = requireUser();
     haptics.commit();
-    if (live(me, requesterId)) void doing.current.follow(`answer:${requesterId}`, remote.acceptFollowRequest(requesterId));
+    const before = stateRef.current;
+    if (live(me, requesterId)) {
+      void doing.current.follow(`answer:${requesterId}`, remote.acceptFollowRequest(requesterId).catch(() => false)).then((ok) => {
+        if (ok || stateRef.current.currentUserId !== me) return;
+        // Nobody was let in: the ask is back on your list, both counts as they were.
+        const asks = new Map(before.notifications.filter((n) => isTheirAsk(n, requesterId, me)).map((n) => [n.id, n]));
+        const followed = before.followEdges.some((e) => e.followerId === requesterId && e.followingId === me);
+        setState((prev) => {
+          const counted = !followed && prev.followEdges.some((e) => e.followerId === requesterId && e.followingId === me);
+          const next = withTheirAsk(prev, before, requesterId, me);
+          return {
+            ...next,
+            followEdges: counted ? prev.followEdges.filter((e) => !(e.followerId === requesterId && e.followingId === me)) : prev.followEdges,
+            users: !counted ? prev.users : prev.users.map((u) => (u.id === me ? { ...u, followers: Math.max(0, u.followers - 1) } : u.id === requesterId ? { ...u, following: Math.max(0, u.following - 1) } : u)),
+            notifications: next.notifications.map((n) => (n.kind === 'follow' ? asks.get(n.id) ?? n : n)),
+          };
+        });
+        sayNotFollowed('That request wasn’t accepted');
+      });
+    }
     setState((prev) => {
       const next: AppState = {
         ...prev,
@@ -9803,7 +9853,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const declineFollowRequest = useCallback((requesterId: ID) => {
     const me = requireUser();
     haptics.untap();
-    if (live(me, requesterId)) void doing.current.follow(`answer:${requesterId}`, remote.declineFollowRequest(me, requesterId));
+    const before = stateRef.current;
+    if (live(me, requesterId)) {
+      void doing.current.follow(`answer:${requesterId}`, remote.declineFollowRequest(me, requesterId).catch(() => false)).then((ok) => {
+        if (ok || stateRef.current.currentUserId !== me) return;
+        setState((prev) => withTheirAsk(prev, before, requesterId, me));
+        sayNotFollowed('That request wasn’t declined');
+      });
+    }
     setState((prev) => ({
       ...prev,
       followRequests: prev.followRequests.filter((r) => !(r.fromId === requesterId && r.toId === me)),
@@ -9826,6 +9883,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // (Only once it is saved, and unless it was turned back on since.)
     saveSwitch(`private:${me}`, me, was, enabled, () => remote.updateProfile(me, { isPrivate: enabled }), (has) => {
       // Not saved: to everyone else the account is as it was.
+      haptics.untap();
       patchCurrentUser((u) => ({ ...u, isPrivate: has || undefined }));
       showToast({ title: enabled ? 'Couldn’t make your account private' : 'Couldn’t make your account public', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     }, () => { if (!stateRef.current.users.find((u) => u.id === me)?.isPrivate) letIn(); });

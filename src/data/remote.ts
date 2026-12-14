@@ -5326,39 +5326,43 @@ export const remote = {
   },
 
   /** Asking to follow a private account, and what happens to the ask. */
-  async sendFollowRequest(me: ID, userId: ID): Promise<'refused' | void> {
+  /** Resolves 'refused' as setFollow does, 'failed' when it did not go through. */
+  async sendFollowRequest(me: ID, userId: ID): Promise<'refused' | 'failed' | void> {
     // An ask already waiting (from an earlier tap or another phone) simply stands: "do nothing" on a repeat.
     // A plain upsert would rewrite the row, which the rules only let the database itself do, and came back refused.
     const { error } = await need().from('follow_requests').upsert({ requester_id: me, target_id: userId }, { onConflict: 'requester_id,target_id', ignoreDuplicates: true });
     if (error && error.code === '42501') return 'refused';
-    if (error) fail('follow request')(error);
+    if (error) { fail('follow request')(error); return 'failed'; }
   },
-  async cancelFollowRequest(me: ID, userId: ID) {
+  async cancelFollowRequest(me: ID, userId: ID): Promise<'failed' | void> {
     const { error } = await need().from('follow_requests').delete().match({ requester_id: me, target_id: userId });
-    if (error) fail('cancel follow request')(error);
+    if (error) { fail('cancel follow request')(error); return 'failed'; }
   },
-  /** The server adds the follow and clears the ask in one go, as the account being followed. */
-  async acceptFollowRequest(requesterId: ID) {
+  /** The server adds the follow and clears the ask in one go, as the account being followed. Resolves false when it did not go through. */
+  async acceptFollowRequest(requesterId: ID): Promise<boolean> {
     const { error } = await need().rpc('accept_follow_request', { requester: requesterId });
     if (error) fail('accept follow request')(error);
+    return !error;
   },
-  async declineFollowRequest(me: ID, requesterId: ID) {
+  /** Resolves false when it did not go through: the ask is still waiting. */
+  async declineFollowRequest(me: ID, requesterId: ID): Promise<boolean> {
     const { error } = await need().from('follow_requests').delete().match({ requester_id: requesterId, target_id: me });
     if (error) fail('decline follow request')(error);
+    return !error;
   },
   async updatePostThumbnail(postId: ID, thumbnailUrl: string) {
     const { error } = await need().from('posts').update({ thumbnail_url: thumbnailUrl }).eq('id', postId);
     if (error) fail('post thumbnail')(error);
   },
 
-  /** Resolves 'refused' when the database will not take a follow (someone you are blocked with). */
-  async setFollow(me: ID, userId: ID, following: boolean): Promise<'refused' | void> {
+  /** Resolves 'refused' when the database will not take a follow (someone you are blocked with), 'failed' when it did not go through. */
+  async setFollow(me: ID, userId: ID, following: boolean): Promise<'refused' | 'failed' | void> {
     const db = need();
     const { error } = following
       ? await db.from('follows').upsert({ follower_id: me, following_id: userId }, { ignoreDuplicates: true })
       : await db.from('follows').delete().match({ follower_id: me, following_id: userId });
     if (error && error.code === '42501') return 'refused';
-    if (error) fail('follow')(error);
+    if (error) { fail('follow')(error); return 'failed'; }
   },
 
   async bumpViews(postId: ID) {
