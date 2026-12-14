@@ -1620,7 +1620,8 @@ const STEPS = [
       await page.waitFor({ label: 'Photo 1 of 3', any: true });
       if (await page.find({ label: /^Add a comment/ })) throw new Error('the old post page (its "Add a comment" line) still opens from the grid');
       if (await page.find({ label: /^Session stats/ })) throw new Error('the old post page (its boxed stats card) still opens from the grid');
-      const turned = await page.call(() => {
+      // Asked until the page has slid in: "Photo 1 of 3" above can be the Feed's own card, there before this page is.
+      await page.waitUntil(() => page.call(() => {
         // The one on screen: the Feed's Posts (built, out of sight under this page) has the same carousel card.
         const dots = [...document.querySelectorAll('[aria-label="Photo 1 of 3"]')].find((el) => {
           const r = el.getBoundingClientRect();
@@ -1632,8 +1633,7 @@ const STEPS = [
           if (strip) { strip.scrollLeft = strip.clientWidth; strip.dispatchEvent(new Event('scroll')); return true; }
         }
         return false;
-      });
-      if (!turned) throw new Error('no sideways photo scroller on the carousel card');
+      }), TIMEOUT, 'a sideways photo scroller on the carousel card');
     },
     expect: [{ label: 'Photo 2 of 3', any: true }],
     // Back on Profile, still scrolled down to the grid: up again to Edit Profile (brought to the middle of
