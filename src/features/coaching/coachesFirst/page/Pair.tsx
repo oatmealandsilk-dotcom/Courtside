@@ -5,6 +5,7 @@ import { Tappable } from '@/components/Tappable';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { even, evenWeb } from '../even';
 import { useLine } from '../useCoaching';
 import { widthOf } from '../words';
 
@@ -35,7 +36,7 @@ export function Pair({ first, onAsk, onMessage }: { first: string; onAsk: () => 
           </Tappable>
         </View>
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>Public questions are free. Any coach can answer.</Text>
+      <Text {...even} maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, evenWeb]}>Public questions are free. Any coach can answer.</Text>
     </>
   );
 }
