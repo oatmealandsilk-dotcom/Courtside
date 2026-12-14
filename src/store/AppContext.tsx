@@ -772,6 +772,13 @@ const PEOPLE_RETRY_MS = 15_000;
 const PEOPLE_RETRY_MAX_MS = 10 * 60_000;
 /** A part of the opening load that did not come, with nothing of it on the phone: the load is asked once more this much later. */
 const PARTS_AGAIN_MS = 2500;
+/**
+ * A browser says "signed in" again each time its tab is looked at again. A whole load of this account younger than this
+ * is not fetched again for that (the feed and Community deal afresh by themselves after the same ten minutes away).
+ */
+const LOAD_KEPT_MS = 10 * 60_000;
+/** The lists an opening load brings that can each be missing (LoadedData): with all of them in it, it is a whole one. */
+const LOAD_LISTS = ['followRequests', 'conversations', 'messages', 'questions', 'answers', 'coachQuestions', 'coachReplies', 'coachingRequests', 'notifications', 'tips', 'coachApplications', 'coaches', 'coachReviews', 'coachResults', 'sessions', 'hitRequests'] as const;
 /** A change to your own profile that did not save is sent once more by itself this much later, before anything is said. */
 const PROFILE_AGAIN_MS = 2000;
 
@@ -3600,6 +3607,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     again.told = true;
     showToast({ title: 'Not everything loaded', body: 'Pull down to try again.', icon: 'cloud-offline-outline' });
   };
+  // The last load that brought everything: whose, and when.
+  const wholeLoad = useRef<{ me: ID; at: number } | null>(null);
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
     // Your settings as the server was known to have them when the load that landed set off.
     let keptThen = settingsKept.current;
@@ -3662,6 +3671,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (stateRef.current.currentUserId === me) void loadAgain.current?.(me, email).then((ok) => { if (!ok) sayMissing(me); });
         }, PARTS_AGAIN_MS) };
       } else { again.parts = bare; sayMissing(me); }
+      wholeLoad.current = !data.userStateFailed && !data.chatsPartial && LOAD_LISTS.every((part) => data[part]) ? { me, at: Date.now() } : null;
       // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
       loadedSaved.current = null;
       // Your settings row came down (or there is none): what is on screen may be saved from now on,
@@ -3831,7 +3841,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // switching accounts, agreeing just now) carries the current answer.
       // The same answer again (every hourly token refresh) changes nothing.
       if (session) { const terms = termsOf(session.user); setState((prev) => (prev.termsVersion === terms ? prev : { ...prev, termsVersion: terms })); }
-      if (event === 'SIGNED_IN' && session) loadRemote(session.user.id, session.user.email);
+      if (event === 'SIGNED_IN' && session) {
+        // Only a tab looked at again, with this account up and whole a moment ago: nothing is fetched twice (the wake
+        // above already catches up the chats, hits, settings and notifications). Signing in, or switching, always loads.
+        const s = stateRef.current;
+        const here = s.remoteLoaded && s.currentUserId === session.user.id && wholeLoad.current?.me === session.user.id && Date.now() - wholeLoad.current.at < LOAD_KEPT_MS;
+        if (!here) loadRemote(session.user.id, session.user.email);
+      }
       // A refreshed token after a failed first load: try again with the new
       // one. A load already running shares its answer (see loadRemote); if
       // that one could not finish, one more try with the new token.
