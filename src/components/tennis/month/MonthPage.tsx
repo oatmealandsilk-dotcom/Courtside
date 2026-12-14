@@ -31,7 +31,7 @@ const go = (path: Parameters<typeof router.push>[0]) => () => router.push(path);
  * it, one quiet line of totals, then a row each for what is left. The page opens on the last day with something on it.
  */
 export function MonthPage({ user, asked }: { user: User; /** A day to open on (the page's own `day`). */ asked?: string }) {
-  const { sessions, integrations, healthHistory } = useApp();
+  const { sessions, integrations, healthHistory, healthIsReal, error } = useApp();
   const loading = useStillLoading();
   const tones = useMonthTones();
   const today = useToday();
@@ -41,10 +41,12 @@ export function MonthPage({ user, asked }: { user: User; /** A day to open on (t
   useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
 
   const { things } = days;
-  // Nothing of yours is here yet: the calendar as it will be, with nothing asked or counted until it is.
-  const waiting = loading && !things.size;
+  // Nothing of yours is here yet: the calendar as it will be, with nothing asked or counted until it is. A load that
+  // failed (no signal) is not waited for: what the phone holds is the answer until the next one.
+  const waiting = loading && !things.size && !error;
   const joined = user.joinedAt ? localDay(user.joinedAt) : undefined;
-  const count = waiting ? WEEKS_SHOWN : weeksFor(today, joined, firstDay(things));
+  // Your join date is in the saved copy too, so a new player's two weeks are two from the first frame.
+  const count = waiting && !joined ? WEEKS_SHOWN : weeksFor(today, joined, firstDay(things));
   const weeks = useMemo(() => lastWeeks(today, count), [today, count]);
   const shown = useMemo(() => weeks.flat(), [weeks]);
   const counts = useMemo(() => countDays(things, shown), [things, shown]);

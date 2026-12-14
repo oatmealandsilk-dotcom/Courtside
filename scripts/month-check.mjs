@@ -113,6 +113,13 @@ check('opens on the last day with something on it, or the one asked for', () => 
   assert.equal(month.openingDay({ things: things([]), shown, today: TODAY }), null);
 });
 
+check('logged east of here, where it was already tomorrow: a day like any other, counted and opened on', () => {
+  const d = things([ses('2026-12-13', 'practice'), ses('2026-12-16', 'practice')]);
+  const shown = month.lastWeeks(TODAY, 4).flat();
+  assert.equal(month.openingDay({ things: d, shown, today: TODAY }), '2026-12-16');
+  assert.equal(month.countDays(d, shown).days, 2);
+});
+
 check('months: newest first, this one stopping with this week, empty ones left out', () => {
   const d = things([ses('2026-12-13', 'match', { won: true }), ses('2026-09-05', 'practice'), ses('2026-12-01', 'practice')]);
   const m = month.monthsBack(d, TODAY);
