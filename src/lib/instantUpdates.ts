@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 
 import { crashScreen, noteRestartCancelled, noteRestartForUpdate, setCrashRelease } from '@/lib/crashReporting';
-import { anyUploading, quietUploading, sinceLastPost } from '@/lib/uploads';
+import { anyUploading, quietUploading, sinceLastPost, waitingToRetry } from '@/lib/uploads';
 
 /** How often the phone asks Expo for newer app code while it is open. */
 const CHECK_EVERY_MS = 10 * 60_000;
@@ -29,12 +29,13 @@ const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log
 /**
  * Whether a restart now would throw something away: a post or Instant still
  * going up (it lives only in this run of the app, so a restart loses it
- * without a word), one posted a moment ago, or a page with something being
- * written on it (the Create box, a message, a comment).
+ * without a word), one that failed and is waiting on "Try again", one posted
+ * a moment ago, or a page with something being written on it (the Create
+ * box, a message, a comment).
  */
 function busy(): boolean {
   const page = crashScreen();
-  return anyUploading() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || page.startsWith('/messages/');
+  return anyUploading() || waitingToRetry() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || page.startsWith('/messages/');
 }
 
 /**

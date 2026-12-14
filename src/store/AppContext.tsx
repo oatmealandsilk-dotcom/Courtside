@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { Doing, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
@@ -72,7 +72,7 @@ import * as haptics from '@/lib/haptics';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import * as toast from '@/lib/toast';
-import { anyUploading, cancelUpload, finishUpload, holdQuietUpload, setUploadProgress, simulateUpload, startUpload } from '@/lib/uploads';
+import { anyUploading, cancelUpload, endSaving, filesStillHere, finishUpload, holdQuietUpload, offersTrim, setUploadProgress, showFailed, simulateUpload, startSaving, startUpload, subscribeUploads, waitingToRetry } from '@/lib/uploads';
 import { requestFeedRefresh } from '@/features/feed/feedBus';
 import { loadFeedScores } from '@/features/feed/feedScores';
 import { demotedPosts, markDemoted } from '@/features/feed/demoted';
@@ -1160,7 +1160,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   addPost: (input: NewPostInput, options?: { quiet?: boolean }) => ID;
   /**
    * "Try again" on a post that failed on its way up: the same post under the same id, so it can never go up twice.
-   * Nothing happens for an id with no failed post kept (today none is: plan item 1.6 keeps them, and says which can be tried).
+   * Only for one the strip offers it on (uploads' waitingToRetry); nothing happens for any other id.
    */
   retryPost: (postId: ID) => void;
   /**
@@ -2397,6 +2397,21 @@ function moderationRefusal(result: ModerationResult, restoring: boolean): { titl
   if (result === 'gone') return { title: 'It’s already gone', body: 'Whoever posted it has deleted it.' };
   return { title: restoring ? 'Couldn’t put it back. Try again.' : 'Couldn’t take it down. Try again.' };
 }
+
+/** The reasons a post is turned down that trying again cannot change, each already in words for the player (remote's uploadMedia and insertPost). */
+const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up to|^The caption is too long|^You are not in that group|^Groups are not switched on/;
+/**
+ * Why something did not go up, as the player is told it, and whether trying again could work. Anything the app did not
+ * write itself ("Failed to fetch", "upload 500: ...") is a bad connection as far as they can tell; the report still has it.
+ */
+function postFailure(error: unknown): { reason: string; retry: boolean } {
+  const said = error instanceof Error ? error.message : '';
+  if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
+  return { reason: /^Your (post|Instant) could not be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
+}
+
+/** Every file a post carries from this phone. */
+const postFiles = (post: Post): string[] => [...new Set([post.imageUrl, post.videoUrl, post.thumbnailUrl, ...(post.imageUrls ?? [])])].filter((uri): uri is string => !!uri && isLocalMedia(uri));
 
 /** Posts taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
 function putBackPosts(now: Post[], was: Post[], off: Post[]): Post[] {
@@ -5564,8 +5579,203 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const outgoingPost = useCallback((postId: ID): Post | undefined => outgoing.current.get(postId), []);
 
   mySessionPosts.current = loadMySessionPosts;
-  /** Plan item 1.6 keeps a failed post and sends it again here. Until then none is kept, so there is nothing to send. */
-  const retryPost = useCallback((_postId: ID) => undefined, []);
+  /**
+   * Posts that did not go up, as they were shared, for "Try again" on the strip (retryPost): the photos and clips stay
+   * where they are on the phone, only their addresses are held. `saving`: its files did go up and only the save failed, so
+   * the post here already points at them. `cleared`: the files a failed try had sent, being taken down again. Only for this
+   * run of the app, and only for the account that shared them: gone once sent, closed, signed out or switched from.
+   */
+  const keptPosts = useRef(new Map<ID, { me: ID; post: Post; options?: { quiet?: boolean }; saving: boolean; cleared: Promise<unknown> }>());
+  const dropKeptPost = useCallback((postId: ID) => { if (keptPosts.current.delete(postId)) cancelUpload(postId); }, []);
+  // Closed on the strip: nothing of it is kept.
+  useEffect(() => subscribeUploads(() => { for (const id of [...keptPosts.current.keys()]) if (!waitingToRetry(id)) keptPosts.current.delete(id); }), []);
+  useEffect(() => {
+    for (const [id, kept] of [...keptPosts.current]) if (kept.me !== state.currentUserId) dropKeptPost(id);
+  }, [state.currentUserId, dropKeptPost]);
+  useEffect(() => () => { for (const id of [...keptPosts.current.keys()]) dropKeptPost(id); }, [dropKeptPost]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Puts one post up: its files, then its row, then onto the screens. `again`: one that failed, tried again from the strip.
+   */
+  const sendPost = useCallback((me: ID, post: Post, options?: { quiet?: boolean }, again?: { after: Promise<unknown> }) => {
+    const source = [post.videoUrl, post.imageUrl].find((uri) => isLocalMedia(uri));
+    // A session that logged itself, posted now: your post stands for it, and the server's post of it
+    // steps aside (the server hides it too, migration 193). Only once yours is there to take its place:
+    // with photos to send first, the old card stays up until they have landed (it used to go at Share, and
+    // stay gone when the upload failed, as if adding the photo had deleted the session).
+    const isAuto = (p: Post) => !!post.session && isOwnAutoPostOf(p, me, post.session.activityId, post.session.sessionId);
+    const withoutAuto = (posts: Post[]) => (posts.some(isAuto) ? posts.filter((p) => !isAuto(p)) : posts);
+    const postsWere = stateRef.current.posts;
+    const celebration = {
+      userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
+      title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
+      // (Discover in the Feed's place on the iPhone, DISCOVER: it is there, or, a session with no photo or clip, in
+      // Community's activity, where a tap on the note takes it.)
+      body: post.groupId ? 'It is in the group’s feed.'
+        : DISCOVER ? (sessionOnly(post) ? 'It is live in Community.' : post.kind === 'clip' ? 'It is in Discover and on your profile.' : 'It is live in Discover.')
+          : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
+      href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark', reveal: post.id,
+    };
+    // A carousel's later photos are sent after the cover, each its own file.
+    const extraPhotos = (post.imageUrls ?? []).slice(1);
+    // (One tried again goes the same way, files or not: on the strip, and into the lists once it has landed.)
+    const uploading = !!again || live(me) && (isLocalMedia(post.imageUrl) || isLocalMedia(post.videoUrl) || isLocalMedia(post.thumbnailUrl) || extraPhotos.some((uri) => isLocalMedia(uri)));
+    const label = post.body ? snippet(post.body, 60) : post.kind === 'clip' ? 'Your clip' : 'Your post';
+    // Everyone tagged hears about it.
+    const tell = (state: AppState) => (post.taggedUserIds ?? []).reduce(
+      (acc, id) => withNotification(acc, { userId: id, actorId: me, kind: 'tag', targetId: post.id, targetKind: 'post', preview: snippet(post.body || 'a post') }),
+      state,
+    );
+    const tellAll = (state: AppState) => notifyMentions(tell(state), post.body, me, post.id, 'post');
+    if (uploading) {
+      // The strip across the top counts the upload up. The post is not in
+      // the store, or the feed, until it has actually landed (a like or a
+      // comment before then would have nothing to attach to); then it goes
+      // to the very top of Home, playing from the internet, never from the
+      // file still being shrunk and sent here.
+      startUpload(post.id, label, post.thumbnailUrl ?? post.imageUrl, post.tags);
+      if (source) sending.current.set(source, post.id);
+      outgoing.current.set(post.id, post);
+    } else {
+      if (post.videoUrl || post.imageUrl) simulateUpload(post.id, label, post.thumbnailUrl ?? post.imageUrl, post.tags);
+      setState((prev) => tellAll(celebratePosted({ ...prev, posts: [post, ...withoutAuto(prev.posts)] }, { ...celebration, quiet: !!(post.videoUrl || post.imageUrl) || !!options?.quiet })));
+      // Nothing to send first (words only, or media already online): it is at the top of Home straight away.
+      requestFeedRefresh(`p:${post.id}`);
+      // But "Posted" (whenLanded, the Share session screen) waits for the save.
+      if (live(me)) startSaving(post.id);
+    }
+    if (live(me)) {
+      // Every file this post has put on the shelf so far, and whether the
+      // save itself has started: a post that fails before then takes its
+      // files back down, so a carousel that stops at photo 6 does not leave
+      // five photos using up today's upload limit (review, Oct 15).
+      const sentFiles: string[] = [];
+      let saving = false;
+      // The post with its files up, once they are: what a second try sends if only the save failed.
+      let ready: Post | null = null;
+      let landed = false;
+      const send: typeof uploadMedia = async (...args) => {
+        const url = await uploadMedia(...args);
+        sentFiles.push(url);
+        const small = args[4]?.smallCover ? smallCoverOf(url) : undefined;
+        if (small) sentFiles.push(small);
+        return url;
+      };
+      (async () => {
+        try {
+          // Tried again: what the last try had sent comes down first, so it does not count twice towards today's uploads.
+          if (again) await again.after.catch(() => undefined);
+          // Media picked on the device goes up first so the row points at the
+          // bucket. The video is nearly all of the bytes, so it owns nearly
+          // all of the bar; the cover picture gets the last sliver.
+          const local = [isLocalMedia(post.imageUrl), isLocalMedia(post.videoUrl), isLocalMedia(post.thumbnailUrl) && post.thumbnailUrl !== post.imageUrl];
+          // A carousel's other photos weigh the same as the cover, so the bar
+          // moves evenly across all of them (they come after slots 0–2).
+          const extraLocal = extraPhotos.map((uri) => isLocalMedia(uri));
+          const weights = [local[0] ? 0.85 : 0, local[1] ? 0.9 : 0, local[2] ? 0.1 : 0, ...extraLocal.map((l) => (l ? 0.85 : 0))];
+          const total = weights.reduce((a, b) => a + b, 0) || 1;
+          const before = (i: number) => weights.slice(0, i).reduce((a, b) => a + b, 0) / total;
+          const report = (i: number) => (f: number) => setUploadProgress(post.id, before(i) + (weights[i] / total) * f);
+          // Whichever picture is the cover also gets a small copy for grid tiles (see smallCover.ts).
+          const photoIsCover = !post.thumbnailUrl || post.thumbnailUrl === post.imageUrl;
+          const imageUrl = local[0] ? await send(me, post.imageUrl!, 'photo', report(0), { smallCover: photoIsCover }) : post.imageUrl;
+          const videoUrl = local[1] ? await send(me, post.videoUrl!, 'video', report(1)) : post.videoUrl;
+          const thumbnailUrl = post.thumbnailUrl === post.imageUrl ? imageUrl
+            : local[2] ? await send(me, post.thumbnailUrl!, 'photo', report(2), { smallCover: true }) : post.thumbnailUrl;
+          // Then the carousel's other photos, in order, without the small grid
+          // copy (only the cover is ever a tile). Any one that fails throws,
+          // so the post fails whole: never half a carousel going up quietly.
+          const extraHosted: string[] = [];
+          for (let k = 0; k < extraPhotos.length; k += 1) {
+            extraHosted.push(extraLocal[k] ? await send(me, extraPhotos[k], 'photo', report(3 + k)) : extraPhotos[k]);
+          }
+          let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
+          // Saved under the id made on this phone when Share was tapped:
+          // sent twice, it is still one post (see remote.insertPost).
+          await noteStep('saving the post');
+          saving = true;
+          ready = hosted;
+          const dropped = await remote.insertPost(hosted);
+          landed = true;
+          // A refresh that read the server before this does not bring the session's old card back beside it (store/sinceLoad).
+          for (const p of stateRef.current.posts) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
+          for (const p of postsWere) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
+          // The database has no photos list yet (migration 159 not run): it
+          // went up with its cover, and the poster is told rather than
+          // finding the other photos missing later.
+          if (hosted.imageUrls && dropped.includes('image_urls')) {
+            hosted = { ...hosted, imageUrls: undefined };
+            toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert' });
+          }
+          // Kept in the note a few seconds more: Home rebuilds its pages around the new post now.
+          void noteStep(POST_LANDED_STEP);
+          if (uploading) {
+            // Landed: into the store, and to the very top of Home.
+            finishUpload(post.id);
+            setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...withoutAuto(prev.posts).filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
+            requestFeedRefresh(`p:${post.id}`);
+          } else {
+            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
+          }
+        } catch (error) {
+          console.warn('[remote] post did not land', error);
+          void reportError(error, { where: uploading ? 'post upload' : 'post save' });
+          const failure = postFailure(error);
+          // Its files come back down, best effort. Not once the save was sent:
+          // the post may have landed even though no answer came back.
+          const cleared = !saving && sentFiles.length ? remote.removeMedia(me, sentFiles) : Promise.resolve();
+          // Kept as it was shared, to try again from the strip: not when trying again would fail the same way, not for
+          // another account, and not when the phone has cleared its photo or clip away meanwhile.
+          const resend = saving && ready ? ready : post;
+          const here = failure.retry && await filesStillHere(postFiles(resend));
+          const keep = here && stateRef.current.currentUserId === me;
+          const reason = failure.retry && !here ? 'Its photo or clip is no longer on this phone. Share it again.' : failure.reason;
+          // The post never reached the server; leaving it in the feed would
+          // show something nobody else can see.
+          // (The card it took the place of comes back: the server still has that one. And its own "Posted" leaves the bell.)
+          setState((prev) => {
+            const posts = prev.posts.filter((p) => p.id !== post.id);
+            if (uploading) return { ...prev, posts };
+            return {
+              ...prev, posts: prev.currentUserId === me ? putBackPosts(posts, postsWere, postsWere.filter(isAuto)) : posts,
+              notifications: prev.notifications.filter((n) => !(n.targetId === post.id && n.actorId === me)),
+            };
+          });
+          if (keep) keptPosts.current.set(post.id, { me, post: resend, options, saving: resend !== post, cleared });
+          if (uploading) finishUpload(post.id, false, reason, keep);
+          else if (keep) showFailed(post.id, label, reason, post.tags);
+          else toast.show({ title: 'Could not post', body: reason, icon: 'alert' });
+          haptics.reject();
+        } finally {
+          endSaving(post.id, landed);
+          if (source && sending.current.get(source) === post.id) sending.current.delete(source);
+          // Landed (it is in the store now) or failed: in the same moment as either, so a page never sees it in neither place.
+          outgoing.current.delete(post.id);
+          // Cleared a few seconds on. With something else still going up (another post, an Instant, a coach
+          // question's clip: their own steps stay), this post's own label is not left as if it were what was
+          // lost (Nov 3 sweep: "A post was lost ... during: post saved" with a coach clip going up).
+          setTimeout(() => {
+            if (!anyUploading()) void noteStep('');
+            else void replaceStep(POST_LANDED_STEP, 'a post saved; another upload still going up');
+          }, 5000);
+        }
+      })();
+    }
+  }, []);
+  const retryPost = useCallback((postId: ID) => {
+    const kept = keptPosts.current.get(postId);
+    if (!kept || kept.me !== stateRef.current.currentUserId) return;
+    keptPosts.current.delete(postId);
+    haptics.commit();
+    const now = stateRef.current;
+    // The same post under the same id, so it can never be there twice (remote.insertPost). One that never reached the
+    // server is dated now, when it really goes up.
+    const post: Post = kept.saving ? kept.post : {
+      ...kept.post, createdAt: new Date().toISOString(),
+      isFirst: !now.posts.some((p) => p.authorId === kept.me && !p.autoLogged) || undefined,
+    };
+    sendPost(kept.me, post, kept.options, { after: kept.cleared });
+  }, [sendPost]);
   const addPost = useCallback(
     (input: NewPostInput, options?: { quiet?: boolean }): ID => {
       const me = requireUser();
@@ -5589,148 +5799,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // a session that logged itself never counts (migration 193).
         isFirst: !stateRef.current.posts.some((p) => p.authorId === me && !p.autoLogged) || undefined,
       };
-      // A session that logged itself, posted now: your post stands for it, and the server's post of it
-      // steps aside (the server hides it too, migration 193). Only once yours is there to take its place:
-      // with photos to send first, the old card stays up until they have landed (it used to go at Share, and
-      // stay gone when the upload failed, as if adding the photo had deleted the session).
-      const isAuto = (p: Post) => !!post.session && isOwnAutoPostOf(p, me, post.session.activityId, post.session.sessionId);
-      const withoutAuto = (posts: Post[]) => (posts.some(isAuto) ? posts.filter((p) => !isAuto(p)) : posts);
-      const postsWere = now.posts;
-      const celebration = {
-        userId: me, targetId: post.id, targetKind: 'post' as const, preview: snippet(post.body || (post.kind === 'clip' ? 'Clip' : 'Post')),
-        title: post.kind === 'clip' ? 'Clip posted' : 'Posted',
-        // (Discover in the Feed's place on the iPhone, DISCOVER: it is there, or, a session with no photo or clip, in
-        // Community's activity, where a tap on the note takes it.)
-        body: post.groupId ? 'It is in the group’s feed.'
-          : DISCOVER ? (sessionOnly(post) ? 'It is live in Community.' : post.kind === 'clip' ? 'It is in Discover and on your profile.' : 'It is live in Discover.')
-            : post.kind === 'clip' ? 'It is in the feed and on your profile.' : 'It is live in the feed.',
-        href: '/', icon: post.kind === 'clip' ? 'play' : 'checkmark', reveal: post.id,
-      };
-      // A carousel's later photos are sent after the cover, each its own file.
-      const extraPhotos = (post.imageUrls ?? []).slice(1);
-      const uploading = live(me) && (isLocalMedia(post.imageUrl) || isLocalMedia(post.videoUrl) || isLocalMedia(post.thumbnailUrl) || extraPhotos.some((uri) => isLocalMedia(uri)));
-      const label = post.body ? snippet(post.body, 60) : post.kind === 'clip' ? 'Your clip' : 'Your post';
-      // Everyone tagged hears about it.
-      const tell = (state: AppState) => (post.taggedUserIds ?? []).reduce(
-        (acc, id) => withNotification(acc, { userId: id, actorId: me, kind: 'tag', targetId: post.id, targetKind: 'post', preview: snippet(post.body || 'a post') }),
-        state,
-      );
-      const tellAll = (state: AppState) => notifyMentions(tell(state), post.body, me, post.id, 'post');
-      if (uploading) {
-        // The strip across the top counts the upload up. The post is not in
-        // the store, or the feed, until it has actually landed (a like or a
-        // comment before then would have nothing to attach to); then it goes
-        // to the very top of Home, playing from the internet, never from the
-        // file still being shrunk and sent here.
-        startUpload(post.id, label, post.thumbnailUrl ?? post.imageUrl, post.tags);
-        if (source) sending.current.set(source, post.id);
-        outgoing.current.set(post.id, post);
-      } else {
-        if (post.videoUrl || post.imageUrl) simulateUpload(post.id, label, post.thumbnailUrl ?? post.imageUrl, post.tags);
-        setState((prev) => tellAll(celebratePosted({ ...prev, posts: [post, ...withoutAuto(prev.posts)] }, { ...celebration, quiet: !!(post.videoUrl || post.imageUrl) || !!options?.quiet })));
-        // Nothing to send first (words only, or media already online): it is at the top of Home straight away.
-        requestFeedRefresh(`p:${post.id}`);
+      // Shared again by hand instead (the same photo, or the same session): the one that failed is let go, so there are never two.
+      for (const [id, kept] of [...keptPosts.current]) {
+        const of = kept.post.session;
+        if ((source && postFiles(kept.post).includes(source)) || (!!of?.activityId && of.activityId === post.session?.activityId) || (!!of?.sessionId && of.sessionId === post.session?.sessionId)) dropKeptPost(id);
       }
-      if (live(me)) {
-        // Every file this post has put on the shelf so far, and whether the
-        // save itself has started: a post that fails before then takes its
-        // files back down, so a carousel that stops at photo 6 does not leave
-        // five photos using up today's upload limit (review, Oct 15).
-        const sentFiles: string[] = [];
-        let saving = false;
-        const send: typeof uploadMedia = async (...args) => {
-          const url = await uploadMedia(...args);
-          sentFiles.push(url);
-          const small = args[4]?.smallCover ? smallCoverOf(url) : undefined;
-          if (small) sentFiles.push(small);
-          return url;
-        };
-        (async () => {
-          try {
-            // Media picked on the device goes up first so the row points at the
-            // bucket. The video is nearly all of the bytes, so it owns nearly
-            // all of the bar; the cover picture gets the last sliver.
-            const local = [isLocalMedia(post.imageUrl), isLocalMedia(post.videoUrl), isLocalMedia(post.thumbnailUrl) && post.thumbnailUrl !== post.imageUrl];
-            // A carousel's other photos weigh the same as the cover, so the bar
-            // moves evenly across all of them (they come after slots 0–2).
-            const extraLocal = extraPhotos.map((uri) => isLocalMedia(uri));
-            const weights = [local[0] ? 0.85 : 0, local[1] ? 0.9 : 0, local[2] ? 0.1 : 0, ...extraLocal.map((l) => (l ? 0.85 : 0))];
-            const total = weights.reduce((a, b) => a + b, 0) || 1;
-            const before = (i: number) => weights.slice(0, i).reduce((a, b) => a + b, 0) / total;
-            const report = (i: number) => (f: number) => setUploadProgress(post.id, before(i) + (weights[i] / total) * f);
-            // Whichever picture is the cover also gets a small copy for grid tiles (see smallCover.ts).
-            const photoIsCover = !post.thumbnailUrl || post.thumbnailUrl === post.imageUrl;
-            const imageUrl = local[0] ? await send(me, post.imageUrl!, 'photo', report(0), { smallCover: photoIsCover }) : post.imageUrl;
-            const videoUrl = local[1] ? await send(me, post.videoUrl!, 'video', report(1)) : post.videoUrl;
-            const thumbnailUrl = post.thumbnailUrl === post.imageUrl ? imageUrl
-              : local[2] ? await send(me, post.thumbnailUrl!, 'photo', report(2), { smallCover: true }) : post.thumbnailUrl;
-            // Then the carousel's other photos, in order, without the small grid
-            // copy (only the cover is ever a tile). Any one that fails throws,
-            // so the post fails whole: never half a carousel going up quietly.
-            const extraHosted: string[] = [];
-            for (let k = 0; k < extraPhotos.length; k += 1) {
-              extraHosted.push(extraLocal[k] ? await send(me, extraPhotos[k], 'photo', report(3 + k)) : extraPhotos[k]);
-            }
-            let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
-            // Saved under the id made on this phone when Share was tapped:
-            // sent twice, it is still one post (see remote.insertPost).
-            await noteStep('saving the post');
-            saving = true;
-            const dropped = await remote.insertPost(hosted);
-            // A refresh that read the server before this does not bring the session's old card back beside it (store/sinceLoad).
-            for (const p of stateRef.current.posts) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
-            for (const p of postsWere) if (isAuto(p)) doing.current.start(`gone:${p.id}`)(true);
-            // The database has no photos list yet (migration 159 not run): it
-            // went up with its cover, and the poster is told rather than
-            // finding the other photos missing later.
-            if (hosted.imageUrls && dropped.includes('image_urls')) {
-              hosted = { ...hosted, imageUrls: undefined };
-              toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert' });
-            }
-            // Kept in the note a few seconds more: Home rebuilds its pages around the new post now.
-            void noteStep(POST_LANDED_STEP);
-            if (uploading) {
-              // Landed: into the store, and to the very top of Home.
-              finishUpload(post.id);
-              setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...withoutAuto(prev.posts).filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
-              requestFeedRefresh(`p:${post.id}`);
-            } else {
-              setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, imageUrls: hosted.imageUrls } : p)) }));
-            }
-          } catch (error) {
-            console.warn('[remote] post did not land', error);
-            void reportError(error, { where: uploading ? 'post upload' : 'post save' });
-            const reason = error instanceof Error ? error.message : 'Something went wrong.';
-            if (uploading) finishUpload(post.id, false, reason);
-            else toast.show({ title: 'Could not post', body: reason, icon: 'alert' });
-            // The post never reached the server; leaving it in the feed would
-            // show something nobody else can see.
-            // (And the card it took the place of comes back: the server still has that one.)
-            setState((prev) => {
-              const posts = prev.posts.filter((p) => p.id !== post.id);
-              return { ...prev, posts: !uploading && prev.currentUserId === me ? putBackPosts(posts, postsWere, postsWere.filter(isAuto)) : posts };
-            });
-            // Its files come back down, best effort. Not once the save was sent:
-            // the post may have landed even though no answer came back.
-            if (!saving && sentFiles.length) void remote.removeMedia(me, sentFiles);
-            haptics.reject();
-          } finally {
-            if (source && sending.current.get(source) === post.id) sending.current.delete(source);
-            // Landed (it is in the store now) or failed: in the same moment as either, so a page never sees it in neither place.
-            outgoing.current.delete(post.id);
-            // Cleared a few seconds on. With something else still going up (another post, an Instant, a coach
-            // question's clip: their own steps stay), this post's own label is not left as if it were what was
-            // lost (Nov 3 sweep: "A post was lost ... during: post saved" with a coach clip going up).
-            setTimeout(() => {
-              if (!anyUploading()) void noteStep('');
-              else void replaceStep(POST_LANDED_STEP, 'a post saved; another upload still going up');
-            }, 5000);
-          }
-        })();
-      }
+      sendPost(me, post, options);
       return post.id;
     },
-    [requireUser],
+    [requireUser, sendPost, dropKeptPost],
   );
 
   /**
@@ -6040,7 +6117,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           console.warn('[remote] hit did not land', error);
           void reportError(error, { where: 'instant upload' });
-          finishUpload(story.id, false, error instanceof Error ? error.message : 'Something went wrong.');
+          finishUpload(story.id, false, postFailure(error).reason);
           haptics.reject();
         }
       })();

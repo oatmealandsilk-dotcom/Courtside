@@ -14,6 +14,7 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 import { DISCOVER_FEED } from '@/features/feed/webNewFeed';
 import { goHome } from '@/lib/goBack';
 import { cancelUpload, offersTrim, useUploads, type UploadJob } from '@/lib/uploads';
+import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
@@ -25,6 +26,7 @@ export function UploadBar() {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const jobs = useUploads();
+  const actions = useActions();
   // The newest, unless its own page is up and says how it is going (UploadJob.aside); a failure always shows.
   const job = jobs.filter((j) => !j.aside || j.state === 'failed').pop();
   // The strip stays mounted for the exit animation after the job is gone.
@@ -46,7 +48,12 @@ export function UploadBar() {
   // lands or fails, so the end is never missed.
   const [away, setAway] = useState<string | null>(null);
   const awayKey = job ? `${job.id}:${job.state}` : null;
-  const putAway = () => setAway(awayRef.current);
+  // One waiting to be tried again has nothing more to come: put away, it is let go for good.
+  const putAway = () => {
+    const now = jobRef.current;
+    setAway(awayRef.current);
+    if (now?.state === 'failed' && now.retry) cancelUpload(now.id);
+  };
   const swipe = Gesture.Pan()
     .activeOffsetY(-6)
     .failOffsetX([-14, 14])
@@ -60,6 +67,8 @@ export function UploadBar() {
     });
   const awayRef = useRef<string | null>(null);
   awayRef.current = awayKey;
+  const jobRef = useRef(job);
+  jobRef.current = job;
 
   const hide = () => setShown(null);
   const [displayed, setDisplayed] = useState(0);
@@ -70,6 +79,8 @@ export function UploadBar() {
     if (job && awayKey === away) return;
     if (job) {
       if (!shown || away) { setAway(null); }
+      // Going up again (or the next post, over one that failed and is still waiting): counted from the start.
+      else if (shown.state === 'failed' && job.state === 'uploading') { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); }
       if (!shown || away) { fill.value = 0; shownFrac.current = 0; pop.setValue(0); setDisplayed(0); slide.value = withTiming(0, { duration: 340, easing: REasing.out(REasing.cubic) }); }
       setShown(job);
       target.current = job.state === 'uploading' ? job.fraction : 1;
@@ -106,6 +117,8 @@ export function UploadBar() {
   const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : `Posting… ${pct}%`;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
   const trimOffer = shown.state === 'failed' && offersTrim(shown.reason);
+  // A post that failed on its way, still held as it was shared (the store's retryPost).
+  const retryOffer = shown.state === 'failed' && !!shown.retry;
   const trim = () => { cancelUpload(shown.id); router.push('/compose?trim=1'); };
   return (
     <GestureDetector gesture={swipe}>
@@ -131,6 +144,18 @@ export function UploadBar() {
           <Text style={styles.trimLabel}>Trim to under a minute</Text>
         </Pressable>
       ) : null}
+      {/* Kept as it was shared (the photo, the words, who was tagged): sent again with one tap, or let go. */}
+      {retryOffer ? (
+        <View style={styles.again}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => actions.retryPost(shown.id)} hitSlop={6} style={({ pressed }) => [styles.trim, styles.inRow, pressed && { opacity: PRESS_DIM }]}>
+            <Ionicons name="refresh" size={16} color={colors.brandInk} />
+            <Text style={styles.trimLabel}>Try again</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => cancelUpload(shown.id)} hitSlop={6} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+            <Ionicons name="close" size={18} color={colors.text} />
+          </Pressable>
+        </View>
+      ) : null}
     </Reanimated.View>
     </GestureDetector>
   );
@@ -148,5 +173,8 @@ const styleDefinitions = StyleSheet.create({
   track: { height: 3, backgroundColor: colors.surfaceAlt },
   fill: { height: 3, width: '100%', transformOrigin: 'left', backgroundColor: colors.brand },
   trim: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  again: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
+  inRow: { marginTop: 0 },
+  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   trimLabel: { ...typography.smallStrong, color: colors.brandInk },
 });
