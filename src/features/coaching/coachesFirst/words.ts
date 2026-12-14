@@ -65,8 +65,12 @@ export function widthOf(words: string, size: number, medium = false): number {
   return ((sum * (medium ? MEDIUM : 1) + n * (14 - size) * 5) * size) / 1000;
 }
 
-/** Every line is taken to be this much shorter than it is, so a guess a little short never pushes "more" off the end. */
-const SAFE = 0.975;
+/**
+ * Every line is taken to be a little shorter than it is, so a guess a little short never pushes "more" off the end.
+ * Against the real font the widths above are right to within half a point a line at the sizes drawn here; larger text
+ * (the phone's Text Size) is off by up to 3.
+ */
+const safe = (size: number) => (size > 16 ? 0.98 : 0.995);
 export const MORE = '… more';
 
 /**
@@ -79,7 +83,7 @@ export const MORE = '… more';
  * `lead`: how much of the first line is taken by the name in front.
  */
 export function cutToLines(words: string, { width, size, lines, lead = 0 }: { width: number; size: number; lines: number; lead?: number }): { text: string; cut: boolean } {
-  const room = width * SAFE;
+  const room = width * safe(size);
   const space = widthOf(' ', size);
   const tail = widthOf(MORE, size);
   // No more letters than could ever fit are looked at, however long the answer.
