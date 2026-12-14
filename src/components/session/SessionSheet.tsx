@@ -26,6 +26,7 @@ import { Pop } from './Pop';
 import { StatsGrid, type StatNumber } from './StatsGrid';
 import { ZoneRows } from './ZoneRows';
 import { corner } from '@/theme/look';
+import { POPUP_LOOK, shareInHeader } from './popupLook';
 
 
 /** "6:12" and "pm". */
@@ -49,11 +50,21 @@ type Person = { id: ID; handle: string; name: string; opponent: boolean; pending
  * The top of the stats sheet: what it was and when, and the close button.
  * The sheet's own header, so it stays put while the rest scrolls.
  */
-export function SessionSheetHeader({ post, onClose }: { post: Post; onClose: () => void }) {
+export function SessionSheetHeader({ post, onClose, onShare }: {
+  post: Post;
+  onClose: () => void;
+  /** Your own session: the small share button beside the × (popupLook). */
+  onShare?: () => void;
+}) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.eyebrow} numberOfLines={1} maxFontSizeMultiplier={1.2}>{post.session ? sessionEyebrow(post.session) : 'TENNIS'}</Text>
+      {onShare && shareInHeader(POPUP_LOOK) ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Share your session" hitSlop={{ top: 10, bottom: 10, left: 10, right: 5 }} onPress={() => { learned('share-session'); onShare(); }} style={({ pressed }) => [styles.close, { backgroundColor: withAlpha(colors.text, 0.08) }, pressed && styles.pressed]}>
+          <Ionicons name="share-outline" size={16} color={colors.textMuted} style={styles.shareIcon} />
+        </Pressable>
+      ) : null}
       <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, { backgroundColor: withAlpha(colors.text, 0.08) }, pressed && styles.pressed]}>
         <Ionicons name="close" size={17} color={colors.textMuted} />
       </Pressable>
@@ -98,7 +109,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
   if (!s) return null;
   const mine = !!me && post.authorId === me;
   // Tip (features/tips): the first time your own stats are open, share them like Strava.
-  const shareTip = useTip('share-session', mine && !!onShare);
+  const shareTip = useTip('share-session', mine && !!onShare && !shareInHeader(POPUP_LOOK));
   const activity = mine && s.activityId ? activities.find((a) => a.id === s.activityId && a.userId === me) : undefined;
   const logId = s.sessionId ?? activity?.sessionId;
   const log = mine && logId ? sessions.find((x) => x.id === logId && x.userId === me) : undefined;
@@ -210,7 +221,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         </View>
       ) : null}
       {/* Share, near the top where it is seen, as Strava's is (Oct 15, owner: "right now it's kind of tucked away"). */}
-      {mine && onShare ? (
+      {mine && onShare && !shareInHeader(POPUP_LOOK) ? (
         <View>
           {shareTip.shown ? <TipBubble tip="share-session" shown onClose={shareTip.close} pointer="down" style={{ position: 'relative', alignSelf: 'center', marginBottom: 6 }} /> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Share your session" onPress={() => { learned('share-session'); onShare(); }} style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
@@ -228,19 +239,48 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
       {!sparse ? (
         <>
           <View style={styles.rule} />
-          <StatsGrid
-            numbers={[
-              far ? { key: 'far', label: 'DISTANCE', spoken: 'Distance', value: far.value, unit: far.unit, dec: far.value < 10 } : null,
-              avg ? { key: 'avg', label: 'AVG HR', spoken: 'Average heart rate', value: avg, unit: 'bpm' } : null,
-              hr ? { key: 'max', label: 'MAX HR', spoken: 'Max heart rate', value: s.maxHr!, unit: 'bpm' } : null,
-              kcal ? { key: 'kcal', label: 'CALORIES', spoken: 'Calories', value: kcal } : null,
-              strain != null ? { key: 'strain', label: 'STRAIN', spoken: 'Strain', value: strain, dec: true } : null,
-              zones ? { key: 'hard', label: 'ZONES 4–5', spoken: 'Time in zones 4 to 5', value: hardMinutes(zones), unit: 'min' } : null,
-            ].filter((n): n is StatNumber => !!n)}
-            sets={setsTaken(s)}
-            zones={zones}
-            play={play}
-          />
+          {POPUP_LOOK === 'first' ? (
+            <>
+              {far ? (
+                <View style={styles.columns}>
+                  <Column label="DISTANCE"><Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={160} /></Column>
+                </View>
+              ) : null}
+              {avg || hr || zones ? (
+                <View style={styles.columns}>
+                  {avg ? <Column label="AVG HEART RATE"><Figure value={avg} unit="bpm" size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={200} /></Column> : null}
+                  {hr ? <Column label="MAX"><Figure value={s.maxHr!} unit="bpm" size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={200} /></Column> : null}
+                  {zones ? <Column label="ZONES 4–5"><Figure value={hardMinutes(zones)} unit="min" size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={200} /></Column> : null}
+                </View>
+              ) : null}
+              {strain != null || kcal ? (
+                <View style={styles.columns}>
+                  {strain != null ? <Column label="STRAIN"><Figure value={strain} part="dec1" size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={260} /></Column> : null}
+                  {kcal ? <Column label="CALORIES"><Figure value={kcal} size={34} color={colors.text} unitColor={colors.textMuted} play={play} delay={260} /></Column> : null}
+                </View>
+              ) : null}
+              {zones ? (
+                <View style={styles.zones}>
+                  <Text style={styles.label} maxFontSizeMultiplier={1.2}>HEART RATE ZONES</Text>
+                  <ZoneRows zones={zones} play={play} />
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <StatsGrid
+              numbers={[
+                far ? { key: 'far', label: 'DISTANCE', spoken: 'Distance', value: far.value, unit: far.unit, dec: far.value < 10 } : null,
+                avg ? { key: 'avg', label: 'AVG HR', spoken: 'Average heart rate', value: avg, unit: 'bpm' } : null,
+                hr ? { key: 'max', label: 'MAX HR', spoken: 'Max heart rate', value: s.maxHr!, unit: 'bpm' } : null,
+                kcal ? { key: 'kcal', label: 'CALORIES', spoken: 'Calories', value: kcal } : null,
+                strain != null ? { key: 'strain', label: 'STRAIN', spoken: 'Strain', value: strain, dec: true } : null,
+                zones ? { key: 'hard', label: 'ZONES 4–5', spoken: 'Time in zones 4 to 5', value: hardMinutes(zones), unit: 'min' } : null,
+              ].filter((n): n is StatNumber => !!n)}
+              sets={setsTaken(s)}
+              zones={zones}
+              play={play}
+            />
+          )}
         </>
       ) : null}
 
@@ -296,7 +336,9 @@ function Column({ label, children }: { label: string; children: React.ReactNode 
 }
 
 const styleDefinitions = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 4 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 20, paddingBottom: 4 },
+  // The arrow's own weight sits low in its box: up a hair, so it looks centred in the circle.
+  shareIcon: { marginTop: -2 },
   eyebrow: { ...font('600'), fontSize: 11, letterSpacing: 0.88, color: colors.textMuted, flex: 1 },
   close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: PRESS_DIM },
@@ -323,7 +365,9 @@ const styleDefinitions = StyleSheet.create({
   court: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 130 },
   courtText: { ...font('500'), fontSize: 13, color: colors.textMuted, flexShrink: 1 },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 4, marginBottom: 2 },
+  columns: { flexDirection: 'row', gap: 22 },
   column: { gap: 3 },
+  zones: { gap: 6, marginTop: 4 },
   label: { ...font('600'), fontSize: 11, letterSpacing: 0.66, color: colors.textMuted },
   // A calm filled tile, no outline: the dashed edge read as unfinished (Oct 6, owner). 17 = the old 16 plus its 1pt border, so nothing moves.
   only: { borderRadius: corner(18), backgroundColor: colors.bgElevated, padding: 17, gap: 12, marginTop: 4 },

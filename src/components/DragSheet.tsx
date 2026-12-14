@@ -250,6 +250,13 @@ export function DragSheet(props: {
    * A drag up from there still grows it to full. Opt-in; the stage ignores it.
    */
   slideOpen?: boolean;
+  /**
+   * What is in the sheet runs to the phone's bottom edge, under the home bar,
+   * as Apple's own sheets do, instead of stopping above it on an empty strip
+   * that cuts a row in half (the activity pop-up, Dec 14). The page then
+   * leaves the home bar's room itself, at the end of what it scrolls. Opt-in.
+   */
+  bleed?: boolean;
 }) {
   return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
@@ -272,6 +279,7 @@ function PlainSheet({
   plain = false,
   keyboardSync = false,
   slideOpen = false,
+  bleed = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -287,17 +295,20 @@ function PlainSheet({
   plain?: boolean;
   keyboardSync?: boolean;
   slideOpen?: boolean;
+  bleed?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  /** The home bar's room, left under the contents; none when they run to the edge and leave it themselves (bleed). */
+  const foot = bleed ? 0 : insets.bottom;
   // A sliver of the page behind stays visible even fully "open" — the depth
   // cue Apple's own card sheets use instead of ever truly covering the screen.
   const fullHeight = Math.max(1, windowHeight - insets.top - 20);
   const peekHeight = Math.min(fullHeight, Math.round(windowHeight * peekFraction));
   // Fitted to a short sheet's contents once they are measured (contentHeight).
   const [headH, setHeadH] = useState(0);
-  const fitted = contentHeight && headH ? Math.min(peekHeight, Math.round(headH + contentHeight + insets.bottom)) : peekHeight;
+  const fitted = contentHeight && headH ? Math.min(peekHeight, Math.round(headH + contentHeight + foot)) : peekHeight;
   const openOffset = fullHeight - fitted;
   // Once a finger (or the keyboard) has moved it, the sheet stays where it was put.
   const touched = useRef(false);
@@ -533,7 +544,7 @@ function PlainSheet({
     return { height: Math.max(0, fullHeight - Math.min(translateY.value, rest)), transform: [{ translateY: Math.max(0, translateY.value - rest) }] };
   });
   // Clear of the home bar when the keyboard is down; on top of the keyboard when it is up.
-  const bodyStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, insets.bottom) }));
+  const bodyStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, foot) }));
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.value }));
   const contentStyle = useAnimatedStyle(() => ({ opacity: contentOpacity.value }));
 
@@ -584,6 +595,7 @@ function StageSheet({
   stageOverlay,
   keyboardSync = false,
   smoothOpen = false,
+  bleed = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -594,9 +606,11 @@ function StageSheet({
   stageOverlay?: React.ReactNode;
   keyboardSync?: boolean;
   smoothOpen?: boolean;
+  bleed?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
+  const foot = bleed ? 0 : insets.bottom;
   const reduced = useReducedMotion();
   const { H, yh, yf } = geo;
   const sheetH = H - yh;
@@ -833,7 +847,7 @@ function StageSheet({
 
   const sheetStyle = useAnimatedStyle(() => ({ height: Math.max(0, H - (heldAt.value >= 0 ? heldAt.value : stageTop.value)), opacity: card.value }));
   // Clear of the home bar when the keyboard is down; on top of the keyboard when it is up.
-  const bodyStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, insets.bottom) }));
+  const bodyStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, foot) }));
 
   return (
     <DragSheetContext.Provider value={drag}>

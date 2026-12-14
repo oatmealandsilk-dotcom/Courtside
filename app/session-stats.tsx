@@ -3,10 +3,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { SessionSheet, SessionSheetHeader } from '@/components/session/SessionSheet';
+import { POPUP_LOOK } from '@/components/session/popupLook';
 import { StageRail } from '@/components/StageRail';
 import { getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
 import { useApp } from '@/store/AppContext';
@@ -75,11 +77,16 @@ export default function SessionStatsSheet() {
   }, [post, id, actions]);
   // Editing goes to the log's own sheet; this one steps out of the way first.
   const edit = (sessionId: string) => { router.push({ pathname: '/log-session', params: { edit: sessionId } }); };
+  const share = () => { if (post) router.push({ pathname: '/share-session', params: { post: post.id } }); };
   const sparse = !post?.session || (!post.session.maxHr && !post.session.avgHr && !postZones(post.session) && post.session.strain == null && !post.session.kcal);
   // No zone rows and no "Only you" box: a short sheet, opened only as tall as it needs.
   const ownTracker = !!post?.session?.activityId && post.authorId === currentUserId && detectedActivities.some((a) => a.id === post.session?.activityId);
   const short = !!post?.session && !postZones(post.session) && !ownTracker;
   const [contentH, setContentH] = useState(0);
+  // The numbers run to the phone's bottom edge and the last of them clears the home bar (DragSheet's bleed);
+  // today's look still stops above it.
+  const insets = useSafeAreaInsets();
+  const bleed = POPUP_LOOK !== 'button';
 
   return (
     <>
@@ -93,11 +100,12 @@ export default function SessionStatsSheet() {
         contentHeight={short && contentH ? contentH : undefined}
         active={focused}
         side
+        bleed={bleed}
         stage={stage}
         stageOverlay={staged ? <StageRail kind="post" id={id} /> : undefined}
-        header={post ? <SessionSheetHeader post={post} onClose={close} /> : <View style={styles.headPad} />}
+        header={post ? <SessionSheetHeader post={post} onClose={close} onShare={post.session && post.authorId === currentUserId ? share : undefined} /> : <View style={styles.headPad} />}
       >
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} onAccessibilityEscape={close} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+        <ScrollView contentContainerStyle={[styles.scroll, bleed && { paddingBottom: insets.bottom }]} showsVerticalScrollIndicator={false} onAccessibilityEscape={close} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
           {post?.session ? (
             <SessionSheet
               post={post}
@@ -108,7 +116,7 @@ export default function SessionStatsSheet() {
               activities={detectedActivities}
               hidden={blockedIds}
               onEdit={edit}
-              onShare={() => router.push({ pathname: '/share-session', params: { post: post.id } })}
+              onShare={share}
               onRematch={startRematch}
               canAsk={actions.canMessage}
             />
