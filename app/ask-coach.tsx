@@ -12,7 +12,7 @@ import { MediaPicker, type PickedMedia } from '@/components/MediaPicker';
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
+import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -243,6 +243,7 @@ export default function AskCoach() {
       // Only a video goes with the question (coaches see clips, not photos), and its name only with it.
       const clip = media?.kind === 'video' ? media : null;
       const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label });
+      noteCoachQuestionAsked(id);
       // The success tick a post gives, as the page hands over to the question.
       haptics.reward();
       // Left while the words were being looked at: it posts, and the page you went to stays.

@@ -22,6 +22,14 @@ export function peekUnsentCoachQuestion(me?: ID | null): UnsentCoachQuestion | n
  * account opening Ask a coach on the same phone leaves it for its writer. */
 export function clearUnsentCoachQuestion(me?: ID | null) { if (peekUnsentCoachQuestion(me)) unsent = null; }
 
+/**
+ * The questions posted from this phone since the app opened. Their page opens before the server has them: should one
+ * then come off it, it never posted, where any other question that goes was deleted.
+ */
+const askedHere = new Set<ID>();
+export function noteCoachQuestionAsked(id: ID) { if (id) askedHere.add(id); }
+export function coachQuestionAskedHere(id: ID) { return askedHere.has(id); }
+
 /*
  * A question with a clip is saved only once the clip has uploaded (Nov 3). Its
  * words are written on the phone while the clip goes up, so an app closed in

@@ -20,6 +20,7 @@ import { afterMenu, confirm, confirmAfterMenu, confirmReport } from '@/lib/confi
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { HiddenComments, HiddenReplyRow } from '@/components/HiddenComments';
 import { hiddenCoachRepliesOn, shownInList } from '@/features/hiddenWords/hiddenWords';
+import { coachQuestionAskedHere, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -71,7 +72,8 @@ export default function CoachQuestionDetail() {
   }, [askFor]);
   const refresh = isDesktopBrowser() ? undefined : askFor;
   // Not held yet is not gone: it waits for that answer too.
-  const loading = stillLoading || looked !== round;
+  // (One posted from here was on the page before the server had it: nothing to wait for.)
+  const loading = stillLoading || (looked !== round && !coachQuestionAskedHere(String(id)));
   // What the page last showed, kept while it slides away after its own
   // delete, so it leaves as it was instead of flashing "gone" on the way out.
   const shown = useRef<{ question: CoachQuestion; replies: CoachReply[] } | null>(null);
@@ -92,10 +94,17 @@ export default function CoachQuestionDetail() {
   }
   const view = found || leaving.current ? shown.current : null;
   if (!view) {
+    // Yours, just posted from here and already shown on this page: the save failed, so nobody deleted it. (Deleting or
+    // reporting one keeps the page as it was on its way out, so it never gets here.) The message on top says why.
+    const unposted = shown.current?.question.authorId === currentUserId && coachQuestionAskedHere(String(id));
+    const kept = unposted && !!peekUnsentCoachQuestion(currentUserId);
     return (
       <Screen title="Question" compactTitle onBack={() => goBack()} onRefresh={refresh}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          : unposted
+            // In place of this page, not over it: Back from there goes to where you asked from.
+            ? <EmptyState icon="alert-circle-outline" title="Your question didn’t post" body={kept ? 'Your words are kept.' : undefined} action={kept ? { label: 'Ask again', onPress: () => router.replace('/ask-coach') } : undefined} />
           : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." />}
       </Screen>
     );
