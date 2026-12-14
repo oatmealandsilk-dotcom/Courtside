@@ -6,10 +6,11 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen } from '@/components/ui';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { Lingering, SigningInAs } from '@/components/SigningInAs';
 import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
 import { leaveGently } from '@/components/SignOutCurtain';
 import { confirm } from '@/lib/confirm';
 
@@ -41,7 +42,7 @@ export default function Accounts() {
   return (
     <>
     <Screen title="Accounts" compactTitle onBack={() => goBack()}>
-      <Text style={styles.lead}>Logins saved on this device. Tap one to switch — no password needed.</Text>
+      <Text style={styles.lead}>Logins saved on this device. Tap one to switch. No password needed.</Text>
       <View style={styles.card}>
         {savedAccounts.map((account, index) => {
           const current = account.id === currentUserId;
@@ -87,7 +88,7 @@ export default function Accounts() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
-  card: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 60 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
