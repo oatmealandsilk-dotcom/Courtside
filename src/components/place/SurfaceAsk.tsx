@@ -38,7 +38,7 @@ type Run = { surface: VotedSurface; agree: number; registered: boolean };
  * colour with a check, the question says "Thanks", and a line opens under
  * the row with five dots that fill one by one to how many players in a row
  * now agree ("3 of 5 agree"; a new run is "1 of 5 so far"). The fifth in a
- * row registers it for everyone: the dots pulse once, the line says "Hard —
+ * row registers it for everyone: the dots pulse once, the line says "Hard,
  * added for everyone", and the page's facts show it. Tapping another
  * choice changes your answer. Short words, no confetti; every motion starts
  * and ends at rest, and Reduce Motion shows the same without it.
@@ -161,7 +161,7 @@ function Choice({ surface, on, pop, reduced, onPress }: { surface: VotedSurface;
 /**
  * The line under the row after a tap: five dots filling one by one to how
  * many in a row agree, and the words. The fifth registers it: the dots
- * pulse once, a soft thud, "Hard — added for everyone".
+ * pulse once, a soft thud, "Hard, added for everyone".
  */
 function RunLine({ run, reduced, onWon }: { run: Run; reduced: boolean; onWon: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -184,9 +184,9 @@ function RunLine({ run, reduced, onWon }: { run: Run; reduced: boolean; onWon: (
     return () => { timers.forEach(clearTimeout); };
   }, [run, reduced]);
   const tint = surfaceTint(run.surface);
-  // A registering tap reads "5 of 5 agree" while the dots fill, then "Hard — added for everyone" as they pulse.
+  // A registering tap reads "5 of 5 agree" while the dots fill, then "Hard, added for everyone" as they pulse.
   const added = run.registered && (reduced || beat > 0);
-  const words = added ? `${surfaceLabel[run.surface]} — added for everyone` : run.agree > 1 ? `${run.agree} of ${RUN} agree` : `1 of ${RUN} so far`;
+  const words = added ? `${surfaceLabel[run.surface]}, added for everyone` : run.agree > 1 ? `${run.agree} of ${RUN} agree` : `1 of ${RUN} so far`;
   return (
     <View style={styles.runLine} accessible accessibilityLabel={run.registered ? `${surfaceLabel[run.surface]} added for everyone` : `${run.agree} of ${RUN} players in a row agree`}>
       <View style={styles.dots}>
