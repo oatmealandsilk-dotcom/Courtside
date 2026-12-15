@@ -17,12 +17,17 @@ interface Props {
   small?: boolean;
   /** A small icon before the words while chosen (a tick on a match's result). */
   icon?: React.ComponentProps<typeof Ionicons>['name'];
+  /**
+   * The quiet filter look (Messages, behind UNREAD_LOOK): the chosen chip a soft grey with the words in the text
+   * colour, the others outlined on the page with grey words. Overrides tint and ink.
+   */
+  quiet?: boolean;
 }
 
-export function Chip({ label, selected = false, onPress, tint, ink, small = false, icon }: Props) {
+export function Chip({ label, selected = false, onPress, tint, ink, small = false, icon, quiet = false }: Props) {
   const styles = useThemedStyles(styleDefinitions);
-  const background = selected ? (tint ?? colors.brand) : colors.surfaceAlt;
-  const color = selected ? (ink ?? colors.brandInk) : colors.textMuted;
+  const background = quiet ? (selected ? colors.surfaceAlt : 'transparent') : selected ? (tint ?? colors.brand) : colors.surfaceAlt;
+  const color = quiet ? (selected ? colors.text : colors.textMuted) : selected ? (ink ?? colors.brandInk) : colors.textMuted;
 
   const body = (
     <View
@@ -32,7 +37,7 @@ export function Chip({ label, selected = false, onPress, tint, ink, small = fals
         { backgroundColor: background, borderColor: selected ? 'transparent' : colors.border },
       ]}
     >
-      {selected && !tint ? <BrandWash radius={radius.chip} /> : null}
+      {selected && !tint && !quiet ? <BrandWash radius={radius.chip} /> : null}
       {selected && icon ? <Ionicons name={icon} size={small ? 12 : 15} color={color} /> : null}
       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[small ? styles.textSmall : styles.text, { color }]} numberOfLines={1}>
         {label}
