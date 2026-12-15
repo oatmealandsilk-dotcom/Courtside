@@ -2507,7 +2507,7 @@ export const remote = {
       const told = (resume.mimeType ?? '').toLowerCase();
       const contentType = Object.values(byEnding).includes(told) ? told : byEnding[ending] ?? 'application/pdf';
       const { error } = await db.storage.from('coach-applications').upload(resumePath, bytes, { contentType, upsert: false });
-      if (error) throw new Error(`The résumé did not upload: ${error.message}`);
+      if (error) throw new Error('The résumé did not upload. Check your connection and try again.');
     }
     const { error } = await db.from('coach_applications').insert({
       id: application.id, user_id: me, full_name: application.fullName, email: application.email, phone: application.phone,
@@ -2517,7 +2517,7 @@ export const remote = {
       current_clients: application.currentClients, specialties: application.specialties, reference_contacts: application.references,
       about: application.about, status: 'submitted',
     });
-    if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications are not switched on yet. Try again soon.' : error.message);
+    if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications are not switched on yet. Try again soon.' : 'Your application did not send. Check your connection and try again.');
   },
 
   /**

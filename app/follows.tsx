@@ -140,7 +140,7 @@ export default function Follows() {
           onChange={setTab}
           segments={[
             // Written the way the profile writes them: "9.1k followers".
-            { value: 'followers', label: `${compactNumber(counts.followers)} followers` },
+            { value: 'followers', label: `${compactNumber(counts.followers)} ${counts.followers === 1 ? 'follower' : 'followers'}` },
             { value: 'following', label: `${compactNumber(counts.following)} following` },
           ]}
         />

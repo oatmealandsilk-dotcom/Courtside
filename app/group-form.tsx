@@ -424,7 +424,7 @@ export default function GroupForm() {
   } else if (gate) {
     const g = {
       gone: { icon: 'help-circle-outline', title: 'This group isn’t here any more', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
-      off: { icon: 'cloud-offline-outline', title: 'Groups didn’t load', line: 'Check your connection and try again. If it keeps happening, groups may not be switched on yet.' },
+      off: { icon: 'cloud-offline-outline', title: 'Groups didn’t load', line: 'Check your connection and try again.' },
       full: { icon: 'people-outline', title: `You’re in ${MAX_GROUPS} groups`, line: `That’s the most anyone can be in. Leave one to start another.` },
     }[gate];
     body = (

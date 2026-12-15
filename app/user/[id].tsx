@@ -471,4 +471,18 @@ const styleDefinitions = StyleSheet.create({
 });
 
 // A link shared outside the app opens here for anyone; signed out, it shows the public look (see SharedPage).
-export default publicRoute('profile', UserProfile);
+/**
+ * In a browser, the page ignores taps for its first moments: the second tap of a double tap on a face landed on this page
+ * as it opened, and opened a second one from it. The phone's own pages are not touched.
+ */
+function UserProfilePage() {
+  const [ready, setReady] = useState(Platform.OS !== 'web');
+  useEffect(() => {
+    if (ready) return undefined;
+    const t = setTimeout(() => setReady(true), 400);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <View style={[{ flex: 1 }, !ready && { pointerEvents: 'none' }]}><UserProfile /></View>;
+}
+
+export default publicRoute('profile', UserProfilePage);

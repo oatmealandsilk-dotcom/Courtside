@@ -18,7 +18,7 @@ export interface Challenge {
 const PROMPTS: Omit<Challenge, 'startsAt' | 'endsAt'>[] = [
   { tag: 'bestdropshot', title: 'Best drop shot', ask: 'Your softest, sneakiest drop shot.' },
   { tag: 'secondserve', title: 'Best second serve', ask: 'Kick, slice or flat: the one you trust on break point.' },
-  { tag: 'longestrally', title: 'Longest rally', ask: 'Count the shots. The longest one wins.' },
+  { tag: 'longestrally', title: 'Longest rally', ask: 'Count the shots and put the number in the caption.' },
   { tag: 'returnwinner', title: 'Best return winner', ask: 'Their serve, your winner.' },
   { tag: 'bestvolley', title: 'Best volley', ask: 'Get to the net and finish it.' },
   { tag: 'trickshot', title: 'Trick shot', ask: 'Tweeners, behind-the-backs, anything worth a rewatch.' },
@@ -43,10 +43,21 @@ export function challengeFor(now = Date.now(), offset = 0): Challenge {
   return { ...prompt, startsAt, endsAt: startsAt + WEEK };
 }
 
-/** "3 days left", "Ends today". */
+/**
+ * "3 days left", "Ends tomorrow", "Ends today at 7pm". Counted in the phone's own days: the week ends at midnight UTC,
+ * which is Sunday evening in America, so an hours count said "Ends today" there on the Saturday.
+ */
 export function timeLeft(challenge: Challenge, now = Date.now()): string {
-  const days = Math.ceil((challenge.endsAt - now) / DAY);
-  return days <= 1 ? 'Ends today' : `${days} days left`;
+  const end = new Date(challenge.endsAt - 1);
+  const dayOf = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((dayOf(end) - dayOf(new Date(now))) / DAY);
+  if (days <= 0) {
+    const at = new Date(challenge.endsAt);
+    const h = at.getHours() % 12 || 12;
+    const m = at.getMinutes();
+    return `Ends today at ${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${at.getHours() < 12 ? 'am' : 'pm'}`;
+  }
+  return days === 1 ? 'Ends tomorrow' : `${days} days left`;
 }
 
 /**

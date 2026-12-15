@@ -49,7 +49,7 @@ const TOO_BIG = 'too big to send';
  */
 export function tooBigReason(kind: 'photo' | 'video' | 'audio', limitMb: number, mb?: number): string {
   const offered = kind === 'video' && Platform.OS === 'ios';
-  return `This ${kind} is ${mb ? `${mb} MB, ` : ''}${TOO_BIG} (the limit is ${limitMb} MB).${offered ? '' : ' Pick a shorter one — about a minute or less.'}`;
+  return `This ${kind} is ${mb ? `${mb} MB, ` : ''}${TOO_BIG} (the limit is ${limitMb} MB).${offered ? '' : kind === 'photo' ? ' Pick a smaller one.' : ' Pick a shorter one — about a minute or less.'}`;
 }
 
 /** True for a video refused for its size on an iPhone, which the strip offers to trim. */
