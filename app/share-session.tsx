@@ -11,7 +11,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareDensity } from '@/components/share/density';
 import { SessionStoryArt, onPhoto, seeThrough, storyDesigns, themed, type StoryDesign } from '@/components/share/SessionStoryArt';
 import { ShareActions } from '@/components/share/ShareActions';
-import { EmptyState, Screen } from '@/components/ui';
+import { Button, EmptyState, Screen } from '@/components/ui';
 import { postedIndex, sourceOn } from '@/features/activity/recent';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { storyFromLog, storyFromPost, type SessionStory } from '@/features/share/sessionStory';
@@ -29,6 +29,8 @@ import { ThemeScope, themes, useTheme, useThemedStyles, type ThemeName } from '@
 import { colors, font, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { useSendToLook } from '@/features/inspo/sendto';
+import { SendToRow, useSendTo } from '@/features/inspo/SendToRow';
 
 /**
  * Share a session to Instagram, the way Strava does: four pictures to swipe
@@ -75,6 +77,16 @@ const CARD_GAP = 14;
 const CHROME_H = 424;
 /** Straight after posting, the quiet line under the title and its gap: the pictures give up that much. */
 const POSTED_LINE = 20;
+/**
+ * Round 2 "Send to" row (features/inspo/sendto.ts, off). Its heading, faces and names (about 116 points) fit in the
+ * room the page already keeps spare around the pictures, so the pictures keep their size and only move up, as in
+ * the picture, but for SENDTO_ROOM, a little air between the names and the buttons. Add score (a session with no
+ * score yet) takes most of that spare room, so then the pictures give up SENDTO_WITH_SCORE instead; and the row's
+ * words, when the phone's text is turned up, what they grow by.
+ */
+const SENDTO_ROOM = 16;
+const SENDTO_WITH_SCORE = 48;
+const SENDTO_WORDS_H = 36;
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
 
@@ -188,6 +200,8 @@ export default function ShareSession() {
   const { posts, sessions, detectedActivities, currentUser, currentUserId, blockedIds, ready, actions } = useApp();
   // Opened by itself straight after posting (see above): "Share your session", with Done.
   const posted = postedParam === '1' && !!postParam;
+  // Round 2 (off): a "Send to" row of faces under the colour dots in place of the Send circle.
+  const sendToLook = useSendToLook();
   const flags = useTennisFlags();
   const { theme } = useTheme();
   // What the share pictures are drawn in: Clear until you tap a colour dot (Oct 15, owner: "it should
@@ -228,13 +242,25 @@ export default function ShareSession() {
   if (posted && liveStory) lastDrawn.current = liveStory;
   const story = liveStory ?? (posted ? lastDrawn.current : null);
   const postGone = posted && !liveStory && !!story;
+  const sendTo = useSendTo(story, sendToLook && !postGone);
+  const sendToRow = sendTo.available;
+  const sendPicked = sendToRow && sendTo.selected.length > 0;
+  // The buttons' own height, kept by Send when it takes their place, so the pictures never jump.
+  const [actionsH, setActionsH] = useState(0);
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
   const upload = useUploadState(posted ? postParam : undefined);
 
   const { height: windowH, fontScale } = useWindowDimensions();
+  // The score is the session's own, saved in your log and drawn by the designs themselves (Oct 6, owner:
+  // "practices can have scores too"): no Score box here. A tennis session of yours with none yet offers
+  // a quiet "Add score", which opens its edit with the score ready to type, then comes back here.
+  const logId = sessionParam ?? story?.session.sessionId;
+  const log = logId ? sessions.find((s) => s.id === logId && s.userId === currentUserId) : undefined;
+  const addScore = log && canScore(log.kind) && !log.fromSessionId && !log.sets?.length && !story?.session.sets?.length ? log.id : undefined;
   const [pageW, setPageW] = useState(0);
   // Narrow enough that the designs either side peek in, the way Strava's share screen shows there is more to swipe (Oct 5, owner).
-  const chrome = CHROME_H + (posted ? POSTED_LINE : 0);
+  const sendToRoom = sendToRow ? (addScore ? SENDTO_WITH_SCORE : SENDTO_ROOM) + Math.ceil(SENDTO_WORDS_H * Math.max(0, Math.min(fontScale || 1, TextScale.CARD) - 1)) : 0;
+  const chrome = CHROME_H + (posted ? POSTED_LINE : 0) + sendToRoom;
   const cardW = Math.floor(Math.max(150, Math.min(290, pageW - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16)));
   const cardH = Math.round((cardW * 16) / 9);
   const step = cardW + CARD_GAP;
@@ -242,12 +268,6 @@ export default function ShareSession() {
   const scrollX = useRef(new Animated.Value(0)).current;
 
   const [picked, setPicked] = useState<string | undefined>();
-  // The score is the session's own, saved in your log and drawn by the designs themselves (Oct 6, owner:
-  // "practices can have scores too"): no Score box here. A tennis session of yours with none yet offers
-  // a quiet "Add score", which opens its edit with the score ready to type, then comes back here.
-  const logId = sessionParam ?? story?.session.sessionId;
-  const log = logId ? sessions.find((s) => s.id === logId && s.userId === currentUserId) : undefined;
-  const addScore = log && canScore(log.kind) && !log.fromSessionId && !log.sets?.length && !story?.session.sets?.length ? log.id : undefined;
   // Straight after posting, the picture first drawn stays: a photo still going up is the copy on this phone,
   // and it never blinks out while the hosted one loads once the post has landed.
   const heldPhoto = useRef<string | undefined>(undefined);
@@ -538,23 +558,54 @@ export default function ShareSession() {
                   );
                 })}
               </View>
+
+              {/* Round 2 (off): the people to send it to, Spotify's way, the players on the session first. */}
+              {sendToRow ? (
+                <View style={styles.sendTo}>
+                  <SendToRow
+                    targets={sendTo.targets}
+                    selected={sendTo.selected}
+                    onToggle={sendTo.toggle}
+                    // Search: today's Send sheet, with everyone.
+                    onSearch={() => {
+                      noteShared();
+                      if (!posts.some((p) => p.id === story.postId)) { showToast({ title: 'Your post is still uploading', body: 'Send it once it is up.', icon: 'cloud-upload-outline' }); return; }
+                      router.push({ pathname: '/share', params: { kind: 'post', id: story.postId! } });
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
 
             {/* The controls, at the bottom in thumb's reach. */}
             <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}>
               {addScore ? <AddScore sessionId={addScore} /> : null}
+              {sendPicked ? (
+                // Someone ticked in the row: Send in the buttons' place, as on the Send sheet (Instagram never shows a dead Send).
+                <View style={[styles.sendBar, { minHeight: actionsH }]}>
+                  <Button
+                    label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
+                    onPress={() => { if (sendTo.send()) noteShared(); }}
+                    full
+                  />
+                </View>
+              ) : (
+              <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h !== actionsH) setActionsH(h); }}>
               <ShareActions
                 busy={busy}
                 onRun={(a) => { void run(a); }}
                 steps={steps}
                 // Send it to someone on CourtSide, as the post's share arrow did before it came here (Oct 15).
                 // Straight after posting, once the post is up: still going up, there is nothing yet for a chat to open.
-                onSend={story.postId && !postGone ? () => {
+                // With the round 2 "Send to" row, the row does this instead.
+                onSend={story.postId && !postGone && !sendToRow ? () => {
                   noteShared();
                   if (!posts.some((p) => p.id === story.postId)) { showToast({ title: 'Your post is still uploading', body: 'Send it once it is up.', icon: 'cloud-upload-outline' }); return; }
                   router.push({ pathname: '/share', params: { kind: 'post', id: story.postId! } });
                 } : undefined}
               />
+              </View>
+              )}
             </View>
           </View>
         </Screen>
@@ -591,6 +642,9 @@ const styleDefinitions = StyleSheet.create({
   designDotOn: { backgroundColor: colors.brand },
   paints: { flexDirection: 'row', alignSelf: 'center', height: 44, marginTop: -spacing.sm },
   paintsOff: { opacity: 0 },
+  // Round 2 "Send to" row: close under the colour dots; Send, when someone is ticked, centred in the buttons' room.
+  sendTo: { marginTop: spacing.sm - spacing.md },
+  sendBar: { justifyContent: 'center', paddingHorizontal: spacing.lg },
   // Each dot a full 44-point target; the one showing wears a thin ring in the page's ink.
   paint: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   paintRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
