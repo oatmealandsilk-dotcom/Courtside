@@ -14,6 +14,8 @@ import { colors, font, pageIsDark, spacing, withAlpha, wordmarkFont } from '@/th
 import { MOMENTS, MOMENT_H, MOMENT_W, Moment } from './Moments';
 import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { useWelcomeLook } from '@/features/inspo/welcome';
+import { WelcomePost } from '@/features/inspo/WelcomePost';
 
 /** No boxes (features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
 const PLAIN = noBoxes(18);
@@ -106,6 +108,8 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
   const space = useGateSpace();
   const wide = width >= WIDE;
   const reduced = useReducedMotion();
+  // "Welcome shows a real post" (features/inspo/welcome, off until the owner's yes): the second moment as a session in the feed.
+  const realPost = useWelcomeLook();
 
   // Back from the form, the moment they left on.
   const [index, setIndex] = useState(() => (still ? lastIndex : 0));
@@ -177,9 +181,24 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
         <View pointerEvents="none" style={{ position: 'absolute', left: (room.width - MOMENT_W) / 2, top: (room.height - MOMENT_H) / 2, width: MOMENT_W, height: MOMENT_H, transform: [{ scale }] }}>
           {/* Drawn once the stage is measured: back from the form, that first moment shows as it was (its faces don't pop in again). */}
           <LayoutAnimationConfig skipEntering={still}>
-            <Animated.View key={index} entering={entering} exiting={leaving} style={StyleSheet.absoluteFill}>
-              <Moment index={index} />
-            </Animated.View>
+            {realPost && index === 1 ? null : (
+              <Animated.View key={index} entering={entering} exiting={leaving} style={StyleSheet.absoluteFill}>
+                <Moment index={index} />
+              </Animated.View>
+            )}
+          </LayoutAnimationConfig>
+        </View>
+      ) : null}
+      {room && realPost ? (
+        // "Welcome shows a real post": the second moment drawn at its own size across the stage (not in the scaled box),
+        // its picture out to the screen's edges on a phone. Its own layer, so each moment still slides in and fades out.
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, !wide && styles.postBleed]}>
+          <LayoutAnimationConfig skipEntering={still}>
+            {index === 1 ? (
+              <Animated.View key={index} entering={entering} exiting={leaving} style={[StyleSheet.absoluteFill, !wide && styles.postWords]}>
+                <WelcomePost bleed={wide ? 0 : spacing.xl} />
+              </Animated.View>
+            ) : null}
           </LayoutAnimationConfig>
         </View>
       ) : null}
@@ -256,6 +275,9 @@ const styleDefinitions = StyleSheet.create({
   stage: { flexGrow: 1, minHeight: 260, marginTop: spacing.xl },
   // Its height is set where it is drawn: 470, less on a window under ~870 px tall (a 1280x800 laptop shows ~720) so "Log in" stays on screen.
   stageWide: { height: 470, marginTop: spacing.xxl },
+  // "Welcome shows a real post": its layer runs out over the page's margins, its words back in line with the page's.
+  postBleed: { left: -spacing.xl, right: -spacing.xl },
+  postWords: { paddingHorizontal: spacing.xl },
   words: { marginTop: spacing.xl, paddingHorizontal: spacing.sm },
   headline: { ...font('600'), fontSize: 28, lineHeight: 33, letterSpacing: -0.5, color: colors.text, textAlign: 'center' },
   headlineWide: { fontSize: 32, lineHeight: 38, letterSpacing: -0.7 },
