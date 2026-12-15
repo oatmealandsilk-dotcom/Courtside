@@ -1245,7 +1245,8 @@ const noPreviewClip = () => false;
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
  * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
  * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
- * own frame, where the photo will show; left out, a post with no picture has no frame, as before.
+ * own frame, where the photo will show; left out, a post with no picture has no frame, as before. `emptyHeight`: that
+ * frame drawn shorter than the picture will be (look A on a screen too short for it and the line under it, app/compose).
  */
 /** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
 function stepQuiet(node: View | null) {
@@ -1253,7 +1254,7 @@ function stepQuiet(node: View | null) {
   (node as unknown as HTMLElement).setAttribute?.('inert', '');
 }
 
-export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, startAt = 0 }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode; startAt?: number }) {
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, emptyHeight, startAt = 0 }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode; emptyHeight?: number; startAt?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1283,7 +1284,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
       ) : null}
     </View>
   ) : empty ? (
-    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>{empty}</View>
+    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), emptyHeight ? { height: emptyHeight } : null, computer && styles.photoCentred]}>{empty}</View>
   ) : null;
   // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
   // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it

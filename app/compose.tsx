@@ -94,9 +94,9 @@ import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
 import { usePostSteps } from '@/features/compose/postFlow';
 import { useSessionPhotoLook } from '@/features/compose/sessionPhotoLook';
-import { PhotoPlace, PhotoRows, SessionCover, SessionPhotoTop } from '@/features/compose/SessionPhotoTop';
+import { PhotoPlace, PhotoRows, SessionCover, SessionPhotoTop, TOP_FRAME_MAX } from '@/features/compose/SessionPhotoTop';
 import { PhotosStep } from '@/features/compose/PhotosStep';
-import { GalleryStepPreview, StepNumbers } from '@/features/activity/feedLooks/ActivitiesList';
+import { GALLERY, GalleryStepPreview, StepNumbers, pictureSize } from '@/features/activity/feedLooks/ActivitiesList';
 import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
@@ -706,6 +706,13 @@ function Compose() {
   const newPage = useNewPostPage() || steps;
   // Where a session's post gets its photo (features/compose/sessionPhotoLook): 'today', or the new A, B or C.
   const photoLook = useSessionPhotoLook();
+  // A's empty place for the photo is as tall as the photo will be, unless the page is too short for it and the line
+  // under it that has to show (fitPlace): then this shorter height (null: the photo's own).
+  const [placeH, setPlaceH] = useState<number | null>(null);
+  const placeFit = useRef({ shown: null as number | null, held: false });
+  const fitPage = useRef<View>(null);
+  const fitTop = useRef<View>(null);
+  const fitLine = useRef<View | Text | null>(null);
   // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
   const slideNext = useRef<null | 'on' | 'back'>(null);
   // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
@@ -1535,10 +1542,42 @@ function Compose() {
   // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
   // `empty`: the new looks' place for the photo (sessionPhotoLook A and B), in the picture's own frame until there is one.
   const stepPreview = (words: React.ReactNode, empty?: React.ReactNode) => (stepPost && currentUser ? (
-    <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); }}>
-      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} empty={empty} startAt={stepAt} /> : null}
+    <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); fitPlace(); }}>
+      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} empty={empty} emptyHeight={photoLook === 'A' ? placeH ?? undefined : undefined} startAt={stepAt} /> : null}
     </View>
   ) : null);
+  // A with no photo yet: its place is the photo's own 4:5, so on a short screen it pushed the line under it, the one that
+  // has to show (Logged for you, or what it was), under the Post foot. The place is drawn shorter, only as much as that
+  // line needs to sit clear of the foot, and never shorter than a wide photo (16:9), so it still reads as the photo's
+  // place. Found as the page opens, before it shows on a phone; kept once the page is touched or written in, so nothing
+  // moves under a finger. The foot's room is the page's own (DOCK_ROOM), the tallest the foot is, streak line and all.
+  const fitPlace = () => {
+    const fit = placeFit.current;
+    const page = fitPage.current;
+    const line = fitLine.current;
+    const top = fitTop.current;
+    if (fit.held || !logMode || photoLook !== 'A' || media || !page || !line || (steps ? !stepW : !top)) return;
+    const room = (newPage && !autoOpen && !steps ? spacing.xxl : DOCK_ROOM) + insets.bottom + spacing.sm;
+    const fitTo = (frameW: number, full: number) => page.measure((_x, _y, _w, pageH) => {
+      line.measureLayout(page, (_lx, lineY, _lw, lineH) => {
+        if (fit.held || !pageH || !full) return;
+        const shown = fit.shown ?? full;
+        const want = Math.min(full, Math.max(Math.round(frameW * 9 / 16), shown - (lineY + lineH - (pageH - room))));
+        const next = want >= full - 0.5 ? null : Math.round(want);
+        if (Math.abs((next ?? full) - shown) >= 1) setPlaceH(next);
+      }, () => undefined);
+    });
+    if (steps) {
+      const computer = stepW >= GALLERY.phoneUnder;
+      const size = pictureSize(computer ? GALLERY.column : stepW, computer);
+      fitTo(size.width, size.height);
+    } else top?.measure((_x, _y, w) => { const frameW = w + 2 * spacing.lg; if (w) fitTo(frameW, Math.min(TOP_FRAME_MAX, frameW * 5 / 4)); });
+  };
+  useLayoutEffect(() => {
+    placeFit.current.shown = placeH;
+    if (writingNow || keysUp) placeFit.current.held = true;
+    fitPlace();
+  });
   const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
   const stepCanAdd = !media || (media.kind === 'photo' && mode === 'post' && album.length < CAROUSEL_MAX - 1);
   const stepPhotos = (
@@ -1858,7 +1897,10 @@ function Compose() {
         {groundUnder}
         <SheetBackdrop shown={!!handed} leaving={away} />
         <Reanimated.View style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides, riseStyle]}>
-          <Reanimated.View style={[styles.riseBody, riseBody]}>
+          {/* A first touch keeps A's place for the photo the height it was found at (fitPlace). */}
+          <Reanimated.View style={[styles.riseBody, riseBody]} onStartShouldSetResponderCapture={() => { placeFit.current.held = true; return false; }}>
+          {/* The page as fitPlace measures it: the whole body, the Post foot along its bottom. */}
+          <View ref={fitPage} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
           <Reanimated.View entering={stepIn()} style={styles.flex}>
           <Screen
             // Still "New post" with a clip on it (owner, Oct 3): the page stays the same page.
@@ -1893,8 +1935,8 @@ function Compose() {
             {steps ? (photoLook === 'today' ? (media ? stepPreview(writing) : <>{stepPreview(writing)}{stepPhotos}</>)
               : photoLook === 'C' ? <>{stepPreview(writing)}{photoRows}</>
               : <>{stepPreview(writing, media ? undefined : photoSlot)}{!media && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}</>
-            ) : photoLook !== 'today' && !media ? <View style={styles.logTop}>
-              <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} />
+            ) : photoLook !== 'today' && !media ? <View ref={fitTop} style={styles.logTop} onLayout={fitPlace}>
+              <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} height={placeH ?? undefined} />
             </View> : <View style={styles.logTop}>
               <LogComposerTop
                 session={cardSession}
@@ -1938,7 +1980,7 @@ function Compose() {
             {autoOpen ? (
               // Logged for you (migration 185), seen by whoever the player chose (migration 193). What it was can still change.
               <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logChips}>
-                <Text style={styles.autoNote}>
+                <Text ref={(n) => { fitLine.current = n; }} style={styles.autoNote}>
                   {`Logged for you · ${seenByLine(autoSeen)} `}
                   {autoLogSharing ? (
                     <Text accessibilityRole="link" accessibilityLabel="Change who sees sessions that log themselves" onPress={() => router.push('/auto-log-sharing')} style={styles.autoNoteLink}>Change</Text>
@@ -1966,9 +2008,11 @@ function Compose() {
               addScoreTo ? <AddScore sessionId={addScoreTo} style={styles.addScore} /> : null
             ) : (
               <Reanimated.View layout={LinearTransition.duration(220)} style={[styles.logChips, newPage && styles.logChipsNew]}>
-                {newPage ? (
-                  <SegmentedControl calm radio accessibilityLabel="What it was" segments={kinds} value={kind} onChange={(k) => { setKind(k); if (k !== 'match') setWon(null); }} />
-                ) : <Chips value={kind} onChange={(k) => { if (!k) return; setKind(k); if (k !== 'match') setWon(null); }} options={kinds} />}
+                <View ref={(n) => { fitLine.current = n; }} collapsable={false}>
+                  {newPage ? (
+                    <SegmentedControl calm radio accessibilityLabel="What it was" segments={kinds} value={kind} onChange={(k) => { setKind(k); if (k !== 'match') setWon(null); }} />
+                  ) : <Chips value={kind} onChange={(k) => { if (!k) return; setKind(k); if (k !== 'match') setWon(null); }} options={kinds} />}
+                </View>
                 {kind === 'match' ? (
                   <Reanimated.View entering={FadeInDown.duration(220).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={FadeOut.duration(160)}>
                     {/* A score that says who won decides it; the chips are for a match with no score, or one level on sets. */}
