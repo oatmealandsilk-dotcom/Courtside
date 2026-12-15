@@ -15,7 +15,7 @@ import { useApp } from '@/store/AppContext';
  * 'everyone'. The demo website (no Supabase) shows it to everyone when on, and there ?r1=seat shows it even when
  * off, for comparison pictures (any other ?r1= value shows today). Undo: SEAT_LOOK = 'off', then an update.
  */
-export const SEAT_LOOK: 'off' | 'on' = 'off';
+export const SEAT_LOOK: 'off' | 'on' = 'on';
 export const SEAT_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r1';

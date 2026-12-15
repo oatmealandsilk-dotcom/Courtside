@@ -17,7 +17,7 @@ import { useApp } from '@/store/AppContext';
  * SCORE_LOOK 'on' turns it on for SCORE_FOR ('admins' to try it, then 'everyone'); the demo (no Supabase) shows it to
  * everyone once it is on. For pictures, the demo also takes `?r1=score` in the address. Undo: SCORE_LOOK = 'off'.
  */
-export const SCORE_LOOK: 'off' | 'on' = 'off';
+export const SCORE_LOOK: 'off' | 'on' = 'on';
 export const SCORE_FOR: 'admins' | 'everyone' = 'admins';
 
 /** The demo's own address switch (?r1=score), read once as the website opens: never with a real backend. */

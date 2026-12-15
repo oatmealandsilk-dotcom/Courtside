@@ -24,7 +24,7 @@ import { useApp } from '@/store/AppContext';
  *
  * Undo: SENDTO_LOOK back to 'off' and an update.
  */
-export const SENDTO_LOOK: 'off' | 'on' = 'off';
+export const SENDTO_LOOK: 'off' | 'on' = 'on';
 export const SENDTO_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r2';

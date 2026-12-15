@@ -22,7 +22,7 @@ import { useApp } from '@/store/AppContext';
  * website (no Supabase) shows it to everyone once on; there ?r2=replybox shows it with the switch off, for pictures
  * (?r2= may list several round 2 looks, with commas). Undo: REPLYBOX_LOOK = 'off', then an update.
  */
-export const REPLYBOX_LOOK: 'off' | 'on' = 'off';
+export const REPLYBOX_LOOK: 'off' | 'on' = 'on';
 export const REPLYBOX_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r2';

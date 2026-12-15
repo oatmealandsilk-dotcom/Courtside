@@ -22,7 +22,7 @@ import { useApp } from '@/store/AppContext';
  * to everyone once on. For pictures, the demo website alone also takes ?r2=aitoday (several keys may be listed,
  * ?r2=aitoday,score), kept for the visit. Undo: AITODAY_LOOK = 'off'.
  */
-export const AITODAY_LOOK: 'off' | 'on' = 'off';
+export const AITODAY_LOOK: 'off' | 'on' = 'on';
 export const AITODAY_FOR: 'admins' | 'everyone' = 'admins';
 
 const KEY = 'aitoday';

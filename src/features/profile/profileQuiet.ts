@@ -30,7 +30,7 @@ import { useApp } from '@/store/AppContext';
  * The demo picks one with ?profilequiet=mid1|mid2|mid3.
  */
 export type ProfileLook = 'off' | 'mid1' | 'mid2' | 'mid3' | 'on';
-export const PROFILE_QUIET: ProfileLook = 'on';
+export const PROFILE_QUIET: ProfileLook = 'mid2';
 export const PROFILE_QUIET_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-profilequiet';

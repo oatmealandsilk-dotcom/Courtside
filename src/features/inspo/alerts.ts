@@ -24,7 +24,7 @@ import { useApp } from '@/store/AppContext';
  * (no Supabase) shows it to everyone once on; there ?r1=alerts shows it with the switch off, for pictures.
  * Undo: ALERTS_LOOK = 'off', then an update.
  */
-export const ALERTS_LOOK: 'off' | 'on' = 'off';
+export const ALERTS_LOOK: 'off' | 'on' = 'on';
 export const ALERTS_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r1';

@@ -24,7 +24,7 @@ import { useApp } from '@/store/AppContext';
  *
  * Undo: CHATLOAD_LOOK back to 'off' and an update.
  */
-export const CHATLOAD_LOOK: 'off' | 'on' = 'off';
+export const CHATLOAD_LOOK: 'off' | 'on' = 'on';
 export const CHATLOAD_FOR: 'admins' | 'everyone' = 'admins';
 
 /**

@@ -24,7 +24,7 @@ import { useApp } from '@/store/AppContext';
  * website (no Supabase) shows it to everyone once on; there ?r2=searchfirst (or a list, ?r2=searchfirst,other) shows it
  * with the switch off, for pictures. Undo: SEARCHFIRST_LOOK = 'off', then an update.
  */
-export const SEARCHFIRST_LOOK: 'off' | 'on' = 'off';
+export const SEARCHFIRST_LOOK: 'off' | 'on' = 'on';
 export const SEARCHFIRST_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r2';

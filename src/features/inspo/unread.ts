@@ -14,7 +14,7 @@ import { useApp } from '@/store/AppContext';
  * The demo website (no Supabase) shows it to everyone; there ?r1=unread turns it on for comparison pictures (kept for
  * the visit). Undo: UNREAD_LOOK = 'off', then an update.
  */
-export const UNREAD_LOOK: 'off' | 'on' = 'off';
+export const UNREAD_LOOK: 'off' | 'on' = 'on';
 export const UNREAD_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r1';

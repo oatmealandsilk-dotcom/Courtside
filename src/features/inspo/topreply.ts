@@ -23,7 +23,7 @@ import { useApp } from '@/store/AppContext';
  * to everyone once on; there ?r2=topreply (several looks at once: ?r2=topreply,other) shows it with the switch off, for
  * pictures. Undo: TOPREPLY_LOOK = 'off', then an update.
  */
-export const TOPREPLY_LOOK: 'off' | 'on' = 'off';
+export const TOPREPLY_LOOK: 'off' | 'on' = 'on';
 export const TOPREPLY_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r2';

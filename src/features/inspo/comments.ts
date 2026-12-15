@@ -17,7 +17,7 @@ import { useApp } from '@/store/AppContext';
  * Undo: COMMENTS_LOOK back to 'off' and ship an update. Only the comments sheet reads it: the post page's own
  * comments are unchanged.
  */
-export const COMMENTS_LOOK: 'off' | 'on' = 'off';
+export const COMMENTS_LOOK: 'off' | 'on' = 'on';
 export const COMMENTS_FOR: 'admins' | 'everyone' = 'admins';
 
 /** The demo website's ?r1=comments, read once as it opens (the address changes as you move around). */

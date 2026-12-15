@@ -20,7 +20,7 @@ import { useApp } from '@/store/AppContext';
  * round 2 keys may be listed, comma separated; kept for the visit in sessionStorage 'courtside-r2'). Undo:
  * WEEKRECAP_LOOK = 'off'.
  */
-export const WEEKRECAP_LOOK: 'off' | 'on' = 'off';
+export const WEEKRECAP_LOOK: 'off' | 'on' = 'on';
 export const WEEKRECAP_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-r2';
