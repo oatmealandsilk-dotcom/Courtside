@@ -62,6 +62,7 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { useProfileQuiet } from '@/features/profile/profileQuiet';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
@@ -115,6 +116,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // The slim top (topBarLook 'slim', on a phone): the bell, the chats and the menu as round glass buttons.
  const topBarSlim = useTopBarSlim();
  const topFade = useTopFadeOn();
+ // The quieter Profile (features/profile/profileQuiet): plain words on the page, no tinted tags or boxes.
+ const quiet = useProfileQuiet();
  const slimTop = topBarSlim && isPhone;
  const inboxTipEligible = isPhone && !tourOpen && previewSection === undefined && forNewPlayer(user?.joinedAt);
  // The section lives here, not in the address (see discuss.tsx for why).
@@ -261,11 +264,12 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
                the same number as the Tennis profile card (signed in, both come from what you logged, as Your sessions does). */}
            <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/>{shownStreak(user, currentUserId) ? <Pressable accessibilityRole="link" accessibilityLabel={`${shownStreak(user, currentUserId)}-day streak. See your sessions`} hitSlop={10} onPress={() => router.push('/your-sessions')} style={({ pressed }) => pressed && styles.pillPressed}><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></Pressable> : null}</View>
            {/* Your level stays under your name, on its own. */}
-           <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id}/></View>
+           <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id} plain={quiet}/></View>
          </> : <>
          <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
-         <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id}/>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={6} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [styles.streak, pressed && styles.pillPressed]}><Ionicons name="flame" size={12} color={colors.clay}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}>{user.stats.currentStreakDays}-day streak</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={6} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View>
+         {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
+         <View style={[styles.nameRow, quiet && styles.nameRowQuiet]}><LevelPill profile={profile} userId={user.id} plain={quiet}/>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={6} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : styles.streak, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={6} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View>
          </>}
        </View>
      </View>
@@ -282,12 +286,15 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      {!!shareError && <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{shareError}</Text>}
    </View>
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
-   <PlayerCard user={user} variant="banner" onPress={() => router.push('/profile-details')} />
+   <PlayerCard user={user} variant="banner" quiet={quiet} onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
-   <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
+   {quiet ? <View style={styles.quietLinks}>
+     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
+   </View> : <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
      <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
-   </View>
+   </View>}
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
      ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} />
@@ -489,6 +496,7 @@ function MenuCard({ open, onGone, style, children }: { open: boolean; onGone: ()
  */
 function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?: string; seed: string }) {
   const styles = useThemedStyles(styleDefinitions);
+  const quiet = useProfileQuiet();
   const { theme } = useTheme();
   // The banner's own colours (the session box's: cream here, the court colour on the city courts), so it fades into the real one in place.
   // On Clean the banner is the stats sheet's light box (Oct 25, item 1), and on the other courts but Night the quiet box, so its blank is too.
@@ -514,6 +522,18 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
      <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View></View>
    </View>
    {/* The Tennis profile banner's shape: its heading, the rating, the line under it and three numbers. */}
+   {quiet ? <>
+     {/* The quieter Profile's section and rows, blank: the same places on the page, no box. */}
+     <View style={styles.bannerBlankQuiet}>
+       <Blank w={120} h={17} />
+       <View style={styles.bannerBlankHero}><Blank w={64} h={30} /></View>
+       <Blank w={140} h={14} />
+       <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} /></View>)}</View>
+     </View>
+     <View style={styles.quietLinks}>
+       <View style={styles.quietRow}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text></View>
+     </View>
+   </> : <>
    <View style={[styles.bannerBlank, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
      <CardWash look={look} radius={corner(16)} />
      <Blank w={120} h={17} on={ink} />
@@ -524,6 +544,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    <View style={[styles.links, PROFILE_POLISH && styles.linksPolished]}>
      <View style={[styles.linkRow, PROFILE_POLISH && styles.linkRowPolished]}>{linkParts(styles, false, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>)}</View>
    </View>
+   </>}
    <View style={styles.tabs}>{['Posts', 'Activity', 'Clips', 'Tagged'].map((t, i) => <View key={t} style={[styles.tab, PROFILE_POLISH && styles.tabSkeleton]}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, i === 0 ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{t}</Text></View>)}</View>
    <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]}>{[0, 1, 2].map((i) => <Reanimated.View key={i} style={[styles.tile, PROFILE_POLISH && [styles.tilePolished, styles.tileSkeleton], pulse]} />)}</View>
   </>;
@@ -543,6 +564,13 @@ const styleDefinitions = StyleSheet.create({
  bannerBlank:{padding:16,borderRadius: corner(16),gap:10,overflow:'hidden'},
  bannerBlankHero:{paddingVertical:2},
  bannerBlankStrip:{flexDirection:'row',marginTop:6},
+ // The quieter Profile (profileQuiet): the Tennis profile as a section on the page under a hairline, then Coach studio /
+ // Saved as rows on hairlines, with no box, lift or tint.
+ bannerBlankQuiet:{paddingTop:16,paddingBottom:18,gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
+ quietLinks:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
+ quietRow:{flexDirection:'row',alignItems:'center',gap:14,minHeight:52,paddingVertical:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
+ quietRowPressed:{opacity:0.6},
+ nameRowQuiet:{gap:8},streakQuiet:{flexDirection:'row',alignItems:'center'},streakTextQuiet:{...typography.body,fontSize:15,lineHeight:20,color:colors.textMuted},
  setup:{marginTop:16,marginHorizontal:0,padding:14,borderRadius:corner(16),backgroundColor:colors.brandDim,flexDirection:'row',alignItems:'center',gap:12},setupTitle:{...typography.smallStrong,fontSize:14,color:colors.text},identity:{gap:12,paddingTop:16,paddingBottom:20,alignItems:'stretch'},identityRow:{flexDirection:'row',alignItems:'center',gap:16},identityWords:{flex:1,gap:6,minWidth:0},meta:{fontSize:12,color:colors.textMuted,lineHeight:19},nameRow:{flexDirection:'row',gap:10,alignItems:'center',flexWrap:'wrap'},nameLine:{flexDirection:'row',alignItems:'center',gap:6,minWidth:0},name:{...typography.title,fontSize:22,color:colors.text,flexShrink:1},bio:{...typography.body,lineHeight:22,color:colors.text},followRow:{flexDirection:'row',alignItems:'center',gap:10},follow:{flexDirection:'row',alignItems:'baseline'},followCount:{...typography.bodyStrong,color:colors.text},followDot:{color:colors.textFaint,fontSize:14},tabCount:{...typography.smallStrong,fontSize:12,color:colors.textFaint},buttons:{flexDirection:'row',gap:8,alignSelf:'stretch',marginTop:6},settings:{borderWidth:1,borderColor:colors.border,borderRadius:10,padding:10,justifyContent:'center'},streak:{flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:8,paddingVertical:2,borderRadius:999,backgroundColor:colors.bgElevated},streakText:{...typography.caption,letterSpacing:0,fontWeight:'600',color:colors.clay},
  // "Log" beside the streak: the streak pill's size, in plain ink, so the streak stays the louder of the two.
  logPill:{flexDirection:'row',alignItems:'center',gap:2,paddingLeft:6,paddingRight:9,paddingVertical:2,borderRadius:999,borderWidth:StyleSheet.hairlineWidth,borderColor:colors.borderStrong},logPillText:{...typography.caption,letterSpacing:0,fontWeight:'600',color:colors.textMuted},pillPressed:{opacity:0.6},

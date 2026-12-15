@@ -23,6 +23,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
 import { Avatar, Button, EmptyState, Screen, selfTint } from '@/components/ui';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
+import { useProfileQuiet } from '@/features/profile/profileQuiet';
 import { compactNumber } from '@/lib/format';
 import { TileViews } from '@/components/TileViews';
 import { TilePin } from '@/components/TilePin';
@@ -68,6 +69,8 @@ const findPlayers = { label: 'Find players', onPress: () => { requestSection('/d
 
 function UserProfile() {
   const styles = useThemedStyles(styleDefinitions);
+  // The quieter Profile (features/profile/profileQuiet): plain words on the page, no tinted tags or boxes.
+  const quiet = useProfileQuiet();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, alertIds, actions } = useApp();
   const person = usePerson(id);
@@ -264,7 +267,7 @@ function UserProfile() {
               </View>
               <View style={styles.levelRow}>
                 {user.isPrivate ? <Ionicons name="lock-closed" size={14} color={colors.textMuted} /> : null}
-                <LevelPill profile={profile} userId={user.id} />
+                <LevelPill profile={profile} userId={user.id} plain={quiet} />
               </View>
             </View>
           </View>
@@ -348,7 +351,7 @@ function UserProfile() {
       ) : (
         <>
           {/* Their tennis, as the player card's banner: the whole of it opens their Tennis profile. */}
-          <PlayerCard user={user} variant="banner" onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
+          <PlayerCard user={user} variant="banner" quiet={quiet} onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
 
           {PROFILE_TABS_LOOK !== 'now' ? (
             <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t] }))} selected={tab} onPress={(k) => setTab(k as (typeof TABS)[number])} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={underline.style} />
