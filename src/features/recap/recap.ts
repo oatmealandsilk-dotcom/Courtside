@@ -136,3 +136,27 @@ export function showWeekCard(r: WeekRecap, now = new Date()): boolean {
   const weekday = (now.getDay() + 6) % 7;
   return weekday <= 2 && !!r.line && r.week === lastWeekStart(now);
 }
+
+/**
+ * "Your week says what happened" (features/inspo/weekrecap): the plain line under the title. "6h 38m more than the
+ * week before.", "45 min less than the week before.", "Same as the week before.", "Your first week here." (nothing
+ * before it in your log), or nothing when the week before was a rest week.
+ */
+export function plainCompareLine(r: Pick<WeekRecap, 'minutes' | 'prevMinutes' | 'prevSessions' | 'firstWeek'>): string | null {
+  if (!r.prevSessions) return r.firstWeek ? 'Your first week here.' : null;
+  if (r.minutes === r.prevMinutes) return 'Same as the week before.';
+  return r.minutes > r.prevMinutes ? `${duration(r.minutes - r.prevMinutes)} more than the week before.` : `${duration(r.prevMinutes - r.minutes)} less than the week before.`;
+}
+
+/** Your tennis minutes in each of the `n` weeks ending with `week` (its Monday), oldest first: "Your last 8 weeks". */
+export function recentWeeks(me: ID, sessions: PracticeSession[], week: string, n = 8): { week: string; minutes: number }[] {
+  const from = addDays(week, -7 * (n - 1));
+  const end = addDays(week, 6);
+  const out = Array.from({ length: n }, (_, i) => ({ week: addDays(from, 7 * i), minutes: 0 }));
+  for (const s of sessions) {
+    if (s.userId !== me || !isTennis(s) || s.day < from || s.day > end) continue;
+    const at = out.findIndex((w) => w.week === weekStart(s.day));
+    if (at >= 0) out[at].minutes += s.minutes;
+  }
+  return out;
+}
