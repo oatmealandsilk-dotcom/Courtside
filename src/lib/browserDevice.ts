@@ -22,3 +22,18 @@ export function isAppleMobileBrowser() {
   if (/iPhone|iPad|iPod/i.test(browser.userAgent ?? '')) return true;
   return browser.platform === 'MacIntel' && (browser.maxTouchPoints ?? 0) > 1;
 }
+
+/**
+ * Instagram's or Facebook's own browser (sweep Dec 15, owner: "All of these are good"): where a
+ * link from his posts opens. Google refuses sign-in inside an app's built-in browser (its
+ * "Access blocked" page, 403 disallowed_useragent), so the sign-up and log-in page shows how to
+ * open the page in the phone's own browser instead of a Google button that fails. Messenger
+ * counts as Facebook. Never in the iPhone app.
+ */
+export function inAppBrowser(): 'Instagram' | 'Facebook' | null {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined') return null;
+  const agent = navigator.userAgent ?? '';
+  if (/Instagram/i.test(agent)) return 'Instagram';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/.test(agent)) return 'Facebook';
+  return null;
+}

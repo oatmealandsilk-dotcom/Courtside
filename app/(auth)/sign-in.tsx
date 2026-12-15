@@ -16,6 +16,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { TermsCheck } from '@/components/TermsCheck';
 import { Avatar, Button, Field } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { inAppBrowser, isAppleMobileBrowser } from '@/lib/browserDevice';
 import { auth as remoteAuth, remote, type HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { Lingering, SigningInAs, SigningInWith } from '@/components/SigningInAs';
@@ -247,6 +248,11 @@ export default function SignIn() {
   useEffect(() => { if (Platform.OS === 'ios') AppleAuthentication.isAvailableAsync().then(setAppleReady).catch(() => setAppleReady(false)); }, []);
   // Apple's button comes only in black or white: black on the light pages, white on the dark ones (Night, New York).
   const appleLook = readableInk(colors.bg) === '#FFFFFF' ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK;
+  // Inside Instagram's or Facebook's own browser Google refuses to sign anyone in (sweep Dec 15):
+  // one plain line on how to open the page in the phone's browser takes the Google button's place.
+  // Website only; the iPhone app never sees it.
+  const [insideApp] = useState(inAppBrowser);
+  const [ownBrowser] = useState(() => (isAppleMobileBrowser() ? 'Safari' : 'your browser'));
   // A birthday already typed on the sign-up form goes along with Apple or
   // Google, so the age check does not ask for it again once the account
   // opens. Too young stops here, the same as the form's own button.
@@ -612,6 +618,9 @@ export default function SignIn() {
                   onPress={apple}
                 />
               ) : null}
+                      {insideApp ? (
+                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.appleNote}>{mode === 'sign-up' ? 'Google sign-up' : 'Google log-in'} doesn’t work inside {insideApp}. To use it, tap the three dots at the top right and open this page in {ownBrowser}.</Text>
+                      ) : (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={mode === 'sign-up' ? 'Sign up with Google' : 'Continue with Google'}
@@ -622,6 +631,7 @@ export default function SignIn() {
                         <Ionicons name="logo-google" size={18} color={colors.text} />
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>{mode === 'sign-up' ? 'Sign up with Google' : 'Continue with Google'}</Text>
                       </Pressable>
+                      )}
                       {providerError ? <Text style={styles.error}>{providerError}</Text> : null}
                       {/* Android has no Sign in with Apple. Someone who made their account with
                           Apple on an iPhone gets in here with the email and a password set there. */}
