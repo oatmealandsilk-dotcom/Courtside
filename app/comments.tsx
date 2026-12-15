@@ -2,7 +2,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, type StyleProp, type TextInput, type ViewStyle } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { askedPost, openJoinSheet } from '@/features/guest/joinAsk';
 import { StatusBar } from 'expo-status-bar';
@@ -25,6 +25,7 @@ import { LIST_PULL, getStage, markGone, markMounted, setCovered, stageKeyOf, use
 import { hiddenCommentsOn, listedComments } from '@/features/hiddenWords/hiddenWords';
 import { COMMENT_MAX } from '@/features/feed/limits';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
+import { useCommentsLook } from '@/features/inspo/comments';
 import { useAskedAt } from '@/features/notifications/lookFor';
 import { commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
 import { TextScale } from '@/theme/textScale';
@@ -93,6 +94,9 @@ export default function CommentsSheet() {
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
   const v2Now = useCommentsV2();
   const [v2] = useState(v2Now);
+  // Comments like Instagram (features/inspo/comments: off until the owner picks it): plain rows, the photo button in the box. Read once too.
+  const lookNow = useCommentsLook();
+  const [look] = useState(lookNow);
   // On a phone (not a browser) with it: posting, a tap on the comments and the header put the keyboard away.
   const v2Phone = v2 && Platform.OS !== 'web';
   // The stage only when the Feed has just put this very clip on it; a reload,
@@ -185,6 +189,8 @@ export default function CommentsSheet() {
   const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (freshTimer.current) clearTimeout(freshTimer.current); }, []);
   const lightUp = (commentId: ID) => {
+    // The plain rows (look) have no grey box round a new comment: it settles into its place and that is all.
+    if (look) return;
     setFresh({ id: commentId, lit: Date.now() });
     if (freshTimer.current) clearTimeout(freshTimer.current);
     freshTimer.current = setTimeout(() => setFresh((f) => (f && f.id === commentId ? null : f)), 1100);
@@ -559,6 +565,76 @@ export default function CommentsSheet() {
     send: { opacity: swap, transform: [{ scale: swap.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] },
   }), [swap]);
 
+  // The right-hand button: a photo button while the box is empty, send once there is something to send. Beside
+  // the box today; inside it, at its right end, with the plain rows (look), as on Instagram.
+  const actionEl = (inside: boolean) => (
+    crossFade ? (
+      <View style={styles.action}>
+        {kind === 'post' ? (
+          <RNAnimated.View
+            pointerEvents={canSend ? 'none' : 'auto'}
+            aria-hidden={canSend || undefined}
+            accessibilityElementsHidden={canSend}
+            importantForAccessibility={canSend ? 'no-hide-descendants' : 'auto'}
+            style={[StyleSheet.absoluteFill, styles.center, swapLooks.photo]}
+          >
+            <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
+              {({ pressed }) => (
+                <View style={[inside ? styles.photoInside : styles.photoButton, pressed && (inside ? styles.photoInsidePressed : styles.photoPressed)]}>
+                  <Ionicons name="image-outline" size={inside ? 22 : 19} color={inside ? colors.text : colors.textMuted} />
+                </View>
+              )}
+            </Pressable>
+          </RNAnimated.View>
+        ) : null}
+        <RNAnimated.View
+          pointerEvents={kind === 'post' && !canSend ? 'none' : 'auto'}
+          aria-hidden={(kind === 'post' && !canSend) || undefined}
+          accessibilityElementsHidden={kind === 'post' && !canSend}
+          importantForAccessibility={kind === 'post' && !canSend ? 'no-hide-descendants' : 'auto'}
+          style={[StyleSheet.absoluteFill, styles.center, kind === 'post' ? swapLooks.send : null]}
+        >
+          <Animated.View style={sendStyle}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
+              <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
+                <BrandWash />
+                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+              </View>
+            </Pressable>
+          </Animated.View>
+        </RNAnimated.View>
+      </View>
+    ) : (
+      // One button at a time, swapped with a quick zoom: drawn one over the other, a browser
+      // let the hidden send arrow catch the tap meant for the photo button (Oct 5 audit).
+      <LayoutAnimationConfig skipEntering>
+        <View style={styles.action}>
+          {kind === 'post' && !canSend ? (
+            <Animated.View key="photo" entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(110)} style={[StyleSheet.absoluteFill, styles.center]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
+                {({ pressed }) => (
+                  <View style={[inside ? styles.photoInside : styles.photoButton, pressed && (inside ? styles.photoInsidePressed : styles.photoPressed)]}>
+                    <Ionicons name="image-outline" size={inside ? 22 : 19} color={inside ? colors.text : colors.textMuted} />
+                  </View>
+                )}
+              </Pressable>
+            </Animated.View>
+          ) : (
+            <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
+              <Animated.View style={sendStyle}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
+                  <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
+                    <BrandWash />
+                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+                  </View>
+                </Pressable>
+              </Animated.View>
+            </Animated.View>
+          )}
+        </View>
+      </LayoutAnimationConfig>
+    )
+  );
   const shownThreads = allThreads ? threads : threads.slice(0, FIRST_THREADS);
   // The threads, made again only when they, which are open, or whether you can reply change: typing a
   // comment (the draft lives here) leaves every thread, row and caption under it as it was. The
@@ -573,6 +649,7 @@ export default function CommentsSheet() {
       key={t.top.id}
       thread={t}
       big
+      plain={look}
       open={openThreads.has(t.top.id)}
       onToggle={() => toggleRef.current(t.top.id)}
       onReply={canReply ? (c: Comment) => replyRef.current(c) : undefined}
@@ -585,24 +662,32 @@ export default function CommentsSheet() {
   // The header and the whole list, made again only when what they show changes: a keystroke
   // (the draft lives here) redraws the box alone, never the caption, the comments or the sheet's header under
   // a finger that is typing (Oct 25, v3: "way smoother").
-  const header = useMemo(() => (
+  const header = useMemo(() => (look ? (
+    // Instagram's: "Comments" alone in the middle over a hairline (the count is still said to a screen reader); the × stays, quiet, at the right.
+    <View style={styles.headerLook}>
+      <Text ref={heading} accessibilityRole="header" accessibilityLabel={count ? `Comments, ${count}` : 'Comments'} maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.headingLook}>Comments</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeLook}>
+        <Ionicons name="close" size={20} color={colors.textFaint} />
+      </Pressable>
+    </View>
+  ) : (
     <View style={styles.headerRow}>
       <Text ref={heading} accessibilityRole="header" accessibilityLabel={count ? `Comments, ${count}` : 'Comments'} style={styles.heading}>Comments{count ? ` · ${count}` : ''}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeButton}>
         <Ionicons name="close" size={22} color={colors.textMuted} />
       </Pressable>
     </View>
-  ), [styles, count, close]);
+  )), [styles, count, close, look]);
   const listEl = useMemo(() => (
     <CommentList
       listRef={list}
       pull={staged && LIST_PULL && Platform.OS !== 'web'}
       tapsPutKeyboardAway={v2Phone}
       scrollYValue={scrollY}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={look ? [styles.list, styles.listLook] : styles.list}
     >
       {/* The post itself first: who, the whole caption, its small line. */}
-      <CommentsCaption kind={kind} id={id} />
+      <CommentsCaption kind={kind} id={id} plain={look} />
       <JumpProvider value={jumpCtx}>
         {threadEls}
       </JumpProvider>
@@ -610,11 +695,11 @@ export default function CommentsSheet() {
       {!threads.length && !(exists && hidden.length) ? <Text style={styles.empty}>{exists ? (LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.') : looked ? 'This is no longer available.' : ''}</Text> : null}
       <HiddenComments count={hidden.length}>
         {hidden.map((c) => (
-          <CommentRow key={c.id} comment={c} big onUnhide={() => actions.unhideByWords(kind === 'hit' ? 'hit-comment' : 'comment', c.id)} />
+          <CommentRow key={c.id} comment={c} big plain={look} onUnhide={() => actions.unhideByWords(kind === 'hit' ? 'hit-comment' : 'comment', c.id)} />
         ))}
       </HiddenComments>
     </CommentList>
-  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, actions]);
+  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, actions, look]);
   // The emoji row: always with COMMENTS_V2 (as on Instagram: it never pops in or out with the keyboard) and on the
   // plain sheet; on the stage without it, only while typing.
   const rowAtRest = v2 || !staged;
@@ -638,6 +723,7 @@ export default function CommentsSheet() {
         keyboardSync={v2}
         smoothOpen={v2}
         header={header}
+        plain={look}
       >
         <View ref={frame} style={{ flex: 1 }} onAccessibilityEscape={close}>
           {v2 ? <SheetKeyboardProbe into={sheetKeyboard} /> : null}
@@ -682,76 +768,11 @@ export default function CommentsSheet() {
               </View>
             ) : null}
             <View style={styles.inputRow}>
-              <Avatar name={me?.name ?? 'You'} seed={me?.avatarSeed ?? currentUserId ?? 'me'} uri={me?.avatarUrl} size={34} style={styles.me} />
+              <Avatar name={me?.name ?? 'You'} seed={me?.avatarSeed ?? currentUserId ?? 'me'} uri={me?.avatarUrl} size={look ? 36 : 34} style={look ? styles.meLook : styles.me} />
               <View style={{ flex: 1 }}>
-                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to @${replyingTo.handle}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} />
+                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to @${replyingTo.handle}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
               </View>
-              {crossFade ? (
-                <View style={styles.action}>
-                  {kind === 'post' ? (
-                    <RNAnimated.View
-                      pointerEvents={canSend ? 'none' : 'auto'}
-                      aria-hidden={canSend || undefined}
-                      accessibilityElementsHidden={canSend}
-                      importantForAccessibility={canSend ? 'no-hide-descendants' : 'auto'}
-                      style={[StyleSheet.absoluteFill, styles.center, swapLooks.photo]}
-                    >
-                      <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
-                        {({ pressed }) => (
-                          <View style={[styles.photoButton, pressed && styles.photoPressed]}>
-                            <Ionicons name="image-outline" size={19} color={colors.textMuted} />
-                          </View>
-                        )}
-                      </Pressable>
-                    </RNAnimated.View>
-                  ) : null}
-                  <RNAnimated.View
-                    pointerEvents={kind === 'post' && !canSend ? 'none' : 'auto'}
-                    aria-hidden={(kind === 'post' && !canSend) || undefined}
-                    accessibilityElementsHidden={kind === 'post' && !canSend}
-                    importantForAccessibility={kind === 'post' && !canSend ? 'no-hide-descendants' : 'auto'}
-                    style={[StyleSheet.absoluteFill, styles.center, kind === 'post' ? swapLooks.send : null]}
-                  >
-                    <Animated.View style={sendStyle}>
-                      <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
-                        <View style={[styles.send, !canSend && { opacity: 0.4 }]}>
-                          <BrandWash />
-                          <Ionicons name="arrow-up" size={19} color={colors.brandInk} />
-                        </View>
-                      </Pressable>
-                    </Animated.View>
-                  </RNAnimated.View>
-                </View>
-              ) : (
-                // One button at a time, swapped with a quick zoom: drawn one over the other, a browser
-                // let the hidden send arrow catch the tap meant for the photo button (Oct 5 audit).
-                <LayoutAnimationConfig skipEntering>
-                  <View style={styles.action}>
-                    {kind === 'post' && !canSend ? (
-                      <Animated.View key="photo" entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(110)} style={[StyleSheet.absoluteFill, styles.center]}>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
-                          {({ pressed }) => (
-                            <View style={[styles.photoButton, pressed && styles.photoPressed]}>
-                              <Ionicons name="image-outline" size={19} color={colors.textMuted} />
-                            </View>
-                          )}
-                        </Pressable>
-                      </Animated.View>
-                    ) : (
-                      <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
-                        <Animated.View style={sendStyle}>
-                          <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
-                            <View style={[styles.send, !canSend && { opacity: 0.4 }]}>
-                              <BrandWash />
-                              <Ionicons name="arrow-up" size={19} color={colors.brandInk} />
-                            </View>
-                          </Pressable>
-                        </Animated.View>
-                      </Animated.View>
-                    )}
-                  </View>
-                </LayoutAnimationConfig>
-              )}
+              {look ? null : actionEl(false)}
             </View>
           </View>
         </View>
@@ -807,7 +828,7 @@ function CommentList({ listRef, pull, tapsPutKeyboardAway = false, scrollYValue,
   tapsPutKeyboardAway?: boolean;
   /** Where the list is scrolled, for the sheet's taps to read. */
   scrollYValue: SharedValue<number>;
-  contentContainerStyle: object;
+  contentContainerStyle: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const drag = useSheetDrag();
@@ -920,4 +941,14 @@ const styleDefinitions = StyleSheet.create({
   photoButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   photoPressed: { backgroundColor: colors.surfaceAlt },
   send: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', ...brandShadow },
+  // Comments like Instagram (look): a centred title over a hairline, the × quiet at the right.
+  headerLook: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 56, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  headingLook: { ...typography.bodyStrong, fontSize: 17, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
+  closeLook: { position: 'absolute', right: spacing.lg - 11, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  listLook: { paddingTop: spacing.lg },
+  meLook: { marginBottom: 4 },
+  // Inside the round box at its right end: the photo as a bare icon, send as a small green circle.
+  photoInside: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  photoInsidePressed: { backgroundColor: colors.surfaceAlt },
+  sendInside: { width: 32, height: 32, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

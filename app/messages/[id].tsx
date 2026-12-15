@@ -43,6 +43,9 @@ import { hitWhen } from '@/features/hits/format';
 import { isFlexibleHit } from '@/features/hits/flexible';
 import { goBack } from '@/lib/goBack';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { Bone } from '@/components/Skeleton';
+import { ChatShape } from '@/features/inspo/ChatShape';
+import { DEMO_CHAT_WAIT, useChatLoadLook } from '@/features/inspo/chatload';
 import { usePerson } from '@/features/players/usePerson';
 import { draftFor, keepDraft } from '@/features/messages/drafts';
 import { VoiceNote } from '@/components/VoiceNote';
@@ -656,13 +659,52 @@ export default function Thread() {
     return () => clearInterval(beat);
   }, []);
 
+  // A chat still on its way shows its own shape instead of a spinner, where that look is on (features/inspo/chatload).
+  const shapeLook = useChatLoadLook();
+  // Demo website only (&r1slow=1): every chat takes a moment to come in, so its loading page can be seen.
+  const [demoWait, setDemoWait] = useState(DEMO_CHAT_WAIT > 0);
+  useEffect(() => {
+    if (!DEMO_CHAT_WAIT) return undefined;
+    setDemoWait(true);
+    const t = setTimeout(() => setDemoWait(false), DEMO_CHAT_WAIT);
+    return () => clearTimeout(t);
+  }, [id]);
+
   // A group opens even with nobody else left in it (or nobody else loaded yet).
-  if (!conversation || (!group && !other)) {
+  if (!conversation || (!group && !other) || demoWait) {
     const answer = synced?.id === id ? synced.got : undefined;
     // Gone only when the server says so (or it went while it was open: you blocked them, say); until it answers, the
     // spinner; and when it could not be asked, that, with Try again.
-    const gone = conversation ? person.state === 'none' || person.state === 'here' : everHere.current === id || answer === 'gone' || answer === 'ok';
-    const failed = !gone && (conversation ? person.state === 'failed' : answer === null);
+    const gone = !demoWait && (conversation ? person.state === 'none' || person.state === 'here' : everHere.current === id || answer === 'gone' || answer === 'ok');
+    const failed = !gone && !demoWait && (conversation ? person.state === 'failed' : answer === null);
+    if (shapeLook && !gone && !failed) {
+      // On its way: the chat's own shape at once. The name and face when the app already knows them (a group, or a
+      // person it has), grey shapes in their place when it does not; Back is the only thing to tap.
+      const knownName = conversation ? (group ? groupName(conversation, users, currentUserId) : other?.name) : undefined;
+      return (
+        <View style={[styles.root, { paddingTop: insets.top }]}>
+          <Wash height={340} strength={0.75} />
+          <View style={[styles.header, headerSide > 0 && { paddingLeft: spacing.sm + headerSide, paddingRight: spacing.md + headerSide }]} onLayout={(e) => { const side = Math.max(0, Math.floor((e.nativeEvent.layout.width - CHAT_COLUMN) / 2)); if (side !== headerSide) setHeaderSide(side); }}>
+            <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => [styles.back, pressed && styles.pressedDim]}>
+              <Ionicons name="chevron-back" size={26} color={colors.text} />
+            </Pressable>
+            <View style={styles.headerUser}>
+              {conversation && group
+                ? <GroupAvatar people={people} size={32} photoUrl={conversation.photoUrl} name={knownName ?? ''} />
+                : other ? <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
+                : <Bone w={32} h={32} r={16} />}
+              <View style={styles.headerWords}>
+                {knownName
+                  ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headerName} numberOfLines={1}>{knownName}</Text>
+                  : <View style={styles.shapeNameLine}><Bone w={120} h={14} r={7} /></View>}
+                <View style={styles.shapeStatusLine}><Bone w={92} h={11} r={6} /></View>
+              </View>
+            </View>
+          </View>
+          <ChatShape bottom={Math.max(insets.bottom, 12) + 2} />
+        </View>
+      );
+    }
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <Wash height={320} strength={0.7} />
@@ -2848,6 +2890,9 @@ const styleDefinitions = StyleSheet.create({
   headerNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   headerName: { ...font('600'), fontSize: 16, lineHeight: 20, letterSpacing: -0.1, color: colors.text },
   headerNameShrink: { flexShrink: 1 },
+  // A chat on its way (features/inspo/chatload): its name's and status line's grey shapes, on the lines the words take.
+  shapeNameLine: { height: 20, justifyContent: 'center' },
+  shapeStatusLine: { height: 16, justifyContent: 'center' },
   headerStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
   headerStatus: { ...font('400'), fontSize: 12, lineHeight: 16, color: colors.textMuted, flexShrink: 1 },
   headerTyping: { ...font('500'), color: colors.brand },

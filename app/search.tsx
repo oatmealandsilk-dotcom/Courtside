@@ -29,6 +29,9 @@ import { canReadContacts } from '@/features/contacts/phoneContacts';
 import { CONTACTS_LABEL, CONTACTS_NOTE } from '@/features/invite/friendsWords';
 import { useFindable } from '@/features/people/findable';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
+import { usePymkMemory } from '@/features/people/pymk';
+import { KnownRow, SearchFirstLinks, knownLine } from '@/features/inspo/SearchFirstRows';
+import { searchFirstAsked, useSearchFirstLook } from '@/features/inspo/searchfirst';
 import { openCourt as openCourtPage } from '@/features/players/courtLink';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fetchCourts, type Court } from '@/features/players/courts';
@@ -94,7 +97,9 @@ export default function Search() {
   const keyboardRoom = useKeyboardRoom();
   const { isPhone, width: windowWidth } = useResponsive();
   const barInset = useBarInset();
-  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, detectedLocation, detectedCoords, actions } = useApp();
+  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, actions } = useApp();
+  // People you know first, before you type (inspo/searchfirst.ts; off: exactly today).
+  const searchFirst = useSearchFirstLook();
   const params = useLocalSearchParams<{ q?: string; scope?: string; find?: string }>();
   // "Find a friend by @handle" (the friends card, the first-move page): a search for one person,
   // so it opens on People, says what to type, and leaves out this week's hashtags.
@@ -208,7 +213,25 @@ export default function Search() {
   // Followed from this list: the row stays where it is and reads Following, the way Instagram keeps it.
   const [followedHere, setFollowedHere] = useState<string[]>([]);
   const noteFollowed = useCallback((id: string) => setFollowedHere((cur) => (cur.includes(id) ? cur : [...cur, id])), []);
-  const suggested = useSuggestedPlayers({ keep: followedHere }).slice(0, 5);
+  const suggestedAll = useSuggestedPlayers({ keep: followedHere, exclude: searchFirst ? mutedIds : [] });
+  const suggested = suggestedAll.slice(0, 5);
+  // Players you may know (searchfirst): the same people, those who follow you first (Follow back), each with one reason
+  // line; the x hides one for 30 days (the same memory as Find Players' People you may know). Waits for that memory, so a
+  // hidden person never flashes.
+  const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
+  const [allKnown, setAllKnown] = useState(false);
+  const knownAll = useMemo(() => {
+    if (!searchFirst || !knownMemory || !currentUserId) return [];
+    const followsMe = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
+    const rows = suggestedAll
+      .filter((s) => !knownMemory.hidden[s.user.id])
+      .map((s) => {
+        const followsYou = followsMe.has(s.user.id);
+        return { user: s.user, followsYou, line: knownLine(s.user, s.reason, followsYou, !!myTown && townOf(s.user.location) === myTown) };
+      });
+    return [...rows.filter((r) => r.followsYou), ...rows.filter((r) => !r.followsYou)].slice(0, 12);
+  }, [searchFirst, knownMemory, currentUserId, followEdges, suggestedAll, myTown]);
+  const known = allKnown ? knownAll : knownAll.slice(0, 5);
   // "Players in your town" only when every one of them is: one in your town under it, the rest for other reasons, read wrong.
   const allNear = suggested.length > 0 && suggested.every((s) => !!myTown && townOf(s.user.location) === myTown);
   // Short enough to fit beside the Follow button on a phone.
@@ -470,11 +493,32 @@ export default function Search() {
   /* ---------------------------------- Bodies ---------------------------------- */
   const beforeTyping = () => {
     const tags = findingFriend ? [] : trending;
-    const nothing = !shownRecents.length && !undo && !tags.length && !suggested.length;
+    const trendingBlock = tags.length ? (
+      <View style={(shownRecents.length || undo || searchFirst) ? styles.gapAbove : null}>
+        {head('Trending this week')}
+        {/* On a phone, one sideways row: three wrapped rows pushed the players below under the
+            keyboard. A computer has the room (and no keyboard), and wraps them where a mouse reaches. */}
+        {(() => {
+          const chips = tags.map((t) => (
+            <Pressable key={t} accessibilityRole="button" accessibilityLabel={`Search #${t}`} onPress={() => pickTag(t)} style={({ pressed }) => [styles.chip, pressed && { opacity: PRESS_DIM }]}>
+              <Text style={styles.chipHash}>#</Text>
+              <Text style={styles.chipText}>{t}</Text>
+            </Pressable>
+          ));
+          return isPhone ? (
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{chips}</ScrollView>
+          ) : <View style={[styles.chips, styles.chipsWrap]}>{chips}</View>;
+        })()}
+      </View>
+    ) : null;
+    const nothing = !shownRecents.length && !undo && !tags.length && !suggested.length && !searchFirst;
     return (
       <ScrollView ref={scrollRef} {...scrolling} contentContainerStyle={bottom}>
+        {/* People you know first (searchfirst): your contacts (the phone app only; the demo website's picture shows it as
+            an iPhone would), then your invite link. */}
+        {searchFirst ? <SearchFirstLinks contacts={canReadContacts() || searchFirstAsked()} /> : null}
         {/* Looking for a player or a friend: the ones already in your contacts, first (owner, Oct 6). A phone app with contacts only. */}
-        {(findingFriend || tab === 'people') && canReadContacts() ? (
+        {!searchFirst && (findingFriend || tab === 'people') && canReadContacts() ? (
           <Pressable accessibilityRole="link" accessibilityLabel={CONTACTS_LABEL} onPress={() => router.push('/find-contacts')} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View style={[styles.circle, styles.circleCourt]}><Ionicons name="people" size={20} color={colors.brand} /></View>
             <View style={styles.rowBody}>
@@ -488,14 +532,14 @@ export default function Search() {
           : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
         ) : null}
         {undo ? (
-          <View style={styles.head}>
+          <View style={[styles.head, searchFirst && styles.gapAbove]}>
             <Text style={styles.clearedText}>Recent searches cleared</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
               <Text style={styles.seeAll}>Undo</Text>
             </Pressable>
           </View>
         ) : shownRecents.length ? (
-          <View>
+          <View style={searchFirst ? styles.gapAbove : null}>
             <View style={styles.head}>
               <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
@@ -506,25 +550,20 @@ export default function Search() {
             <FoldList items={shownRecents} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
           </View>
         ) : null}
-        {tags.length ? (
-          <View style={(shownRecents.length || undo) ? styles.gapAbove : null}>
-            {head('Trending this week')}
-            {/* On a phone, one sideways row: three wrapped rows pushed the players below under the
-                keyboard. A computer has the room (and no keyboard), and wraps them where a mouse reaches. */}
-            {(() => {
-              const chips = tags.map((t) => (
-                <Pressable key={t} accessibilityRole="button" accessibilityLabel={`Search #${t}`} onPress={() => pickTag(t)} style={({ pressed }) => [styles.chip, pressed && { opacity: PRESS_DIM }]}>
-                  <Text style={styles.chipHash}>#</Text>
-                  <Text style={styles.chipText}>{t}</Text>
-                </Pressable>
-              ));
-              return isPhone ? (
-                <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{chips}</ScrollView>
-              ) : <View style={[styles.chips, styles.chipsWrap]}>{chips}</View>;
-            })()}
-          </View>
-        ) : null}
-        {suggested.length ? (
+        {searchFirst ? null : trendingBlock}
+        {searchFirst ? (
+          <>
+            {known.length ? (
+              <View style={styles.gapAbove}>
+                {head('Players you may know', !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
+                <FoldList items={known} keyOf={(k) => k.user.id} render={(k, i) => (
+                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={() => openPerson(k.user)} onFollowed={noteFollowed} onHide={hideKnown} />
+                )} />
+              </View>
+            ) : null}
+            {trendingBlock}
+          </>
+        ) : suggested.length ? (
           <View style={styles.gapAbove}>
             {head(allNear ? 'Players in your town' : 'Suggested players')}
             {suggested.map((s, i) => (

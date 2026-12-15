@@ -42,7 +42,11 @@ function commentGist(comment: Comment): string | undefined {
 }
 
 /** How far a reply sits in: its picture lines up with the words of the comment it is under. */
-export const replyIndent = (big: boolean) => (big ? 40 : 32) + spacing.md;
+export const replyIndent = (big: boolean, plain = false) => (plain ? PLAIN_FACE : big ? 40 : 32) + spacing.md;
+
+/** The comments sheet's Instagram-style rows (features/inspo/comments): a 36-point face, and 28 on a reply. */
+const PLAIN_FACE = 36;
+const PLAIN_REPLY_FACE = 28;
 
 /**
  * One comment, Instagram-shaped: who, when, what, and a heart on the right
@@ -65,10 +69,15 @@ export const replyIndent = (big: boolean) => (big ? 40 : 32) + spacing.md;
  * heart: liking it would tell its writer, which undoes "hidden". It has
  * "Unhide · Delete" under its words instead.
  */
-export function CommentRow({ comment, big = false, reply = false, onPressBody, onReply, onUnhide, onLayout }: {
+export function CommentRow({ comment, big = false, plain = false, reply = false, onPressBody, onReply, onUnhide, onLayout }: {
   comment: Comment;
   /** The post page's cut: bigger picture, name and words. */
   big?: boolean;
+  /**
+   * The comments sheet's Instagram-style row (features/inspo/comments): face, name and time, the words, a grey
+   * Reply, a small heart on the right; no streak flame. Its own sizes, whatever `big` says.
+   */
+  plain?: boolean;
   /** A reply under another comment: indented, with a smaller picture. */
   reply?: boolean;
   /** A tap on the words themselves. */
@@ -153,19 +162,19 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
   const hold = deleteOwn ?? moderate ?? deleteTheirs ?? report;
   const holdHint = deleteOwn ? 'Hold to delete it' : moderate ? (comment.removed ? 'Hold to restore it' : 'Hold to take it down') : deleteTheirs ? 'Hold to delete or report it' : report ? 'Hold to report' : undefined;
   return (
-    <View style={[styles.row, reply && { marginLeft: replyIndent(big) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
+    <View style={[styles.row, reply && { marginLeft: replyIndent(big, plain) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
       <Pressable accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={openProfile}>
-        <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={reply ? (big ? 30 : 24) : big ? 40 : 32} />
+        <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={plain ? (reply ? PLAIN_REPLY_FACE : PLAIN_FACE) : reply ? (big ? 30 : 24) : big ? 40 : 32} />
       </Pressable>
       <View style={styles.body}>
         <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
           {/* Who, their streak's flame (3 days or more), when: one line, the name giving way first. */}
           <View style={styles.metaLine}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, big && styles.nameBig]} numberOfLines={1} onPress={openProfile}>{who?.name ?? 'Unknown'}</Text><OfficialCheck userId={who?.id} size={12} style={styles.flame} />
-            <StreakFlame days={streak} size="small" style={styles.flame} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, big && styles.metaBig]}>{relativeTime(comment.createdAt)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, big && styles.nameBig, plain && styles.namePlain]} numberOfLines={1} onPress={openProfile}>{who?.name ?? 'Unknown'}</Text><OfficialCheck userId={who?.id} size={12} style={styles.flame} />
+            {plain ? null : <StreakFlame days={streak} size="small" style={styles.flame} />}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, big && styles.metaBig, plain && styles.metaPlain]}>{relativeTime(comment.createdAt)}</Text>
           </View>
-          {comment.body.trim() ? <RichText style={[styles.text, big && styles.textBig]}>{comment.body}</RichText> : null}
+          {comment.body.trim() ? <RichText style={[styles.text, big && styles.textBig, plain && styles.textPlain]}>{comment.body}</RichText> : null}
           {comment.removed ? <RemovedNote removed={comment.removed} quiet item={{ kind, id: comment.id, authorId: comment.authorId }} actions={false} /> : null}
         </Pressable>
         {/* The photo is its own button beside the words' one, not inside it (a button may not hold another on
@@ -180,7 +189,7 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
         {/* Beside the words' own button, not inside it: a button may not hold another on the web. */}
         {onReply && !comment.removed ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${who?.name ?? 'this comment'}`} onPress={onReply} style={styles.replyButton}>
-            {({ pressed }) => <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.replyText, big && styles.replyTextBig, v2 && pressed && styles.replyPressed]}>Reply</Text>}
+            {({ pressed }) => <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.replyText, big && styles.replyTextBig, plain && styles.replyTextPlain, v2 && pressed && styles.replyPressed]}>Reply</Text>}
           </Pressable>
         ) : null}
         {onUnhide ? (
@@ -208,7 +217,7 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
       ) : null}
       {onUnhide ? null : (
         v2 ? (
-          <LikeHeart liked={liked} count={likes} onPress={likeIt} />
+          <LikeHeart liked={liked} count={likes} onPress={likeIt} plain={plain} />
         ) : (
           <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={likeIt} style={styles.like}>
             <Ionicons name={liked ? 'heart' : 'heart-outline'} size={16} color={liked ? colors.danger : colors.textFaint} />
@@ -227,7 +236,7 @@ export function CommentRow({ comment, big = false, reply = false, onPressBody, o
  * (it opens the join sheet), so it never pops for one, as LikeButton's. The
  * count keeps a fixed width, so a new number never shifts the row.
  */
-function LikeHeart({ liked, count, onPress }: { liked: boolean; count: number; onPress: () => void }) {
+function LikeHeart({ liked, count, onPress, plain = false }: { liked: boolean; count: number; onPress: () => void; plain?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const isGuest = useIsGuest();
   const pop = useSharedValue(1);
@@ -237,11 +246,11 @@ function LikeHeart({ liked, count, onPress }: { liked: boolean; count: number; o
     onPress();
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={press} style={styles.like}>
+    <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={press} style={[styles.like, plain && styles.likePlain]}>
       <Animated.View style={popStyle}>
-        <Ionicons name={liked ? 'heart' : 'heart-outline'} size={16} color={liked ? colors.danger : colors.textFaint} />
+        <Ionicons name={liked ? 'heart' : 'heart-outline'} size={plain ? 18 : 16} color={liked ? colors.danger : plain ? colors.textMuted : colors.textFaint} />
       </Animated.View>
-      {count ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, styles.countFixed, liked && { color: colors.danger }]}>{count}</Text> : null}
+      {count ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, styles.countFixed, plain && styles.countPlain, liked && { color: colors.danger }]}>{count}</Text> : null}
     </Pressable>
   );
 }
@@ -260,6 +269,14 @@ const styleDefinitions = StyleSheet.create({
   metaBig: { fontSize: 12 },
   nameBig: { ...typography.bodyStrong, fontSize: 15 },
   textBig: { ...typography.body, lineHeight: 22 },
+  // The comments sheet's Instagram-style rows (plain): the name and its time the same size, the time in the quiet grey.
+  namePlain: { ...typography.bodyStrong, fontSize: 15 },
+  metaPlain: { ...typography.body, fontSize: 14, color: colors.textMuted, letterSpacing: 0 },
+  textPlain: { ...typography.body, fontSize: 16, lineHeight: 22 },
+  replyTextPlain: { fontSize: 14, color: colors.textMuted },
+  // The heart sits level with the name and words, a touch lower than the name's top.
+  likePlain: { paddingTop: 8 },
+  countPlain: { ...typography.small, fontSize: 12, color: colors.textMuted },
   // A full 44-point target round the heart (a browser has no hitSlop), taking no more room beside the words than before.
   like: { alignItems: 'center', gap: 2, paddingTop: 4, minWidth: 44, minHeight: 44, marginHorizontal: -10 },
   count: { ...typography.caption, color: colors.textFaint, letterSpacing: 0 },
