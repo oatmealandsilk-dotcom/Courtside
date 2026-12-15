@@ -5,10 +5,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
 import { Field } from '@/components/ui';
+import { TextBox } from '@/components/ui/TextBox';
 import type { ID, PracticeSession } from '@/data/types';
 import { readScore, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, typography } from '@/theme';
+import { TextScale, colors, spacing, typography } from '@/theme';
 
 /**
  * A session's score, typed as one line the way players say it ("6-4 3-6
@@ -23,7 +24,7 @@ import { colors, typography } from '@/theme';
  * `focus` puts the caret in it once the sheet has slid up (Share's "Add
  * score" opens the session's edit this way).
  */
-export function ScoreField({ value, onChange, kind = 'match', label, focus = false }: {
+export function ScoreField({ value, onChange, kind = 'match', label, focus = false, row = false }: {
   value: string;
   onChange: (text: string) => void;
   /** What the session is: a match reads the result back; anything else only the sets. */
@@ -31,6 +32,11 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
   /** A label over the box, where there is no section title saying it already. */
   label?: string;
   focus?: boolean;
+  /**
+   * One row of the improved New post page's list (features/compose/newPostPage): the ball, "Score", and the score typed
+   * at its right ("e.g. 6-4 6-3" until then); what it reads as, or what is wrong, under it once something is typed.
+   */
+  row?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const box = useRef<TextInput>(null);
@@ -61,6 +67,32 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
         // A tiebreak's points and a match tiebreak, in brackets (Oct 10, owner: "You should be able to
         // use () in caption for match score", then "Or if you play a tiebreaker in liu of 3rd set").
         : 'Your games first, like 7-6(5) 3-6 (10-7).';
+  if (row) {
+    return (
+      <View>
+        <Pressable accessible={false} onPress={() => box.current?.focus()} style={styles.row}>
+          <View style={styles.rowLead}><Ionicons name="tennisball-outline" size={20} color={colors.textMuted} /></View>
+          <Text style={styles.rowLabel} maxFontSizeMultiplier={TextScale.CARD} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Score</Text>
+          <TextBox
+            ref={box}
+            value={value}
+            onChangeText={(t) => onChange(t.slice(0, 60))}
+            placeholder={match ? 'e.g. 6-4 3-6 10-7' : 'e.g. 6-4 6-3'}
+            placeholderTextColor={colors.textFaint}
+            selectionColor={colors.brand}
+            accessibilityLabel={`Score, your games first${read.sets ? `: ${spokenScore(read.sets)}` : ''}`}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="numbers-and-punctuation"
+            autoComplete="off"
+            maxFontSizeMultiplier={TextScale.CARD}
+            style={styles.rowInput}
+          />
+        </Pressable>
+        {value.trim() ? <Text accessibilityLiveRegion="polite" style={[styles.line, styles.rowLine, problem ? styles.problem : null]}>{line}</Text> : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.wrap}>
       <Field
@@ -111,5 +143,11 @@ const styleDefinitions = StyleSheet.create({
   addScoreText: { ...typography.smallStrong, color: colors.textMuted },
   pressed: { opacity: PRESS_DIM },
   line: { ...typography.small, color: colors.textFaint },
+  // The row look (`row`): FormRow's measures, so it lines up with the rows under it.
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 50 },
+  rowLead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  rowLabel: { ...typography.body, color: colors.text },
+  rowInput: { flex: 1, ...typography.body, color: colors.text, textAlign: 'right', paddingVertical: 12, paddingLeft: spacing.md, paddingRight: 0, borderWidth: 0, backgroundColor: 'transparent', ...({ outlineStyle: 'none' } as object) },
+  rowLine: { marginLeft: 26 + spacing.md, marginTop: -6, marginBottom: spacing.xs },
   problem: { color: colors.danger },
 });

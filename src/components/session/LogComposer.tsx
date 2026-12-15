@@ -48,7 +48,7 @@ export function useLogSizes() {
  * its way (opened cold from an alert), a waiting card stands in, and the
  * tiles wait.
  */
-export function LogComposerTop({ session, people, hidden, waiting, media, preparing, prepDone, onPhoto, onClip, onEdit, onRemove, onAddMore, adding = false, error, preview, replay = 0 }: {
+export function LogComposerTop({ session, people, hidden, waiting, media, preparing, prepDone, onPhoto, onClip, onEdit, onRemove, onAddMore, adding = false, error, preview, replay = 0, writing }: {
   session: SessionDetail | null;
   people?: CardPerson[];
   hidden: ID[];
@@ -69,6 +69,11 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
   preview: { post: Post | null; author?: User };
   /** Changed once saved: the card's numbers count up again, the moment it is logged (Oct 7). */
   replay?: number;
+  /**
+   * The improved New post page (features/compose/newPostPage): the title and description, written in the preview
+   * where the post will show them, and "Edit" in words on the picture. Left out, the page as before.
+   */
+  writing?: React.ReactNode;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const size = useLogSizes();
@@ -85,10 +90,15 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
       <>
         <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Your clip. Edit it' : 'Your photo. Edit it'} onPress={onEdit} style={StyleSheet.absoluteFill} />
         <View style={[styles.tools, media.kind === 'video' ? styles.toolsLeft : styles.toolsRight]} pointerEvents="box-none">
-          <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Trim or edit the clip' : 'Edit the photo'} hitSlop={8} onPress={onEdit} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-            <Ionicons name="cut-outline" size={15} color={colors.onMedia} />
+          <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Trim or edit the clip' : 'Edit the photo'} hitSlop={8} onPress={onEdit} style={({ pressed }) => [styles.tool, writing ? styles.toolEdit : null, pressed && styles.pressed]}>
+            {writing ? (
+              <>
+                <Ionicons name="crop" size={16} color={colors.onMedia} />
+                <Text style={styles.toolEditText} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Edit</Text>
+              </>
+            ) : <Ionicons name="cut-outline" size={15} color={colors.onMedia} />}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Remove the ${what}`} hitSlop={8} onPress={onRemove} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove the ${what}`} hitSlop={8} onPress={onRemove} style={({ pressed }) => [styles.tool, writing ? styles.toolRound : null, pressed && styles.pressed]}>
             <Ionicons name="close" size={16} color={colors.onMedia} />
           </Pressable>
         </View>
@@ -106,7 +116,7 @@ export function LogComposerTop({ session, people, hidden, waiting, media, prepar
     );
     return (
       <View style={styles.bleed} onLayout={(e) => setRowW(Math.round(e.nativeEvent.layout.width))}>
-        {preview.post && preview.author && rowW ? <GalleryCardPreview post={preview.post} author={preview.author} width={rowW} tools={tools} /> : null}
+        {preview.post && preview.author && rowW ? <GalleryCardPreview post={preview.post} author={preview.author} width={rowW} tools={tools} writing={writing} /> : null}
         {error ? <Text style={[styles.error, styles.errorBled]}>{error}</Text> : null}
       </View>
     );
@@ -284,6 +294,10 @@ const styleDefinitions = StyleSheet.create({
   toolRoom: { padding: 6, margin: -6 },
   toolWords: { width: 'auto', flexDirection: 'row', gap: 4, paddingLeft: 9, paddingRight: 13 },
   toolText: { ...font('600'), fontSize: 13, color: colors.onMedia },
+  // The improved page's: "Edit" in words (crop mark first), and the × beside it, both 36 round.
+  toolEdit: { width: 'auto', height: 36, borderRadius: 18, flexDirection: 'row', gap: 5, paddingLeft: 11, paddingRight: 14 },
+  toolEditText: { ...font('600'), fontSize: 15, color: colors.onMedia },
+  toolRound: { width: 36, height: 36, borderRadius: 18 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 26, paddingHorizontal: 16 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
   dockRow: { flexDirection: 'row', gap: 10 },

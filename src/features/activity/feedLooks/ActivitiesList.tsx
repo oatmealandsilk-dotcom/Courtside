@@ -94,6 +94,8 @@ const GLANCE_MS = 300;
  */
 
 type CardProps = {
+  /** The New post page's improved preview (features/compose/newPostPage): the picture alone, its words drawn by the page. */
+  pictureOnly?: boolean;
   post: Post;
   author: User;
   /** How long ago it was posted, worked out as the list is drawn: the card itself is drawn again only when something on it changed. */
@@ -862,7 +864,7 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the actions, never the whole app: a card is drawn again when its own post changes, not on every change anywhere.
   const actions = useActions();
@@ -1039,6 +1041,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // the actions right under it, then a session's title and numbers beside the caption.
   // headingTweaks 2D: the picture first (the band above it as on every card), then who, the title and numbers, the
   // caption and the actions, in the usual order.
+  if (pictureOnly) return <View style={[styles.card, styles.cardFlush, styles.cardPictureOnly]}>{picture}</View>;
   if (pictureFirst && !ig) {
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardPictureFirst]}>
@@ -1083,9 +1086,39 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
  * Community's card will show it, at the page's full width, title and description as typed. Nothing on it answers a
  * tap (it is not posted yet) but `tools`, laid over the picture (the editor and the ×).
  */
-export function GalleryCardPreview({ post, author, width, tools }: { post: Post; author: User; width: number; tools?: React.ReactNode }) {
+export function GalleryCardPreview({ post, author, width, tools, writing }: { post: Post; author: User; width: number; tools?: React.ReactNode;
+  /**
+   * The improved New post page (features/compose/newPostPage): the title and description written in place, between
+   * who posts it and the session's numbers, where the card will show them. The card's own words are left out.
+   */
+  writing?: React.ReactNode }) {
+  const styles = useThemedStyles(styleDefinitions);
   const [frame, setFrame] = useState<{ y: number; h: number } | null>(null);
   const computer = width >= GALLERY.phoneUnder;
+  if (writing) {
+    const s = post.session;
+    return (
+      <View>
+        <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
+          <View pointerEvents="none"><GalleryHead post={post} author={author} /></View>
+          {writing}
+          {s ? (
+            <View pointerEvents="none" accessible accessibilityLabel={inlineWords(s)}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
+                {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <View>
+          <View pointerEvents="none">
+            <GalleryCard post={post} author={author} me={null} onOpenClip={noPreviewTap} onTapClip={noPreviewClip} onOpenPhoto={noPreviewTap} width={computer ? GALLERY.column : width} computer={computer} flush pictureOnly onPictureLayout={setFrame} />
+          </View>
+          {tools && frame ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: frame.y, height: frame.h }}>{tools}</View> : null}
+        </View>
+      </View>
+    );
+  }
   return (
     <View>
       <View pointerEvents="none" accessible accessibilityLabel={`Preview of your post. ${[postHeadline(post), postWords(post).title ? postWords(post).description : ''].filter(Boolean).join('. ')}`}>
@@ -3088,6 +3121,9 @@ const styleDefinitions = StyleSheet.create({
   // A card: the column's full width, a band of the page's second ground above it, one left edge for all words.
   card: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
   cardFlush: { borderTopWidth: 0, paddingTop: GALLERY.padTop },
+  // The improved New post page's preview (GalleryCardPreview's `writing`): its words above, its picture below.
+  cardWriting: { overflow: 'visible' },
+  cardPictureOnly: { paddingTop: 0 },
   // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
   cardPictureFirst: { paddingTop: 0 },
   photoFirst: { marginTop: 0 },

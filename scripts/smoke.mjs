@@ -2367,10 +2367,11 @@ const STEPS = [
       await page.tap({ label: 'Create a post' });
       await page.tap({ label: /^Session\. Start one now/ });
       await page.tap({ label: /^Log it: / });
-      await page.waitFor({ text: 'Post session' });
+      // (By its label: the improved New post page, features/compose/newPostPage, says only "Post", in its top corner.)
+      await page.waitFor({ label: 'Post session' });
       await page.gone({ label: 'Log one yourself' });
       await page.tap({ label: 'Go back' });
-      await page.gone({ text: 'Post session' });
+      await page.gone({ label: 'Post session' });
       await page.waitFor({ label: 'Community' });
     },
   },
