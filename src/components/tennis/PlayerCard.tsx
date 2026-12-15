@@ -54,16 +54,18 @@ const played = new Set<string>();
  * Oct 5, owner: no level words under the rating ("Advanced junior / D3"),
  * and no ruler of ticks under it: the number and its system say it.
  */
-export function PlayerCard({ user, variant, onPress, setup }: {
+export function PlayerCard({ user, variant, onPress, setup, quiet = false }: {
   user: User;
   variant: 'full' | 'banner' | 'setup';
   /** The banner's link. */
   onPress?: () => void;
+  /** The quieter Profile (features/profile/profileQuiet): the banner as a plain section of the page, not a card. */
+  quiet?: boolean;
   /** The setup card's draft (variant 'setup'): what has been answered so far. */
   setup?: SetupDraft;
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
-  return <ShownCard user={user} variant={variant} onPress={onPress} />;
+  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} />;
 }
 
 /**
@@ -72,7 +74,7 @@ export function PlayerCard({ user, variant, onPress, setup }: {
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | 'banner'; onPress?: () => void }) {
+function ShownCard({ user, variant, onPress, quiet = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -101,6 +103,33 @@ function ShownCard({ user, variant, onPress }: { user: User; variant: 'full' | '
   // beside the name already wears the system's own colour, and NTRP green beside New York's yellow figures fought them.
   const systemInk = look.eyebrow;
   const filled = look.filled;
+
+  if (variant === 'banner' && quiet) {
+    // The quieter Profile: the same words and numbers in the same order, set on the page itself between hairlines
+    // (no fill, wash, shadow or green), the type doing the work, as Strava's and Instagram's profiles do.
+    const next = upcoming(user)[0];
+    const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+    const spoken = `${user.name}'s tennis profile.${rated ? `${rated}.` : ''} ${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface]}. ${items.map((i) => i.spoken).join(', ')}`;
+    const plain: CardLook = { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
+    return (
+      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: colors.border }, pressed && styles.quietPressed]}>
+        <View style={styles.headRow}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: colors.text }]}>Tennis profile</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+        </View>
+        {official ? null : <View style={styles.quietRating}>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, { color: colors.text }]}>{ratingText(p)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}</Text>
+        </View>}
+        <View style={[styles.inline, styles.quietPlay]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietSmall, { color: colors.textMuted }]}>{playStyleLabel[p.playStyle]} · </Text>
+          <Swatch surface={p.preferredSurface} look={plain} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.quietSmall, styles.shrink, { color: colors.textMuted }]}>{surfaceWord[p.preferredSurface]}</Text>
+        </View>
+        {items.length ? <Strip items={items} look={plain} size={20} filled={false} even={PROFILE_POLISH} quiet /> : null}
+      </SwipePressable>
+    );
+  }
 
   if (variant === 'banner') {
     // Clean's light banner, made to stand out a little more (Oct 25, owner: "For the tennis card. Give it a slight
@@ -326,19 +355,19 @@ export function Swatch({ surface, look, size = 9 }: { surface: SurfacePreference
  * them. With text set very large (past 1.3×) four no longer fit across, so
  * they sit two by two.
  */
-function Strip({ items, look, size, filled, caps = false, even = false }: { items: StripItem[]; look: CardLook; size: number; filled: boolean; /** The labels in small grey capitals, as on the stats sheet (Clean's banner). */ caps?: boolean; /** The profile polish: numbers in equal columns, so the hairlines between them sit at even thirds (a tournament's name, which can run long, keeps the shared widths). */ even?: boolean }) {
+function Strip({ items, look, size, filled, caps = false, even = false, quiet = false }: { items: StripItem[]; look: CardLook; size: number; filled: boolean; /** The quieter Profile: no rule above or between the numbers, the figures at 500. */ quiet?: boolean; /** The labels in small grey capitals, as on the stats sheet (Clean's banner). */ caps?: boolean; /** The profile polish: numbers in equal columns, so the hairlines between them sit at even thirds (a tournament's name, which can run long, keeps the shared widths). */ even?: boolean }) {
   const { fontScale } = useWindowDimensions();
   const grid = items.length >= 4 && fontScale > 1.3;
   // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds. Only at
   // ordinary text sizes: larger, a long record ("112–98") needs its own width or it would be cut ("11…").
   const equal = even && !grid && fontScale <= 1.15 && !items.some((i) => i.key === 'next');
   return (
-    <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }]}>
+    <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }, quiet && styles.stripQuiet]}>
       {items.map((item, i) => {
-        const divided = grid ? i % 2 === 1 : i > 0;
+        const divided = !quiet && (grid ? i % 2 === 1 : i > 0);
         return (
           <View key={item.key} style={[styles.cell, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[item.word ? { ...font('600'), fontSize: size - 4, lineHeight: Math.round(size * 1.15), letterSpacing: -0.2 } : { ...font('600'), fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -0.055 * size }, styles.tabular, { color: look.figure }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[item.word ? { ...font('600'), fontSize: size - 4, lineHeight: Math.round(size * 1.15), letterSpacing: -0.2 } : { ...font(quiet ? '500' : '600'), fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -0.055 * size }, styles.tabular, { color: look.figure }]}>
               {item.figure}
               {item.unit ? <Text style={[styles.unit, { fontSize: Math.round(size * 0.62) }]}>{` ${item.unit}`}</Text> : null}
             </Text>
@@ -363,6 +392,16 @@ const styles = StyleSheet.create({
   // No colour here: this sheet is made once, in the colours the app opened in; each use sets the live border colour.
   popLift: { borderWidth: StyleSheet.hairlineWidth, boxShadow: '0px 4px 16px rgba(42, 36, 24, 0.10)' },
   banner: { borderRadius: corner(16), paddingVertical: 14, paddingHorizontal: 16, overflow: 'hidden' },
+  // The quieter Profile's section: on the page, a hairline over it, the page's own gutter.
+  quiet: { paddingTop: 16, paddingBottom: 18, borderTopWidth: StyleSheet.hairlineWidth },
+  quietPressed: { opacity: 0.6 },
+  quietTitle: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
+  quietRating: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 10 },
+  quietFigure: { ...font('500'), fontSize: 34, lineHeight: 38, letterSpacing: -1.1, fontVariant: ['tabular-nums'] },
+  quietSystem: { ...font('500'), fontSize: 13, lineHeight: 16, letterSpacing: 0.4 },
+  quietPlay: { marginTop: 2 },
+  quietSmall: { ...font('400'), fontSize: 14, lineHeight: 20 },
+  stripQuiet: { marginTop: 16, paddingTop: 0, borderTopWidth: 0 },
   pressed: { transform: [{ scale: PRESS_SHRINK }] },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   bannerTitle: { ...font('600'), fontSize: 17, letterSpacing: -0.2 },

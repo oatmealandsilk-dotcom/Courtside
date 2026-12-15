@@ -1,4 +1,5 @@
 import { useSimTrace } from '@/lib/simTrace';
+import { useTopFadeOn } from '@/features/topBar/topFade';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { asTabRoute } from '@/features/navigation/tabFocus';
@@ -43,6 +44,7 @@ function Coaching() {
   const styles = useThemedStyles(styleDefinitions);
   const { coaches, users, coachingRequests, coachQuestions, currentUserId, currentUser, actions, isGuest } = useApp();
   const topBarSlim = useTopBarSlim();
+  const topFade = useTopFadeOn();
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
   // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
@@ -77,7 +79,7 @@ function Coaching() {
   const shown = coaches.filter((c) => c.listed !== false);
 
   return (
-    <Screen memoryKey="coaches" title="Coaching" wash slimTop={topBarSlim} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
+    <Screen memoryKey="coaches" title="Coaching" wash slimTop={topBarSlim} fadeTop={topFade} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
           <NotificationButton round />
           <InboxButton variant="round" coaching />
           <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />

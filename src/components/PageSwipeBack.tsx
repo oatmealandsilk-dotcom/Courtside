@@ -36,6 +36,14 @@ interface PageSwipeBackProps {
   standDown?: SharedValue<boolean>;
   /** A rightward drag the page left alone because of `standDown`: shut the open row, say. */
   onStandDown?: () => void;
+  /**
+   * The page takes the drag itself on every iPhone, iOS 26 too: for a page the
+   * system's own swipe from anywhere does not reach (the reel moved in with
+   * Apple's zoom, whose own close starts only at the left edge: moveIn).
+   */
+  own?: boolean;
+  /** A drag that starts this close to the left edge stays the system's (EDGE by default). */
+  edge?: number;
 }
 
 /**
@@ -63,9 +71,9 @@ interface PageSwipeBackProps {
  * The keyboard goes down as the drag starts. Android keeps its own
  * back gesture: nothing changes there either.
  */
-export function PageSwipeBack({ children, onBack, standDown, onStandDown }: PageSwipeBackProps) {
-  if (!OLD_IOS) return <>{children}</>;
-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown}>{children}</DragBack>;
+export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE }: PageSwipeBackProps) {
+  if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
+  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge}>{children}</DragBack>;
 }
 
 /**
@@ -77,7 +85,7 @@ export const pageSwipeStrip = OLD_IOS
   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
   : {};
 
-function DragBack({ children, onBack, standDown, onStandDown }: PageSwipeBackProps) {
+function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: PageSwipeBackProps) {
   const navigation = useNavigation();
   const x = useSharedValue(0);
   const width = useSharedValue(Dimensions.get('window').width);
@@ -132,7 +140,7 @@ function DragBack({ children, onBack, standDown, onStandDown }: PageSwipeBackPro
         if (!t) return;
         sx.value = t.absoluteX;
         sy.value = t.absoluteY;
-        fromEdge.value = t.absoluteX < EDGE;
+        fromEdge.value = t.absoluteX < edge;
       })
       .onTouchesMove((e, state) => {
         'worklet';

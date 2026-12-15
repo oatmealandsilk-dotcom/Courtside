@@ -20,6 +20,7 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { scrollMemory } from './scrollMemory';
+import { useTopFadeHeight } from '@/features/topBar/topFade';
 import { COLLAPSE, clamp01, useSlimTop, useWebSettle, webNode } from '@/features/topBar/TopBar';
 
 const IOS = Platform.OS === 'ios';
@@ -189,6 +190,9 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const sP = slimTop?.p ?? noP;
   const sY = slimTop?.y ?? noY;
   const slimOn = !!slimTop;
+  // The faded top (topFade, Screen's): the section runs up under it too, starting where today's top ended; it never moves.
+  const fadeH = useTopFadeHeight();
+  const roomTop = slimOn ? slimH : fadeH;
   // Where this section was at its last report while on show (-1: not on show since, or not yet reported).
   const pPrev = useSharedValue(-1);
   const isActive = useSharedValue(active);
@@ -549,7 +553,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     try { await (inflight ??= pullFetch(work).finally(() => { inflight = null; })); } finally { busy.current = false; setNativeSpinning(false); }
   }, []);
   const nativeControl = NATIVE_PULL && onRefresh
-    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={slimOn ? slimH : undefined} />
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={roomTop > 0 ? roomTop : undefined} />
     : undefined;
 
   // "Top" is just under the strip. The section on show does as Screen does; the other only jumps,
@@ -575,7 +579,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     // (The slim top: room enough under it for its whole change, even in a short section.)
     contentContainerStyle: [styles.content, verticalOnlyTouch, slimOn && viewH > 0 ? { minHeight: viewH + strip + COLLAPSE } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
     // (Under the slim top the section runs up to the top of the phone: its height as a page is what is under the top.)
-    onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h - slimH); },
+    onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h - roomTop); },
     scrollEnabled: !swiping,
     // A tap on an iPhone's clock takes the section on show to its top; only one scroller may say yes.
     scrollsToTop: active && tabActive,
@@ -637,7 +641,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               ListHeaderComponent={
                 <>
                   {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-                  {slimOn ? <View pointerEvents="none" style={{ height: slimH }} /> : null}
+                  {roomTop > 0 ? <View pointerEvents="none" style={{ height: roomTop }} /> : null}
                   <View style={[styles.body, bodyColumn, top !== undefined ? { paddingTop: top } : null]}>{children}</View>
                 </>
               }
@@ -663,7 +667,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           {...scrollProps}
         >
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
-          {slimOn ? <View pointerEvents="none" style={{ height: slimH }} /> : null}
+          {roomTop > 0 ? <View pointerEvents="none" style={{ height: roomTop }} /> : null}
           <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }, top !== undefined ? { paddingTop: top } : null]}>
             {/* Whether this section is the one on show, for looping animations to rest out of sight (loopShown). */}
             <PaneShownContext.Provider value={active}>{children}</PaneShownContext.Provider>
@@ -672,18 +676,18 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         </Reanimated.ScrollView>
         )}
         {strip > 0 ? (
-          <Reanimated.View pointerEvents="none" style={[styles.pullRow, slimOn ? { top: slimH } : null, rowStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.pullRow, roomTop > 0 ? { top: roomTop } : null, rowStyle]}>
             <PullDisc gap={gap} disc={disc} line={PULL_LINE} />
           </Reanimated.View>
         ) : null}
         {onRefresh && WEB ? (
-          <Reanimated.View pointerEvents="none" style={[styles.webRefresh, slimOn ? { top: slimH + 10 } : null, webDiscStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.webRefresh, roomTop > 0 ? { top: roomTop + 10 } : null, webDiscStyle]}>
             {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
             {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null) : <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} />}
           </Reanimated.View>
         ) : null}
         {onRefresh && !REFRESH_NEW ? (
-          <Animated.View pointerEvents="none" style={[styles.updated, slimOn ? { top: 8 + slimH } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
+          <Animated.View pointerEvents="none" style={[styles.updated, roomTop > 0 ? { top: 8 + roomTop } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
             <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>
           </Animated.View>
