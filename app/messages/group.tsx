@@ -168,7 +168,7 @@ export default function ChatDetails() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.label, !receiptsEverywhere && styles.off]}>Read receipts</Text>
           {receiptsEverywhere ? null : (
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
-              Off for all chats in <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.link}>Privacy</Text>
+              Off for all chats in <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={() => router.push('/privacy-center')} style={styles.link}>Privacy</Text>
             </Text>
           )}
         </View>

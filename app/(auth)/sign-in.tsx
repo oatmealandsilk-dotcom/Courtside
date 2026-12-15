@@ -21,7 +21,7 @@ import { auth as remoteAuth, remote, type HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { Lingering, SigningInAs, SigningInWith } from '@/components/SigningInAs';
 import { useLeave } from '@/components/LeaveCurtain';
-import { peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { peekReferrer, peekShareTarget, shareTargetParams } from '@/features/invite/referral';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
@@ -77,7 +77,7 @@ export default function SignIn() {
   // "Add account" from the accounts page arrives with ?add=1 to skip it.
   // A shared link or an invite arrives with ?mode=create (or ?mode=sign-in):
   // they have already seen what CourtSide is, so the form opens straight away.
-  const { add, mode: asked } = useLocalSearchParams<{ add?: string; mode?: string }>();
+  const { add, mode: asked, open: carried } = useLocalSearchParams<{ add?: string; mode?: string; open?: string }>();
   const [mode, setMode] = useState<Mode>(asked === 'create' ? 'sign-up' : 'sign-in');
   // Clear of the status bar at the top and the home bar at the bottom, the same as every page before the app.
   const space = useGateSpace();
@@ -430,9 +430,14 @@ export default function SignIn() {
   // from Account center's Add account (which has already logged you out);
   // otherwise to the welcome. An iPhone has no other way back from these.
   const showBack = (started && !chooser) || useAnother || !!add;
+  // The website, opened with ?mode= (a visitor's Sign up or Log in, a join pop-up, an invite): the arrow goes back the
+  // way the browser's would, to the posts they were reading (or the Feed when this page is the first), never to the
+  // app's first-launch welcome, which has no tabs and no way back to them (sweep Dec 15, round 2). The iPhone app
+  // reaches this form from its welcome, so there the arrow still goes to the welcome.
   const goBackHere = () => {
     if (useAnother) backToAccounts();
     else if (add) { setMode('sign-in'); setError(null); setProviderError(null); router.replace('/sign-in'); }
+    else if (WEB && asked) { if (router.canGoBack()) router.back(); else router.replace('/'); }
     else backToWelcome();
   };
   useAndroidBack(() => {
@@ -450,6 +455,14 @@ export default function SignIn() {
   const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Log in';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
+  // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
+  // Safari" (to use Google) still lands on it, and joins the hit, after sign-up (referral.ts).
+  useEffect(() => {
+    if (!WEB) return;
+    const carry = shareTargetParams();
+    if (carry.length && carried !== carry[0][1]) router.setParams(Object.fromEntries(carry));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+  }, []);
   const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' ? (joining ?? 'Free, and it takes a minute.') : 'Tennis clips, people to hit with, and real coaches.';
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).

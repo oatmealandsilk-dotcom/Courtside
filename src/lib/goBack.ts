@@ -17,7 +17,7 @@ export const HOME: Href = '/(tabs)';
 
 /** Just enough of the app's navigation to see which page is on show. */
 interface NavState { index?: number; routes?: { name: string; params?: unknown; state?: unknown }[] }
-interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void }
+interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void; dispatch?: (action: { type: string; payload?: object; target?: string }) => void }
 let rootNavigation: RootNavigation | null = null;
 
 /** The shell hands over the app's navigation once it is up (see AppShell), so the helpers below can look at it. */
@@ -155,6 +155,29 @@ export function pageInFront(): PageAt | null {
     const route = state?.routes?.[state.index ?? state.routes.length - 1];
     return route ? addressOf(route) : null;
   } catch { return null; }
+}
+
+/** A chat's own pages (the chat, its Details), by the chat's id. */
+export const isChatPageOf = (conversationId: string) => (r: { name: string; params?: unknown }) =>
+  (r.name === 'messages/[id]' || r.name === 'messages/group') && (r.params as { id?: string } | undefined)?.id === conversationId;
+
+/**
+ * Takes pages off the app's stack from under the one in front (never that one), without moving it: a chat you just
+ * left from the hit's page (Can't make it) used to wait underneath as "This chat is gone" and then "Conversation not
+ * found" on the way back (sweep Dec 15, round 2), the way Leave group already avoids (app/messages/group.tsx toInbox).
+ */
+export function dropPagesUnder(match: (route: { name: string; params?: unknown }) => boolean): void {
+  try {
+    const state = pageStack() as (NavState & { key?: string }) | undefined;
+    const all = state?.routes;
+    if (!state?.key || !all?.length || !rootNavigation?.dispatch) return;
+    const top = state.index ?? all.length - 1;
+    // Only with the page in front on top of the stack (it always is, but nothing is guessed).
+    if (top !== all.length - 1) return;
+    const routes = all.filter((r, i) => i === top || !match(r));
+    if (routes.length === all.length) return;
+    rootNavigation.dispatch({ type: 'RESET', payload: { ...state, routes, index: routes.length - 1 }, target: state.key });
+  } catch { /* Left where it was: Back still gets there. */ }
 }
 
 /** Every page open over the tabs, from the one just above them up to the one in front, as addresses. None on a tab. */

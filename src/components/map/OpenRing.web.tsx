@@ -20,7 +20,7 @@ const CSS = `
 .cs-or{position:relative;display:flex;align-items:center;justify-content:center;flex:none}
 .cs-or-halo-wrap{position:absolute;inset:0;opacity:0;transition:opacity .42s ease;pointer-events:none}
 .cs-or-on .cs-or-halo-wrap{opacity:1}
-.cs-or-halo{position:absolute;border-radius:999px;opacity:0;animation:cs-or-pulse 2.8s cubic-bezier(.22,.61,.36,1) infinite;animation-play-state:paused}
+.cs-or-halo{position:absolute;border-radius:999px;opacity:0;will-change:transform,opacity;animation:cs-or-pulse 2.8s cubic-bezier(.22,.61,.36,1) infinite;animation-play-state:paused}
 .cs-or-on .cs-or-halo{animation-play-state:running}
 @keyframes cs-or-pulse{0%{transform:scale(1);opacity:.45}70%{opacity:0}100%{transform:scale(1.85);opacity:0}}
 .cs-or-sm .cs-or-halo{animation-name:cs-or-pulse-sm}

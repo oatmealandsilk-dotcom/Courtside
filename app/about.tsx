@@ -38,7 +38,7 @@ export default function About() {
       <View style={styles.card}>
         {[
           { icon: 'help-circle-outline', label: 'Help', open: () => router.push('/help') },
-          { icon: 'shield-checkmark-outline', label: 'Privacy center', open: () => router.push('/privacy') },
+          { icon: 'shield-checkmark-outline', label: 'Privacy center', open: () => router.push('/privacy-center') },
           { icon: 'ribbon-outline', label: 'Apply to be a coach', open: () => router.push('/coach-apply?from=app') },
           // A way to reach a person, which Help promises is here.
           { icon: 'mail-outline', label: 'Contact us', open: () => { void Linking.openURL('mailto:support@courtsidebase.com?subject=CourtSide'); }, external: true },

@@ -270,9 +270,11 @@ function detectedWho(preview: string | undefined, sport: string | undefined): st
  * gives ("Run · 32 min · …"), so it is said once. Undefined while it is still
  * waiting, or not held here: the row reads as the alert did.
  */
-function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it'): { who: string; verb: string } | undefined {
+function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it', posted = false): { who: string; verb: string } | undefined {
   if (!a) return undefined;
   const what = isTennisActivity(a) ? 'Tennis' : 'Activity';
+  // Posted by you since (the tap already opens that post, whereTo's workout()): never "Tap to post it" under "Your post is live".
+  if (a.status === 'logged' && posted) return { who: `${what} posted.`, verb: 'Tap to see it.' };
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
   if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.` };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.' };
@@ -310,7 +312,19 @@ function NotificationsBody() {
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
   const autoHeld = useMemo(() => new Set(posts.filter((p) => p.autoHeld && isOwnAutoPostOf(p, currentUserId, p.session?.activityId)).map((p) => p.session!.activityId!)), [posts, currentUserId]);
-  const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined);
+  // Tracker sessions you have posted yourself (not the server's own post of one that logged itself), by the tracker
+  // session's id and by the session's id: the same test as the tap's (whereTo's workout()).
+  const postedOf = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of posts) {
+      if (p.authorId !== currentUserId || p.autoLogged || !p.session) continue;
+      if (p.session.activityId) ids.add(`a:${p.session.activityId}`);
+      if (p.session.sessionId) ids.add(`s:${p.session.sessionId}`);
+    }
+    return ids;
+  }, [posts, currentUserId]);
+  const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined,
+    !!a && (postedOf.has(`a:${a.id}`) || (!!a.sessionId && postedOf.has(`s:${a.sessionId}`))));
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);

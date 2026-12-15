@@ -1,4 +1,5 @@
-import type { Conversation, HitRequest, ID, Message, User } from '@/data/types';
+import type { Conversation, HitRequest, ID, Message, Post, User } from '@/data/types';
+import { postWord } from '@/features/posts/postWord';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { isOnlyLink } from '@/lib/links';
 import { knownLinkTitle } from './linkPreview';
@@ -58,11 +59,12 @@ export function isMutedFor(c: Conversation, m: Message, myHandle: string | undef
  * inbox's second line and the message banner both say it this way (and the
  * phone alert, from migration 61, in the same words).
  */
-export function messageSummary(m?: Message): string {
+export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl' | 'imageUrl' | 'imageUrls' | 'session'>): string {
   if (!m) return 'Say hello';
   if (m.kind === 'photo') return photoWords(m.photos?.length ?? 1);
   if (m.kind === 'court') return 'Sent a court';
-  if (m.kind === 'post') return 'Sent a clip';
+  // A shared post, named for what it is (postWord): "Sent a clip" only for a clip; one not loaded here is "a post".
+  if (m.kind === 'post') return `Sent a ${(post ? postWord(post) : 'Post').toLowerCase()}`;
   if (m.kind === 'question') return 'Sent a discussion';
   if (m.kind === 'profile') return 'Shared a profile';
   if (m.kind === 'voice') return 'Sent a voice message';

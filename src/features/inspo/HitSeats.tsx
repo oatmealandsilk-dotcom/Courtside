@@ -21,7 +21,7 @@ import { learned } from '@/features/tips/tips';
 import { levelBadge } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { goBack } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatPageOf } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -118,7 +118,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     confirmLabel: 'Can’t make it',
     destructive: true,
     onConfirm: async () => {
+      const chat = hit.conversationId;
       const ok = await actions.leaveHit(hit.id);
+      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
+      if (ok && chat) dropPagesUnder(isChatPageOf(chat));
       showToast(ok
         ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
         : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });

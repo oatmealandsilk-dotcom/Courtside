@@ -19,6 +19,7 @@ import { TipComposer } from '@/components/TipComposer';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
+import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { usePaidBooking } from '@/features/coaching/bookings';
@@ -302,14 +303,31 @@ function Train() {
   // The week the coach wrote: asked for once per profile, kept by the server for the week.
   // Asked again only when planKey changes, not every time a wearable number moves; the
   // request still carries today's numbers for when a week does get written.
-  const [written, setWritten] = useState<TrainingPlan | null | undefined>(live ? undefined : null);
+  // The last week it wrote is kept on this phone (weekCache): the page opens on it at once, and the server is still
+  // asked in the background, the week replaced only when it changed. "Writing your week" only when none is kept.
+  const meId = currentUser?.id ?? '';
+  const [written, setWritten] = useState<TrainingPlan | null | undefined>(() => (live ? keptWeekNow(meId, planHash) : null));
   const asked = useRef('');
   useEffect(() => {
     if (!live || !about || !planHash) return;
     if (asked.current === planHash) return;
     asked.current = planHash;
-    setWritten(undefined);
-    void fetchAiPlan(about, planHash).then(setWritten).catch(() => setWritten(null));
+    let on = true;
+    const kept = keptWeekNow(meId, planHash);
+    setWritten(kept);
+    // The phone's storage answers later than the browser's: its copy, if one is kept, while the server is asked.
+    if (!kept) void keptWeek(meId, planHash).then((later) => { if (on && later) setWritten((now) => now ?? later); });
+    void fetchAiPlan(about, planHash).catch(() => null).then((fresh) => {
+      if (!on) return;
+      if (fresh) {
+        keepWeek(meId, planHash, fresh);
+        setWritten((now) => (now && JSON.stringify(now.days) === JSON.stringify(fresh.days) && now.headline === fresh.headline && now.summary === fresh.summary ? now : fresh));
+      } else {
+        // Not reached: the kept week stays; with none, the simpler plan (This week says so).
+        setWritten((now) => now ?? null);
+      }
+    });
+    return () => { on = false; asked.current = ''; };
   }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
 
@@ -370,7 +388,8 @@ function Train() {
 
   const totalMinutes = plan.days.flatMap((d) => d.blocks).reduce((sum, b) => sum + b.minutes, 0);
   // Opens on today: only with the week in, and a today in it. The one Try line then follows today's session.
-  const today = aiToday && written !== undefined ? todayRows(plan) : null;
+  // (Never from the simpler plan shown when the coach could not be reached: the card is your week's, as below says.)
+  const today = aiToday && written ? todayRows(plan) : null;
   const onToday = !!today;
   const trySuggestion = today?.tryText ?? 'What should I work on today?';
   const onCourtDays = plan.days.filter((d) => !d.restDay).length;

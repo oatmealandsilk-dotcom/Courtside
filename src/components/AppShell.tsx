@@ -35,7 +35,7 @@ import { guestAskFor } from '@/features/guest/guestPaths';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
-import { rememberReferrer } from '@/features/invite/referral';
+import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
 import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
 import { useShareLanding } from '@/features/share/useShareLanding';
@@ -127,6 +127,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     // (from=site, Nov 27) the visit is counted here too (campaign.ts).
     landingRef = readLanding(new URLSearchParams(window.location.search));
   } catch { /* nothing carried */ }
+  // The shared thing a sign-up email's link (or a copied sign-in page) carries, from the browser it was tapped in.
+  try { readShareTargetFromAddress(); } catch { /* nothing carried */ }
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
   useTheme();

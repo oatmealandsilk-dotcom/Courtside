@@ -105,6 +105,7 @@ import { colors, lift, pageIsDark, radius, spacing, typography, font, withAlpha 
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPost } from '@/features/navigation/openPost';
+import { postWord } from '@/features/posts/postWord';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
 const INPUT_LINE = 21;
@@ -2040,9 +2041,12 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
   // fetched here too so its card can show it. Only a profile that isn't here is gone.
   const opens = !!there || ((message.kind === 'post' || message.kind === 'question') && !!message.sharedId);
   useEffect(() => { if (message.kind === 'post' && !post && message.sharedId) onMissingPost(message.sharedId); }, [message.kind, message.sharedId, post, onMissingPost]);
-  const label = person ? person.name : question ? question.title : post ? (post.body || 'A clip')
-    : message.kind === 'post' ? 'A clip' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
-  const kindWord = message.kind === 'profile' ? 'Profile' : message.kind === 'post' ? 'Clip' : 'Discussion';
+  // A post is named for what it is (a session sent from "Send to" is a session, never a "Clip"): postWord. One not
+  // loaded yet is only "Post" until it arrives.
+  const what = post ? postWord(post) : 'Post';
+  const label = person ? person.name : question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
+    : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
+  const kindWord = message.kind === 'profile' ? 'Profile' : message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
   return (
     <Tappable
@@ -2054,15 +2058,15 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       style={[styles.sharedCard, post && styles.sharedCardClip]}
     >
       {post ? (
-        // A clip shows its picture (or a court-coloured stand-in when it has none), with a play mark over it.
+        // A post shows its picture (or a court-coloured stand-in when it has none); only a clip has a play mark over it.
         <View style={styles.clipThumb}>
           {thumb ? <Image source={{ uri: thumb }} contentFit="cover" style={StyleSheet.absoluteFill} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
-          <View style={styles.clipPlay}><Ionicons name="play" size={14} color={colors.onMedia} /></View>
+          {what === 'Clip' ? <View style={styles.clipPlay}><Ionicons name="play" size={14} color={colors.onMedia} /></View> : null}
         </View>
       ) : null}
       <View style={styles.sharedWords}>
         <View style={styles.sharedHead}>
-          <Ionicons name={message.kind === 'profile' ? 'person-outline' : message.kind === 'post' ? 'play-circle-outline' : 'chatbubbles-outline'} size={16} color={colors.brand} />
+          <Ionicons name={message.kind === 'profile' ? 'person-outline' : message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
           <Text style={styles.sharedKind}>{kindWord}</Text>
         </View>
         <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={styles.sharedBody}>{label}</Text>

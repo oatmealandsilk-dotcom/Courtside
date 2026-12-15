@@ -184,3 +184,47 @@ export async function takeShareTarget(): Promise<ShareTarget | null> {
   const stored = fresh(await take(TARGET_KEY));
   return stored ?? had;
 }
+
+/*
+ * The waiting shared thing, carried in the address as well (sweep Dec 15, round 2). It is kept in this browser's own
+ * storage, but on an iPhone the sign-up email's link opens in Safari or Mail, not in the Instagram or Facebook browser
+ * where "I'm in" was tapped, and "open this page in Safari" (to use Google) moves to another browser too: neither had
+ * any note of the hit, so it was never opened or joined. The confirmation link and the sign-in page's own address carry
+ * it (its page, the hit to join, and when it was tapped), and the website reads it back as it loads (AppShell), with
+ * the same checks as the storage: a page inside the app only, under a week old. Nothing about the person.
+ */
+const OPEN_PARAM = 'open';
+const JOIN_PARAM = 'join';
+const AT_PARAM = 'since';
+const HIT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The waiting shared thing as address parameters, or none. */
+export function shareTargetParams(): [string, string][] {
+  const t = peekShareTarget();
+  if (!t) return [];
+  return [[OPEN_PARAM, t.href], ...(t.joinHit && HIT_ID.test(t.joinHit) ? [[JOIN_PARAM, t.joinHit] as [string, string]] : []), [AT_PARAM, String(t.at)]];
+}
+
+/**
+ * Website: the address the page loaded on, read once (AppShell): a shared thing it carries is remembered here, as if it
+ * had been tapped in this browser, and the three parameters come off the address. Anything that fails the checks is
+ * only taken off.
+ */
+export function readShareTargetFromAddress(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  const href = url.searchParams.get(OPEN_PARAM);
+  if (href === null) return;
+  const joinHit = url.searchParams.get(JOIN_PARAM) ?? undefined;
+  const at = Number(url.searchParams.get(AT_PARAM));
+  const target = fresh(JSON.stringify({ href, joinHit: joinHit && HIT_ID.test(joinHit) ? joinHit : undefined, at }));
+  if (target) {
+    pendingTarget = target;
+    try { localStorage.setItem(TARGET_KEY, JSON.stringify(target)); } catch { /* private mode: kept for this visit */ }
+  }
+  url.searchParams.delete(OPEN_PARAM);
+  url.searchParams.delete(JOIN_PARAM);
+  url.searchParams.delete(AT_PARAM);
+  try { window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`); } catch { /* the address keeps them; harmless */ }
+}
+

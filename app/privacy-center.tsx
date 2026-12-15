@@ -17,6 +17,8 @@ import { colors, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { mapWords } from '@/features/players/mapPeople';
 
+// At /privacy-center, never /privacy: on the website /privacy is the policy's own page (public/privacy.html), so a
+// reload or a shared link of this page brought the policy up instead (sweep Dec 15, round 2).
 export default function PrivacyCentre() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, blockedIds, mutedIds, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
