@@ -2,7 +2,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { useGrowAway, useGrowLabels } from '@/features/players/mapGrow';
@@ -1598,6 +1598,17 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
   // "I'm playing here" row under them about 50 more, so the card is no taller
   // with it: the middle scrolls a little sooner instead.)
   const middleMax = Math.max(160, Math.round(windowH * 0.6) - 190 - (extras ? 50 : 0));
+  // The three pills at the foot fit the card (Dec 15, fix 9): "Find someone to play", the court page's name for it, is
+  // long, so where Directions, it and Post with its word would run past the card's edge (a 375pt phone, big text), Post
+  // shows only its camera, and past even that the middle one's words shrink a little (a phone) rather than run off.
+  // Measured, not guessed: the row's room, and each pill's own width with its words.
+  const [fit, setFit] = useState({ row: 0, dir: 0, mid: 0, post: 0 });
+  const measure = (key: keyof typeof fit) => (e: LayoutChangeEvent) => {
+    const width = Math.ceil(e.nativeEvent.layout.width);
+    setFit((was) => (was[key] === width ? was : { ...was, [key]: width }));
+  };
+  const pillsNeed = fit.dir + (closed ? 0 : COURT_PILL_GAP + fit.mid) + (mapCourt ? COURT_PILL_GAP + fit.post : 0);
+  const postCamOnly = mapCourt && fit.row > 0 && fit.post > 0 && pillsNeed > fit.row - 2 * spacing.lg;
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1671,22 +1682,23 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
       </GHScrollView>
       {/* "I'm playing here" in one tap, right above Directions (Oct 29, owner: "There's not a I'm playing here button on the courts page"). */}
       {extras ? <PlayingHereRow courtId={court.id} access={access} name={court.name} /> : null}
-      <View style={styles.personActions}>
-        {/* Three pills, a little tighter than the player card's, so they fit a 320pt phone. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, styles.pillTight, pressed && styles.glassPressed]}>
+      <View style={[styles.personActions, styles.courtActions]} onLayout={measure('row')}>
+        {/* Three pills, a little tighter than the player card's, so they fit (see postCamOnly). */}
+        <Pressable onLayout={measure('dir')} accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, styles.pillCourt, pressed && styles.glassPressed]}>
           <BrandWash radius={buttonShape.smallRadius} curve />
           <Ionicons name="navigate-outline" size={16} color={colors.brandInk} />
           <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.primaryText}>Directions</Text>
         </Pressable>
+        {/* The court page's name for it (Dec 15, fix 9): "I'm playing here" above stays the main button. */}
         {closed ? null : (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillTight, pressed && styles.glassPressed]}>
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Play here</Text>
+          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
+            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Find someone to play</Text>
           </Pressable>
         )}
         {mapCourt ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Post a photo or clip from ${court.name}`} onPress={() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng })} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillTight, styles.pillIcon, pressed && styles.glassPressed]}>
+          <Pressable onLayout={postCamOnly ? undefined : measure('post')} accessibilityRole="button" accessibilityLabel={`Post a photo or clip from ${court.name}`} onPress={() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng })} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, styles.pillIcon, pressed && styles.glassPressed]}>
             <Ionicons name="videocam-outline" size={15} color={colors.text} />
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Post</Text>
+            {postCamOnly ? null : <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Post</Text>}
           </Pressable>
         ) : null}
       </View>
@@ -1694,6 +1706,9 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
     </GestureDetector>
   );
 }
+
+/** The space between the court card's three pills (its own row: courtActions). */
+const COURT_PILL_GAP = 6;
 
 /** A court's distance from a searched place, naming the place: "0.4 mi from Durham", or "central Durham" / "at Pullen Park" when it is right there. */
 function milesFromPlace(miles: number, place: FoundPlace): string {
@@ -2424,6 +2439,11 @@ const styleDefinitions = StyleSheet.create({
   secondary: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   pillTight: { paddingHorizontal: 12 },
+  // The court card's own row (Dec 15, fix 9): a touch tighter again, so "Find someone to play" fits a 393pt phone
+  // beside Directions and Post (COURT_PILL_GAP between them); pillGive lets the middle one's words shrink past that.
+  courtActions: { gap: COURT_PILL_GAP },
+  pillCourt: { paddingHorizontal: 10 },
+  pillGive: { flexShrink: 1 },
   pillIcon: { flexDirection: 'row', gap: 5 },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   // Open to hit, on a player's card: the map's green, never the brand (New York's is yellow).

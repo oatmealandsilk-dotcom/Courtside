@@ -474,8 +474,9 @@ function ManageSheet() {
       onSettled={() => { sizes.current.settled = true; checkOverflow(); }}
       closeSignal={closeSignal}
       onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
-      // A touch smaller than other sheets' titles, so the question stays on one line on a phone.
-      header={<SheetTitle title={mapWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} onClose={close} />}
+      // A touch smaller than other sheets' titles, so the question stays on one line on a phone. Under it, the promise
+      // that matters most, in one short line (Dec 15, fix 6).
+      header={<SheetTitle title={mapWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}
     >
       <ScrollView
         ref={scroll}
@@ -485,12 +486,8 @@ function ManageSheet() {
         onLayout={(e) => { sizes.current.view = e.nativeEvent.layout.height; checkOverflow(); }}
         onContentSizeChange={(_, h) => { const r = Math.ceil(h); sizes.current.content = r; if (r !== contentH) setContentH(r); checkOverflow(); }}
       >
-        {/* Plain words, no drawing and no icon bullets (Oct 27, owner: "make who can see you on the map look more aesthetic less ai"). */}
-        <View style={styles.facts}>
-          {facts().map((f) => (
-            <Text key={f} style={styles.factText}>{f}</Text>
-          ))}
-        </View>
+        {/* Short lines, every promise kept (Dec 15, fix 6): strangers never (under the title), friends only after you tap
+            Up to hit (the Friends answer), it ends by itself and Turn off hides you at once (under the answers). */}
         <TeenNotice />
         <View style={styles.choices} accessibilityRole="radiogroup">
           {CONSENT_CHOICES.map((c) => {
@@ -507,6 +504,7 @@ function ManageSheet() {
             );
           })}
         </View>
+        <Text style={styles.endsText}>{ENDS_BY_ITSELF}</Text>
       </ScrollView>
       {/* Settings → Privacy has no buttons under its choices (a tap saves): only the sheet's own foot. */}
       <View style={[styles.footer, styles.footerBare]} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== footH) setFootH(h); }}>
@@ -517,16 +515,10 @@ function ManageSheet() {
 }
 
 /**
- * What a yes means, said plainly before it is given (design A's words), in
- * Settings → Privacy, where it explains Up to hit: its tap and its 10pm.
+ * Up to hit's end, said once under the two answers in Settings → Privacy: at 10pm, or 2 hours after a tap from 8pm on
+ * (checkInEnds), and Turn off hides you at once.
  */
-function facts(): string[] {
-  return [
-    mapWords('You show on the map only when you tap Up to hit. Never on your own.', 'Friends see you only when you tap Up to hit. Never on your own.'),
-    mapWords('Only friends who follow each other with you see your pin. Strangers never see where you are.', 'Only friends who follow each other with you see you, in Open to hit. Strangers never see where you are.'),
-    'It ends by itself at 10pm (after 2 hours, late in the day). Tap Turn off to hide at once.',
-  ];
-}
+const ENDS_BY_ITSELF = 'It ends by itself at 10pm (after 2 hours if you tap from 8pm). Tap Turn off to hide at once.';
 
 /** The card's inner side margin: the faces, the words and both buttons share this one left edge. */
 const CARD_PAD = spacing.lg + spacing.xs;
@@ -587,8 +579,8 @@ const styleDefinitions = StyleSheet.create({
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
   // Settings → Privacy has no buttons under its choices (a tap saves): only the sheet's own foot.
   footerBare: { paddingTop: 0 },
-  facts: { gap: spacing.md },
-  factText: { ...typography.body, color: colors.text, flex: 1, lineHeight: 21 },
+  // The old paragraphs' own words size and ink, under the answers.
+  endsText: { ...typography.body, color: colors.text, lineHeight: 21 },
   choices: { gap: spacing.sm },
   choice: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent' },
   choiceOn: { borderColor: colors.text },

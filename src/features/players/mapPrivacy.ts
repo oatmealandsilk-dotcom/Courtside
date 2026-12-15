@@ -28,10 +28,11 @@ import { mapWords } from '@/features/players/mapPeople';
  * The two answers, in the screen's order. Friends: your pin, after you tap
  * Check in and until 10pm, to friends who follow each other with you. No
  * one: never on the map. ('nearby', an answer from before 189, reads as
- * Friends: the server treats it so.)
+ * Friends: the server treats it so.) The 10pm is said once, under the two
+ * (app/map-visibility, Dec 15, fix 6: short lines, every promise kept).
  */
 export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: string }[] = [
-  { value: 'mutuals', label: 'Friends · people you both follow', line: 'Only when you tap Up to hit, till 10pm.' },
+  { value: 'mutuals', label: 'Friends · people you both follow', line: mapWords('They see your pin on the map, only when you tap Up to hit.', 'They see you in Open to hit, only when you tap Up to hit.') },
   { value: 'none', label: 'No one', line: mapWords('You never show on the map.', 'No one sees when you’re up to hit.') },
 ];
 
