@@ -30,7 +30,8 @@ import { colors, font, pageIsDark, radius, spacing, typography, withAlpha } from
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { useSendToLook } from '@/features/inspo/sendto';
-import { SendToRow, useSendTo } from '@/features/inspo/SendToRow';
+import { SendToRow, useSendTo, type SentTo } from '@/features/inspo/SendToRow';
+import { goTo as openPlace } from '@/features/notifications/goTo';
 
 /**
  * Share a session to Instagram, the way Strava does: four pictures to swipe
@@ -252,8 +253,8 @@ export default function ShareSession() {
   // When Send last sent (the share buttons take its place at once).
   const sentAt = useRef(0);
   // Straight after posting, who it was last sent to, said under the title ("Posted. Sent to June ✓") instead of a note
-  // over the top of the page, which sat on Done (Dec 15 sweep loop, #2).
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  // over the top of the page, which sat on Done (Dec 15 sweep loop, #2). A tap on it opens the chat, as the note's did.
+  const [sentTo, setSentTo] = useState<SentTo | null>(null);
   // The buttons' own height, kept by Send when it takes their place, so the pictures never jump.
   const [actionsH, setActionsH] = useState(0);
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
@@ -462,7 +463,7 @@ export default function ShareSession() {
   // Sent from here: "Posted." and who got it, in green with a tick.
   const postedLine = !posted ? undefined
     : postGone ? 'Your post didn’t go up.'
-    : sentTo !== null ? <>Posted. <Text style={styles.sent}>{sentTo ? `Sent to ${sentTo}` : 'Sent'} ✓</Text></>
+    : sentTo ? <>Posted. <Text accessibilityRole="link" onPress={() => openPlace(sentTo.href())} style={styles.sent}>{sentTo.to ? `Sent to ${sentTo.to}` : 'Sent'} ✓</Text></>
     : upload === 'uploading' ? 'Posting… Add it to your story?'
     : 'Posted. Add it to your story?';
 
@@ -614,7 +615,7 @@ export default function ShareSession() {
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { const to = sendTo.send({ quiet: posted }); if (to !== null) { sentAt.current = Date.now(); if (posted) setSentTo(to); noteShared(); } }}
+                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) setSentTo(sent); noteShared(); } }}
                     full
                   />
                 </View>
