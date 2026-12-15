@@ -174,9 +174,11 @@ function FreshIn({ fresh, children }: { fresh: boolean; children: React.ReactNod
   return <View style={coming ? FRESH_IN_WEB : null}>{children}</View>;
 }
 
-export function CommentThread({ thread, big = false, open, onToggle, onReply, onPressBody, onRowLayout, isFresh, glide = false }: {
+export function CommentThread({ thread, big = false, plain = false, open, onToggle, onReply, onPressBody, onRowLayout, isFresh, glide = false }: {
   thread: Thread;
   big?: boolean;
+  /** The comments sheet's Instagram-style rows (features/inspo/comments; see CommentRow). */
+  plain?: boolean;
   /** The replies are showing. */
   open: boolean;
   /** "View N replies" / "Hide replies". */
@@ -211,6 +213,7 @@ export function CommentThread({ thread, big = false, open, onToggle, onReply, on
         <CommentRow
           comment={c}
           big={big}
+          plain={plain}
           reply={reply}
           onReply={replyHere ? () => replyHere(c) : undefined}
           onPressBody={onPressBody ? () => onPressBody(c) : undefined}
@@ -234,7 +237,7 @@ export function CommentThread({ thread, big = false, open, onToggle, onReply, on
       {row(thread.top, false)}
       {open ? thread.replies.map((c) => row(c, true)) : null}
       {count ? (
-        <Animated.View key={`${thread.top.id}:toggle`} entering={moves && drawn.current ? TOGGLE_IN_WEB : undefined} layout={moves ? ROW_GLIDE : undefined} exiting={moves ? ROW_OUT : undefined} style={[styles.toggleWrap, { marginLeft: replyIndent(big) }]}>
+        <Animated.View key={`${thread.top.id}:toggle`} entering={moves && drawn.current ? TOGGLE_IN_WEB : undefined} layout={moves ? ROW_GLIDE : undefined} exiting={moves ? ROW_OUT : undefined} style={[styles.toggleWrap, { marginLeft: replyIndent(big, plain) }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
@@ -244,7 +247,7 @@ export function CommentThread({ thread, big = false, open, onToggle, onReply, on
           style={styles.toggle}
         >
           <View style={styles.dash} />
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.toggleText, big && styles.toggleTextBig]}>{open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.toggleText, big && styles.toggleTextBig, plain && styles.toggleTextPlain]}>{open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}</Text>
         </Pressable>
         </Animated.View>
       ) : null}
@@ -268,6 +271,7 @@ const styleDefinitions = StyleSheet.create({
   dash: { width: 24, height: StyleSheet.hairlineWidth * 2, marginTop: 8, backgroundColor: colors.textFaint, opacity: 0.6 },
   toggleText: { ...typography.smallStrong, fontSize: 12, color: colors.textFaint },
   toggleTextBig: { fontSize: 13 },
+  toggleTextPlain: { fontSize: 14, color: colors.textMuted },
 });
 
 /**
