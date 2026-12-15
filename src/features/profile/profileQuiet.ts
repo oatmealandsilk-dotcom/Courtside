@@ -20,7 +20,7 @@ import { useApp } from '@/store/AppContext';
  * The demo website (no Supabase) shows it to everyone; there ?profilequiet=0|1 picks for comparison pictures.
  * Undo: PROFILE_QUIET = 'off', then an update.
  */
-export const PROFILE_QUIET: 'off' | 'on' = 'off';
+export const PROFILE_QUIET: 'off' | 'on' = 'on';
 export const PROFILE_QUIET_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-profilequiet';
