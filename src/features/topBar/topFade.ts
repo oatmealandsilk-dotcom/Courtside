@@ -24,7 +24,7 @@ import { TOP_BAR_SLIM } from './topBarLook';
  * one stands down.) Only on a phone-sized screen; a computer keeps today's top.
  */
 export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5';
-export const TOP_FADE: TopFadeVersion = 'off';
+export const TOP_FADE: TopFadeVersion = '5';
 export const TOP_FADE_FOR: 'admins' | 'everyone' = 'admins';
 
 const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5'];
