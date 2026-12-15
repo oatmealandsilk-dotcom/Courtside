@@ -122,7 +122,8 @@ export const LESS_AI_ROUND2: boolean = true;
  */
 export type ToastLook = 'now' | 'banner' | 'line';
 export const TOAST_LOOK: ToastLook = 'banner';
-export const TOAST_LOOK_FOR: 'up-to-hit' | 'all' = 'up-to-hit';
+// Dec 14 (owner, on the square notes: "The neuter notifications are better, but we also have to make sure the animation is good"): every note.
+export const TOAST_LOOK_FOR: 'up-to-hit' | 'all' = 'all';
 
 /**
  * SELF_AVATAR_COLOR (Nov 3, owner: "One color"). Your own picture with no

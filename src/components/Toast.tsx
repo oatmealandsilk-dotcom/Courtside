@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -54,10 +54,12 @@ const LANDS_MS = 500;
 const HOLD_OFF = 1000;
 /** If its height never comes, it comes in anyway after this long, from the usual distance. */
 const HOLD_MAX_MS = 250;
-/** The app's own icon (app.config.js, the store icon), as the iPhone shows it on a notification: look A ('banner'). */
-const APP_ICON = require('../../assets/icon-a.png');
 const IN = Easing.out(Easing.cubic);
 const OUT = Easing.in(Easing.cubic);
+/** After a flick it keeps the finger's speed and slows to a stop out of sight, never pausing to gather speed again. */
+const FLUNG = Easing.out(Easing.quad);
+/** One still showing when the next comes slides up out of sight this fast first: never swapped in place, never two at once. */
+const MAKE_WAY_MS = 180;
 
 /**
  * The note that appears at the top when something goes through — a post,
@@ -114,6 +116,17 @@ export function Toast() {
   // toast is waiting (its id), and the fallback that brings it in if its height never comes.
   const waiting = useRef<number | null>(null);
   const holdMax = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // How tall the one showing was laid out (0 until it says), and the next one, waiting for it to make way.
+  const tall = useRef(0);
+  const pending = useRef<ToastMessage | null>(null);
+  const lands = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearTimers = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (holdMax.current) { clearTimeout(holdMax.current); holdMax.current = null; }
+    if (lands.current) { clearTimeout(lands.current); lands.current = null; }
+  };
+  // Far enough up to be out of sight, clear of a message banner as it is now: its height once known.
+  const outOfSight = () => insets.top + below + (tall.current ? Math.max(OFF_MIN, Math.ceil(tall.current) + 24) : OFF_MIN);
   const arrive = () => {
     waiting.current = null;
     if (holdMax.current) { clearTimeout(holdMax.current); holdMax.current = null; }
@@ -123,11 +136,13 @@ export function Toast() {
   };
   // Its height, when laid out (again when it changes): the way out is as far as it is tall, never less than OFF_MIN.
   const measured = (height: number) => {
-    away.value = insets.top + below + Math.max(OFF_MIN, Math.ceil(height) + 24);
+    tall.current = height;
+    away.value = outOfSight();
     if (waiting.current !== null && waiting.current === toastRef.current?.id) arrive();
   };
   const hide = (how: ToastClosed = 'timeout') => {
     settle(how);
+    pending.current = null;
     if (timer.current) clearTimeout(timer.current);
     // Put away before it came in (still out of sight, waiting for its height): just gone.
     if (waiting.current !== null) {
@@ -137,22 +152,27 @@ export function Toast() {
       return;
     }
     const note = !!(toastRef.current?.look && toastRef.current.person);
-    y.value = withTiming(-away.value, { duration: note ? 240 : 220, easing: OUT });
-    shown.value = withTiming(0, { duration: note ? 240 : 220, easing: OUT }, (done) => { if (done) runOnJS(setToast)(null); });
+    // Clear of a message banner as it is now, which may have come down since it arrived.
+    away.value = outOfSight();
+    const flung = how === 'flick';
+    const ms = flung ? 220 : note ? 240 : 220;
+    y.value = withTiming(-away.value, { duration: ms, easing: flung ? FLUNG : OUT });
+    shown.value = withTiming(0, { duration: ms, easing: OUT }, (done) => { if (done) runOnJS(setToast)(null); });
   };
 
-  useEffect(() => {
-    if (!incoming) return;
-    // Still up when the next one comes: it may not have been seen.
-    if (live.current && live.current.id !== incoming.id) settle('replaced');
-    live.current = incoming;
-    shownAt.current = Date.now();
+  // The next one, once the one before has slid out of sight.
+  const makeWayDone = () => {
+    const next = pending.current;
+    pending.current = null;
+    if (next && live.current?.id === next.id) present(next);
+  };
+  const present = (incoming: ToastMessage) => {
+    clearTimers();
+    tall.current = 0;
     setToast(incoming);
     const note = !!(incoming.look && incoming.person);
     // From above the clock: far enough to start out of sight (and clear of a message banner it sits under).
     away.value = insets.top + OFF_MIN + below;
-    if (timer.current) clearTimeout(timer.current);
-    if (holdMax.current) { clearTimeout(holdMax.current); holdMax.current = null; }
     waiting.current = null;
     y.value = -away.value;
     shown.value = 0;
@@ -165,18 +185,37 @@ export function Toast() {
       y.value = withTiming(0, { duration: note ? 380 : 320, easing: IN });
       shown.value = withTiming(1, { duration: 260, easing: IN });
     }
-    const lands = setTimeout(() => setLanded(incoming.id), LANDS_MS);
+    lands.current = setTimeout(() => setLanded(incoming.id), LANDS_MS);
     const reader = screenReader.current;
     // VoiceOver doesn't read a toast that slides in, so one that says why
     // something was refused is spoken on an iPhone (TalkBack reads it by itself).
     if (incoming.long && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(incoming.body ? `${incoming.title}. ${incoming.body}` : incoming.title);
     timer.current = setTimeout(() => hide('timeout'), incoming.holdMs ?? (incoming.long ? (reader ? LONG_SCREEN_READER_MS : LONG_MS) : incoming.action ? (reader ? ACTION_SCREEN_READER_MS : ACTION_MS) : SHOW_MS));
-    return () => {
-      clearTimeout(lands);
-      if (timer.current) clearTimeout(timer.current);
-      if (holdMax.current) clearTimeout(holdMax.current);
-    };
+  };
+
+  useEffect(() => {
+    if (!incoming) return;
+    // Still up when the next one comes: it may not have been seen.
+    if (live.current && live.current.id !== incoming.id) settle('replaced');
+    live.current = incoming;
+    shownAt.current = Date.now();
+    // One on show (in, or on its way out) slides up out of sight first, then this one comes in: swapped
+    // in place it would cut from one to the other, the new one jumping in from where the old one stood.
+    if (toastRef.current && waiting.current === null) {
+      clearTimers();
+      setLanded(null);
+      pending.current = incoming;
+      away.value = outOfSight();
+      y.value = withTiming(-away.value, { duration: MAKE_WAY_MS, easing: OUT }, (done) => { if (done) runOnJS(makeWayDone)(); });
+      // Taken over from a lift-away already under way, whose end would otherwise clear it before this one comes.
+      shown.value = withTiming(0, { duration: MAKE_WAY_MS, easing: OUT });
+      return;
+    }
+    pending.current = null;
+    present(incoming);
   }, [incoming]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => clearTimers(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Taken back by whoever put it up, if it is still the one showing.
   const hideRef = useRef(hide);
@@ -299,9 +338,10 @@ type LookProps = { toast: ToastMessage; open: () => void; hide: (how?: ToastClos
 
 /**
  * Look A ('banner'): drawn as the iPhone draws a notification. A wide rounded
- * rectangle, not a capsule; the app's own icon where the phone puts it, a
- * small filled rounded square, the same on every court (a session's own mark
- * in its disc, if it has one); the title in semibold and the words under it
+ * rectangle, not a capsule; the note's own mark in a soft brand-tinted disc
+ * where the phone puts the app's icon (Dec 14, the picture he said yes to:
+ * a link for "Link copied", a bookmark for "Saved"; a session's own mark in
+ * its brand disc, if it has one); the title in semibold and the words under it
  * in regular, on as many lines as they need, never cut (it slides from as far
  * up as it is tall). The page's own solid surface with a hairline edge and a
  * small neutral shadow: no glass, no glow.
@@ -319,8 +359,10 @@ function Banner({ toast, open, hide, onHeight }: LookProps) {
           style={[styles.bannerInfo, toast.action && styles.infoBeforeAction]}
         >
           {toast.glyph ? <Disc glyph={toast.glyph} token={toast.id} /> : (
-            <View style={styles.appIcon}>
-              <Image source={APP_ICON} style={styles.appIconArt} accessibilityIgnoresInvertColors />
+            <View style={styles.mark}>
+              {toast.icon === 'hit'
+                ? <HitGlyph size={15} color={colors.brand} />
+                : <Ionicons name={inDisc(toast.icon ?? 'checkmark')} size={15} color={colors.brand} />}
             </View>
           )}
           <View style={styles.bannerWords}>
@@ -332,6 +374,12 @@ function Banner({ toast, open, hide, onHeight }: LookProps) {
       </View>
     </View>
   );
+}
+
+/** In a round disc, a glyph drawn in its own circle ("checkmark-circle-outline") loses that circle: never a ring in a ring. */
+function inDisc(icon: string): keyof typeof Ionicons.glyphMap {
+  const bare = icon.replace(/-circle(-outline)?$/, '$1');
+  return (bare in Ionicons.glyphMap ? bare : icon) as keyof typeof Ionicons.glyphMap;
 }
 
 /**
@@ -588,9 +636,8 @@ const styleDefinitions = StyleSheet.create({
   bannerShadow: { alignSelf: 'stretch', marginHorizontal: -spacing.sm, maxWidth: 440, borderRadius: 16, ...buttonShape.curve, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   banner: { flexDirection: 'row', alignItems: 'center', minHeight: 56, borderRadius: 16, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   bannerInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingLeft: 14, paddingRight: 16 },
-  // The app icon's tile: filled, its corner the phone's own for an icon this size (about 22% of it).
-  appIcon: { width: 28, height: 28, borderRadius: 6.5, ...buttonShape.curve, overflow: 'hidden' },
-  appIconArt: { width: 28, height: 28 },
+  // The note's mark, in a soft brand-tinted disc the size of the phone's own app icon on a notification.
+  mark: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   bannerWords: { flex: 1 },
   bannerTitle: { ...typography.bodyStrong, lineHeight: 20, color: colors.text },
   bannerBody: { ...typography.body, lineHeight: 20, color: colors.text },
