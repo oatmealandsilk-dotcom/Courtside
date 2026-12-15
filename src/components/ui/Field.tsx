@@ -72,6 +72,12 @@ interface Props {
   autoComplete?: React.ComponentProps<typeof TextInput>['autoComplete'];
   /** The most characters the box takes (what the database keeps, so nothing longer looks saved and is lost). */
   maxLength?: number;
+  /**
+   * A button drawn inside the box at its right end, on its last line as it grows (the comments box's photo
+   * button and send, features/inspo/comments). The words keep clear of it by `insideRightWidth` points.
+   */
+  insideRight?: React.ReactNode;
+  insideRightWidth?: number;
 }
 
 /**
@@ -111,6 +117,8 @@ export function Field({
   row = false,
   autoComplete,
   maxLength,
+  insideRight,
+  insideRightWidth = 44,
 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   const submits = Boolean(onSubmitEditing) && (submitOnEnter || !multiline);
@@ -207,8 +215,10 @@ export function Field({
           bare && styles.bare,
           bare && strong && styles.strong,
           row && styles.row,
+          insideRight ? { paddingRight: insideRightWidth } : null,
         ]}
       />
+      {insideRight ? <View style={styles.insideRight} pointerEvents="box-none">{insideRight}</View> : null}
       </View>
       {mention && candidates.length ? <MentionSuggestions candidates={candidates} onPick={pick} maxHeight={listHeight} /> : null}
       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>{hint}</Text> : null}
@@ -243,5 +253,6 @@ const styleDefinitions = StyleSheet.create({
   softArea: { ...lift, borderWidth: 0, borderRadius: inputCorner(20), paddingVertical: 14, fontSize: 16, lineHeight: 22 },
   edged: { borderWidth: 1, borderColor: colors.border },
   well: { backgroundColor: colors.surfaceAlt, borderColor: 'transparent', borderRadius: inputCorner(14) },
+  insideRight: { position: 'absolute', right: 0, bottom: 0 },
   compact: { minHeight: 44, maxHeight: 120, borderRadius: inputCorner(22), paddingTop: 11, paddingBottom: 11, paddingHorizontal: 16, fontSize: 16, lineHeight: 22 },
 });

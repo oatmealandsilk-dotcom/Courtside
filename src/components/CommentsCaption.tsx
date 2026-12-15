@@ -31,7 +31,15 @@ import { OfficialCheck } from '@/components/OfficialCheck';
  * to exactly this, as Instagram's caption tap does. It scrolls away with the
  * list; the count in the header leaves it out.
  */
-export function CommentsCaption({ kind, id }: { kind: 'post' | 'hit'; id: string }) {
+export function CommentsCaption({ kind, id, plain = false }: {
+  kind: 'post' | 'hit';
+  id: string;
+  /**
+   * Instagram's caption row (features/inspo/comments): face, the name with "5h · Alder Park" beside it, the
+   * words under, and a thin line from the words' edge across; no streak flame, level or new-here pills, no Follow.
+   */
+  plain?: boolean;
+}) {
   const styles = useThemedStyles(styleDefinitions);
   const { posts, stories, users, currentUserId, followingIds, blockedIds, actions } = useApp();
   const post = kind === 'post' ? posts.find((p) => p.id === id) : undefined;
@@ -68,7 +76,7 @@ export function CommentsCaption({ kind, id }: { kind: 'post' | 'hit'; id: string
     if (post.editedAt) parts.push('Edited');
     if (post.court) {
       const court = post.court;
-      parts.push(<Text maxFontSizeMultiplier={TextScale.CARD} key="court" accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} suppressHighlighting onPress={() => openCourt(court)} style={styles.link}>{court.name}</Text>);
+      parts.push(<Text maxFontSizeMultiplier={TextScale.CARD} key="court" accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} suppressHighlighting onPress={() => openCourt(court)} style={plain ? styles.linkPlain : styles.link}>{court.name}</Text>);
     } else if (post.location) parts.push(post.location);
     if (withWho) {
       parts.push(
@@ -78,11 +86,37 @@ export function CommentsCaption({ kind, id }: { kind: 'post' | 'hit'; id: string
           accessibilityLabel={`With ${tagged.map((u) => u.name).join(', ')}`}
           suppressHighlighting
           onPress={() => { if (tagged.length === 1) router.push(`/user/${tagged[0].id}`); else router.push({ pathname: '/likes', params: { id: post.id, set: 'tagged' } }); }}
-        >with <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.withNames}>{withWho}</Text></Text>,
+        >with <Text maxFontSizeMultiplier={TextScale.CARD} style={plain ? styles.linkPlain : styles.withNames}>{withWho}</Text></Text>,
       );
     }
   } else if (story) {
     parts.push(`Instant · ${timeLeft(story.expiresAt)}`);
+  }
+
+  const metaLine = parts.map((part, i) => <React.Fragment key={i}>{i ? ' · ' : ''}{part}</React.Fragment>);
+  if (plain) {
+    return (
+      <View>
+        <View style={styles.row}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`Open ${author.name}'s profile`} onPress={openProfile}>
+            <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={PLAIN_FACE} ring={author.isCoach} />
+          </Pressable>
+          <View style={styles.columnPlain}>
+            {/* The name, then when and where on the same line while there is room (they wrap under it on a narrow phone). */}
+            <View style={styles.whoPlain}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.namePlain} numberOfLines={1} onPress={openProfile} accessibilityRole="link" suppressHighlighting>{author.name}</Text>
+              <OfficialCheck userId={author.id} size={13} />
+              {/* Admins only: pushed to the bottom of feeds (migration 152). Nothing at all for anyone else. */}
+              {post ? <PushedDownTag post={post} /> : null}
+              {metaLine.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.metaPlain}>{metaLine}</Text> : null}
+            </View>
+            {words ? <RichText style={styles.wordsPlain} hashtagStyle={styles.tag} mentionStyle={styles.tag}>{words}</RichText> : null}
+          </View>
+        </View>
+        {/* The caption ends and the conversation starts: a thin line from the words' edge to the sheet's. */}
+        <View style={styles.rulePlain} />
+      </View>
+    );
   }
 
   return (
@@ -116,7 +150,7 @@ export function CommentsCaption({ kind, id }: { kind: 'post' | 'hit'; id: string
           </View>
           {words ? <RichText style={styles.words} hashtagStyle={styles.tag} mentionStyle={styles.tag}>{words}</RichText> : null}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
-            {parts.map((part, i) => <React.Fragment key={i}>{i ? ' · ' : ''}{part}</React.Fragment>)}
+            {metaLine}
           </Text>
         </View>
       </View>
@@ -125,6 +159,9 @@ export function CommentsCaption({ kind, id }: { kind: 'post' | 'hit'; id: string
     </View>
   );
 }
+
+/** The plain caption's face: the same 36 points as the comments under it (CommentRow plain). */
+const PLAIN_FACE = 36;
 
 const styleDefinitions = StyleSheet.create({
   // The same shape as a comment's row on this sheet (CommentRow big): the picture, 12, the words.
@@ -139,4 +176,12 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   link: { ...typography.smallStrong, color: colors.brand },
   withNames: { ...typography.smallStrong, color: colors.textMuted },
+  // Plain (features/inspo/comments): Instagram's caption row.
+  columnPlain: { flex: 1, minWidth: 0, gap: 2 },
+  whoPlain: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
+  namePlain: { ...typography.bodyStrong, fontSize: 15, color: colors.text, flexShrink: 1 },
+  metaPlain: { ...typography.body, fontSize: 14, color: colors.textMuted, flexShrink: 1 },
+  linkPlain: { color: colors.textMuted },
+  wordsPlain: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
+  rulePlain: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: spacing.lg, marginLeft: PLAIN_FACE + spacing.md, marginRight: -spacing.lg },
 });
