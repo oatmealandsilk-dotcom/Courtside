@@ -127,8 +127,8 @@ export function onWithdraw(fn: (id: number) => void): () => void {
  * by accident (a mute, an unfollow, an unsave). `undo` puts it back; the
  * caller decides whether there is still anything to put back by then.
  */
-export function showUndo(title: string, undo: () => void, extra?: { body?: string; icon?: string }) {
-  show({ title, ...extra, action: { label: 'Undo', onPress: undo } });
+export function showUndo(title: string, undo: () => void, extra?: { body?: string; icon?: string }): number {
+  return show({ title, ...extra, action: { label: 'Undo', onPress: undo } });
 }
 
 export function useToast(): ToastMessage | null {

@@ -63,7 +63,9 @@ export function slidePagesTo(fromPathname: string, to: PageStop): void {
   // a browser it used to be asked only once the slide had landed, so the tab
   // changed section in plain view as the picture sliding in let go of it.
   if (otherTab && to.section) requestSection(to.pathname, to.section);
-  if (a >= 0) {
+  // A section surface slides one pane at a time: a jump past the next section (Activities to Discussions) is asked for
+  // instead, or it stopped one short, on the section between.
+  if (a >= 0 && (otherTab || Math.abs(b - a) === 1)) {
     const channel = otherTab ? TABS_SLIDE : to.pathname;
     if (surfaces.get(channel)?.({ direction: b > a ? 1 : -1, to })) return;
   }

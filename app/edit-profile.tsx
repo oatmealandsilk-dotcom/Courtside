@@ -179,7 +179,7 @@ export default function EditProfile() {
               <View style={styles.row}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Name</Text>
                 <View style={styles.rowBox}>
-                  <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" />
+                  <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
                 </View>
               </View>
               <View style={styles.hairline} />
@@ -193,7 +193,7 @@ export default function EditProfile() {
               <View style={[styles.row, styles.bioRow]}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowLabel, styles.bioLabel]}>Bio</Text>
                 <View style={styles.rowBox}>
-                  <Field bare multiline minHeight={92} accessibilityLabel="Bio" placeholder="A line about your tennis" value={bio} onChangeText={setBio} />
+                  <Field bare multiline minHeight={92} accessibilityLabel="Bio" placeholder="A line about your tennis" value={bio} onChangeText={setBio} maxLength={300} />
                 </View>
               </View>
               <View style={styles.hairline} />

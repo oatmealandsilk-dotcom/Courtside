@@ -601,7 +601,7 @@ function OnboardingSteps() {
           <View style={styles.v2FieldRow}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2FieldLabel}>Name</Text>
             <View style={styles.v2FieldBox}>
-              <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" />
+              <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
             </View>
           </View>
           <View style={styles.v2Hairline} />
@@ -768,7 +768,7 @@ function OnboardingSteps() {
           {!v2 && step === 0 ? (
             <>
               {ratingOnly ? null : <>
-              <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+              <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
               {/* The box carries its own "Location" label; a second heading over it said the same thing twice. */}
               <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
               {currentUser?.ageGroup === 'teen' ? (

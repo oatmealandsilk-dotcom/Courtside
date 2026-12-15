@@ -644,7 +644,8 @@ export default function CommentsSheet() {
           {listEl}
           <View
             ref={composer}
-            style={styles.composer}
+            // A post that is gone (deleted, or a link to nothing): no box to type into, as there is no Send.
+            style={[styles.composer, !exists && looked && { display: 'none' }]}
             onLayout={(e) => {
               const h = e.nativeEvent.layout.height;
               composerH.current = h;

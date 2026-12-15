@@ -851,6 +851,12 @@ export default function Thread() {
     setReplyTo(null);
     // Stay in the box so the next message can be typed straight away.
     composer.current?.focus();
+    // In a browser the tap on Send then hands focus to the button as it lets go, which closed the keyboard: back to the box.
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const back = (e: FocusEvent) => { if ((e.target as HTMLElement | null)?.closest?.('[role="button"],button')) composer.current?.focus(); };
+      document.addEventListener('focusin', back);
+      setTimeout(() => document.removeEventListener('focusin', back), 800);
+    }
     // Your own message always shows: from further up, the list glides down to it.
     toNewest(awayRef.current);
   };

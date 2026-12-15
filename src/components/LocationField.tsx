@@ -130,6 +130,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
               onBlur={() => setTimeout(() => { setFocused(false); onSettle?.(); }, 150)}
               autoCapitalize="words"
               autoCorrect={false}
+              maxLength={80}
             />
           </View>
         </View>
@@ -174,6 +175,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
           onBlur={() => setTimeout(() => setFocused(false), 150)}
           autoCapitalize="words"
           autoCorrect={false}
+          maxLength={80}
           flush={open}
         />
         </View>

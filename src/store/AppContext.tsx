@@ -4239,9 +4239,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * somewhere else in the meantime. Fired from inside each action, so every
    * screen that calls it gets the toast without doing anything.
    */
+  // The "Removed from saved" note up for each post or thread (by its save key), so saving it again takes the note away.
+  const removedNotes = useRef(new Map<string, number>());
   const offerUndo = (title: string, stillAsLeft: () => boolean, undo: () => void, extra?: { body?: string; icon?: string }) => {
     const me = stateRef.current.currentUserId;
-    toast.showUndo(title, () => { if (stateRef.current.currentUserId === me && stillAsLeft()) undo(); }, extra);
+    return toast.showUndo(title, () => { if (stateRef.current.currentUserId === me && stillAsLeft()) undo(); }, extra);
   };
   /** " @sam", for a toast's title; nothing if their account is not loaded. */
   const atHandle = (userId: ID) => {
@@ -8051,8 +8053,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       }
       // Saving says so with the filled bookmark; taking one off can be a slip.
+      // Saved again: its "Removed from saved · Undo" note, if still up, has nothing left to say.
+      const removedNote = removedNotes.current.get(key);
+      if (saving && removedNote !== undefined) { removedNotes.current.delete(key); toast.withdraw(removedNote); }
       if (!saving && !quiet) {
-        offerUndo('Removed from saved', () => !stateRef.current.saved.postIds.includes(postId), () => toggleSavePost(postId, true), { icon: 'bookmark-outline' });
+        removedNotes.current.set(key, offerUndo('Removed from saved', () => !stateRef.current.saved.postIds.includes(postId), () => toggleSavePost(postId, true), { icon: 'bookmark-outline' }));
       }
     }
     setState((prev) => {
@@ -8087,8 +8092,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saving = !intended(key, stateRef.current.saved.questionIds.includes(questionId));
     asked.current.set(key, { on: saving, at: Date.now() });
     saving ? haptics.tap() : haptics.untap();
+    const removedNote = removedNotes.current.get(key);
+    if (saving && removedNote !== undefined) { removedNotes.current.delete(key); toast.withdraw(removedNote); }
     if (!saving && !quiet) {
-      offerUndo('Removed from saved', () => !stateRef.current.saved.questionIds.includes(questionId), () => toggleSaveQuestion(questionId, true), { icon: 'bookmark-outline' });
+      removedNotes.current.set(key, offerUndo('Removed from saved', () => !stateRef.current.saved.questionIds.includes(questionId), () => toggleSaveQuestion(questionId, true), { icon: 'bookmark-outline' }));
     }
     setState((prev) => {
       const me = prev.currentUserId;
@@ -11713,7 +11720,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       bookCoach: (() => { ask('book a coach'); return later({ outcome: 'cancelled' as const }); }),
       addCoachReview: gate('review coaches', undefined), toggleReplyHelpful: gate('vote', undefined),
       replyToCoachQuestion: (() => { ask('reply'); return later(undefined); }),
-      submitTip: (() => { ask('share a tip'); return later(undefined); }),
+      submitTip: (() => { ask('share a tip'); return Promise.reject(new Error('Make a free account to share a tip.')); }),
       // Report: signing in, or (for someone who won't) an email to support naming only what it was about.
       reportUser: ((_who: ID | null | undefined, target: string) => { ask('report this', target); return later(false); }),
       reportChat: (() => { ask('report this'); return later(false); }),
