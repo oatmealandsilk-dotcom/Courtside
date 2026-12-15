@@ -9,8 +9,9 @@ import { Chip, EmptyState } from '@/components/ui';
 import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
 import { QuestionListSkeleton } from '@/components/Skeleton';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
-import type { QuestionTopic } from '@/data/types';
+import type { Question, QuestionTopic } from '@/data/types';
 import { topicChannel } from '@/features/navigation/discussionsTab';
+import { topReplies, topReplyFor, useTopReplyLook } from '@/features/inspo/topreply';
 import { askedSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import * as haptics from '@/lib/haptics';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -58,7 +59,17 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
 export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, preview, shown, offsetY }: { tab: '/discuss' | '/'; preview: boolean; shown: boolean; offsetY: SharedValue<number> }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { questions, users, currentUserId, blockedIds, mutedIds, saved, actions, isGuest, guestLoaded, pinnedQuestion, remoteLoaded } = useApp();
+  const { questions, answers, users, currentUserId, blockedIds, blockedMeIds, mutedIds, saved, actions, isGuest, guestLoaded, pinnedQuestion, remoteLoaded } = useApp();
+  // Round 2 #10 (switch off): each thread's most-voted reply under its title. Worked out once per change, not per card.
+  const topReplyLook = useTopReplyLook();
+  const best = useMemo(
+    () => (topReplyLook ? topReplies(answers, currentUserId, new Set([...blockedIds, ...blockedMeIds, ...mutedIds])) : undefined),
+    [topReplyLook, answers, currentUserId, blockedIds, blockedMeIds, mutedIds],
+  );
+  const replyOf = (q: Question) => {
+    const a = best ? topReplyFor(q, best) : undefined;
+    return a ? { topReply: a, topReplyBy: users.find((u) => u.id === a.authorId) } : null;
+  };
   const channel = topicChannel(tab);
   // A topic asked for before this tab was built is kept for it, the same as the section.
   const [topic, setTopic] = useState<QuestionTopic | 'all'>(() => asTopic(preview ? undefined : askedSection(channel)));
@@ -293,6 +304,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
                 onToggleSave={() => actions.toggleSaveQuestion(pinned.id)}
                 onShare={() => router.push(`/share?kind=question&id=${pinned.id}`)}
                 onPress={() => router.push(`/question/${pinned.id}`)}
+                {...replyOf(pinned)}
               />
             </View>
           ) : null}
@@ -306,6 +318,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
               onToggleSave={() => actions.toggleSaveQuestion(q.id)}
               onShare={() => router.push(`/share?kind=question&id=${q.id}`)}
               onPress={() => router.push(`/question/${q.id}`)}
+              {...replyOf(q)}
             />
           ))}
           {/* The count sits once, above the list; the end of the list is just its end. */}

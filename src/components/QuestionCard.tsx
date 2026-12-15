@@ -13,7 +13,8 @@ import { useActions, useMyId } from '@/store/AppContext';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar, Card, Chip } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
-import type { Question, QuestionTopic, User } from '@/data/types';
+import type { Answer, Question, QuestionTopic, User } from '@/data/types';
+import { TopReply } from '@/features/inspo/TopReplyLine';
 import { Tappable } from '@/components/Tappable';
 import { openTopic } from '@/features/community/openTopic';
 import { colors, spacing, typography, radius } from '@/theme';
@@ -64,6 +65,9 @@ interface Props {
   saved?: boolean;
   onToggleSave?: () => void;
   onShare?: () => void;
+  /** Round 2 #10 (switch TOPREPLY_LOOK, off): the thread's most-voted reply, shown under the title, and who wrote it. */
+  topReply?: Answer;
+  topReplyBy?: User;
 }
 
 function QuestionCardInner({
@@ -76,6 +80,8 @@ function QuestionCardInner({
   onShare,
   showBody = false,
   brandCorner = false,
+  topReply,
+  topReplyBy,
 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   const meta = topicMeta(question.topic);
@@ -125,6 +131,7 @@ function QuestionCardInner({
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
       {showBody && !!question.body && <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.preview}>{question.body}</RichText>}
       {question.poll ? <PollView question={question} compact /> : null}
+      {topReply ? <TopReply answer={topReply} writer={topReplyBy} /> : null}
       {LESS_AI_DISCUSS ? null : <View style={styles.metaRow}>
         {/* The topic is a tag ringed in its own colour: a tap shows every thread under it.
             Its words are the page's quiet ink: the topic colours alone fell short of 4.5:1 on several courts. */}
