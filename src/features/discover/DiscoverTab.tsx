@@ -18,7 +18,7 @@ import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { PillGlass, ROUND, TopRoundIcon, clamp01, ease, useSlimRow } from '@/features/topBar/TopBar';
-import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
@@ -267,7 +267,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // The slim top (topBarLook 'slim', on a phone): the row is drawn in the top (SlimSectionsOver), from each word's
   // measured width; the sheet that keeps the open top readable follows a swipe between a section at its top and one
   // further down (each section's own place, along the line's way).
-  const slimTop = TOP_BAR_SLIM && isPhone;
+  const topBarSlim = useTopBarSlim();
+  const slimTop = topBarSlim && isPhone;
   const [wordWidths, setWordWidths] = useState<Record<string, number>>({});
   const [wordH, setWordH] = useState(20);
   const widths = sections.map((v) => wordWidths[v] ?? 0);
@@ -326,7 +327,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
       // (The website's Feed keeps its own name, the one its side menu and bar give it.)
       title={WEB_DISCOVER ? 'Feed' : 'Discover'}
-      slimTop={TOP_BAR_SLIM}
+      slimTop={topBarSlim}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
       topCover={slimTop ? slimCover : undefined}

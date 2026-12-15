@@ -10,7 +10,7 @@ import { Tappable } from '@/components/Tappable';
 import { Glass, liquidGlass } from '@/components/ui/Glass';
 import { useResponsive } from '@/lib/useResponsive';
 import { colors, withAlpha } from '@/theme';
-import { TOP_BAR_SLIM } from './topBarLook';
+import { useTopBarSlim } from './topBarLook';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 
 /*
@@ -34,7 +34,8 @@ export const ROUND_GAP = 8;
 /** Whether a tab's top is the slim one here (topBarLook 'slim', on a phone): its buttons are then round glass ones. */
 export function useSlimTopOn(): boolean {
   const { isPhone } = useResponsive();
-  return TOP_BAR_SLIM && isPhone;
+  const slim = useTopBarSlim();
+  return slim && isPhone;
 }
 
 /** Smooth step, 0 to 1. */

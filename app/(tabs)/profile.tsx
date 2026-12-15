@@ -32,7 +32,7 @@ import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
-import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { CardWash, boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
@@ -112,7 +112,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const tourOpen = useTourOpen();
  const { isPhone } = useResponsive();
  // The slim top (topBarLook 'slim', on a phone): the bell, the chats and the menu as round glass buttons.
- const slimTop = TOP_BAR_SLIM && isPhone;
+ const topBarSlim = useTopBarSlim();
+ const slimTop = topBarSlim && isPhone;
  const inboxTipEligible = isPhone && !tourOpen && previewSection === undefined && forNewPlayer(user?.joinedAt);
  // The section lives here, not in the address (see discuss.tsx for why).
  const [localTab, setLocalTab] = useState<'Posts' | 'Clips' | 'Activity' | 'Tagged'>('Posts');
@@ -216,11 +217,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
-   return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
  }
  if (!user) {
    const remembered = savedAccounts.find((a) => a.id === currentUserId);
-   return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
  }
  const profile = user.profile;
  const share = () => router.push(`/share?kind=profile&id=${user.id}`);
@@ -303,7 +304,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
   // the tab row's (Profile to Coaching). Only the grid below the line changes.
   return body;
  };
- return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={slimTop ? <>
+ return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={slimTop ? <>
    <NotificationButton round />
    <InboxButton variant="round" />
    <ProfileMenu groupsAsking={groupsAsking} groupCount={feedGroups.length} invites={feedGroupInvites.length} round />

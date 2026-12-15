@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { InboxButton, NotificationButton } from '@/components/InboxButton';
 import { TopRoundIcon, useSlimTopOn } from '@/features/topBar/TopBar';
-import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { SwipePressable } from '@/components/SwipePressable';
 import { Screen } from '@/components/ui';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
@@ -36,6 +36,7 @@ export function CoachingTab() {
   useTheme();
   const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
+  const topBarSlim = useTopBarSlim();
   const notHere = useNotHere();
   const { shown: questions, more } = useTabQuestions();
 
@@ -73,7 +74,7 @@ export function CoachingTab() {
       memoryKey="coaches"
       title="Coaching"
       wash
-      slimTop={TOP_BAR_SLIM}
+      slimTop={topBarSlim}
       slimRowHold={!isGuest}
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
       right={isGuest ? <GuestSignIn /> : slimTop ? (

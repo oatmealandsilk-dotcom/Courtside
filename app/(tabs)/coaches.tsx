@@ -16,7 +16,7 @@ import { Avatar, Button, Screen } from '@/components/ui';
 import { LiveDot } from '@/components/LiveDot';
 import { InboxButton, NotificationButton } from '@/components/InboxButton';
 import { TopRoundIcon, useSlimTopOn } from '@/features/topBar/TopBar';
-import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { money, relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -42,6 +42,7 @@ function Coaching() {
   useSimTrace('Coaching');
   const styles = useThemedStyles(styleDefinitions);
   const { coaches, users, coachingRequests, coachQuestions, currentUserId, currentUser, actions, isGuest } = useApp();
+  const topBarSlim = useTopBarSlim();
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
   // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
@@ -76,7 +77,7 @@ function Coaching() {
   const shown = coaches.filter((c) => c.listed !== false);
 
   return (
-    <Screen memoryKey="coaches" title="Coaching" wash slimTop={TOP_BAR_SLIM} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
+    <Screen memoryKey="coaches" title="Coaching" wash slimTop={topBarSlim} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
           <NotificationButton round />
           <InboxButton variant="round" coaching />
           <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />

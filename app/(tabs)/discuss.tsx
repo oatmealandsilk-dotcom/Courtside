@@ -22,7 +22,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { InboxButton, NotificationButton } from '@/components/InboxButton';
 import { TopRoundIcon } from '@/features/topBar/TopBar';
-import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 
 import { LevelPill } from '@/components/LevelPill';
 import { NearbyMap } from '@/components/NearbyMap';
@@ -178,6 +178,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
   const { questions, users, currentUserId, currentUser, blockedIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
+  const topBarSlim = useTopBarSlim();
   // The section lives here, not in the address: listening to the address made
   // this whole tab re-render on every route change anywhere in the app.
   // Other pages ask for a section through requestSection before navigating;
@@ -1110,11 +1111,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   return (
     <Reanimated.View style={[styles.growHost, growStyle]}>
     <View ref={growRef} collapsable={false} style={styles.growHost}>
-    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={TOP_BAR_SLIM} slimRowHold={!isGuest}
+    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} slimRowHold={!isGuest}
       title="Community"
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
-      right={isGuest ? <GuestSignIn /> : TOP_BAR_SLIM && isPhone ? <>
+      right={isGuest ? <GuestSignIn /> : topBarSlim && isPhone ? <>
         {/* The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons. */}
         <NotificationButton round />
         <InboxButton variant="round" />
