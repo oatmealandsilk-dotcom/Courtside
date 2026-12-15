@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
+import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Screen } from '@/components/ui';
@@ -58,6 +59,8 @@ function courtsOnPhone(at: LatLng | null): Court[] {
  * beat later, below, so nothing you are about to tap moves.
  */
 export default function PickLocation() {
+  // A finger's drag on the list puts the keyboard away (in a browser, not the list's own jump back to the top as you type).
+  const dragDismiss = useDragDismiss();
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, locationEnabled, detectedLocation, lastSeen } = useApp();
   const picker = useRef(takePlacePicker());
@@ -289,7 +292,7 @@ export default function PickLocation() {
           </Pressable>
         ) : null}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.list} style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" {...dragDismiss} contentContainerStyle={styles.list} style={{ flex: 1 }}>
         {!typed ? (
           <>
             {showHere ? (

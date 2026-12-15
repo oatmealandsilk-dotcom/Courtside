@@ -44,7 +44,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
   onFollowed?: (userId: string) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { followingIds, currentUserId, actions } = useApp();
+  const { followingIds, followRequests, currentUserId, actions } = useApp();
   const following = followingIds.includes(user.id);
   const streak = shownStreak(user, currentUserId);
   // The reason only, never their town: a search row says nothing about where
@@ -52,8 +52,23 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
   const why = reason ?? '';
   const bold = (parts: { s: string; on: boolean }[]) => parts.map((p, i) => (p.on ? <Text key={i} style={styles.handleMatch}>{p.s}</Text> : p.s));
   const label = `${user.name}${streakWords(streak)}, @${user.handle}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`;
+  const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
+  const toggle = () => {
+    if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }
+    onFollowed?.(user.id);
+    actions.toggleFollow(user.id);
+  };
+  // The row is one link to VoiceOver on iPhone, which never reaches Follow inside it: the row offers it as an action.
+  const followAction = follow ? [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${user.name}` }] : undefined;
   return (
-    <SwipePressable accessibilityRole="link" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+    <SwipePressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      accessibilityActions={followAction}
+      onAccessibilityAction={follow ? (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); } : undefined}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
       <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} />
       <View style={[styles.body, !first && styles.rule]}>
         <View style={styles.words}>
@@ -82,11 +97,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
             following={following}
             userId={user.id}
             name={user.name}
-            onPress={() => {
-              if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }
-              onFollowed?.(user.id);
-              actions.toggleFollow(user.id);
-            }}
+            onPress={toggle}
           />
         ) : null}
       </View>

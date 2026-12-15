@@ -13,6 +13,7 @@ import type { Post } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { spokenKind } from '@/features/posts/postWord';
 
 /**
  * One post as a grid tile, the way a profile shows them: its cover picture
@@ -44,7 +45,7 @@ export function PostTile({ post, width, height, onPress, label, words }: {
   return (
     <SwipePressable
       accessibilityRole="link"
-      accessibilityLabel={label ?? `Open ${post.kind}: ${post.body}`}
+      accessibilityLabel={label ?? `Open ${spokenKind(post)}: ${post.body}`}
       onPress={onPress}
       style={({ pressed }) => [styles.tile, { width, height }, pressed && styles.pressed]}
     >

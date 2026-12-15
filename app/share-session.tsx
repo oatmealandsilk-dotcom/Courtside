@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -73,6 +73,8 @@ import { SendToRow, useSendTo } from '@/features/inspo/SendToRow';
 const SHADOW_ROOM = 16;
 /** Space between the designs as they sit side by side. */
 const CARD_GAP = 14;
+/** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
+const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the colour dots, Add score and the buttons. */
 const CHROME_H = 424;
 /** Straight after posting, the quiet line under the title and its gap: the pictures give up that much. */
@@ -87,6 +89,8 @@ const POSTED_LINE = 20;
 const SENDTO_ROOM = 16;
 const SENDTO_WITH_SCORE = 48;
 const SENDTO_WORDS_H = 36;
+/** With the Send to row, the smallest the pictures get on a short window (9:16, as ever). */
+const SENDTO_CARD_MIN = 100;
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
 
@@ -245,12 +249,14 @@ export default function ShareSession() {
   const sendTo = useSendTo(story, sendToLook && !postGone);
   const sendToRow = sendTo.available;
   const sendPicked = sendToRow && sendTo.selected.length > 0;
+  // When Send last sent (the share buttons take its place at once).
+  const sentAt = useRef(0);
   // The buttons' own height, kept by Send when it takes their place, so the pictures never jump.
   const [actionsH, setActionsH] = useState(0);
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
   const upload = useUploadState(posted ? postParam : undefined);
 
-  const { height: windowH, fontScale } = useWindowDimensions();
+  const { height: windowH, width: windowW, fontScale } = useWindowDimensions();
   // The score is the session's own, saved in your log and drawn by the designs themselves (Oct 6, owner:
   // "practices can have scores too"): no Score box here. A tennis session of yours with none yet offers
   // a quiet "Add score", which opens its edit with the score ready to type, then comes back here.
@@ -261,7 +267,22 @@ export default function ShareSession() {
   // Narrow enough that the designs either side peek in, the way Strava's share screen shows there is more to swipe (Oct 5, owner).
   const sendToRoom = sendToRow ? (addScore ? SENDTO_WITH_SCORE : SENDTO_ROOM) + Math.ceil(SENDTO_WORDS_H * Math.max(0, Math.min(fontScale || 1, TextScale.CARD) - 1)) : 0;
   const chrome = CHROME_H + (posted ? POSTED_LINE : 0) + sendToRoom;
-  const cardW = Math.floor(Math.max(150, Math.min(290, pageW - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16)));
+  // Until the page has been measured, the window's width stands in (the page is the window's width on a phone), so the
+  // first frame already holds the cards' room and nothing under them moves when they arrive.
+  // With the Send to row, a short window (a laptop, a phone's browser with its bars, big text) has less room above the
+  // controls than the floor of 150 counted on: the pictures fit the room measured for them (the strip's height less the
+  // designs' names, the colour dots and the row) rather than overflow the strip and be cut off, down to SENDTO_CARD_MIN.
+  const [topH, setTopH] = useState(0);
+  const [around, setAround] = useState<{ names?: number; paints?: number; row?: number }>({});
+  const aroundOf = (k: 'names' | 'paints' | 'row') => (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    setAround((was) => (was[k] === h ? was : { ...was, [k]: h }));
+  };
+  const fitW = sendToRow && topH && around.names !== undefined && around.paints !== undefined && around.row !== undefined
+    // The strip's three gaps, less the dots' and the row's pull up (styles.paints, styles.sendTo).
+    ? ((topH - around.names - around.paints - around.row - (spacing.md * 3 - spacing.sm - (spacing.md - spacing.sm)) - SHADOW_ROOM * 2) * 9) / 16
+    : Infinity;
+  const cardW = Math.floor(Math.max(sendToRow ? SENDTO_CARD_MIN : 150, Math.min(290, (pageW || windowW) - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16, fitW)));
   const cardH = Math.round((cardW * 16) / 9);
   const step = cardW + CARD_GAP;
   const sidePad = Math.max(0, (pageW - cardW) / 2 - CARD_GAP / 2);
@@ -477,7 +498,7 @@ export default function ShareSession() {
         <Screen {...header} subtitle={postedLine} compactTitle bar={false} padded={false} scroll={false}>
           <View style={styles.body}>
             {/* The pictures, centred in all the room above the controls. */}
-            <View style={styles.top} onLayout={(e) => setPageW(Math.round(e.nativeEvent.layout.width))}>
+            <View style={styles.top} onLayout={(e) => { setPageW(Math.round(e.nativeEvent.layout.width)); setTopH(Math.round(e.nativeEvent.layout.height)); }}>
               {pageW ? (
                 <Animated.ScrollView
                   ref={pager as never}
@@ -504,11 +525,11 @@ export default function ShareSession() {
               ) : <View style={{ height: cardH + SHADOW_ROOM * 2 }} />}
 
               {/* The designs' names under the cards, the one showing marked with a dot; a tap goes to it. */}
-              <View style={styles.designs} accessibilityRole="tablist">
+              <View style={styles.designs} accessibilityRole="tablist" onLayout={aroundOf('names')}>
                 {designs.map((d, i) => {
                   const on = i === shownIndex;
                   return (
-                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
+                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
                       <Text maxFontSizeMultiplier={namesScale} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
                       <View style={[styles.designDot, on && styles.designDotOn]} />
                     </Pressable>
@@ -520,6 +541,7 @@ export default function ShareSession() {
                   stay CourtSide's own (Oct 10), so the dots fade out for them, keeping their room so nothing moves. */}
               <View
                 style={[styles.paints, !themed(design) && styles.paintsOff]}
+                onLayout={aroundOf('paints')}
                 pointerEvents={themed(design) ? 'auto' : 'none'}
                 accessibilityElementsHidden={!themed(design)}
                 importantForAccessibility={themed(design) ? 'auto' : 'no-hide-descendants'}
@@ -536,6 +558,8 @@ export default function ShareSession() {
                       accessibilityRole="radio"
                       accessibilityLabel={p.label}
                       accessibilityState={{ checked: on, disabled: !themed(design) }}
+                      // The website reads only the aria form (react-native-web drops accessibilityState).
+                      aria-checked={on}
                       // Faded out (Overlay, Heart rate): out of a keyboard's reach too.
                       disabled={!themed(design)}
                       focusable={themed(design)}
@@ -561,7 +585,7 @@ export default function ShareSession() {
 
               {/* Round 2 (off): the people to send it to, Spotify's way, the players on the session first. */}
               {sendToRow ? (
-                <View style={styles.sendTo}>
+                <View style={styles.sendTo} onLayout={aroundOf('row')}>
                   <SendToRow
                     targets={sendTo.targets}
                     selected={sendTo.selected}
@@ -585,7 +609,7 @@ export default function ShareSession() {
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { if (sendTo.send()) noteShared(); }}
+                    onPress={() => { if (sendTo.send()) { sentAt.current = Date.now(); noteShared(); } }}
                     full
                   />
                 </View>
@@ -593,7 +617,8 @@ export default function ShareSession() {
               <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h !== actionsH) setActionsH(h); }}>
               <ShareActions
                 busy={busy}
-                onRun={(a) => { void run(a); }}
+                // A double tap on Send: its second tap lands on these buttons, back in Send's place; it is let go.
+                onRun={(a) => { if (Date.now() - sentAt.current < SEND_GUARD_MS) return; void run(a); }}
                 steps={steps}
                 // Send it to someone on CourtSide, as the post's share arrow did before it came here (Oct 15).
                 // Straight after posting, once the post is up: still going up, there is nothing yet for a chat to open.

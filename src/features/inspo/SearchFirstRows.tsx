@@ -30,6 +30,13 @@ import { TextScale } from '@/theme/textScale';
  * Follow back, an x). Search (app/search.tsx) draws them only when the switch is on.
  */
 
+/**
+ * A second tap on an × this soon after one is the same tap: the next player slides up under the finger with an × of
+ * their own, and a quick double tap hid two people for a month. Shared by every row.
+ */
+const HIDE_GUARD_MS = 400;
+let hiddenAt = 0;
+
 /** A suggestion's reason, as Search's actual words: something you did together stays as it is. */
 const TOGETHER = /^(Liked your|Commented on your|You liked their|In a chat with you|Followed by )/;
 
@@ -108,13 +115,32 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
   onHide: (userId: string) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { followingIds, currentUserId, actions } = useApp();
+  const { followingIds, followRequests, currentUserId, actions } = useApp();
   const following = followingIds.includes(user.id);
+  const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
   const streak = shownStreak(user, currentUserId);
+  const follow = () => {
+    if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }
+    onFollowed(user.id);
+    actions.toggleFollow(user.id);
+  };
+  const hide = () => {
+    if (Math.abs(Date.now() - hiddenAt) < HIDE_GUARD_MS) return;
+    hiddenAt = Date.now();
+    haptics.tap();
+    onHide(user.id);
+  };
+  // The row is one link to VoiceOver on iPhone, which never reaches the buttons inside it: it offers them as its actions.
+  const rowActions = [
+    { name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : followsYou ? 'Follow back' : 'Follow'} ${user.name}`, run: follow },
+    { name: 'hide', label: 'Hide from players you may know', run: hide },
+  ];
   return (
     <SwipePressable
       accessibilityRole="link"
       accessibilityLabel={`${user.name}${streakWords(streak)}${line ? `, ${line}` : ''}${user.isCoach ? ', coach' : ''}`}
+      accessibilityActions={rowActions.map(({ name, label }) => ({ name, label }))}
+      onAccessibilityAction={(e) => rowActions.find((a) => a.name === e.nativeEvent.actionName)?.run()}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -128,6 +154,8 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
           </View>
           {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={1}>{line}</Text> : null}
         </View>
+        {/* Follow back and the x go together: where the name would get too little room (large text), they go under it. */}
+        <View style={styles.end}>
         <FollowPill
           small
           soft
@@ -135,21 +163,18 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
           following={following}
           userId={user.id}
           name={user.name}
-          onPress={() => {
-            if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }
-            onFollowed(user.id);
-            actions.toggleFollow(user.id);
-          }}
+          onPress={follow}
         />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Hide ${user.name} from players you may know`}
           hitSlop={{ top: 0, bottom: 0, left: 8, right: 8 }}
-          onPress={() => { haptics.tap(); onHide(user.id); }}
+          onPress={hide}
           style={({ pressed }) => [styles.x, pressed && styles.xPressed]}
         >
           <Ionicons name="close" size={18} color={colors.textFaint} />
         </Pressable>
+        </View>
       </View>
     </SwipePressable>
   );
@@ -169,8 +194,10 @@ const styleDefinitions = StyleSheet.create({
   why: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   // A player: 68 high, the hairline from the words to the x.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  main: { flex: 1, minWidth: 0, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  words: { flex: 1, minWidth: 0, paddingVertical: spacing.md, gap: 1, marginRight: 2 },
+  main: { flex: 1, minWidth: 0, minHeight: 68, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  // Never squeezed to a letter: below this the buttons move under it instead.
+  words: { flex: 1, minWidth: 110, paddingVertical: spacing.md, gap: 1, marginRight: 2 },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...font('500'), fontSize: 16, lineHeight: 21, color: colors.text, flexShrink: 1 },
   flame: { marginLeft: -1 },

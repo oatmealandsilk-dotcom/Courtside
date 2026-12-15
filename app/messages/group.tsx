@@ -15,7 +15,7 @@ import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { MUTE_CHOICES, mutedLabel, muteUntil } from '@/features/messages/mute';
 import { hitWhen } from '@/features/hits/format';
 import { confirm, confirmAfterMenu, confirmBlock } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
@@ -168,7 +168,7 @@ export default function ChatDetails() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.label, !receiptsEverywhere && styles.off]}>Read receipts</Text>
           {receiptsEverywhere ? null : (
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
-              Off for all chats in <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.link}>Privacy</Text>
+              Off for all chats in <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={() => router.push('/privacy-center')} style={styles.link}>Privacy</Text>
             </Text>
           )}
         </View>
@@ -512,7 +512,7 @@ export default function ChatDetails() {
 
       {hit ? (
         <View style={[styles.group, styles.gap]}>
-          <Pressable accessibilityRole="link" onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id), isChatPageOf(conversation.id))} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View style={styles.lead}><HitGlyph size={20} color={colors.text} /></View>
             <View style={styles.words}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{hitLabel}</Text>

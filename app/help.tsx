@@ -112,7 +112,7 @@ export default function Help() {
           // The first-run tutorial again, from Community on the map, where the app opens (admins only until it is switched on for everyone).
           ...(TOUR_ON || currentUser?.isAdmin ? [{ icon: 'compass-outline' as const, label: 'Show the tutorial', role: 'button' as const, open: replayTour }] : []),
           { icon: 'book-outline' as const, label: 'Community Guidelines', role: 'link' as const, open: () => router.push('/guidelines') },
-          { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy') },
+          { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy-center') },
           { icon: 'information-circle-outline' as const, label: 'About CourtSide', role: 'link' as const, open: () => router.push('/about') },
         ].map((link, index) => (
           <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={[styles.row, index > 0 && styles.rowBorder]}>

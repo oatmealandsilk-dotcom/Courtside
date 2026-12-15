@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
@@ -17,7 +17,7 @@ export const HOME: Href = '/(tabs)';
 
 /** Just enough of the app's navigation to see which page is on show. */
 interface NavState { index?: number; routes?: { name: string; params?: unknown; state?: unknown }[] }
-interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void }
+interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void; dispatch?: (action: { type: string; payload?: object; target?: string }) => void }
 let rootNavigation: RootNavigation | null = null;
 
 /** The shell hands over the app's navigation once it is up (see AppShell), so the helpers below can look at it. */
@@ -157,6 +157,72 @@ export function pageInFront(): PageAt | null {
   } catch { return null; }
 }
 
+/** A chat's own pages (the chat, its Details), by the chat's id. */
+export const isChatPageOf = (conversationId: string) => (r: { name: string; params?: unknown }) =>
+  (r.name === 'messages/[id]' || r.name === 'messages/group') && (r.params as { id?: string } | undefined)?.id === conversationId;
+
+/** A hit's own page, by the hit's id. */
+export const isHitPageOf = (hitId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'hit-request/[id]' && (r.params as { id?: string } | undefined)?.id === hitId;
+
+/**
+ * Takes pages off the app's stack from under the one in front (never that one), without moving it: a chat you just
+ * left from the hit's page (Can't make it) used to wait underneath as "This chat is gone" and then "Conversation not
+ * found" on the way back (sweep Dec 15, round 2), the way Leave group already avoids (app/messages/group.tsx toInbox).
+ */
+export function dropPagesUnder(match: (route: { name: string; params?: unknown }) => boolean): void {
+  try {
+    const state = pageStack() as (NavState & { key?: string }) | undefined;
+    const all = state?.routes;
+    if (!state?.key || !all?.length || !rootNavigation?.dispatch) return;
+    const top = state.index ?? all.length - 1;
+    // Only with the page in front on top of the stack (it always is, but nothing is guessed).
+    if (top !== all.length - 1) return;
+    const routes = all.filter((r, i) => i === top || !match(r));
+    if (routes.length === all.length) return;
+    rootNavigation.dispatch({ type: 'RESET', payload: { ...state, routes, index: routes.length - 1 }, target: state.key });
+  } catch { /* Left where it was: Back still gets there. */ }
+}
+
+/** A page's route, by what it is (see isChatPageOf, isHitPageOf, isProfilePageOf). */
+type RouteMatch = (route: { name: string; params?: unknown }) => boolean;
+
+/** A one-to-one chat's own page (not its Details), by the chat's id. */
+export const isChatOf = (conversationId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'messages/[id]' && (r.params as { id?: string } | undefined)?.id === conversationId;
+
+/** A player's profile page, by their id. */
+export const isProfilePageOf = (userId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'user/[id]' && (r.params as { id?: string } | undefined)?.id === userId;
+
+/**
+ * Opens `href`, unless that same page is the one right under this one (or under it past pages `through` allows, such
+ * as a hit's chat between its Details and the hit): then it goes back to it. Message on a profile opened from that
+ * chat, a chat's name opening the profile it came from, and a hit's chat and page used to pile up copies, so Back went
+ * round in circles through pages already left (sweep Dec 15, round 4). Any doubt, it opens the page as before.
+ */
+export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch): void {
+  try {
+    const state = pageStack();
+    const all = state?.routes ?? [];
+    const top = state?.index ?? all.length - 1;
+    for (let i = top - 1; i >= 0 && top === all.length - 1; i--) {
+      const route = all[i];
+      if (route.name === '(tabs)') break;
+      if (isIt(route)) {
+        const count = top - i;
+        // As goBack does it, so a theme picked meanwhile is on the page it uncovers.
+        noteOwnBack();
+        catchUpNow('active');
+        if (count === 1) router.back(); else router.dismiss(count);
+        return;
+      }
+      if (!through?.(route)) break;
+    }
+  } catch { /* Opened as before. */ }
+  router.push(href);
+}
+
 /** Every page open over the tabs, from the one just above them up to the one in front, as addresses. None on a tab. */
 export function pagesOpen(): PageAt[] {
   try {
@@ -266,6 +332,34 @@ export function goBack(fallback: Href = HOME) {
 let browserBackHeld: (() => boolean) | null = null;
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   window.addEventListener('popstate', (e) => { if (browserBackHeld?.()) e.stopImmediatePropagation(); }, true);
+}
+
+/**
+ * The browser's own Back (Android's back gesture on the website, Safari's edge swipe) for a page with steps of its own,
+ * as useAndroidBack is for Android's: while the page is in front, `handle` is asked first and, when it takes one step
+ * back itself (returning true), the address is put forward again and the page stays. False lets Back leave as usual.
+ * `handle` is the latest one, so it reads the page's current state; it must not move the router itself. Nothing on an
+ * iPhone or Android, which have their own.
+ */
+export function useBrowserBack(handle: () => boolean): void {
+  const navigation = useNavigation();
+  const latest = useRef(handle);
+  latest.current = handle;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let undoing: ReturnType<typeof setTimeout> | null = null;
+    const hold = () => {
+      // The address coming forward again, our own doing.
+      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
+      // Only while this page is the one showing: Back from a page opened over it is that page's.
+      if (!navigation.isFocused() || !latest.current()) return false;
+      undoing = setTimeout(() => { undoing = null; }, 400);
+      window.history.go(1);
+      return true;
+    };
+    browserBackHeld = hold;
+    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
+  }, [navigation]);
 }
 
 /**

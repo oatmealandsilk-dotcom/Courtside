@@ -46,6 +46,39 @@ function iconFontReady(): Promise<unknown> {
 
 const twoFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
+/*
+ * A page still asking for its own content (a shared link's thread, hit, post or profile, publicRoute and SharedPage)
+ * holds the loader up until it is in, as the Feed's posts do (sweep Dec 15, round 4: on a shared link the loader went
+ * after a moment, and a white page with a spinner, then the bars round a spinner, came before the page).
+ */
+let holds = 0;
+let waiters: (() => void)[] = [];
+const unheld = () => (holds === 0 ? Promise.resolve() : new Promise<void>((done) => { waiters.push(done); }));
+
+/** Keeps the website's loader up while `holding` (and this is mounted); the 12-second safety still applies. */
+export function useHoldWebLoader(holding = true) {
+  useEffect(() => {
+    if (!holding || dropped) return undefined;
+    holds += 1;
+    return () => {
+      holds -= 1;
+      if (holds > 0) return;
+      const ready = waiters;
+      waiters = [];
+      ready.forEach((done) => done());
+    };
+  }, [holding]);
+}
+
+/** Once nothing holds the loader, and the page has drawn twice since (a hold let go can hand over to the next one). */
+async function whole() {
+  for (let i = 0; i < 20; i++) {
+    await unheld();
+    await twoFrames();
+    if (holds === 0) return;
+  }
+}
+
 export function useDropWebLoader(onStartPage: boolean) {
   useEffect(() => {
     if (dropped) return;
@@ -55,6 +88,6 @@ export function useDropWebLoader(onStartPage: boolean) {
   useEffect(() => {
     if (dropped || started || onStartPage) return;
     started = true;
-    void iconFontReady().then(twoFrames).then(dropWebLoader);
+    void iconFontReady().then(twoFrames).then(whole).then(dropWebLoader);
   }, [onStartPage]);
 }

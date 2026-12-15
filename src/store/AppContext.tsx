@@ -1813,6 +1813,8 @@ interface AppContextValue extends AppState {
   isGuest: boolean;
   /** Guest mode's first page is in (false while loading, and always when signed in). */
   guestLoaded: boolean;
+  /** Guest mode's posts could not be had on the last try (always false when signed in): the Feed offers Try again. */
+  guestPostsFailed: boolean;
 }
 
 
@@ -5734,6 +5736,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return;
     setState((prev) => (prev.currentUserId !== me || JSON.stringify(prev.partnerStreaks) === JSON.stringify(got) ? prev : { ...prev, partnerStreaks: got }));
   }, []);
+
+  // Asked for once signed in and loaded, not first when a streak is shown (sweep Dec 15, round 4): Your sessions'
+  // Partner streaks card and a profile's streak line grew in late on their first visit and shoved the rows under them.
+  // Shown, they still ask again (usePartnerStreaks), as before.
+  const streaksFor = state.currentUserId;
+  const streaksCanLoad = state.ready && (remoteLoaded || !isSupabaseConfigured);
+  useEffect(() => {
+    if (!streaksFor || !streaksCanLoad) return;
+    void loadPartnerStreaks().catch(() => undefined);
+  }, [streaksFor, streaksCanLoad, loadPartnerStreaks]);
 
   const seenPartnerStreak = useCallback((userId: ID, milestone: number) => {
     const me = stateRef.current.currentUserId;
@@ -11612,6 +11624,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Told on its own to what only needs this yes or no (the like and save buttons: guestStatus).
   useEffect(() => { setGuestStatus(isGuest); }, [isGuest]);
   const [guest, setGuest] = useState<GuestData | null>(null);
+  const [guestPostsFailed, setGuestPostsFailed] = useState(false);
   const guestAsked = useRef(false);
   /**
    * How far back a guest's Discussions reach in each topic ('all' too): the
@@ -11632,6 +11645,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const loadGuest = useCallback(async () => {
     const got = await fetchGuestHome().catch(() => null);
+    setGuestPostsFailed(!got || !!got.postsFailed);
     // The Discussions list pages back from the oldest of these. A topic keeps its own place, so
     // "Show more threads" after a Refresh carries on further back (found in review, Oct 17).
     if (got) guestThreadPages.current = { ...guestThreadPages.current, all: { at: oldestAt(got.questions), more: got.moreThreads ?? false, busy: false } };
@@ -11790,9 +11804,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   } satisfies Partial<AppState>), [isGuest, guest]);
   const value = useMemo<AppContextValue>(
     () => (guestValue
-      ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest }
-      : { ...state, ...unreported, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false }),
-    [state, unreported, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest],
+      ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
+      : { ...state, ...unreported, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
+    [state, unreported, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
   );
   // For a tap that comes from outside the pages (a phone alert, a pop-up, the posting strip): what the app holds at that
   // moment, the same as every page reads, asked for only then (features/notifications/goTo).

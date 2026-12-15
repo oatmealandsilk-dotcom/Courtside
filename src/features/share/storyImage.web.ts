@@ -120,6 +120,16 @@ export async function storyBlob(view: View | null, density = 1): Promise<Blob | 
   return blob ?? 'The picture could not be made. Try again.';
 }
 
+/** Once the browser has drawn the next frame (or a tenth of a second at most, should it be drawing none). */
+function afterPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const go = () => { if (!done) { done = true; resolve(); } };
+    requestAnimationFrame(() => setTimeout(go, 0));
+    setTimeout(go, 100);
+  });
+}
+
 function download(blob: Blob, name: string) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -150,6 +160,9 @@ export interface StorySticker { view: View | null; density: number }
  * and Stories are the whole story as ever.
  */
 export async function exportStory(view: View | null, action: StoryAction, title: string, look?: StoryLook, link?: string, sticker?: StorySticker): Promise<string | null> {
+  // The drawing holds the page for a moment: first the tapped button's busy look (its press, its spinner) is let on
+  // screen, so the tap shows it was taken.
+  await afterPaint();
   const asSticker = action === 'copy' && look?.sticker && sticker?.view ? sticker : null;
   const made = await storyBlob(asSticker ? asSticker.view : view, asSticker ? asSticker.density : 1);
   if (typeof made === 'string') return made;

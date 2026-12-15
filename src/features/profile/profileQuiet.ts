@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
@@ -52,13 +54,39 @@ function demoAsk(): ProfileLook | null {
 
 const DEMO_ASK = demoAsk();
 
+/*
+ * The look each account on this phone got last time, by its id: while the account is still coming down (a reload, a
+ * slow start) there is no "admin" to go by, and the Profile's loading page drew the old filled box, then swapped to the
+ * Soft card under your eyes (sweep Dec 15, round 2). It draws the look it will open on instead.
+ */
+const LOOK_KEY = 'courtside-profile-look';
+let lastLooks: Record<string, ProfileLook> = {};
+if (Platform.OS === 'web') {
+  try { lastLooks = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}') as Record<string, ProfileLook>; } catch { /* none kept */ }
+} else {
+  void AsyncStorage.getItem(LOOK_KEY).then((raw) => { if (raw) lastLooks = { ...(JSON.parse(raw) as Record<string, ProfileLook>), ...lastLooks }; }).catch(() => undefined);
+}
+function keepLook(id: string, look: ProfileLook) {
+  if (lastLooks[id] === look) return;
+  lastLooks = { ...lastLooks, [id]: look };
+  const raw = JSON.stringify(lastLooks);
+  if (Platform.OS === 'web') { try { window.localStorage.setItem(LOOK_KEY, raw); } catch { /* private mode */ } return; }
+  void AsyncStorage.setItem(LOOK_KEY, raw).catch(() => undefined);
+}
+
 /** Which Profile look this account gets: 'off' (today), one of the three in between, or 'on' (quieter). */
 export function useProfileLook(): ProfileLook {
-  const { currentUser } = useApp();
-  if (DEMO_ASK !== null) return DEMO_ASK;
-  if (PROFILE_QUIET === 'off') return 'off';
-  if (!isSupabaseConfigured) return PROFILE_QUIET;
-  return (PROFILE_QUIET_FOR as string) === 'everyone' || currentUser?.isAdmin ? PROFILE_QUIET : 'off';
+  const { currentUser, currentUserId } = useApp();
+  const live = DEMO_ASK === null && PROFILE_QUIET !== 'off' && isSupabaseConfigured;
+  const look: ProfileLook = DEMO_ASK !== null ? DEMO_ASK
+    : PROFILE_QUIET === 'off' ? 'off'
+    : !isSupabaseConfigured ? PROFILE_QUIET
+    : currentUser ? ((PROFILE_QUIET_FOR as string) === 'everyone' || currentUser.isAdmin ? PROFILE_QUIET : 'off')
+    // Not loaded yet: this account had the new look last time (an admin), so it has it now; none known: today's.
+    : (PROFILE_QUIET_FOR as string) === 'everyone' || (!!currentUserId && !!lastLooks[currentUserId] && lastLooks[currentUserId] !== 'off') ? PROFILE_QUIET : 'off';
+  const knownId = live && currentUser ? currentUser.id : null;
+  useEffect(() => { if (knownId) keepLook(knownId, look); }, [knownId, look]);
+  return look;
 }
 
 /** Whether this account gets the quieter Profile itself ('on'). */

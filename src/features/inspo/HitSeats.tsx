@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
-import { CourtMapSnapshots, CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
@@ -21,14 +21,15 @@ import { learned } from '@/features/tips/tips';
 import { levelBadge } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { goBack } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
+import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, pageIsDark, radius, spacing, typography } from '@/theme';
 
 /** The court's small map, square. */
 const THUMB = 64;
@@ -49,7 +50,7 @@ const RING = 64;
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, actions, blockedIds, blockedMeIds } = useApp();
+  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -100,7 +101,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
 
-  const openChat = () => { if (hit.conversationId) router.push(`/messages/${hit.conversationId}`); };
+  // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
+  const openChat = () => { const chat = hit.conversationId; if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
   const join = async () => {
     if (busy) return;
     learned('join-hit');
@@ -108,7 +110,12 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     setBusy(true);
     const result = await actions.joinHit(hit.id);
     setBusy(false);
-    if (result.error) { showToast({ title: result.error, icon: 'alert-circle-outline' }); return; }
+    if (result.error) {
+      // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
+      if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
+      else showToast({ title: result.error, icon: 'alert-circle-outline' });
+      return;
+    }
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
   };
@@ -118,7 +125,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     confirmLabel: 'Can’t make it',
     destructive: true,
     onConfirm: async () => {
+      const chat = hit.conversationId;
       const ok = await actions.leaveHit(hit.id);
+      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
+      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
+      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
       showToast(ok
         ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
         : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
@@ -134,8 +145,6 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
   return (
     <View style={styles.page}>
-      {/* Native: where the small map's picture is drawn (a browser needs nothing here). */}
-      <CourtMapSnapshots />
       {/* Who posted it, and when; the paper plane sends it to a chat. */}
       <View style={styles.head}>
         <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
@@ -154,8 +163,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
       <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
 
-      {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be. */}
-      <Pressable accessibilityRole={spot ? 'link' : 'text'} accessibilityLabel={spot ? `${hit.place.name}${courtFacts ? `, ${courtFacts}` : ''}. See the court` : undefined} disabled={!spot} onPress={() => { if (spot) openCourt({ id: hit.place.id, name: hit.place.name, lat: spot.lat, lng: spot.lng }); }} style={({ pressed }) => [styles.place, pressed && spot && styles.pressed]}>
+      {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
+          With no court the row is not one item, so VoiceOver on iPhone reaches its words and Set court on their own. */}
+      <Pressable accessible={!!spot} accessibilityRole={spot ? 'link' : 'text'} accessibilityLabel={spot ? `${hit.place.name}${courtFacts ? `, ${courtFacts}` : ''}. See the court` : undefined} disabled={!spot} onPress={() => { if (spot) openCourt({ id: hit.place.id, name: hit.place.name, lat: spot.lat, lng: spot.lng }); }} style={({ pressed }) => [styles.place, pressed && spot && styles.pressed]}>
         <View style={styles.placeWords}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={2}>{flex ? FLEXIBLE_COURT : hit.place.name}</Text>
           {/* A court on the map keeps this line while its facts and town are asked, so nothing under it jumps when they land. */}
@@ -179,7 +189,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       <View style={styles.facts}>
         <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
         <Fact label="Level" value={level} />
-        {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceTint(surface)} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
+        {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceWord(surfaceTint(surface))} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
       </View>
 
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.note}>{hit.note}</Text> : null}
@@ -302,13 +312,27 @@ export function HitSeatsMenu({ hit }: { hit: HitRequest }) {
   );
 }
 
+/**
+ * The surface's colour as words: as it is on a light court; on a dark one (Night, New York), moved 30% toward white,
+ * since the court-drawing colour itself is too dark to read as small words on a dark page.
+ */
+function surfaceWord(tint: string): string {
+  if (!pageIsDark()) return tint;
+  const hex = tint.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return tint;
+  return `#${[0, 2, 4].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16); return Math.round(c + (255 - c) * 0.3).toString(16).padStart(2, '0'); }).join('')}`;
+}
+
+/** A browser does not shrink a fact to fit (adjustsFontSizeToFit): one too long for its column there goes onto a second line. */
+const FACT_LINES = Platform.OS === 'web' ? 2 : 1;
+
 /** One column of the facts strip: a small label over its value. */
 function Fact({ label, value, tint, first = false, a11y }: { label: string; value: string; tint?: string; first?: boolean; a11y?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View accessible accessibilityLabel={a11y ?? `${label}: ${value}`} style={[styles.fact, first ? styles.factFirst : styles.factLine]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.factLabel} numberOfLines={1}>{label}</Text>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.factValue, tint ? { color: tint } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.factValue, tint ? { color: tint } : null]} numberOfLines={FACT_LINES} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
     </View>
   );
 }

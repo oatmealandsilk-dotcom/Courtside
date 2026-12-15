@@ -35,7 +35,7 @@ import { guestAskFor } from '@/features/guest/guestPaths';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
-import { rememberReferrer } from '@/features/invite/referral';
+import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
 import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
 import { useShareLanding } from '@/features/share/useShareLanding';
@@ -127,6 +127,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     // (from=site, Nov 27) the visit is counted here too (campaign.ts).
     landingRef = readLanding(new URLSearchParams(window.location.search));
   } catch { /* nothing carried */ }
+  // The shared thing a sign-up email's link (or a copied sign-in page) carries, from the browser it was tapped in.
+  try { readShareTargetFromAddress(); } catch { /* nothing carried */ }
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
   useTheme();
@@ -347,7 +349,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The website's loader goes once the first page is whole under it (Nov 12, Instagram-style load; webLoader.web.ts).
   // A guest's first page is whole only with its posts in (Nov 27: with the icon font early, the loader went
   // before them and showed "Loading your clips" for half a second).
-  useDropWebLoader(onSplash || (isGuest && !guestLoaded));
+  // Nor before the sign-in state is known (sweep Dec 15, round 4): on a shared link, nothing else kept it up meanwhile.
+  useDropWebLoader(onSplash || !ready || !authResolved || (isGuest && !guestLoaded));
   // On the comments stage the phone's bar does not pop away: it stays, out of
   // reach of touches, and fades out with the first of the opening (and back
   // in with the last of the closing), following the sheet (see commentStage).

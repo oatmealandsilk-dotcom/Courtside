@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
+import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
@@ -60,6 +61,8 @@ const members = (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`;
 const brandOn = (fill: string) => (readsOn(colors.brand, fill) ? colors.brand : colors.text);
 
 export default function FindGroups() {
+  // A finger's drag on the list puts the keyboard away (in a browser, not the list's own jump back to the top as you type).
+  const dragDismiss = useDragDismiss();
   const styles = useThemedStyles(styleDefinitions);
   const { feedGroups, feedGroupsAsked, feedGroupsOn, feedGroupInvites, currentUserId, reportedIds, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
@@ -225,7 +228,7 @@ export default function FindGroups() {
       <ScrollView
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismiss}
         onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}
       >
         {off ? failed : (

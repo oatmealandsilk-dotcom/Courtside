@@ -215,7 +215,7 @@ export default function AccountCentre() {
             open to this person, and the AI coach switched on (confirmed, not just "not off yet").
             Nothing here says "coming soon" (App Review 2.1, Oct 5). */}
         {[
-          row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy'), false, 0),
+          row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy-center'), false, 0),
           paidBooking ? row('card-outline', 'Payments', undefined, () => router.push('/payments'), false, 1) : null,
           aiCoachOn === true ? row('sparkles-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
           row('download-outline', 'Download your data', undefined, () => { void download(); }, false, 1),
