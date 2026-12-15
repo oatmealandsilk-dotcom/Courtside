@@ -168,7 +168,7 @@ const SETTLE_PAD_MS = 60;
  * does exactly the same and reads "Requested" until they accept; tapping
  * it again takes the ask back.
  */
-export function FollowPill({ following, onPress, small = false, name, userId, wide = false, soft = false }: { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean }) {
+export function FollowPill({ following, onPress, small = false, name, userId, wide = false, soft = false, back = false }: { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean; /** They follow you: says Follow back rather than Follow (Search's Players you may know, inspo/searchfirst). Same size. */ back?: boolean }) {
   useTheme();
   const { followRequests, currentUserId } = useApp();
   const asked = !following && !!userId && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === userId);
@@ -177,7 +177,7 @@ export function FollowPill({ following, onPress, small = false, name, userId, wi
   const quick = useQuickFollow(following ? 'following' : asked ? 'requested' : 'none', userId, onPress, FADE_MS + SETTLE_PAD_MS);
   const requested = quick.shown === 'requested';
   const filled = quick.shown !== 'none';
-  const said = quick.shown === 'following' ? 'Following' : requested ? 'Requested' : 'Follow';
+  const said = quick.shown === 'following' ? 'Following' : requested ? 'Requested' : back ? 'Follow back' : 'Follow';
   const on = useSharedValue(filled ? 1 : 0);
   const bump = useSharedValue(1);
   const reduced = useRef(false);
