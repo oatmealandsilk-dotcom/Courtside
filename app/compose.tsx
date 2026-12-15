@@ -92,6 +92,8 @@ import { SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
 import { usePostSteps } from '@/features/compose/postFlow';
+import { useSessionPhotoLook } from '@/features/compose/sessionPhotoLook';
+import { PhotoPlace, PhotoRows, SessionCover, SessionPhotoTop } from '@/features/compose/SessionPhotoTop';
 import { PhotosStep } from '@/features/compose/PhotosStep';
 import { GalleryStepPreview, StepNumbers } from '@/features/activity/feedLooks/ActivitiesList';
 import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
@@ -697,6 +699,8 @@ function Compose() {
   // the improved page's writing, so it has that page too.
   const steps = usePostSteps();
   const newPage = useNewPostPage() || steps;
+  // Where a session's post gets its photo (features/compose/sessionPhotoLook): 'today', or the new A, B or C.
+  const photoLook = useSessionPhotoLook();
   // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
   const slideNext = useRef<null | 'on' | 'back'>(null);
   // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
@@ -1504,9 +1508,10 @@ function Compose() {
   const toPhotos = (at = 0) => { slideNext.current = 'back'; fromTiles.current = true; setStepAt(at); setCropAt(null); setStage('edit'); };
   // Round 2 (owner, Dec 14: "make the post so that it looks like the real post how it would"): with a picture, step 2's
   // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
-  const stepPreview = (words: React.ReactNode) => (stepPost && currentUser ? (
+  // `empty`: the new looks' place for the photo (sessionPhotoLook A and B), in the picture's own frame until there is one.
+  const stepPreview = (words: React.ReactNode, empty?: React.ReactNode) => (stepPost && currentUser ? (
     <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); }}>
-      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} /> : null}
+      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} empty={empty} /> : null}
     </View>
   ) : null);
   const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
@@ -1776,6 +1781,27 @@ function Compose() {
     const doneWriting = () => { writer.current?.done(); Keyboard.dismiss(); };
     const streakNow = savedStreak ?? streakPreview;
     const streakWords = !streakNow || streakNow.now < 1 ? '' : streakNow.now >= 2 ? `Day ${streakNow.now} streak` : streakNow.now > streakNow.before ? 'Starts your streak' : 'Day 1 streak';
+    // The new places to add a photo (sessionPhotoLook). A and B: in steps, the photo's place (A) or the session's cover
+    // (B) stands where the photo will, so the numbers sit on one line over it, as they do over a photo, and nothing
+    // above it moves when the photo lands (A's two large figures had moved the frame 27 points up).
+    const frameOn = steps && (photoLook === 'A' || photoLook === 'B') && !media;
+    const addPhoto = () => { void openDevice('photo', SEVERAL_PHOTOS_EVERYWHERE); };
+    const addClip = () => { void openDevice('video'); };
+    // Photos still coming with the one before them taken out: the ring is where they are added, as on today's Photo tile.
+    const addBusy = adding && !media ? 'photo' as const : preparing;
+    const photoRows = photoLook === 'C' && (!media || stepCanAdd) ? (
+      <PhotoRows
+        onPhoto={media ? undefined : addPhoto}
+        onClip={media ? undefined : addClip}
+        more={media ? addPhotos : undefined}
+        busy={media ? (adding ? 'photo' : null) : addBusy}
+        done={prepDone}
+        error={pickError}
+      />
+    ) : null;
+    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} />
+      : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} play />
+      : undefined;
     const writing = newPage ? (
       <PostWriting
         ref={writer}
@@ -1790,7 +1816,7 @@ function Compose() {
         onMentioning={setMentioning}
         // Step 2 (postFlow): the words in the card's own type, its numbers between title and description.
         look={steps ? 'card' : undefined}
-        between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media} /> : undefined}
+        between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media || frameOn} /> : undefined}
         bodyLines={steps ? 3 : undefined}
       />
     ) : null;
@@ -1828,7 +1854,14 @@ function Compose() {
             {!newPage && photoList && media ? (
               <View style={styles.logPhotos}><CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} /></View>
             ) : null}
-            {steps ? (media ? stepPreview(writing) : <>{stepPreview(writing)}{stepPhotos}</>) : <View style={styles.logTop}>
+            {/* Where the photo is added (sessionPhotoLook): today's "Add photos" box or card and tiles; A and B in the
+                picture's own place, C as rows. With a photo or clip on, the post as it will show, as today. */}
+            {steps ? (photoLook === 'today' ? (media ? stepPreview(writing) : <>{stepPreview(writing)}{stepPhotos}</>)
+              : photoLook === 'C' ? <>{stepPreview(writing)}{photoRows}</>
+              : <>{stepPreview(writing, media ? undefined : photoSlot)}{!media && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}</>
+            ) : photoLook !== 'today' && !media ? <View style={styles.logTop}>
+              <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} />
+            </View> : <View style={styles.logTop}>
               <LogComposerTop
                 session={cardSession}
                 people={cardPeople}
