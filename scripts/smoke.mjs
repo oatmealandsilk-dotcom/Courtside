@@ -1965,8 +1965,8 @@ const STEPS = [
     name: 'carousel',
     title: 'A carousel post: on to photo 2',
     async run(page) {
-      await page.reveal({ label: /^Open note: Saturday at the park/ });
-      await page.tap({ label: /^Open note: Saturday at the park/ });
+      await page.reveal({ label: /^Open photo: Saturday at the park/ });
+      await page.tap({ label: /^Open photo: Saturday at the park/ });
       await page.waitFor({ label: 'Photo 1 of 3', any: true });
       if (await page.find({ label: /^Add a comment/ })) throw new Error('the old post page (its "Add a comment" line) still opens from the grid');
       if (await page.find({ label: /^Session stats/ })) throw new Error('the old post page (its boxed stats card) still opens from the grid');

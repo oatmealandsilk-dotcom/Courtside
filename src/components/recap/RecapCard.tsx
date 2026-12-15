@@ -16,6 +16,12 @@ import { TextScale, colors, font, lift, radius, spacing, typography, withAlpha, 
 import { LESS_AI, LESS_AI_SESSIONS, corner } from '@/theme/look';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** A week's day bars said aloud, Monday first, as the Profile's week bars say theirs: "Tuesday, 1 hour 36 minutes". */
+export function spokenWeekDays(days: number[]): string {
+  return `Each day: ${days.map((m, i) => `${DAY_NAMES[i]}, ${m ? spokenDuration(m) : 'nothing'}`).join('. ')}`;
+}
 
 /** "6h" and "15m" apart, so the hours can be big; "45" and "min" under an hour. */
 function bigLength(minutes: number): [string, string] {
@@ -77,7 +83,7 @@ export function RecapCard({ recap, label = 'LAST WEEK', story = false }: { recap
           <Text style={[styles.compareText, !up && styles.compareTextQuiet]}>{compare}</Text>
         </View>
       ) : null}
-      <View style={[styles.bars, story && styles.barsStory]} accessible accessibilityLabel={`Each day: ${recap.days.map((m, i) => `${DAY_LETTERS[i]} ${m} minutes`).join(', ')}`}>
+      <View style={[styles.bars, story && styles.barsStory]} accessible accessibilityLabel={spokenWeekDays(recap.days)}>
         {recap.days.map((m, i) => (
           <View key={i} style={styles.barCol}>
             <View style={styles.barSpace}>

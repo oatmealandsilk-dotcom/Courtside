@@ -174,6 +174,8 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
               key={t.key}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
+              // The website reads only the aria form (react-native-web drops accessibilityState).
+              aria-checked={on}
               accessibilityLabel={group ? `${t.name}, group` : t.name}
               onPress={() => onToggle(t)}
               style={[styles.face, group && styles.faceGroup]}

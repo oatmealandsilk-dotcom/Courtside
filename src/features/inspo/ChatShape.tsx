@@ -18,7 +18,8 @@ export function ChatShape({ bottom }: { bottom: number }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <>
-      <View style={styles.body}>
+      {/* A screen reader hears one thing here, that the messages are on their way, never the grey shapes. */}
+      <View style={styles.body} accessible accessibilityRole="progressbar" accessibilityLabel="Loading messages">
         <Breathing style={styles.column}>
           <View style={styles.intro}>
             <Bone w={72} h={72} r={36} />
@@ -32,7 +33,8 @@ export function ChatShape({ bottom }: { bottom: number }) {
           <Bone w="58%" h={40} r={20} style={[styles.next, styles.mine]} />
         </Breathing>
       </View>
-      <View style={[styles.composer, { paddingBottom: bottom + spacing.sm }]}>
+      {/* Only the box's outline: nothing to type in yet, so a screen reader never hears a "Message…" box. */}
+      <View style={[styles.composer, { paddingBottom: bottom + spacing.sm }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={styles.field}>
           <Bone w={34} h={34} r={17} style={styles.camera} />
           <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.placeholder} numberOfLines={1}>Message…</Text>

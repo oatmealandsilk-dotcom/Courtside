@@ -137,6 +137,40 @@ export function DragSheet({
   return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed}>{children}</Sheet>;
 }
 
+let sheetTitles = 0;
+/**
+ * A phone's sheet as a screen reader knows a pop-up (with role="dialog" and aria-modal on it, as the box and the side
+ * panel have): named by the heading in its header, and once it closes, the focus goes back to what opened it, when that
+ * is still there and on top, rather than falling to the top of the page. Nothing on screen changes.
+ */
+function usePopUpFocus(sheet: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = sheet.current;
+    const heading = el?.querySelector<HTMLElement>('[role="heading"], h1, h2, h3');
+    if (el && heading) {
+      if (!heading.id) heading.id = `sheet-title-${++sheetTitles}`;
+      el.setAttribute('aria-labelledby', heading.id);
+    }
+    const was = document.activeElement;
+    const opener = was instanceof HTMLElement && was !== document.body && !el?.contains(was) ? was : null;
+    return () => {
+      // Never a text box: on a phone that would bring the keyboard up.
+      if (!opener || opener.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(opener.tagName)) return;
+      setTimeout(() => {
+        const now = document.activeElement;
+        if ((now && now !== document.body) || !opener.isConnected) return;
+        const r = opener.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        // Still the thing on top there (not under a page opened from the sheet).
+        const atop = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!atop || !opener.contains(atop)) return;
+        opener.focus({ preventScroll: true });
+      }, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, []);
+}
+
 /** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
 export type SheetCloseHow = 'drag' | 'outside' | 'back' | 'escape';
 
@@ -358,6 +392,7 @@ function Sheet({
   // Its contents (the header under the grabber, and the body): what fades as it hands over, or comes in handed over.
   const headWords = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  usePopUpFocus(sheet);
   const dismissed = useRef(false);
   // On its way out, sliding away or handed over: from then on neither may start.
   const leaving = useRef(false);
@@ -522,6 +557,8 @@ function Sheet({
       <div role="button" aria-label="Close" tabIndex={-1} {...outside.backdrop} style={{ position: 'absolute', inset: 0 }} />
       <div
         ref={sheet}
+        role="dialog"
+        aria-modal="true"
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
           backgroundColor: colors.bg,

@@ -4,7 +4,7 @@ import { show as showToast } from '@/lib/toast';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -54,6 +54,7 @@ import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
+import { spokenKind } from '@/features/posts/postWord';
 
 // Activity (Oct 24, owner): their posts that carry a hit's or a match's numbers, as on your own profile.
 const TABS = ['Posts', 'Activity', 'Clips', 'Tagged'] as const; // Activity second (Oct 25, owner: yes to All · Activity · Clips · Tagged).
@@ -98,6 +99,8 @@ function UserProfile() {
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
   const [openingChat, setOpeningChat] = useState(false);
+  // Opened from that very chat (its name, View profile): Message goes back to it rather than opening a second copy.
+  const toChat = (id: string) => openOrReturn(`/messages/${id}`, isChatOf(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   const [notice, setNotice] = useState('');
@@ -159,7 +162,7 @@ function UserProfile() {
         <View style={{ minHeight: 320 }}>
             <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
               {items.map((p, i) => (
-                <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+                <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
                   {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -321,7 +324,7 @@ function UserProfile() {
                   Already open to you, with taps answering sooner (pressV2's TAP_FAST, admins first): the chat
                   opens in the tap, with no spinner drawn first, which redrew this whole page before the chat
                   could start to slide in (Nov 2, owner: "Clicking should respond much faster"). */}
-              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { router.push(`/messages/${actions.openConversationWith(user.id)}`); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } router.push(`/messages/${actions.openConversationWith(user.id)}`); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" />
+              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" />
             </View>
           </View>
         ) : (

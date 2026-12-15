@@ -102,7 +102,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const { id: routeId } = useGlobalSearchParams<{ id?: string }>();
   const tourBusy = useTourBusy();
   const curtainDown = useCurtainDown();
-  const { conversations, users, currentUserId, currentUser, blockedIds, actions } = useApp();
+  const { conversations, users, posts, currentUserId, currentUser, blockedIds, actions } = useApp();
   const [q, dispatch] = useReducer(bannerReducer, emptyQueue);
 
   // The chat on screen: its thread, or its details page.
@@ -353,7 +353,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       return { title, body, count, label: body ? `${title}: ${body}` : title, face, href };
     }
     const sender = users.find((u) => u.id === last.senderId);
-    const said = messageSummary(last);
+    const said = messageSummary(last, last.kind === 'post' && last.sharedId ? posts.find((p) => p.id === last.sharedId) : undefined);
     // Their @handle is added only if someone else in this chat (you included)
     // shares their first name, the way the chat's own notes name people.
     const people = chat ? [...othersIn(chat, users, currentUserId), ...(currentUser ? [currentUser] : [])] : [];

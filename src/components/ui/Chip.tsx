@@ -53,6 +53,8 @@ export function Chip({ label, selected = false, onPress, tint, ink, small = fals
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      // The website reads only the aria form (react-native-web drops accessibilityState).
+      aria-selected={selected}
       hitSlop={small ? { top: 10, bottom: 10, left: 4, right: 4 } : 6}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >

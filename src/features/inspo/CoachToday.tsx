@@ -86,14 +86,15 @@ export function todayRows(plan: TrainingPlan, now = new Date()): { today: Row; t
   if (!today) return null;
 
   const todayRow: Row = training(today)
-    ? { dayIndex: today.dayIndex, title: mainBlock(today).title, line: sessionLine(today), label: '' }
+    // The title in the same words as the line under it ("Groundstrokes and movement" on both, never one of each).
+    ? { dayIndex: today.dayIndex, title: upper(spoken(mainBlock(today).title)), line: sessionLine(today), label: '' }
     : { dayIndex: today.dayIndex, title: 'Rest', line: today.blocks.length ? sessionLine(today) : null, label: '' };
   todayRow.label = `Today: ${todayRow.title}${todayRow.line ? `, ${todayRow.line}` : ''}`;
 
   const next = day(1);
   let tomorrow: Row | null = null;
   if (next && training(next)) {
-    tomorrow = { dayIndex: next.dayIndex, title: `Tomorrow: ${mainBlock(next).title}`, line: sessionLine(next), label: '' };
+    tomorrow = { dayIndex: next.dayIndex, title: `Tomorrow: ${upper(spoken(mainBlock(next).title))}`, line: sessionLine(next), label: '' };
   } else if (next) {
     // The next day that has a session, said by its day of the week ("Then groundstrokes and movement on Wednesday").
     let then: TrainingDay | undefined;

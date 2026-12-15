@@ -13,6 +13,12 @@ import { TextScale, buttonShape, colors, font, radius, spacing, typography } fro
 const PORTRAIT = 5 / 4;
 /** The room left of each photo, and so between them. */
 const GAP = 12;
+/**
+ * A second tap on an × this soon after one is the same tap: the next photo slides in under the finger with an × of
+ * its own, and a quick double tap took two photos away. Kept outside the step, which is drawn again as one goes.
+ */
+const REMOVE_GUARD_MS = 400;
+let removedAt = 0;
 /** How much of the screen one photo takes, the next one showing at the edge (Instagram's edit screen). */
 const SHARE = 0.84;
 /** The + at the end of the row: narrow, as tall as the photos. */
@@ -68,6 +74,21 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
     const i = Math.max(0, Math.min(photos.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
     if (i !== at) setAt(i);
   };
+  // Each photo keeps its tile as they change places (its own picture, never redrawn blank); the same photo twice is told
+  // apart by which time it comes.
+  const seen = new Map<string, number>();
+  const keys = photos.map((shot) => {
+    const uri = shot.uri ?? 'photo';
+    const n = seen.get(uri) ?? 0;
+    seen.set(uri, n + 1);
+    return `${uri}#${n}`;
+  });
+  // The new cover moves to the front: the row goes back to the start to show it there, marked Cover.
+  const makeCover = (i: number) => {
+    onCover(i);
+    setAt(0);
+    row.current?.scrollTo({ x: 0, animated: true });
+  };
   const snap = Platform.OS === 'web'
     ? { pagingEnabled: true }
     : { snapToInterval: step, snapToAlignment: 'start' as const, decelerationRate: 'fast' as const, disableIntervalMomentum: true };
@@ -100,7 +121,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
           accessibilityLabel={`Your ${photos.length} photos`}
         >
           {photos.map((shot, i) => (
-            <View key={`${shot.uri ?? 'photo'}-${i}`} style={{ width: step, paddingLeft: GAP, height: photoH }}>
+            <View key={keys[i]} style={{ width: step, paddingLeft: GAP, height: photoH }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Photo ${i + 1} of ${photos.length}${i === 0 ? ', the cover' : ''}. Crop it`}
@@ -109,7 +130,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
               >
                 {shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.onMedia} />
               </Pressable>
               <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
@@ -122,7 +143,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text>
                   </View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Make photo ${i + 1} the cover`} hitSlop={6} onPress={() => onCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Make photo ${i + 1} the cover`} hitSlop={6} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Make cover</Text>
                   </Pressable>
                 )}

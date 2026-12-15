@@ -83,7 +83,9 @@ export function YourCourts({ from = null, revealOrder }: { from?: LatLng | null;
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={2}>{name}</Text>
               {here ? <HereTag small onCheckOut={() => { void actions.checkOutOfCourt(); }} /> : null}
               {quiet ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Nothing new this week</Text> : (() => {
-                const rest = [news.now, news.hit ? news.posts : null].filter(Boolean).join(' · ');
+                // Each piece kept whole ("5 new posts", "20 min ago"): a line break only ever falls between pieces, never
+                // between a number and its words ('… 20 min ago · 5' / 'new posts', sweep Dec 15, round 4).
+                const rest = [news.now?.replace(/(\d+) (\S+) ago/g, '$1\u00A0$2\u00A0ago'), news.hit && news.posts ? news.posts.replace(/ /g, '\u00A0') : null].filter(Boolean).join(' · ');
                 // Two lines: on a phone one cut off the new-posts count, the news the card is for.
                 return rest ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={2}>{rest}</Text> : null;
               })()}

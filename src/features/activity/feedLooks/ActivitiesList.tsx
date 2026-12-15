@@ -271,15 +271,26 @@ const openComments = (post: Post) => router.push({ pathname: '/comments', params
 const openMenu = (post: Post) => router.push({ pathname: '/post-menu', params: { id: post.id } });
 const openLikes = (post: Post) => router.push({ pathname: '/likes', params: { id: post.id } });
 
+/** Drawn, but left out of what a screen reader says (iPhone, Android and the website). */
+const UNSPOKEN = { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
+
+/** A caption read out with what its tap does, one stop between them: "Great match! Open comments", not "Great match!. Open comments". */
+const openCommentsWords = (words: string) => {
+  const said = words.trim();
+  return /[.!?…]$/.test(said) ? `${said} Open comments` : `${said}. Open comments`;
+};
+
 /* ------------------------------------------------------------------ the picture */
 
 /**
  * A post's several photos, swiped sideways in the picture, as Instagram's; `onPage` hears which one is on show.
  * `turnRef` is handed a way to turn them to one at once, unseen (the full-screen viewer over them closing on another).
+ * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, turnRef }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null> }) {
+function Photos({ urls, label, onPage, turnRef, initial = 0 }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const atRef = useRef(0);
+  const opensOn = useRef(initial > 0 && initial < urls.length ? initial : 0).current;
+  const atRef = useRef(opensOn);
   const listRef = useRef<FlatList<string>>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
@@ -314,6 +325,7 @@ function Photos({ urls, label, onPage, turnRef }: { urls: string[]; label: strin
           keyExtractor={(_, i) => `${i}`}
           renderItem={({ item, index }) => <ExpoImage source={{ uri: item }} contentFit="cover" style={{ width: box.w, height: box.h }} accessibilityLabel={`${label}, photo ${index + 1} of ${urls.length}`} />}
           getItemLayout={(_, index) => ({ length: box.w, offset: box.w * index, index })}
+          initialScrollIndex={opensOn || undefined}
           onScroll={onScroll}
           scrollEventThrottle={16}
           showsHorizontalScrollIndicator={false}
@@ -893,14 +905,28 @@ function ScoreWho({ post }: { post: Post }) {
   const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
   if (!people) return null;
   const lead = people.list[0];
+  const several = people.list.length > 1;
   const face = users.find((u) => u.id === lead.id);
   const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
   return (
     <View style={styles.scoreWho}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord}>{people.word}</Text>
-      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessibilityRole="link" accessibilityLabel={`${people.word} ${people.list.map(nameOf).join(', ')}`} accessibilityHint="Opens their profile" style={styles.scoreWhoTap}>
-        <Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} />
-        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>{people.list.map(nameOf).join(', ')}</Text>
+      {/* Each name's own label already starts with the word ("vs Mira Okafor"): a screen reader skips the drawn one. */}
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord} {...UNSPOKEN}>{people.word}</Text>
+      {/* One person: the whole line is their link. Several: each name opens its own player (a name's own tap wins over
+          the line's, on both iPhone and the website), and the face and the space around still open the first. */}
+      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
+        {/* The face's letters are not read out: the names say who. */}
+        <View {...UNSPOKEN}><Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} /></View>
+        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
+          {several
+            ? people.list.map((w, i) => (
+                <Text key={w.id}>
+                  {i ? <Text {...UNSPOKEN}>, </Text> : null}
+                  <Text accessibilityRole="link" accessibilityLabel={`${people.word} ${nameOf(w)}`} accessibilityHint="Opens their profile" onPress={() => router.push(`/user/${w.id}`)}>{nameOf(w)}</Text>
+                </Text>
+              ))
+            : nameOf(lead)}
+        </Text>
       </Pressable>
     </View>
   );
@@ -1036,7 +1062,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // i feel should be on the same place"): the numbers' own small gap, three lines at most (the comments hold all of
   // it). Any other post's caption stays where it was, two lines.
   const captionView = (lines = s ? 3 : 2) => caption ? (
-    <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={s ? styles.description : styles.caption}>
+    <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={openCommentsWords(caption)} style={s ? styles.description : styles.caption}>
       <Text numberOfLines={lines} maxFontSizeMultiplier={TextScale.BODY} style={styles.captionText}>{caption}</Text>
     </Pressable>
   ) : null;
@@ -1049,7 +1075,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
-          <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${post.body}. Open comments`} style={styles.block}>
+          <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={openCommentsWords(post.body)} style={styles.block}>
             <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.words}>{post.body}</Text>
           </Pressable>
         )}
@@ -1112,7 +1138,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
         {picture}
         <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page} menu={false}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
         {caption ? (
-          <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={styles.captionScore}>
+          <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={openCommentsWords(caption)} style={styles.captionScore}>
             <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={[styles.captionText, styles.captionTextScore]}>{caption}</Text>
           </Pressable>
         ) : null}
@@ -1221,7 +1247,13 @@ const noPreviewClip = () => false;
  * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
  * own frame, where the photo will show; left out, a post with no picture has no frame, as before.
  */
-export function GalleryStepPreview({ post, author, width, writing, onEdit, empty }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode }) {
+/** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
+function stepQuiet(node: View | null) {
+  if (Platform.OS !== 'web' || !node) return;
+  (node as unknown as HTMLElement).setAttribute?.('inert', '');
+}
+
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, startAt = 0 }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode; startAt?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1231,13 +1263,14 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
   const ig = !s;
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
-  const [at, setAt] = useState(0);
+  // Back from editing a photo, the preview opens on that photo, its dots and Edit with it.
+  const [at, setAt] = useState(() => (many ? Math.max(0, Math.min(many.length - 1, startAt)) : 0));
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
   const picture = media ? (
     <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
       {many ? (
-        <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} /></View>
+        <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} /></View>
       ) : (
         // A clip: no play mark (the feed plays it by itself, with none), so Edit has the corner.
         <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} bare={ig} plays={clip} /></View>
@@ -1252,12 +1285,15 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
   ) : empty ? (
     <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>{empty}</View>
   ) : null;
+  // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
+  // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it
+  // is "Just now" however long the words take, as it will be when it lands in the feed.
   const actions = (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
-  const head = <View pointerEvents="none"><GalleryHead post={post} author={author} handle={ig} /></View>;
+  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" /></View>;
   if (ig) {
     return (
       <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>
@@ -2699,6 +2735,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
       {empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
+      ) : everything && app.isGuest && app.guestPostsFailed ? (
+        // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void actions.refresh(); } }} />
       ) : everything ? (
         <EmptyState icon="images-outline" title="No posts yet" body="Photos, clips and posts from players show up here." />
       ) : rollup ? (
@@ -2715,7 +2754,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty]);
+  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>
