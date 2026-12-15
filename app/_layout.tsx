@@ -48,6 +48,7 @@ import { PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, plainText } from '@/components
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { CourtTimeHost } from '@/components/place/CourtTimeHost';
 import { AlertsWhyHost } from '@/components/AlertsWhyHost';
+import { CardGalleryHost } from '@/features/cards/CardGalleryHost';
 import { arrivingHeight } from '@/components/sheetHandOver';
 import { useInstantUpdates } from '@/lib/instantUpdates';
 import { stopMusicOnOpen } from '@/lib/stopMusicOnOpen';
@@ -135,6 +136,8 @@ export default function RootLayout() {
         <SignOutCurtainHost />
         {/* "Why turn on alerts" before the phone's own question (alertsWhy.ts; off until he picks it). Under "are you sure?". */}
         <AlertsWhyHost />
+        {/* The profile cards' gallery, for pictures of their art: the demo website only, with ?cards=all (features/cards). */}
+        <CardGalleryHost />
         {/* "How long are you here?" before "I'm playing here" (courtTime.ts): over every sheet, under "are you sure?". */}
         <CourtTimeHost />
         {/* "Delete post?" and the like: the app's own card, last so it sits above every sheet, menu and the tab bar. */}
