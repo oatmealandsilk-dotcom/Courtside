@@ -167,7 +167,11 @@ function LogSession() {
     return h && currentUserId ? prefillFor(h, currentUserId, users) : null;
   });
   const [closeSignal, setCloseSignal] = useState(0);
-  const close = () => setCloseSignal((n) => n + 1);
+  // Whether the sheet has started to close (any close: x, Save, a drag, a tap outside, Back) or is gone. A save
+  // that fails after that is said in the app's own note, as nobody is left to read the words under the button.
+  const sheetGone = useRef(false);
+  useEffect(() => { sheetGone.current = false; return () => { sheetGone.current = true; }; }, []);
+  const close = () => { sheetGone.current = true; setCloseSignal((n) => n + 1); };
   // On to a session's "Log it" page: this sheet hands over and grows into it, never sliding away first (Oct 16, sheetHandOver).
   const [handOver, setHandOver] = useState(0);
   const toPost = (id: string) => { next.current = id; setHandOver((n) => n + 1); };
@@ -229,6 +233,8 @@ function LogSession() {
   // From a hit, its people are offered to tag; with no tagging yet, their names start in the box.
   const [players, setPlayers] = useState<SessionPlayer[]>([]);
   const [opponent, setOpponent] = useState(fromHit && !sessionTagsReady ? fromHit.who : '');
+  // The words it opened with, so closing asks only about words typed here.
+  const [hitWords] = useState(opponent);
   // The day it was played (Oct 6: any of the last four weeks, not just today or yesterday). From a hit, the hit's day; never one still to come.
   const [playedOn, setPlayedOn] = useState(() => {
     const today = localDay(new Date());
@@ -354,6 +360,20 @@ function LogSession() {
   if (lengthNote) noteShown.current = lengthNote;
   // Anyone who accepted is asked again once the day or length changes (the server does it, migration 62): said before Save.
   const reasked = timeChanged ? editTags.filter((t) => t.status === 'accepted').map((t) => firstOf(t.taggedId)) : [];
+  /**
+   * A save that failed after the sheet was closed. A generic failure (no signal, the server down) offers Try again;
+   * a real reason ("Already logged.", a score the server won't take) is said as it is, with nothing to try again.
+   */
+  const lostSave = (said: string, again: () => void) => {
+    const generic = /didn’t save\. Try again\.$/.test(said);
+    showToast({
+      title: 'Your session didn’t save',
+      body: generic ? 'Check your connection and try again.' : said,
+      icon: 'alert-circle-outline',
+      long: true,
+      ...(generic ? { action: { label: 'Try again', onPress: again } } : {}),
+    });
+  };
   const saveEdit = async () => {
     if (!editing || saving) return;
     // A score that isn't one yet says why, and nothing is saved.
@@ -397,7 +417,9 @@ function LogSession() {
       showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
       close();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
+      const said = e instanceof Error ? e.message : 'That didn’t save. Try again.';
+      if (sheetGone.current) lostSave(said, () => { void saveEdit(); });
+      setError(said);
       setSaving(false);
     }
   };
@@ -475,6 +497,9 @@ function LogSession() {
       const said = e instanceof Error ? e.message : 'That session didn’t save. Try again.';
       // Logged already (on another phone, say): the sheet catches up and says so.
       if (said === 'Already logged.') void actions.refreshActivities();
+      // Closed while it was saving: said in a note, with Try again sending the same session once more. Never
+      // the hand-over to the New post page from there: the retry says "Logged" instead.
+      if (sheetGone.current) lostSave(said, () => { void save(false); });
       setError(said);
       setSaving(false);
     }
@@ -490,24 +515,61 @@ function LogSession() {
     onConfirm: () => { setFrozen(x); actions.dismissActivity(x.id); close(); },
   });
 
+  // ---------------------------------------------------------------- closing without losing anything
+  // Asked only when something was really typed or tagged. A kind or result chip, a length (the picker's own 60
+  // included) or a day alone never ask, so the quick two-tap log stays two taps. A hit's own words (hitWords) don't count.
+  const typedNew = !!score.trim() || players.length > 0 || opponent.trim() !== hitWords.trim() || !!kcalText.trim() || !!hrText.trim();
+  const formShown = !edit && !waiting && !done && !gone && !deciding && !choosing;
+  // Editing: whatever Save would change (the same tests it uses).
+  const sameAs = (x: SessionPlayer[], y: SessionPlayer[]) => x.length === y.length && x.every((p) => y.some((q) => q.id === p.id && q.role === p.role));
+  const changedEdit = !!editing && (
+    timeChanged
+    || (editScoring && editScore.trim() !== scoreText(editing.sets, true).trim())
+    || editText.trim() !== editStart.text.trim()
+    || !sameAs(editPlayers, editStart.players)
+    || drops.length > 0
+  );
+  /** Whether a close the person started can go ahead now; if not, the Discard question decides it. Never while saving or handing over. */
+  const mayClose = (): boolean => {
+    if (saving || next.current || sheetGone.current) return true;
+    if (changedEdit) {
+      confirm({ title: 'Discard your changes?', message: 'Your changes to this session won’t be saved.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
+      return false;
+    }
+    if (formShown && typedNew) {
+      confirm({ title: 'Discard this session?', message: 'It hasn’t been logged yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
+      return false;
+    }
+    return true;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+  // The x asks by itself (a close through closeSignal never is); a drag, a tap outside and Back ask through beforeClose.
+  const askClose = () => { if (guard.current()) close(); };
+  const beforeClose = () => {
+    const ok = guard.current();
+    if (ok) sheetGone.current = true;
+    return ok;
+  };
+
   const header = editing ? (
-    <SheetTitle title={editing.fromSessionId || !canScore(editing.kind) ? 'Who was there' : `Edit ${KIND_LABEL[editing.kind].toLowerCase()}`} line={`${loggedLabel(editing)} · ${dayWords(editing.day)} · ${duration(editing.minutes)}`} onClose={close} />
+    <SheetTitle title={editing.fromSessionId || !canScore(editing.kind) ? 'Who was there' : `Edit ${KIND_LABEL[editing.kind].toLowerCase()}`} line={`${loggedLabel(editing)} · ${dayWords(editing.day)} · ${duration(editing.minutes)}`} onClose={askClose} />
   ) : edit ? (
-    <SheetTitle title="Who was there" onClose={close} />
+    <SheetTitle title="Who was there" onClose={askClose} />
   ) : waiting ? (
-    <SheetTitle title="Log your tennis" onClose={close} />
+    <SheetTitle title="Log your tennis" onClose={askClose} />
   ) : fresh ? (
-    <SheetTitle title={fromHit ? 'How was the hit?' : isTennisActivity(fresh) ? 'Log your tennis' : 'Log your workout'} line={`${fromHit?.place ? `${fromHit.place}. ` : ''}From ${fromWho(fresh)} · ${activityWhen(fresh)}. Only you see this.`} lines={2} onClose={close} />
+    <SheetTitle title={fromHit ? 'How was the hit?' : isTennisActivity(fresh) ? 'Log your tennis' : 'Log your workout'} line={`${fromHit?.place ? `${fromHit.place}. ` : ''}From ${fromWho(fresh)} · ${activityWhen(fresh)}. Only you see this.`} lines={2} onClose={askClose} />
   ) : done ? (
-    <SheetTitle title={isTennisActivity(done) ? 'Log your tennis' : 'Log your workout'} line={done.status === 'logged' ? 'Logged. It counts toward your streak and hours.' : 'You already logged this session.'} lines={2} onClose={close} />
+    <SheetTitle title={isTennisActivity(done) ? 'Log your tennis' : 'Log your workout'} line={done.status === 'logged' ? 'Logged. It counts toward your streak and hours.' : 'You already logged this session.'} lines={2} onClose={askClose} />
   ) : deciding ? (
-    <SheetTitle title="Log a session" onClose={close} />
+    <SheetTitle title="Log a session" onClose={askClose} />
   ) : choosing ? (
-    <SheetTitle title="Log a session" line="Your tracker picked these up. Pick one, or log one yourself." lines={2} onClose={close} />
+    <SheetTitle title="Log a session" line="Your tracker picked these up. Pick one, or log one yourself." lines={2} onClose={askClose} />
   ) : fromHit ? (
-    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${fromHit.who ? ` · with ${fromHit.who}` : ''}` : fromHit.who ? `With ${fromHit.who}` : 'Your hit'}. Only you see this.`} lines={2} onClose={close} />
+    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${fromHit.who ? ` · with ${fromHit.who}` : ''}` : fromHit.who ? `With ${fromHit.who}` : 'Your hit'}. Only you see this.`} lines={2} onClose={askClose} />
   ) : (
-    <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." lines={2} onClose={close} />
+    <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." lines={2} onClose={askClose} />
   );
   // A tracker's numbers, yours alone.
   const numbers = fresh ? privateLine(fresh) : '';
@@ -515,7 +577,7 @@ function LogSession() {
   const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } }) : router.back());
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
+    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">

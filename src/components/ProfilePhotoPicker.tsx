@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from './ui';
 import { CircleCrop } from './CircleCrop';
 import { colors, font } from '@/theme';
 import { useTheme } from '@/theme/ThemeProvider';
+import { afterMenu } from '@/lib/confirm';
 /**
  * A round photo with a link under it that opens your photos. Your profile
  * uses it as it is; a group chat passes its own picture (`preview`) and
@@ -24,6 +25,9 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   useTheme();
   const [error,setError] = useState('');
   const [cropping, setCropping] = useState<string | null>(null);
+  // Whether the page is still here when the photos are asked for again after Cancel.
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const choose = async () => {
     try { const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.9});
       // The phone's own cropper is a square; ours is the circle the picture is shown in.
@@ -31,8 +35,10 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
     } catch { setError('Unable to open your photos.'); }
   };
   return <View style={{alignItems:'center',gap:12,paddingVertical:16}}>
-    {/* Back from the crop means the wrong photo: straight back into your photos to pick again. */}
-    {cropping ? <CircleCrop uri={cropping} onDone={(uri) => { setCropping(null); onChange(uri); }} onCancel={() => { setCropping(null); void choose(); }} /> : null}
+    {/* Back from the crop means the wrong photo: straight back into your photos to pick again, once the crop
+        has gone. Asked for at once, the photos land on the closing crop and a phone shuts them instead,
+        leaving the empty crop over a page that takes no taps. Not at all if the page has gone meanwhile. */}
+    {cropping ? <CircleCrop uri={cropping} onDone={(uri) => { setCropping(null); onChange(uri); }} onCancel={() => { setCropping(null); afterMenu(() => { if (here.current) void choose(); }); }} /> : null}
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} style={{alignItems:'center',gap:12}} onPress={() => { void choose(); }}>{preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}<Text style={{color:colors.brand,...font('600')}}>{label}</Text></Pressable>
     {!!error && <Text style={{color:colors.danger}}>{error}</Text>}
   </View>;
