@@ -31,6 +31,7 @@ import { confirm } from '@/lib/confirm';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { COMMENT_MAX } from '@/features/feed/limits';
 import { TextScale } from '@/theme/textScale';
+import { shownName } from '@/features/people/shownName';
 
 /** Only while Instants are on (features/stories/instantsSwitch), or for an admin; otherwise to the Feed. */
 export default function HitThreadRoute() {
@@ -53,7 +54,7 @@ function HitThread() {
   // New comments and replies arrive while the page is open.
   useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions]);
   // Replies, as in the comment sheet: "Reply" puts "@them " in the box with a
-  // "Replying to @them ×" line above it; each thread stays folded until opened.
+  // "Replying to June Park ×" line above it; each thread stays folded until opened.
   const input = useRef<TextInput>(null);
   const [openThreads, setOpenThreads] = useState<Set<ID>>(() => new Set());
   const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus());
@@ -139,8 +140,8 @@ function HitThread() {
         <Pressable accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
           <Avatar name={author.name} seed={author.avatarSeed} size={36} />
           <View style={{ flex: 1 }}>
-            <PlayerName userId={author.id} style={styles.name}>{author.name}</PlayerName>
-            <Text style={styles.meta}>@{author.handle} · {relativeTime(story.createdAt)}</Text>
+            <PlayerName userId={author.id} style={styles.name}>{shownName(author)}</PlayerName>
+            <Text style={styles.meta}>{relativeTime(story.createdAt)}</Text>
           </View>
         </Pressable>
         <Tappable accessibilityLabel={liked ? 'Unlike hit. Hold to see who liked it' : 'Like hit. Hold to see who liked it'} onPress={() => actions.toggleLikeStory(story.id)} onLongPress={() => { haptics.commit(); router.push({ pathname: '/likes', params: { id: story.id, kind: 'hit' } }); }} scaleTo={0.8} style={styles.like}>
@@ -161,13 +162,13 @@ function HitThread() {
         {story.removed ? null : <View style={styles.composer}>
           {replyingTo ? (
             <View style={styles.replying}>
-              <Text style={styles.replyingText} numberOfLines={1}>Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>@{replyingTo.handle}</Text>}</Text>
+              <Text style={styles.replyingText} numberOfLines={1}>Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
                 <Ionicons name="close" size={16} color={colors.textMuted} />
               </Pressable>
             </View>
           ) : null}
-          <Field inputRef={input} value={draft} onChangeText={changeDraft} placeholder={replyingTo ? (replyingTo.self ? 'Add a reply' : `Reply to @${replyingTo.handle}`) : 'Add a comment'} multiline minHeight={70} onSubmitEditing={submit} mentions maxLength={COMMENT_MAX} />
+          <Field inputRef={input} value={draft} onChangeText={changeDraft} placeholder={replyingTo ? (replyingTo.self ? 'Add a reply' : `Reply to ${replyingTo.name}`) : 'Add a comment'} multiline minHeight={70} onSubmitEditing={submit} mentions maxLength={COMMENT_MAX} />
           <Button label={replyingTo ? 'Post reply' : 'Post comment'} onPress={submit} disabled={!hasWords} />
         </View>}
       </View>

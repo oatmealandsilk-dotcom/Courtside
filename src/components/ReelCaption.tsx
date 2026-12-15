@@ -30,6 +30,7 @@ import { font } from '@/theme';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { shownName } from '@/features/people/shownName';
 
 /*
  * Every word over a clip or an Instant follows one set of rules, the ones
@@ -86,8 +87,8 @@ export const railCount = (n: number) => (n > 0 ? compactNumber(n) : ' ');
 /**
  * The words over a clip, set the way Instagram and TikTok set them, so they
  * stay out of the picture's way and read at a glance:
- *   1. who: the face, the @handle and their level, and under the handle,
- *      where it was (Instagram's location line: the whole name on its own
+ *   1. who: the face, the name (their real name, Dec 15) and their level,
+ *      and under the name, where it was (Instagram's location line: the whole name on its own
  *      line, a tap opens the court's page);
  *   2. the caption, two lines at most, with its #tags in it and "… more"
  *      at the end of the second line, never on a line of its own;
@@ -183,9 +184,10 @@ function spokenWhen(iso: string): string {
 }
 
 /**
- * The who-line: the face, the @handle, the level and, on a first post, a
- * short "New", with where it was on a small line under the handle, the way
- * Instagram sets a post's location under the username. The handle's line is
+ * The who-line: the face, the name (their real name, as everywhere since
+ * Dec 15: the @handle is on their profile), the level and, on a first post, a
+ * short "New", with where it was on a small line under the name, the way
+ * Instagram sets a post's location under the username. The name's line is
  * always one line, so the name sits in the same place on every clip.
  * The name is never what gives way to a badge: a hidden copy of the row,
  * allowed to wrap, tells whether "New" fits beside the level, and when it
@@ -211,14 +213,14 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
         </Pressable>
         <View style={styles.whoWords}>
           <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={styles.nameRow} hitSlop={NAME_SLOP}>
-            <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{author.handle}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
+            <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
             <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
             <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
             {newHere && tagFits ? <View style={styles.badge}><NewHereTag onMedia short /></View> : null}
             {canFollow ? (
               // Tapped, it fades out (180 ms) rather than vanishing under the finger (Oct 22 sweep, item 26).
               <Animated.View exiting={FOLLOW_OUT} style={styles.followWrap}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Follow ${author.handle}`} hitSlop={8} onPress={(e) => { e?.stopPropagation?.(); actions.toggleFollow(author.id); }} style={({ pressed }) => [styles.follow, pressed && styles.pressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Follow ${shownName(author)}`} hitSlop={8} onPress={(e) => { e?.stopPropagation?.(); actions.toggleFollow(author.id); }} style={({ pressed }) => [styles.follow, pressed && styles.pressed]}>
                   <Text style={styles.followText} maxFontSizeMultiplier={MAX_GROW}>Follow</Text>
                 </Pressable>
               </Animated.View>
@@ -249,7 +251,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
           onLayout={(e) => setTagFits(e.nativeEvent.layout.height < 40)}
         >
           <View style={styles.avatarSpace} />
-          <Text style={[styles.handle, styles.keep]} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{author.handle}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
+          <Text style={[styles.handle, styles.keep]} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
           <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
           <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
           <View style={styles.badge}><NewHereTag onMedia short /></View>
@@ -332,7 +334,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
   );
 }
 
-/** The who-line on its own, for an Instant: the same face, handle and level as a clip's. */
+/** The who-line on its own, for an Instant: the same face, name and level as a clip's. */
 export function ReelWho({ author, onAuthor }: { author: User; onAuthor: () => void }) {
   return <Who author={author} onAuthor={onAuthor} />;
 }

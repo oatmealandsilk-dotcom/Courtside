@@ -26,6 +26,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { newPostLookOn } from '@/features/posts/newPostLook';
 import { duration } from '@/lib/format';
 import { useHoldWebLoader } from '@/lib/webLoader';
+import { shownName } from '@/features/people/shownName';
 
 /** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
 const PLAIN = noBoxes(13);
@@ -122,13 +123,13 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
           {sharer && !waiting && !lockedPage ? (
             <Animated.View entering={FadeIn.duration(240)} style={styles.invited}>
               <Ionicons name="paper-plane-outline" size={13} color={colors.brand} />
-              <Text style={styles.invitedText} numberOfLines={1}>@{sharer.handle} shared this with you</Text>
+              <Text style={styles.invitedText} numberOfLines={1}>{shownName(sharer)} shared this with you</Text>
             </Animated.View>
           ) : null}
 
           {lockedPage ? (
             <PlainPage>
-              {sharer ? <Text style={styles.plainBy} numberOfLines={1}>@{sharer.handle} shared this with you</Text> : null}
+              {sharer ? <Text style={styles.plainBy} numberOfLines={1}>{shownName(sharer)} shared this with you</Text> : null}
               <Locked group={kind === 'group'} />
               <PlainActions align="start" style={styles.plainPageActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
@@ -183,12 +184,14 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 function Person({ person, line }: { person: SharePerson; line?: string }) {
   const styles = useThemedStyles(styleDefinitions);
+  // Their real name is the only name (Dec 15: the @handle is on their profile); under it, what they did, or their town.
+  const under = line || person.location || '';
   return (
     <View style={styles.person}>
       <Avatar uri={person.avatarUrl} name={person.name} seed={person.id} size={40} ring={person.isCoach} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
-        <Text style={styles.personLine} numberOfLines={1}>@{person.handle}{line ? ` · ${line}` : person.location ? ` · ${person.location}` : ''}</Text>
+        <Text style={styles.personName} numberOfLines={1}>{shownName(person)}</Text>
+        {under ? <Text style={styles.personLine} numberOfLines={1}>{under}</Text> : null}
       </View>
     </View>
   );

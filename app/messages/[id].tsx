@@ -106,6 +106,7 @@ import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPost } from '@/features/navigation/openPost';
 import { postWord } from '@/features/posts/postWord';
+import { shownName } from '@/features/people/shownName';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
 const INPUT_LINE = 21;
@@ -721,7 +722,7 @@ export default function Thread() {
       </View>
     );
   }
-  const title = group ? groupName(conversation, users, currentUserId) : other?.name ?? '';
+  const title = group ? groupName(conversation, users, currentUserId) : other ? shownName(other) : '';
   const muted = isMuted(conversation);
   const members = conversation.participantIds.length;
   // The group's page, or a one-to-one chat's details (mute, block, report).
@@ -740,14 +741,15 @@ export default function Thread() {
   });
   // Under the name in the header, something worth knowing: who is typing; in
   // a one-to-one chat, the court they are at, or that they are up to hit
-  // today; else their handle. A group shows how many are in it.
+  // today; else nothing (their real name is the only name, Dec 15: the
+  // @handle is on their profile). A group shows how many are in it.
   const typingLine = typers.length ? (group ? `${firstName(faceOf(typers[0]))} is typing…` : 'typing…') : null;
   const seenThere = other ? lastSeen[other.id] : undefined;
   const atCourt = !group && seenThere?.place === 'court' && seenThere.courtName && (!seenThere.seenAt || Date.now() - Date.parse(seenThere.seenAt) < 3 * 3_600_000) ? seenThere.courtName : null;
   const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
     ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
-      : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
+      : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : null);
   const statusLive = !typingLine && (!!atCourt || upToHit);
   // Every message of the chat is here (nothing older left to load): its start, with who it is with, can show above the first.
   const wholeHistory = noMoreOlder.current || thread.length < MESSAGE_PAGE;
@@ -1016,9 +1018,10 @@ export default function Thread() {
             ? <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
             : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} />}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
-          <Text style={styles.helloLine} numberOfLines={1}>
-            {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
-          </Text>
+          {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
+          {group || !other ? (
+            <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
+          ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
               <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>
@@ -1063,7 +1066,7 @@ export default function Thread() {
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
-                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{other.name}</PlayerName>
+                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {statusLine ? (
@@ -1113,9 +1116,10 @@ export default function Thread() {
               ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
               : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} />}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
-            <Text style={styles.helloLine} numberOfLines={1}>
-              {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
-            </Text>
+            {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
+            {group || !other ? (
+              <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
+            ) : null}
             {!group && other ? (
               <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
                 <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>

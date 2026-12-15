@@ -287,7 +287,7 @@ export function localRefusal({ me, who, follows, source, told, ask }: { me: ID |
   return told?.[who.id]?.chat === false ? 'teen_closed' : null;
 }
 
-/** How a sentence names someone (with their @handle beside a first name someone else here shares). */
+/** How a sentence names someone (their whole name when someone else here shares their first name; see `named`). */
 export const nameFor = (who: User | undefined, users: User[]): Named | undefined => (who ? named(who, users) : undefined);
 
 /**

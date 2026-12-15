@@ -44,6 +44,7 @@ import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 import { useAlertsLook } from '@/features/inspo/alerts';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -679,7 +680,8 @@ function NotificationsBody() {
     return () => clearTimeout(t);
   }, [actions]);
 
-  const nameOf = (id: string) => usersById.get(id)?.name ?? 'Someone';
+  // Their real name; their @handle when they have none (Dec 15).
+  const nameOf = (id: string) => { const u = usersById.get(id); return u ? shownName(u) : 'Someone'; };
   const photoOf = (id: string) => usersById.get(id)?.avatarUrl;
   // The face's colours, the same as on their profile and in every sheet they open.
   const seedOf = (id: string) => usersById.get(id)?.avatarSeed ?? id;

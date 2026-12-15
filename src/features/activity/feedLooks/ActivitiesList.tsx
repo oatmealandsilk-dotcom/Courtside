@@ -66,6 +66,7 @@ import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
 import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
 import { WebCardClip } from './WebCardClip';
+import { shownName } from '@/features/people/shownName';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -130,8 +131,8 @@ type CardProps = {
    */
   pictureFirst?: boolean;
   /**
-   * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the handle as
-   * the reel shows it, the picture under the header, the actions right under the picture, then a session's title and
+   * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the name as
+   * the reel shows it (their real name, Dec 15), the picture under the header, the actions right under the picture, then a session's title and
    * numbers and the caption; air between posts, never the grey band; a clip's play mark a bare glyph, never a plate.
    */
   ig?: boolean;
@@ -416,7 +417,7 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, ago, handle = false, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
+function GalleryHead({ post, author, ago, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string;
   /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean;
   /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -424,12 +425,13 @@ function GalleryHead({ post, author, ago, handle = false, edited = false, menu =
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   return (
     <View style={styles.head}>
-      {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
-      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${handle && author.handle && author.handle !== author.name ? `${author.handle}, ${author.name}` : author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
+      {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
+          its reel read as one person, and the words on screen are the words a screen reader says. */}
+      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{handle ? author.handle || author.name : author.name}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{shownName(author)}</Text>
             <PushedDownTag post={post} />
           </View>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
@@ -854,7 +856,7 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
 
 /**
  * A person's posts page (`page`): under the caption, as plain lines (no boxes), who was on court with them ("with
- * @mira", "vs @dev"; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
+ * Mira Okafor", "vs Dev Sharma", by real name since Dec 15; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
  * (a tap searches the tag). Everything the old post page showed under its picture, in the card's quiet type.
  */
 function PageLines({ post, withPeople = true }: { post: Post; /** Who was on court ("Score before the photo" names them above the picture, ScoreWho). */ withPeople?: boolean }) {
@@ -873,7 +875,7 @@ function PageLines({ post, withPeople = true }: { post: Post; /** Who was on cou
           {people.list.map((w, i) => (
             <Text key={w.id}>
               {i ? ', ' : ''}
-              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>@{w.handle}</Text>
+              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>{shownName(w)}</Text>
             </Text>
           ))}
         </Text>
@@ -907,7 +909,7 @@ function ScoreWho({ post }: { post: Post }) {
   const lead = people.list[0];
   const several = people.list.length > 1;
   const face = users.find((u) => u.id === lead.id);
-  const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
+  const nameOf = shownName;
   return (
     <View style={styles.scoreWho}>
       {/* Each name's own label already starts with the word ("vs Mira Okafor"): a screen reader skips the drawn one. */}
@@ -1071,7 +1073,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} handle={ig} edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -1162,7 +1164,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush, postGapOn && (s || caption) ? styles.cardIgWords : null]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} handle edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} />
         {nearLine}
         {picture}
         <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
@@ -1239,7 +1241,7 @@ const noPreviewClip = () => false;
  * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
  * real post how it would"): the post drawn by the feed card's own parts, in the order of the feed it lands in, at the
  * page's full width. A session (Activities): who posts it, its title, numbers and description, the picture, the
- * actions. Any other post (Posts, Instagram's order): who posts it by handle, the picture, the actions with the dots,
+ * actions. Any other post (Posts, Instagram's order): who posts it by name, the picture, the actions with the dots,
  * the caption. `writing` stands where the card's words stand (PostWriting's card look, the numbers inside it as
  * StepNumbers), so they are typed in place. Several photos swipe sideways as the card's do, with its dots. A session
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
@@ -1289,7 +1291,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
       <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
-  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" /></View>;
+  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} ago="Just now" /></View>;
   if (ig) {
     return (
       <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>

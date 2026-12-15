@@ -13,6 +13,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { useSavedPosts } from '@/features/posts/useLoads';
 import { colors, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
+import { shownName } from '@/features/people/shownName';
 
 type Section = 'likes' | 'upvotes' | 'saved';
 const SECTIONS: Section[] = ['likes', 'upvotes', 'saved'];
@@ -49,7 +50,7 @@ export default function Activity() {
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{post.body}</Text>
-          <Text style={styles.meta}>@{who?.handle} · {relativeTime(post.createdAt)}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(post.createdAt)}</Text>
         </View>
         <Ionicons name={icon} size={17} color={colors.textFaint} />
       </Pressable>
@@ -63,7 +64,7 @@ export default function Activity() {
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? question.id} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{question.title}</Text>
-          <Text style={styles.meta}>@{who?.handle} · {relativeTime(question.createdAt)}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(question.createdAt)}</Text>
         </View>
         <Ionicons name={icon} size={17} color={colors.textFaint} />
       </Pressable>

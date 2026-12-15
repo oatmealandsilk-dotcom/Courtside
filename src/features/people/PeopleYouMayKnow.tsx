@@ -15,6 +15,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { mapWords } from '@/features/players/mapPeople';
+import { shownName } from '@/features/people/shownName';
 
 /*
  * People you may know (owner, Oct 28, picking B1 of the mutuals mocks: "I
@@ -212,11 +213,11 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
           return (
             <CardSlot key={user.id} width={inFeed ? cardW : CARD} going={narrowing.has(user.id)} onGone={() => narrowed(user.id)}>
             <View style={[styles.card, styles.cardInSlot, inFeed && { width: cardW }]}>
-              <Pressable accessibilityRole="link" accessibilityLabel={[user.name, line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
+              <Pressable accessibilityRole="link" accessibilityLabel={[shownName(user), line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
                 <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={68} ring={user.isCoach} />
                 {/* The name, then one short line of why (Oct 30, owner: "add a short line under their name between that and follow
                     which says smth"; Oct 28 took out the longer explanation). One line only, so the card stays as short. */}
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{user.name}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{shownName(user)}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.why, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{line}</Text>
               </Pressable>
               <Button
