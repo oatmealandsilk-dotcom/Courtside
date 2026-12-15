@@ -29,7 +29,7 @@ const SYSTEM_INK: Record<string, { light: string; dark: string; media: string }>
  * system ("UTR") set small and the number set bold, so the number is what
  * reads. Over a clip it is the frosted dark chip every reels feed uses.
  */
-export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, plain = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; /** The quieter Profile (features/profile/profileQuiet): the same words as plain text on the page, no tinted tag. */ plain?: boolean; style?: StyleProp<ViewStyle> }) {
+export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, plain = false, neutral = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; /** The quieter Profile (features/profile/profileQuiet): the same words as plain text on the page, no tinted tag. */ plain?: boolean; /** The Profile looks in between (profileQuiet mid2/mid3): the tag in the page's grey, its words in ink, no system colour. */ neutral?: boolean; style?: StyleProp<ViewStyle> }) {
   // Without this the pill keeps the colours of whichever theme it first drew in.
   useTheme();
   if (isOfficial(userId)) return null;
@@ -42,6 +42,14 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
       <Text accessibilityLabel={badge.label} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
         {system ? <Text style={{ color: colors.textMuted }}>{`${system} `}</Text> : null}{value}
       </Text>
+    );
+  }
+  if (neutral && !onMedia) {
+    return (
+      <View accessible accessibilityLabel={badge.label} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
+        {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, styles.systemNeutral, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
+        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: colors.text }]}>{value}</Text>
+      </View>
     );
   }
   const system_ = SYSTEM_INK[system] ?? SYSTEM_INK.NTRP;
@@ -88,6 +96,8 @@ const styles = StyleSheet.create({
   frostLiquid: { backgroundColor: 'transparent' },
   system: { ...font('600'), fontSize: 10.5, letterSpacing: 0.3, opacity: 0.8 },
   systemSmall: { fontSize: 10 },
+  // On the grey tag the muted ink is already quiet: no fade on top of it, or it falls under 4.5:1.
+  systemNeutral: { opacity: 1 },
   // Over a picture the system's word is a touch bigger (11.5 from 10.5, Nov 27) so it reads over video; it keeps its colour.
   systemOnMedia: { opacity: 1, fontSize: 11.5 },
   systemOnMediaSmall: { fontSize: 11 },

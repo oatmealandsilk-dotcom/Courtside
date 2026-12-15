@@ -54,19 +54,24 @@ const played = new Set<string>();
  * Oct 5, owner: no level words under the rating ("Advanced junior / D3"),
  * and no ruler of ticks under it: the number and its system say it.
  */
-export function PlayerCard({ user, variant, onPress, setup, quiet = false }: {
+export function PlayerCard({ user, variant, onPress, setup, quiet = false, between }: {
   user: User;
   variant: 'full' | 'banner' | 'setup';
   /** The banner's link. */
   onPress?: () => void;
   /** The quieter Profile (features/profile/profileQuiet): the banner as a plain section of the page, not a card. */
   quiet?: boolean;
+  /** The Profile looks in between today and quieter (profileQuiet mid1 / mid2 / mid3), the banner only. */
+  between?: Between;
   /** The setup card's draft (variant 'setup'): what has been answered so far. */
   setup?: SetupDraft;
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
-  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} />;
+  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} />;
 }
+
+/** The three banners in between today and quieter (features/profile/profileQuiet). */
+type Between = 'mid1' | 'mid2' | 'mid3';
 
 /**
  * What the sign-up's live card knows (variant 'setup'): whether the rating typed is a real one yet, the years
@@ -74,7 +79,7 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false }: {
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress, quiet = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean }) {
+function ShownCard({ user, variant, onPress, quiet = false, between }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -104,9 +109,11 @@ function ShownCard({ user, variant, onPress, quiet = false }: { user: User; vari
   const systemInk = look.eyebrow;
   const filled = look.filled;
 
-  if (variant === 'banner' && quiet) {
+  if (variant === 'banner' && (quiet || between === 'mid3')) {
     // The quieter Profile: the same words and numbers in the same order, set on the page itself between hairlines
     // (no fill, wash, shadow or green), the type doing the work, as Strava's and Instagram's profiles do.
+    // mid3 "Plain with colour": the same section, but the rating keeps the court's accent, at the banner's weight.
+    const accent = between === 'mid3';
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
     const spoken = `${user.name}'s tennis profile.${rated ? `${rated}.` : ''} ${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface]}. ${items.map((i) => i.spoken).join(', ')}`;
@@ -118,7 +125,7 @@ function ShownCard({ user, variant, onPress, quiet = false }: { user: User; vari
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
         </View>
         {official ? null : <View style={styles.quietRating}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, { color: colors.text }]}>{ratingText(p)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}</Text>
         </View>}
         <View style={[styles.inline, styles.quietPlay]}>
@@ -138,6 +145,35 @@ function ShownCard({ user, variant, onPress, quiet = false }: { user: User; vari
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
     const spoken = `${user.name}'s tennis profile.${rated ? `${rated}.` : ''} ${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface]}. ${items.map((i) => i.spoken).join(', ')}`;
+    if (between === 'mid2' || between === 'mid1') {
+      // mid2 "Soft card": the card on the page's own colour with a hairline edge, no wash or shadow; every word in the
+      // page's inks, the rating the one accent. mid1 "Light tint": today's card and inks, the wash cut to a whisper of
+      // the court's pale accent (on every court, Night's shirt fade included) and no shadow. Both: sentence-case labels.
+      const soft = between === 'mid2';
+      const ink = soft ? colors.text : look.ink;
+      const muted = soft ? colors.textMuted : look.muted;
+      const stripLook: CardLook = soft ? { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border } : look;
+      const whisper = mixHex(colors.surface, look.tint ?? colors.brandDim, 0.6);
+      return (
+        <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.banner, { backgroundColor: soft ? 'transparent' : colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, pressed && styles.pressed]}>
+          {soft ? null : <LinearGradient pointerEvents="none" colors={[whisper, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} />}
+          <View style={styles.headRow}>
+            <Text style={[styles.bannerTitle, { color: ink }]}>Tennis profile</Text>
+            <Ionicons name="chevron-forward" size={15} color={soft ? colors.textFaint : look.muted} />
+          </View>
+          {official ? null : <View style={[styles.heroRow, styles.bannerHero]}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}</Text>
+          </View>}
+          <View style={styles.inline}>
+            <Text style={[styles.small, { color: muted }]}>{playStyleLabel[p.playStyle]} · </Text>
+            <Swatch surface={p.preferredSurface} look={soft ? stripLook : look} />
+            <Text numberOfLines={1} style={[styles.small, styles.shrink, { color: muted }]}>{surfaceWord[p.preferredSurface]}</Text>
+          </View>
+          {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
+        </SwipePressable>
+      );
+    }
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.banner, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift], pressed && styles.pressed]}>
         <CardWash look={look} radius={corner(16)} />
@@ -398,6 +434,8 @@ const styles = StyleSheet.create({
   quietTitle: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
   quietRating: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 10 },
   quietFigure: { ...font('500'), fontSize: 34, lineHeight: 38, letterSpacing: -1.1, fontVariant: ['tabular-nums'] },
+  // mid3: the accent rating at the banner's weight, so the colour reads as the rating and not as a link.
+  quietFigureAccent: { ...font('600') },
   quietSystem: { ...font('500'), fontSize: 13, lineHeight: 16, letterSpacing: 0.4 },
   quietPlay: { marginTop: 2 },
   quietSmall: { ...font('400'), fontSize: 14, lineHeight: 20 },
