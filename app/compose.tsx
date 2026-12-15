@@ -1781,9 +1781,10 @@ function Compose() {
     const doneWriting = () => { writer.current?.done(); Keyboard.dismiss(); };
     const streakNow = savedStreak ?? streakPreview;
     const streakWords = !streakNow || streakNow.now < 1 ? '' : streakNow.now >= 2 ? `Day ${streakNow.now} streak` : streakNow.now > streakNow.before ? 'Starts your streak' : 'Day 1 streak';
-    // The new places to add a photo (sessionPhotoLook). B: in steps, the session is the post's picture until a photo
-    // takes its place, so the numbers sit on one line over it, as they do over a photo.
-    const coverOn = steps && photoLook === 'B' && !media;
+    // The new places to add a photo (sessionPhotoLook). A and B: in steps, the photo's place (A) or the session's cover
+    // (B) stands where the photo will, so the numbers sit on one line over it, as they do over a photo, and nothing
+    // above it moves when the photo lands (A's two large figures had moved the frame 27 points up).
+    const frameOn = steps && (photoLook === 'A' || photoLook === 'B') && !media;
     const addPhoto = () => { void openDevice('photo', SEVERAL_PHOTOS_EVERYWHERE); };
     const addClip = () => { void openDevice('video'); };
     // Photos still coming with the one before them taken out: the ring is where they are added, as on today's Photo tile.
@@ -1815,7 +1816,7 @@ function Compose() {
         onMentioning={setMentioning}
         // Step 2 (postFlow): the words in the card's own type, its numbers between title and description.
         look={steps ? 'card' : undefined}
-        between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media || coverOn} /> : undefined}
+        between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media || frameOn} /> : undefined}
         bodyLines={steps ? 3 : undefined}
       />
     ) : null;

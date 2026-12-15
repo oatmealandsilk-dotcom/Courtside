@@ -233,12 +233,16 @@ const styleDefinitions = StyleSheet.create({
   cornerBR: { bottom: INSET, right: INSET, borderBottomWidth: 2, borderRightWidth: 2, borderBottomRightRadius: 6 },
   placeMiddle: { ...FILL, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
   placeWords: { alignItems: 'center', gap: 14 },
-  mark: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  // The page's own colour, so the disc shows on the frame's grey in every palette (Dim Green on it all but vanished:
+  // #E8F3EC on #F0F1F1 in Clean, #1F2E25 on #232C27 in Night).
+  mark: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   placeTitle: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
   clipLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: spacing.sm },
   clipLinkText: { ...font('600'), fontSize: 15, lineHeight: 20 },
   // B: the live clock's box, as the post's picture.
-  coverBody: { ...FILL, paddingHorizontal: 22, paddingTop: 22, paddingBottom: '27%', justifyContent: 'space-between' },
+  // Ends where the court lines begin (CourtLines: the foot 24% of the height). A percentage `bottom` is of the frame's
+  // height; a percentage padding is of its width, which had put "Add photo" and "or a clip" on the far baseline.
+  coverBody: { ...FILL, bottom: '24%', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 18, justifyContent: 'space-between' },
   coverWhat: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1 },
   coverTime: { marginTop: spacing.lg },
   coverUnder: { ...font('500'), fontSize: 16, lineHeight: 21, marginTop: 2 },
