@@ -16,7 +16,8 @@ import { PushedDownTag } from '@/components/PushedDownTag';
 import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
-import { useActions, useApp } from '@/store/AppContext';
+import { useActions, useApp, useUsers } from '@/store/AppContext';
+import { useScoreLook } from '@/features/inspo/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -142,6 +143,11 @@ type CardProps = {
   page?: boolean;
   /** The New post page's preview (GalleryCardPreview): where the picture sits in the card, for its tools over it. */
   onPictureLayout?: (frame: { y: number; h: number }) => void;
+  /**
+   * "Score before the photo" (features/inspo/score, off until the owner's yes): a session with a picture leads with who,
+   * the title, its numbers stacked and who they played, then the picture, the buttons and the caption.
+   */
+  scoreFirst?: boolean;
 };
 
 export const GALLERY = {
@@ -174,6 +180,8 @@ export const GALLERY = {
   computerHeight: 390,
   /** The double-tap window: a single tap on a photo waits this long before opening it full screen. */
   doubleTap: 280,
+  /** "Score before the photo": the header's face, a size up (the picture's 42). */
+  scoreFace: 42,
 };
 
 /** A picture's frame for the column's width: 4:5, whole points. */
@@ -226,6 +234,17 @@ function twoStats(s: SessionDetail): { label: string; value: string; unit?: stri
   const second = s.avgHr ? { label: 'Avg heart rate', value: String(s.avgHr), unit: 'bpm' }
     : s.kcal ? { label: 'Calories', value: String(Math.round(s.kcal)), unit: 'Cal' } : null;
   return second ? [time, second] : [time];
+}
+
+/** "Score before the photo": the two numbers and a third beside them when there is one (a match's score, the time, then the average heart rate or calories). */
+function threeStats(s: SessionDetail): { label: string; value: string; unit?: string }[] {
+  // The sets a plain space apart, as the picture has them, so three fit across a phone.
+  const score = scoreLine(s);
+  if (!score) return twoStats(s);
+  const two = twoStats(s).map((x, i) => (i === 0 ? { ...x, value: score } : x));
+  const third = s.avgHr ? { label: 'Avg heart rate', value: String(s.avgHr), unit: 'bpm' }
+    : s.kcal ? { label: 'Calories', value: String(Math.round(s.kcal)), unit: 'Cal' } : null;
+  return third ? [...two, third] : two;
 }
 
 /**
@@ -384,44 +403,50 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, ago, handle = false, edited = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
-  /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean }) {
+function GalleryHead({ post, author, ago, handle = false, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
+  /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean;
+  /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   return (
     <View style={styles.head}>
       {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
-      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${handle && author.handle && author.handle !== author.name ? `${author.handle}, ${author.name}` : author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={styles.who}>
-        <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
+      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${handle && author.handle && author.handle !== author.name ? `${author.handle}, ${author.name}` : author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
+        <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{handle ? author.handle || author.name : author.name}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{handle ? author.handle || author.name : author.name}</Text>
             <PushedDownTag post={post} />
           </View>
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{when}{place ? ` · ${place}` : ''}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
         </View>
       </Pressable>
+      {menu ? (
+        <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={styles.headMore} accessibilityRole="button" accessibilityLabel="More options">
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 /** The title and the numbers, straight on the card; a tap opens the session's stats when it has them. `inline`: a picture card's one line. */
-function GalleryStats({ post, inline = false }: { post: Post; inline?: boolean }) {
+function GalleryStats({ post, inline = false, three = false }: { post: Post; inline?: boolean; /** "Score before the photo": up to three numbers, a size up, wrapping under larger text. */ three?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const s = post.session!;
-  const stats = twoStats(s);
+  const stats = three ? threeStats(s) : twoStats(s);
   const open = openStats(post);
   const title = titleOf(post, s);
   return (
-    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={styles.block}>
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={[styles.block, three && styles.blockScore]}>
       <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
       {inline ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
           {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
         </Text>
       ) : (
-        <View style={styles.stats}>
+        <View style={[styles.stats, three && styles.statsScore]}>
           {stats.map((x) => (
             <View key={x.label} style={styles.stat}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{x.label}</Text>
@@ -439,8 +464,9 @@ function GalleryStats({ post, inline = false }: { post: Post; inline?: boolean }
 interface CardLike { liked: boolean; likes: number; onLike: () => void }
 
 /** Like and comment with their counts on the left, save and ••• on the right; nothing else. */
-function GalleryActions({ post, me, like, pop, children, page = false }: { post: Post; me: string | null; /** The card's heart (useAhead, in GalleryCard): the photo's double tap fills it too. */ like: CardLike; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
-  /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean }) {
+function GalleryActions({ post, me, like, pop, children, page = false, menu = true }: { post: Post; me: string | null; /** The card's heart (useAhead, in GalleryCard): the photo's double tap fills it too. */ like: CardLike; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
+  /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean;
+  /** The ••• at the end ("Score before the photo" has it on the header instead). */ menu?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { saved: savedItems, actions } = useApp();
   // Drawn from the tap itself, the app's own redraw following behind (useAhead).
@@ -483,9 +509,11 @@ function GalleryActions({ post, me, like, pop, children, page = false }: { post:
       <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={[styles.act, styles.save]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
         <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
       </Pressable>
-      <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel="More options">
-        <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-      </Pressable>
+      {menu ? (
+        <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel="More options">
+          <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -816,11 +844,11 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
  * @mira", "vs @dev"; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
  * (a tap searches the tag). Everything the old post page showed under its picture, in the card's quiet type.
  */
-function PageLines({ post }: { post: Post }) {
+function PageLines({ post, withPeople = true }: { post: Post; /** Who was on court ("Score before the photo" names them above the picture, ScoreWho). */ withPeople?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { blockedIds } = useApp();
   const { opponents, partners } = sessionPeople(post.session, blockedIds);
-  const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
+  const people = !withPeople ? null : opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
   const tags = tagsNotInCaption(post.body, post.tags ?? []);
   const tagged = !!post.taggedUserIds?.some((id) => !blockedIds.includes(id));
   if (!people && !tags.length && !tagged) return null;
@@ -852,6 +880,31 @@ function PageLines({ post }: { post: Post }) {
   );
 }
 
+/**
+ * "Score before the photo": who they played, over the picture, as Strava names a run's company: "vs", the first one's
+ * face and everyone's name ("vs Mira Okafor"; "with" on a practice or for a partner); a tap opens that player.
+ */
+function ScoreWho({ post }: { post: Post }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { blockedIds } = useApp();
+  const users = useUsers();
+  const { opponents, partners } = sessionPeople(post.session, blockedIds);
+  const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
+  if (!people) return null;
+  const lead = people.list[0];
+  const face = users.find((u) => u.id === lead.id);
+  const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
+  return (
+    <View style={styles.scoreWho}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord}>{people.word}</Text>
+      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessibilityRole="link" accessibilityLabel={`${people.word} ${people.list.map(nameOf).join(', ')}`} accessibilityHint="Opens their profile" style={styles.scoreWhoTap}>
+        <Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} />
+        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>{people.list.map(nameOf).join(', ')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /** A person's posts page: something taken down says so above its card (its author also gets "Why? · Ask for a review"). */
 function PageRemoved({ post }: { post: Post }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -864,7 +917,7 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false, scoreFirst = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the actions, never the whole app: a card is drawn again when its own post changes, not on every change anywhere.
   const actions = useActions();
@@ -1006,12 +1059,15 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     );
   }
 
+  // "Score before the photo" (features/inspo/score): a session's card, but never Community's lead card with its picture
+  // first (headingTweaks 2D, the owner's pick) or the New post page's preview.
+  const scoreLed = scoreFirst && !!s && !pictureOnly && !(pictureFirst && !ig);
   // The picture: square cornered, 4:5 portrait (Instagram's), cover-cropped from the centre; on a phone the column's
   // full width, on a computer as tall as the square one was, centred.
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
   const frame = pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, frame, computer && styles.photoCentred]}>
+    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && styles.photoCentred]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
@@ -1042,6 +1098,27 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // headingTweaks 2D: the picture first (the band above it as on every card), then who, the title and numbers, the
   // caption and the actions, in the usual order.
   if (pictureOnly) return <View style={[styles.card, styles.cardFlush, styles.cardPictureOnly]}>{picture}</View>;
+  // "Score before the photo": who and when (the ••• beside them), the title, the numbers stacked, who they played; then
+  // the picture, the buttons right under it, and the caption. Discover and the posts pages keep their air between posts.
+  if (scoreLed) {
+    return (
+      <View testID="acts-photo" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush, ig && postGapOn ? styles.cardIgWords : null]}>
+        {page ? <PageRemoved post={post} /> : null}
+        <GalleryHead post={post} author={author} ago={ago} edited={page} menu />
+        {nearLine}
+        <GalleryStats post={post} three />
+        <ScoreWho post={post} />
+        {picture}
+        <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page} menu={false}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
+        {caption ? (
+          <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={`${caption}. Open comments`} style={styles.captionScore}>
+            <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={[styles.captionText, styles.captionTextScore]}>{caption}</Text>
+          </Pressable>
+        ) : null}
+        {page ? <PageLines post={post} withPeople={false} /> : null}
+      </View>
+    );
+  }
   if (pictureFirst && !ig) {
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardPictureFirst]}>
@@ -1718,6 +1795,7 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
 function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
+  const scoreFirst = useScoreLook();
   const { users, currentUserId, followingIds, actions } = app;
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
@@ -2510,12 +2588,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
         <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} />
+          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
         </CardPlayContext.Provider>
         {gap}
       </View>
     );
-  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page]);
+  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -3144,6 +3222,20 @@ const styleDefinitions = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...font('500'), fontSize: 15, lineHeight: 19, letterSpacing: -0.1, color: colors.text, flexShrink: 1 },
   meta: { ...typography.small, lineHeight: 16, color: colors.textMuted },
+  // "Score before the photo" (features/inspo/score): the header a size up, its ••• at the row's end.
+  nameScore: { fontSize: 16, lineHeight: 20 },
+  metaScore: { fontSize: 14, lineHeight: 18 },
+  whoScore: { gap: spacing.md },
+  headMore: { width: 44, minHeight: 44, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
+  blockScore: { marginTop: GALLERY.gap },
+  statsScore: { flexWrap: 'wrap', columnGap: spacing.xxl - 4, rowGap: spacing.sm, marginTop: 9 },
+  scoreWho: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 32, marginTop: 3 },
+  scoreWhoWord: { ...typography.small, lineHeight: 18, color: colors.textMuted },
+  scoreWhoTap: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, minWidth: 0, minHeight: 32 },
+  scoreWhoName: { ...font('600'), fontSize: 14, lineHeight: 19, color: colors.text, flexShrink: 1 },
+  photoScore: { marginTop: spacing.sm },
+  captionScore: { marginTop: 0 },
+  captionTextScore: { fontSize: 15, lineHeight: 21 },
   near: { minHeight: 28, justifyContent: 'center', marginTop: 2 },
   // Under the header's 4pt of tap air: 12 to the eye.
   block: { marginTop: GALLERY.gap - 4 },
