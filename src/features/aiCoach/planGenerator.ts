@@ -14,7 +14,9 @@
 import type {
   Constraint,
   DailyHealth,
+  PlayStyle,
   PlayerProfile,
+  SurfacePreference,
   TrainingBlock,
   TrainingDay,
   TrainingPlan,
@@ -28,7 +30,7 @@ export interface PlanInputs {
   now?: Date;
 }
 
-const STYLE_FOCUS: Record<PlayerProfile['playStyle'], string[]> = {
+const STYLE_FOCUS: Record<PlayStyle, string[]> = {
   'aggressive-baseliner': ['First-strike patterns', 'Serve +1 forehand', 'Recovery footwork after the big ball'],
   counterpuncher: ['Depth under pressure', 'Changing direction on the run', 'Finding a first strike of your own'],
   'all-court': ['Transition timing', 'Approach shot quality', 'Volley punch and split step'],
@@ -36,7 +38,7 @@ const STYLE_FOCUS: Record<PlayerProfile['playStyle'], string[]> = {
   pusher: ['Adding shape and pace', 'Attacking the short ball', 'Net comfort'],
 };
 
-const STYLE_PHRASE: Record<PlayerProfile['playStyle'], string> = {
+const STYLE_PHRASE: Record<PlayStyle, string> = {
   'aggressive-baseliner': 'an aggressive baseline game',
   counterpuncher: 'a counterpunching game',
   'all-court': 'an all-court game',
@@ -44,7 +46,7 @@ const STYLE_PHRASE: Record<PlayerProfile['playStyle'], string> = {
   pusher: "a retriever’s game",
 };
 
-const STYLE_NOUN: Record<PlayerProfile['playStyle'], string> = {
+const STYLE_NOUN: Record<PlayStyle, string> = {
   'aggressive-baseliner': 'an aggressive baseliner',
   counterpuncher: 'a counterpuncher',
   'all-court': 'an all-court player',
@@ -52,11 +54,28 @@ const STYLE_NOUN: Record<PlayerProfile['playStyle'], string> = {
   pusher: 'a retriever',
 };
 
-const SURFACE_NOTE: Record<PlayerProfile['preferredSurface'], string> = {
+const SURFACE_NOTE: Record<SurfacePreference, string> = {
   hard: 'Hard court rewards taking time away. Keep the contact point in front.',
   clay: 'On clay the extra ball is free. Build points rather than ending them early.',
   grass: 'Low bounce means bend and short backswings. Slice is a weapon, not a bail-out.',
   indoor: 'Indoors the ball flies. Margin over the net matters more than usual.',
+};
+
+/**
+ * No style picked (setup starts with none, Dec 15): the parts of the game every style needs, so the plan never
+ * guesses one. A known style's own focus otherwise; an unknown word from an older app counts as none.
+ */
+const OPEN_FOCUS = ['Depth and direction under pressure', 'The first ball after the serve', 'Recovery footwork between shots'];
+
+const styleOf = (p: Pick<PlayerProfile, 'playStyle'>): PlayStyle | undefined =>
+  p.playStyle && Object.prototype.hasOwnProperty.call(STYLE_FOCUS, p.playStyle) ? p.playStyle : undefined;
+
+const surfaceOf = (s: SurfacePreference | undefined): SurfacePreference | undefined =>
+  s && Object.prototype.hasOwnProperty.call(SURFACE_NOTE, s) ? s : undefined;
+
+const focusOf = (p: Pick<PlayerProfile, 'playStyle'>): string[] => {
+  const style = styleOf(p);
+  return style ? STYLE_FOCUS[style] : OPEN_FOCUS;
 };
 
 function daysUntil(iso: string, now: Date): number {
@@ -103,7 +122,7 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
 
   // Not given: plan around three a week, a typical club player's rhythm.
   const sessions = Math.max(2, Math.min(6, profile.sessionsPerWeek ?? 3));
-  const focusAreas = STYLE_FOCUS[profile.playStyle].slice(0, sharpening ? 2 : 3);
+  const focusAreas = focusOf(profile).slice(0, sharpening ? 2 : 3);
 
   const cautions: string[] = [];
   for (const c of activeConstraints) {
@@ -179,19 +198,21 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
   const summaryParts: string[] = [];
   const ratingLabel =
     profile.skillSystem === 'NTRP' ? profile.rating.toFixed(1) : String(profile.rating);
+  const style = styleOf(profile);
   summaryParts.push(
-    `${sessions} sessions built around ${STYLE_PHRASE[profile.playStyle]} at ${profile.skillSystem} ${ratingLabel}.`,
+    `${sessions} sessions built around ${style ? STYLE_PHRASE[style] : 'your game'} at ${profile.skillSystem} ${ratingLabel}.`,
   );
+  // A court's note only for a court that was picked: a tournament or a player with none gets none.
+  const eventCourt = nextTournament ? surfaceOf(nextTournament.surface) : undefined;
+  const ownCourt = surfaceOf(profile.preferredSurface);
   if (nextTournament) {
     summaryParts.push(
       taper
         ? `${nextTournament.name} is days away, so volume drops and everything becomes short and sharp.`
-        : `${nextTournament.name} is ${weeksOut} weeks out on ${nextTournament.surface}. ${
-            SURFACE_NOTE[nextTournament.surface]
-          }`,
+        : `${nextTournament.name} is ${weeksOut} weeks out${eventCourt ? ` on ${eventCourt}. ${SURFACE_NOTE[eventCourt]}` : '.'}`,
     );
-  } else {
-    summaryParts.push(SURFACE_NOTE[profile.preferredSurface]);
+  } else if (ownCourt) {
+    summaryParts.push(SURFACE_NOTE[ownCourt]);
   }
   if (shoulderLimited) {
     summaryParts.push('Serve volume is capped and never lands on back-to-back days.');
@@ -294,8 +315,10 @@ function buildBlocks(args: BlockArgs): TrainingBlock[] {
         'Serve +1 patterns',
         'on-court',
         Math.round(baseMinutes * 0.55),
-        [...STYLE_FOCUS[profile.playStyle].slice(0, 2), 'Live points from the serve, first four shots only'],
-        `Built for ${STYLE_NOUN[profile.playStyle]}: the first ball after the serve is where your game is decided.`,
+        [...focusOf(profile).slice(0, 2), 'Live points from the serve, first four shots only'],
+        styleOf(profile)
+          ? `Built for ${STYLE_NOUN[styleOf(profile) as PlayStyle]}: the first ball after the serve is where your game is decided.`
+          : 'The first ball after the serve is where your game is decided.',
       ),
     );
   } else {

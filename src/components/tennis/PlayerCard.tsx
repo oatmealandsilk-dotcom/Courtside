@@ -1,6 +1,6 @@
 import { PRESS_SHRINK } from '@/theme/press';
-import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -8,12 +8,12 @@ import { BrandMark } from '@/components/BrandMark';
 import { Avatar, selfTint } from '@/components/ui';
 import { CardWash, boxLook, cardLook, quietBox, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
-import type { SurfacePreference, User } from '@/data/types';
+import type { PlayerProfile, SurfacePreference, User } from '@/data/types';
 import { mixHex } from '@/features/activity/zones';
-import { playStyleLabel } from '@/lib/badges';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import {
-  cityOf, daysUntil, factsList, handsLine, ratingText, shortDate, stripItems, surfaceSlot, surfaceWord, tournamentName, type StripItem,
+  backhandWord, cityOf, daysUntil, factsList, gameSaid, handWord, handsLine, ratingText, shortDate, stripItems, styleWord, surfaceOf, surfaceSlot, surfaceWord,
+  tournamentName, type StripItem,
 } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
 import { isOfficial } from '@/features/players/official';
@@ -28,6 +28,7 @@ import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { initials } from '@/lib/format';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 import { EaseSwatch, GlideText, RollRating, SoftSwap, SoftText } from './SetupMotion';
+import { InText } from './softLayer';
 
 
 /**
@@ -116,7 +117,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
     const accent = between === 'mid3';
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
-    const spoken = `${user.name}'s tennis profile.${rated ? `${rated}.` : ''} ${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface]}. ${items.map((i) => i.spoken).join(', ')}`;
+    const spoken = bannerSaid(user, rated, items);
     const plain: CardLook = { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: colors.border }, pressed && styles.quietPressed]}>
@@ -128,11 +129,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}</Text>
         </View>}
-        <View style={[styles.inline, styles.quietPlay]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietSmall, { color: colors.textMuted }]}>{playStyleLabel[p.playStyle]} · </Text>
-          <Swatch surface={p.preferredSurface} look={plain} />
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.quietSmall, styles.shrink, { color: colors.textMuted }]}>{surfaceWord[p.preferredSurface]}</Text>
-        </View>
+        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: colors.textMuted }]} max={TextScale.CARD} line={styles.quietPlay} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={false} even={PROFILE_POLISH} quiet /> : null}
       </SwipePressable>
     );
@@ -144,7 +141,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
     const pop = look.plain ? BANNER_POP : 'now';
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
-    const spoken = `${user.name}'s tennis profile.${rated ? `${rated}.` : ''} ${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface]}. ${items.map((i) => i.spoken).join(', ')}`;
+    const spoken = bannerSaid(user, rated, items);
     if (between === 'mid2' || between === 'mid1') {
       // mid2 "Soft card": the card on the page's own colour with a hairline edge, no wash or shadow; every word in the
       // page's inks, the rating the one accent. mid1 "Light tint": today's card and inks, the wash cut to a whisper of
@@ -165,11 +162,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
             <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
             <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}</Text>
           </View>}
-          <View style={styles.inline}>
-            <Text style={[styles.small, { color: muted }]}>{playStyleLabel[p.playStyle]} · </Text>
-            <Swatch surface={p.preferredSurface} look={soft ? stripLook : look} />
-            <Text numberOfLines={1} style={[styles.small, styles.shrink, { color: muted }]}>{surfaceWord[p.preferredSurface]}</Text>
-          </View>
+          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} />
           {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
         </SwipePressable>
       );
@@ -190,11 +183,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}</Text>
         </View>}
-        <View style={styles.inline}>
-          <Text style={[styles.small, { color: look.muted }]}>{playStyleLabel[p.playStyle]} · </Text>
-          <Swatch surface={p.preferredSurface} look={look} />
-          <Text numberOfLines={1} style={[styles.small, styles.shrink, { color: look.muted }]}>{surfaceWord[p.preferredSurface]}</Text>
-        </View>
+        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
       </SwipePressable>
     );
@@ -208,9 +197,13 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
   const facts = factsList(p, items);
   // Clean's full card wears the banner's own wash (BANNER_POP A or D), so the Tennis profile page matches the Profile tab.
   const fullPop = look.plain && theme === 'clean' && (BANNER_POP === 'A' || BANNER_POP === 'D');
+  // How they play, said in one go ("All-court player, hard court, right-handed, two-handed backhand."): only what they picked.
+  const surface = surfaceOf(p);
+  const game = [styleWord(p), surface ? surfaceWord[surface].toLowerCase() : '', handWord(p).toLowerCase(), backhandWord(p).toLowerCase()].filter(Boolean).join(', ');
+  const hands = handsLine(p);
   const spoken = [
     `${user.name},${rated}.`,
-    `${playStyleLabel[p.playStyle]}, ${surfaceWord[p.preferredSurface].toLowerCase()}, ${handsLine(p).replace(' · ', ', ').toLowerCase()}.`,
+    game ? `${game}.` : '',
     facts.length ? `${facts.join(', ')}.` : '',
     items.length ? `${items.map((i) => i.spoken).join(', ')}.` : '',
   ].filter(Boolean).join(' ');
@@ -235,20 +228,19 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
         <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}</Text>
       </View>}
 
-      <View style={styles.play}>
-        <View style={styles.inline}>
-          <Text style={[styles.style, { color: look.ink }]}>{playStyleLabel[p.playStyle]} · </Text>
-          <Swatch surface={p.preferredSurface} look={look} />
-          <Text numberOfLines={1} style={[styles.style, styles.surface, styles.shrink, { color: look.ink }]}>{surfaceWord[p.preferredSurface]}</Text>
+      {/* With nothing picked and nothing else to say, no block at all (not an empty gap under the rating). */}
+      {game || facts.length ? (
+        <View style={styles.play}>
+          <GameLine p={p} look={look} word={[styles.style, { color: look.ink }]} courtStyle={styles.surface} />
+          {hands ? <Text style={[styles.small, { color: look.muted }]}>{hands}</Text> : null}
+          {/* One phrase to a piece, so a line only breaks between two of them, never inside one. */}
+          {facts.length ? (
+            <View style={styles.facts}>
+              {facts.map((f, i) => <Text key={f} style={[styles.small, { color: look.muted }]}>{f}{i < facts.length - 1 ? ' · ' : ''}</Text>)}
+            </View>
+          ) : null}
         </View>
-        <Text style={[styles.small, { color: look.muted }]}>{handsLine(p)}</Text>
-        {/* One phrase to a piece, so a line only breaks between two of them, never inside one. */}
-        {facts.length ? (
-          <View style={styles.facts}>
-            {facts.map((f, i) => <Text key={f} style={[styles.small, { color: look.muted }]}>{f}{i < facts.length - 1 ? ' · ' : ''}</Text>)}
-          </View>
-        ) : null}
-      </View>
+      ) : null}
 
       {items.length ? <Strip items={items} look={look} size={24} filled={filled} caps={fullPop} /> : null}
     </View>
@@ -286,11 +278,19 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
   // A photo covers the disc (Avatar's own lookup): then the initials are never drawn.
   const users = useUsers();
   const photo = !!(user.avatarUrl ?? users.find((u) => u.avatarSeed === user.avatarSeed || u.id === user.avatarSeed)?.avatarUrl);
-  const surface = surfaceWord[p.preferredSurface];
+  // How they play, as picked so far. One not picked yet is a faint stand-in, as the name and town are ("Style",
+  // "Surface", "Hand", "Backhand": the words over the switches under the card), never a guess (Dec 15, owner).
+  const style = styleWord(p);
+  const court = surfaceOf(p);
+  const surface = court ? surfaceWord[court] : '';
   const cut = surface.lastIndexOf(' ');
-  const surfaceKind = cut > 0 ? surface.slice(0, cut) : surface;
-  const surfaceTail = cut > 0 ? `\u00A0${surface.slice(cut + 1)}` : '';
-  const [handWord, backhandWord] = handsLine(p).split(' · ');
+  const surfaceKind = !court ? 'Surface' : cut > 0 ? surface.slice(0, cut) : surface;
+  const surfaceTail = court && cut > 0 ? `\u00A0${surface.slice(cut + 1)}` : '';
+  // ' court' comes in with the first court picked, rising with its kind; a court there from the start just shows.
+  const reduced = useReducedMotion();
+  const tailAtStart = useRef(surfaceTail !== '').current;
+  const hand = handWord(p);
+  const backhand = backhandWord(p);
   const spoken = `Your card: ${name || 'no name yet'}, ${town || 'no town yet'}, ${rating ? `${system} ${rating}` : 'no rating yet'}${draft.years === null ? '' : `, playing ${draft.years === 0 ? 'less than a year' : `${draft.years} ${draft.years === 1 ? 'year' : 'years'}`}`}.`;
   return (
     <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={[styles.setupCard, draft.roomy && styles.setupRoomy, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift]]}>
@@ -324,18 +324,19 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
       {draft.game ? (
         <View style={[styles.setupGame, draft.roomy && styles.setupGameRoomy]}>
           <View style={styles.inline}>
-            <GlideText text={playStyleLabel[p.playStyle]} style={[styles.small, { color: look.muted }]} />
+            <GlideText text={style || 'Style'} color={style ? look.muted : look.faint} style={styles.small} />
             <Text style={[styles.small, { color: look.muted }]}> · </Text>
-            {filled ? <Swatch surface={p.preferredSurface} look={look} /> : <EaseSwatch color={colors[surfaceSlot(p.preferredSurface)]} style={styles.setupSwatch} />}
+            {/* No court yet: the square in the card's faint lines (on a filled card a faint ring), easing to the court's colour once one is picked. */}
+            {filled ? <Swatch surface={court} look={court ? look : { filled: true, ink: look.faint }} /> : <EaseSwatch color={court ? colors[surfaceSlot(court)] : look.lines} style={styles.setupSwatch} />}
             {/* Only the kind changes ('Hard' to 'Clay'); ' court' stays and glides with it. */}
-            <GlideText text={surfaceKind} style={[styles.small, { color: look.muted }]} />
-            <Text numberOfLines={1} style={[styles.small, styles.shrink, { color: look.muted }]}>{surfaceTail}</Text>
+            <GlideText text={surfaceKind} color={court ? look.muted : look.faint} style={styles.small} />
+            <InText key={surfaceTail ? 'tail' : 'none'} way={surfaceTail && !tailAtStart && !reduced ? 'rise' : null} numberOfLines={1} style={[styles.small, styles.shrink, { color: look.muted }]}>{surfaceTail}</InText>
           </View>
           {/* The hand and the backhand change apart: a new hand glides what follows, a new backhand swaps only itself. */}
           <View style={styles.setupLine}>
-            <GlideText text={handWord} style={[styles.small, { color: look.muted }]} />
+            <GlideText text={hand || 'Hand'} color={hand ? look.muted : look.faint} style={styles.small} />
             <Text numberOfLines={1} style={[styles.small, styles.setupHandle, { color: look.muted }]}>{'\u00A0·\u00A0'}</Text>
-            <SoftText text={backhandWord} color={look.muted} style={styles.small} slot={styles.setupTownSlot} />
+            <SoftText text={backhand || 'Backhand'} color={backhand ? look.muted : look.faint} style={styles.small} slot={styles.setupTownSlot} />
           </View>
         </View>
       ) : null}
@@ -379,10 +380,52 @@ function nextItem(t: User['profile']['tournaments'][number]): StripItem {
   return { key: 'next', figure: String(days), unit: days === 1 ? 'day' : 'days', label: name, spoken };
 }
 
+/** The banner as said aloud: "Alex's tennis profile. NTRP 4.0. All-court player, Hard court. …", how they play only as they picked it. */
+function bannerSaid(user: User, rated: string, items: StripItem[]): string {
+  const game = gameSaid(user.profile);
+  return `${user.name}'s tennis profile.${rated ? `${rated}.` : ''}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}`;
+}
+
+/**
+ * How they play on a card's line: their style, then their court's swatch and name ("All-court player · ■ Hard court").
+ * Only what they picked (Dec 15, owner: "Start with nothing picked"): either one alone, with no dot beside it, and no
+ * line at all, nor its room, when they picked neither.
+ */
+function GameLine({ p, look, word, courtStyle, max, line }: {
+  p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>;
+  look: Pick<CardLook, 'filled' | 'ink'>;
+  /** The words' type and ink. */
+  word: StyleProp<TextStyle>;
+  /** The court's name, on top of `word` (the full card's, a step lighter than its style). */
+  courtStyle?: StyleProp<TextStyle>;
+  max?: number;
+  line?: StyleProp<ViewStyle>;
+}) {
+  const style = styleWord(p);
+  const surface = surfaceOf(p);
+  if (!style && !surface) return null;
+  return (
+    <View style={[styles.inline, line]}>
+      {style ? <Text maxFontSizeMultiplier={max} style={word}>{surface ? `${style} · ` : style}</Text> : null}
+      {surface ? (
+        <>
+          <Swatch surface={surface} look={look} />
+          <Text maxFontSizeMultiplier={max} numberOfLines={1} style={[word, courtStyle, styles.shrink]}>{surfaceWord[surface]}</Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 /** A court surface's colour as a small square; on a filled card, a ring in the card's own ink (the surface colours would fight the fill). */
-export function Swatch({ surface, look, size = 9 }: { surface: SurfacePreference; look: Pick<CardLook, 'filled' | 'ink'>; size?: number }) {
-  const ring = look.filled;
-  return <View style={{ width: size, height: size, borderRadius: 2, marginRight: 5, backgroundColor: ring ? 'transparent' : colors[surfaceSlot(surface)], borderWidth: ring ? 1.5 : 0, borderColor: look.ink }} />;
+export function Swatch({ surface, look, size = 9 }: {
+  /** None (the setup card's stand-in, on a filled card only): the ring alone, in the ink given. */
+  surface?: SurfacePreference;
+  look: Pick<CardLook, 'filled' | 'ink'>;
+  size?: number;
+}) {
+  const ring = look.filled || !surface;
+  return <View style={{ width: size, height: size, borderRadius: 2, marginRight: 5, backgroundColor: ring || !surface ? 'transparent' : colors[surfaceSlot(surface)], borderWidth: ring ? 1.5 : 0, borderColor: look.ink }} />;
 }
 
 /**

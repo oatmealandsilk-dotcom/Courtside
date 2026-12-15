@@ -6,7 +6,7 @@
  */
 import type { DetectedActivity, ID, PlayerProfile, PracticeSession, SurfacePreference, User } from '@/data/types';
 import { activityDay } from '@/features/activity/format';
-import { fitnessLabel } from '@/lib/badges';
+import { fitnessLabel, playStyleLabel } from '@/lib/badges';
 import { experienceLabel } from '@/lib/format';
 import { localDay } from '@/features/practice/stats';
 
@@ -20,8 +20,35 @@ export const surfaceSlot = (s: SurfacePreference): 'hard' | 'clay' | 'grass' | '
 
 export const surfaceWord: Record<SurfacePreference, string> = { hard: 'Hard court', clay: 'Clay court', grass: 'Grass court', indoor: 'Indoor court' };
 
-/** "Right-handed · Two-handed backhand". */
-export const handsLine = (p: Pick<PlayerProfile, 'handedness' | 'backhand'>) => `${p.handedness === 'right' ? 'Right' : 'Left'}-handed · ${p.backhand === 'one-handed' ? 'One' : 'Two'}-handed backhand`;
+/*
+ * How they play, only as they picked it (Dec 15, owner, of setup: "Start with nothing picked", "Only what the player
+ * taps gets saved"). Each says nothing for what they never picked, so a card shows what they did pick and no more:
+ * never a guessed default, an "undefined", or a dot with nothing beside it.
+ */
+
+/** Whether a stored value is one of a table's own keys (a value from an old or odd save is left out, never shown). */
+const known = <K extends string>(table: Record<K, string>, key: unknown): key is K => typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+
+/** Their style in words ("All-court player"), or '' when they picked none. */
+export const styleWord = (p: Pick<PlayerProfile, 'playStyle'>): string => (known(playStyleLabel, p.playStyle) ? playStyleLabel[p.playStyle] : '');
+
+/** Their court when they picked one, or undefined. */
+export const surfaceOf = (p: Pick<PlayerProfile, 'preferredSurface'>): SurfacePreference | undefined => (known(surfaceWord, p.preferredSurface) ? p.preferredSurface : undefined);
+
+/** "Right-handed", "Left-handed", or '' when they picked neither. */
+export const handWord = (p: Pick<PlayerProfile, 'handedness'>) => (p.handedness === 'right' ? 'Right-handed' : p.handedness === 'left' ? 'Left-handed' : '');
+
+/** "Two-handed backhand", "One-handed backhand", or '' when they picked neither. */
+export const backhandWord = (p: Pick<PlayerProfile, 'backhand'>) => (p.backhand === 'two-handed' ? 'Two-handed backhand' : p.backhand === 'one-handed' ? 'One-handed backhand' : '');
+
+/** "Right-handed · Two-handed backhand": both as they picked them, one alone, or '' for neither. */
+export const handsLine = (p: Pick<PlayerProfile, 'handedness' | 'backhand'>) => [handWord(p), backhandWord(p)].filter(Boolean).join(' · ');
+
+/** Their style and court as said aloud: "All-court player, Hard court"; one alone, or '' for neither. */
+export function gameSaid(p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>): string {
+  const surface = surfaceOf(p);
+  return [styleWord(p), surface ? surfaceWord[surface] : ''].filter(Boolean).join(', ');
+}
 
 /**
  * A tournament's name as a card shows it: as typed, except a short name with

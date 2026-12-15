@@ -624,7 +624,8 @@ function NextUp({ t, onPress }: { t: TournamentEntry; onPress?: () => void }) {
   const name = tournamentName(t.name);
   const place = t.location ? t.location.split(',')[0] : '';
   const status = t.registered ? 'Entered' : 'Watching';
-  const spoken = `Next up: ${name}, ${whenWords(days)}, ${eventDate(t.startsAt)}, ${surfaceLabel[t.surface]} court${place ? `, ${place}` : ''}. ${status}`;
+  // Its court only when it has one (a plan added before any court was picked has none: nothing shown for it).
+  const spoken = `Next up: ${name}, ${whenWords(days)}, ${eventDate(t.startsAt)}${t.surface ? `, ${surfaceLabel[t.surface]} court` : ''}${place ? `, ${place}` : ''}. ${status}`;
   const body = (
     <>
       <View style={styles.heroTop}>
@@ -639,8 +640,8 @@ function NextUp({ t, onPress }: { t: TournamentEntry; onPress?: () => void }) {
         <View style={styles.heroWords}>
           <Text style={styles.heroName} numberOfLines={2}>{name}</Text>
           <View style={styles.eventLine}>
-            <View style={[styles.surfaceDot, { backgroundColor: colors[surfaceSlot(t.surface)] }]} />
-            <Text style={[styles.eventMeta, styles.shrink]} numberOfLines={1}>{surfaceLabel[t.surface]} · {eventDate(t.startsAt)}{place ? ` · ${place}` : ''}</Text>
+            {t.surface ? <View style={[styles.surfaceDot, { backgroundColor: colors[surfaceSlot(t.surface)] }]} /> : null}
+            <Text style={[styles.eventMeta, styles.shrink]} numberOfLines={1}>{t.surface ? `${surfaceLabel[t.surface]} · ` : ''}{eventDate(t.startsAt)}{place ? ` · ${place}` : ''}</Text>
           </View>
         </View>
         {onPress ? <Ionicons name="chevron-forward" size={16} color={colors.textFaint} /> : null}
@@ -669,13 +670,13 @@ function LaterEvent({ t, onPress }: { t: TournamentEntry; onPress?: () => void }
       title={<Text style={styles.eventName} numberOfLines={2}>{name}</Text>}
       sub={(
         <View style={styles.eventLine}>
-          <View style={[styles.surfaceDot, { backgroundColor: colors[surfaceSlot(t.surface)] }]} />
-          <Text style={[styles.eventMeta, styles.shrink]} numberOfLines={1}>{surfaceLabel[t.surface]} · {whenWords(days)}{place ? ` · ${place}` : ''}</Text>
+          {t.surface ? <View style={[styles.surfaceDot, { backgroundColor: colors[surfaceSlot(t.surface)] }]} /> : null}
+          <Text style={[styles.eventMeta, styles.shrink]} numberOfLines={1}>{t.surface ? `${surfaceLabel[t.surface]} · ` : ''}{whenWords(days)}{place ? ` · ${place}` : ''}</Text>
         </View>
       )}
       right={<Chip label={status} on={t.registered} />}
       onPress={onPress}
-      accessibilityLabel={`${name}, ${eventDate(t.startsAt)}, ${whenWords(days)}, ${surfaceLabel[t.surface]} court${t.location ? `, ${t.location}` : ''}. ${status}`}
+      accessibilityLabel={`${name}, ${eventDate(t.startsAt)}, ${whenWords(days)}${t.surface ? `, ${surfaceLabel[t.surface]} court` : ''}${t.location ? `, ${t.location}` : ''}. ${status}`}
     />
   );
 }

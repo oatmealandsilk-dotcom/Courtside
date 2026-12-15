@@ -14,7 +14,8 @@ export interface Segment<T extends string> {
 
 interface Props<T extends string> {
   segments: Segment<T>[];
-  value: T;
+  /** The one chosen; null while none is (setup's Hand, Backhand and Surface start so: nothing picked for them). */
+  value: T | null;
   onChange: (next: T) => void;
   scrollable?: boolean;
   /** Two pills per row, for four longer labels that would otherwise be cut short. */
@@ -78,15 +79,18 @@ export function SegmentedControl<T extends string>({
   // Sliding: one pill drawn behind the words, moved to the chosen one's place (all the segments are the same width).
   const gliding = slide && !scrollable && !wrap;
   const [box, setBox] = useState<{ first: number | null; second: number | null; w: number; h: number; step: number } | null>(null);
-  const at = Math.max(0, segments.findIndex((s) => s.value === value));
+  // None chosen: no pill at all, and the first one chosen gets it in place, with no slide in from the side.
+  const chosen = segments.findIndex((s) => s.value === value);
+  const at = Math.max(0, chosen);
   const x = useSharedValue(0);
   const placed = useRef(false);
   useEffect(() => {
     if (!box) return;
+    if (chosen < 0) { placed.current = false; return; }
     const to = at * box.step;
     if (!placed.current) { placed.current = true; x.value = to; return; }
     x.value = withTiming(to, GLIDE);
-  }, [at, box, x]);
+  }, [at, chosen, box, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const items = segments.map((segment, i) => {
     const active = segment.value === value;
@@ -137,7 +141,7 @@ export function SegmentedControl<T extends string>({
 
   return (
     <View accessibilityRole={radio ? 'radiogroup' : undefined} accessibilityLabel={accessibilityLabel} style={[styles.track, calm && (dark ? styles.trackCalmDark : styles.trackCalm), wrap && styles.trackWrapped]}>
-      {gliding && box ? <Animated.View pointerEvents="none" style={[styles.glider, calm && styles.gliderCalm, calm && calmOn, { width: box.w, height: box.h }, tint ? { backgroundColor: tint } : null, pill]} /> : null}
+      {gliding && box && chosen >= 0 ? <Animated.View pointerEvents="none" style={[styles.glider, calm && styles.gliderCalm, calm && calmOn, { width: box.w, height: box.h }, tint ? { backgroundColor: tint } : null, pill]} /> : null}
       {items}
     </View>
   );

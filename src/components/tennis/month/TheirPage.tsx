@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import type { TournamentEntry, User } from '@/data/types';
 import { goalLeft, inDays } from '@/features/players/month/words';
-import { eventDate, perWeekText, playingFor, shortDate, tournamentName, yearsWords } from '@/features/players/tennisProfile';
+import { backhandWord, eventDate, handWord, perWeekText, playingFor, shortDate, tournamentName, yearsWords } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
 import { evaluateAchievements, fitnessLabel, surfaceLabel } from '@/lib/badges';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -28,9 +28,12 @@ export function TheirPage({ user }: { user: User }) {
   const gear = p.gear ?? {};
   const play = playingFor(p);
   const logged = user.stats.sessionsLogged;
-  // How they play, said in a few words rather than filled in like a form.
+  // How they play, said in a few words rather than filled in like a form: the hand and backhand only as they picked
+  // them ("Right-handed, two-handed backhand", one alone, or no line for neither; Dec 15, owner).
+  const hand = handWord(p);
+  const backhand = backhandWord(p);
   const about = [
-    `${p.handedness === 'right' ? 'Right-handed' : 'Left-handed'}, ${p.backhand === 'one-handed' ? 'one-handed' : 'two-handed'} backhand`,
+    hand && backhand ? `${hand}, ${backhand.toLowerCase()}` : hand || backhand,
     play ? yearsWords(play) : '',
     // How often, as they said; while they never did, how many sessions they have logged (as their card).
     [week && week.value > 0 ? `On court ${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week` : logged ? `${logged} ${logged === 1 ? 'session' : 'sessions'}` : '', p.fitnessLevel ? `${fitnessLabel[p.fitnessLevel]} fitness` : ''].filter(Boolean).join(' · '),
@@ -42,9 +45,11 @@ export function TheirPage({ user }: { user: User }) {
       <MeRow user={user} mine={false} tones={tones} />
       {numbers.length ? <><Hairline style={{ marginTop: 15 }} /><NumbersLine numbers={numbers} /><Hairline /></> : <Hairline style={{ marginTop: 15 }} />}
       <Part first>
-        <View accessible style={styles.about}>
-          {about.map((line) => <Text key={line} maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>)}
-        </View>
+        {about.length ? (
+          <View accessible style={styles.about}>
+            {about.map((line) => <Text key={line} maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>)}
+          </View>
+        ) : null}
       </Part>
       <Part title="Tournaments">{upcoming(user).map((t) => <TournamentRow key={t.id} t={t} />)}</Part>
       <Part title="Goals">{goals.map((g) => <WordRow key={g.id} title={g.label} sub={goalSub(g)} quiet={g.done} />)}</Part>
@@ -66,7 +71,7 @@ export function TournamentRow({ t, onPress }: { t: TournamentEntry; onPress?: ()
   const place = t.location ? t.location.split(',')[0] : '';
   const status = t.registered ? 'Entered' : 'Watching';
   const far = inDays(t.startsAt);
-  const sub = [far[0].toUpperCase() + far.slice(1), eventDate(t.startsAt), surfaceLabel[t.surface], place].filter(Boolean).join(' · ');
+  const sub = [far[0].toUpperCase() + far.slice(1), eventDate(t.startsAt), t.surface ? surfaceLabel[t.surface] : '', place].filter(Boolean).join(' · ');
   return <WordRow title={tournamentName(t.name)} sub={sub} right={status} onPress={onPress} />;
 }
 

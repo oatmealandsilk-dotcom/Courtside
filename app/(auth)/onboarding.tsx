@@ -222,15 +222,18 @@ function OnboardingSteps() {
   // unchanged; editing shows it back as years. A profile from before with only the old range: the box
   // starts empty and the range stays until a number is typed.
   const [yearsText, setYearsText] = useState(existing?.startedYear != null ? String(yearsFromStarted(Number(existing.startedYear))) : '');
-  const [playStyle, setPlayStyle] = useState<PlayStyle>(existing?.playStyle ?? 'all-court');
+  // Style, hand, backhand and court start as the player left them, and with nothing picked when they never picked
+  // one (Dec 15, owner: "Start with nothing picked", "Only what the player taps gets saved"). Each stays optional:
+  // Continue and Finish never wait for them, and one left unpicked is saved as nothing, never as a guess.
+  const [playStyle, setPlayStyle] = useState<PlayStyle | undefined>(existing?.playStyle);
   const [styleOpen, setStyleOpen] = useState(false);
   const chevronTurn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(chevronTurn, { toValue: styleOpen ? 1 : 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [styleOpen, chevronTurn]);
-  const [handedness, setHandedness] = useState<Handedness>(existing?.handedness ?? 'right');
-  const [backhand, setBackhand] = useState<Backhand>(existing?.backhand ?? 'two-handed');
-  const [surface, setSurface] = useState<SurfacePreference>(existing?.preferredSurface ?? 'hard');
+  const [handedness, setHandedness] = useState<Handedness | undefined>(existing?.handedness);
+  const [backhand, setBackhand] = useState<Backhand | undefined>(existing?.backhand);
+  const [surface, setSurface] = useState<SurfacePreference | undefined>(existing?.preferredSurface);
   const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>(existing?.fitnessLevel ?? 'recreational');
   const [sessionsPerWeek, setSessionsPerWeek] = useState<number | undefined>(existing?.sessionsPerWeek);
   // With a tracker bringing in your tennis, sessions a week is its count, not a pick (Oct 5, owner: "Let's only do
@@ -439,7 +442,8 @@ function OnboardingSteps() {
           id: otherTournaments.some((t) => t.id === 't-onboard') ? `t-onboard-${Date.now().toString(36)}` : 't-onboard',
           name: tournamentName.trim(),
           startsAt: new Date(Date.now() + Math.max(1, tournamentDays) * 86_400_000).toISOString(),
-          surface,
+          // The court picked under Your game; with none picked, the plan has none either.
+          ...(surface ? { surface } : {}),
           level: `${skillSystem} ${rating}`,
           location: location.trim(),
           registered: true,
@@ -450,9 +454,14 @@ function OnboardingSteps() {
       // the steps once dropped the gear bag. Everything below is what the steps hold now; when you
       // joined is stamped by the caller, as before.
       ...kept,
-      skillSystem: skillSystem as SkillSystem, rating, playStyle, handedness, backhand, fitnessLevel,
+      skillSystem: skillSystem as SkillSystem, rating, fitnessLevel,
+      // Only what was picked (here or before): one never picked is left out, not saved as a guess.
+      ...(playStyle ? { playStyle } : {}),
+      ...(handedness ? { handedness } : {}),
+      ...(backhand ? { backhand } : {}),
+      ...(surface ? { preferredSurface: surface } : {}),
       // The started year, and the old range filled in from it for an app from before (see PlayerProfile).
-      preferredSurface: surface, sessionsPerWeek, yearsPlaying, startedYear,
+      sessionsPerWeek, yearsPlaying, startedYear,
       // Setup only asks about the first goal; any others you had stay as they were. No goal given means none, not an invented one.
       goals: [...goals, ...(existing?.goals.slice(1) ?? [])],
       // Injury and schedule notes are added later, from the profile.
@@ -695,7 +704,8 @@ function OnboardingSteps() {
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => [styles.v2StyleRow, pressed && { backgroundColor: colors.surfaceAlt }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2StyleLabel}>Style</Text>
           <View style={styles.v2StyleValue}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2StyleNow} numberOfLines={1}>{styleNow?.label}</Text>
+            {/* None picked yet: said as not set, in the boxes' own placeholder ink, until one is tapped below. */}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2StyleNow, !styleNow && styles.notSet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Not set'}</Text>
             <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
               <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
             </Animated.View>
@@ -710,18 +720,18 @@ function OnboardingSteps() {
       <View style={[styles.twoCol, styles.v2GameRow]}>
         <View style={{ flex: 1 }}>
           <Group label="Hand">
-            <SegmentedControl<Handedness> calm={!narrow} value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+            <SegmentedControl<Handedness> calm={!narrow} value={handedness ?? null} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
           </Group>
         </View>
         <View style={{ flex: 1 }}>
           <Group label="Backhand">
-            <SegmentedControl<Backhand> calm={!narrow} value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+            <SegmentedControl<Backhand> calm={!narrow} value={backhand ?? null} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
           </Group>
         </View>
       </View>
       <View style={[styles.v2Section, styles.v2GameRow]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupLabel}>Surface</Text>
-        <SegmentedControl<SurfacePreference> calm={!narrow} value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+        <SegmentedControl<SurfacePreference> calm={!narrow} value={surface ?? null} onChange={pick(setSurface)} segments={SURFACES} />
       </View>
       {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlockV2 : null}
     </>
@@ -868,8 +878,12 @@ function OnboardingSteps() {
                 <View style={styles.list}>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
                     <View style={{ flex: 1 }}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dropdownValue}>{PLAY_STYLES.find((p) => p.value === playStyle)?.label}</Text>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{PLAY_STYLES.find((p) => p.value === playStyle)?.detail}</Text>
+                      {styleNow ? (
+                        <>
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dropdownValue}>{styleNow.label}</Text>
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{styleNow.detail}</Text>
+                        </>
+                      ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.dropdownValue, styles.notSet]}>Not set</Text>}
                     </View>
                     <Animated.Text style={[styles.chevron, { transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }]}>▾</Animated.Text>
                   </Pressable>
@@ -884,17 +898,17 @@ function OnboardingSteps() {
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Group label="Hand">
-                    <SegmentedControl<Handedness> calm={!narrow} value={handedness} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+                    <SegmentedControl<Handedness> calm={!narrow} value={handedness ?? null} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
                   </Group>
                 </View>
                 <View style={{ flex: narrow ? 1 : 1.3 }}>
                   <Group label="Backhand">
-                    <SegmentedControl<Backhand> calm={!narrow} value={backhand} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+                    <SegmentedControl<Backhand> calm={!narrow} value={backhand ?? null} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
                   </Group>
                 </View>
               </View>
               <Group label="Preferred surface">
-                <SegmentedControl<SurfacePreference> calm={!narrow} value={surface} onChange={pick(setSurface)} segments={SURFACES} />
+                <SegmentedControl<SurfacePreference> calm={!narrow} value={surface ?? null} onChange={pick(setSurface)} segments={SURFACES} />
               </Group>
               {FOUND_VIA_STEP === 1 && asksFoundVia ? foundViaBlock : null}
             </>
@@ -968,9 +982,12 @@ function OnboardingSteps() {
                   ['From', location.trim() || '—'],
                   ['Rating', `${skillSystem} ${rating.toFixed(1)} · ${band.label}`],
                   ['Experience', playing ? yearsWords(playing) : 'Not set'],
-                  ['Style', PLAY_STYLES.find((p) => p.value === playStyle)?.label ?? ''],
-                  ['Hand', `${handedness === 'left' ? 'Left' : 'Right'} · ${backhand === 'one-handed' ? 'one-handed' : 'two-handed'} backhand`],
-                  ['Surface', SURFACES.find((s) => s.value === surface)?.label ?? ''],
+                  // Style, hand and court only as picked: one never picked says so, as Experience and Goal do.
+                  ['Style', styleNow?.label ?? 'Not set'],
+                  ['Hand', handedness && backhand ? `${handedness === 'left' ? 'Left' : 'Right'} · ${backhand === 'one-handed' ? 'one-handed' : 'two-handed'} backhand`
+                    : handedness ? (handedness === 'left' ? 'Left' : 'Right')
+                    : backhand ? `${backhand === 'one-handed' ? 'One' : 'Two'}-handed backhand` : 'Not set'],
+                  ['Surface', SURFACES.find((s) => s.value === surface)?.label ?? 'Not set'],
                   ['Fitness', FITNESS.find((f) => f.value === fitnessLevel)?.label ?? ''],
                   ['Sessions', trackerLine ?? (sessionsPerWeek === undefined ? 'Not set' : `${sessionsPerWeek} per week`)],
                   // No goal given means none is saved (see profile above), so none is shown.
@@ -1103,6 +1120,8 @@ const styleDefinitions = StyleSheet.create({
 
   dropdown: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 13, minHeight: 56 },
   dropdownValue: { ...typography.bodyStrong, color: colors.text },
+  // No style picked yet: "Not set" in the placeholder ink the boxes use (Field's placeholderTextColor), not as a value.
+  notSet: { ...font('400'), color: colors.textFaint },
   chevron: { fontSize: 16, color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // "How did you find CourtSide?": set apart from the questions above it by a hairline.

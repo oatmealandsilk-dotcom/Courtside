@@ -6,8 +6,7 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { Avatar } from '@/components/ui/Avatar';
 import type { User } from '@/data/types';
 import { isOfficial } from '@/features/players/official';
-import { cityOf, ratingText, surfaceWord } from '@/features/players/tennisProfile';
-import { playStyleLabel } from '@/lib/badges';
+import { cityOf, ratingText, styleWord, surfaceOf, surfaceWord } from '@/features/players/tennisProfile';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, typography } from '@/theme';
@@ -24,7 +23,9 @@ export function MeRow({ user, mine, tones, ready = true }: { user: User; mine: b
   const p = user.profile;
   const rated = !isOfficial(user.id) && p.rating > 0;
   const ask = mine && ready && !rated && !isOfficial(user.id);
-  const game = `${playStyleLabel[p.playStyle]} · ${surfaceWord[p.preferredSurface]}`;
+  // How they play, only as they picked it: one alone, or no line at all for a player who picked neither (Dec 15, owner).
+  const court = surfaceOf(p);
+  const game = [styleWord(p), court ? surfaceWord[court] : ''].filter(Boolean).join(' · ');
   const from = mine ? '' : [`@${user.handle}`, user.location ? cityOf(user.location) : '', user.isCoach ? 'Coach' : ''].filter(Boolean).join(' · ');
   const said = [user.name, from, game, rated ? `${ratingText(p)} ${p.skillSystem}` : ''].filter(Boolean).join(', ');
   return (
@@ -45,7 +46,7 @@ export function MeRow({ user, mine, tones, ready = true }: { user: User; mine: b
           ) : null}
         </View>
         {from ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{from}</Text> : null}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{game}</Text>
+        {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{game}</Text> : null}
       </View>
     </View>
   );

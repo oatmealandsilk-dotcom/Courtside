@@ -1,5 +1,5 @@
 import { colors } from '@/theme';
-import type { Achievement, AchievementTier, PlayerProfile, PlayerStats, User } from '@/data/types';
+import type { Achievement, AchievementTier, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
 import { achievements, retiredAchievements } from '@/data/mock/achievements';
 
 export interface LevelBadge {
@@ -147,7 +147,7 @@ function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }
 
-export const playStyleLabel: Record<PlayerProfile['playStyle'], string> = {
+export const playStyleLabel: Record<PlayStyle, string> = {
   'aggressive-baseliner': 'Aggressive baseliner',
   counterpuncher: 'Counterpuncher',
   'all-court': 'All-court player',
@@ -162,7 +162,7 @@ export const fitnessLabel: Record<PlayerProfile['fitnessLevel'], string> = {
   elite: 'Elite',
 };
 
-export const surfaceLabel: Record<PlayerProfile['preferredSurface'], string> = {
+export const surfaceLabel: Record<SurfacePreference, string> = {
   hard: 'Hard',
   clay: 'Clay',
   grass: 'Grass',

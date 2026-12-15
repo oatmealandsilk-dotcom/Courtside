@@ -141,14 +141,12 @@ async function forgetLocalSession() {
 
 /* ------------------------------------------------------------- mappings */
 
+// No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
+// picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
   rating: 3,
-  playStyle: 'all-court',
-  handedness: 'right',
-  backhand: 'two-handed',
   fitnessLevel: 'recreational',
-  preferredSurface: 'hard',
   goals: [],
   constraints: [],
   tournaments: [],
@@ -1214,8 +1212,9 @@ function tournamentsOf(raw: unknown): TournamentEntry[] {
     if (!item || typeof item !== 'object') return [];
     const t = item as Record<string, unknown>;
     if (typeof t.id !== 'string' || typeof t.name !== 'string' || typeof t.startsAt !== 'string') return [];
-    const surface = SURFACES.find((x) => x === t.surface) ?? 'hard';
-    return [{ id: t.id, name: t.name, startsAt: t.startsAt, surface, level: typeof t.level === 'string' ? t.level : '', location: typeof t.location === 'string' ? t.location : '', registered: t.registered === true }];
+    // A plan added before any court was picked has none: left out, never guessed.
+    const surface = SURFACES.find((x) => x === t.surface);
+    return [{ id: t.id, name: t.name, startsAt: t.startsAt, ...(surface ? { surface } : {}), level: typeof t.level === 'string' ? t.level : '', location: typeof t.location === 'string' ? t.location : '', registered: t.registered === true }];
   }).slice(0, 20);
 }
 /**

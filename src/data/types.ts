@@ -49,7 +49,11 @@ export interface TournamentEntry {
   name: string;
   /** ISO date. */
   startsAt: string;
-  surface: SurfacePreference;
+  /**
+   * The court it is on: setup's preferred surface as the plan was added.
+   * Missing when the player had picked none: never a guessed one.
+   */
+  surface?: SurfacePreference;
   level: string;
   location: string;
   registered: boolean;
@@ -61,11 +65,17 @@ export interface PlayerProfile {
   skillSystem: SkillSystem;
   /** NTRP 1.0–7.0, UTR 1–16, ITF 1–3. Stored as a number for sorting. */
   rating: number;
-  playStyle: PlayStyle;
-  handedness: Handedness;
-  backhand: Backhand;
+  /**
+   * How they play: style, hand, backhand and court, each only as the player
+   * tapped it in setup (Dec 15, owner: "Start with nothing picked", "Only
+   * what the player taps gets saved"). Missing until they pick one: never a
+   * guessed default, and nothing is shown for it.
+   */
+  playStyle?: PlayStyle;
+  handedness?: Handedness;
+  backhand?: Backhand;
   fitnessLevel: FitnessLevel;
-  preferredSurface: SurfacePreference;
+  preferredSurface?: SurfacePreference;
   /** Sessions the player can realistically commit to each week. Missing when they haven't said. */
   sessionsPerWeek?: number;
   /**

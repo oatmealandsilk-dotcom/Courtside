@@ -90,10 +90,23 @@ function yearsLine(p: PlayerProfile) {
   return play.since !== undefined ? `playing since ${play.since} (${play.years === 1 ? '1 year' : `${play.years} years`})` : `${experienceLabel(play.years)} playing`;
 }
 
+/**
+ * How they play for the coach: each part as they picked it, or said as not given (setup starts with none picked,
+ * Dec 15), so the coach never takes a guess as theirs. With all four picked it reads word for word as before, so a
+ * plan made from it is not made again.
+ */
+function gameLine(p: PlayerProfile) {
+  const style = p.playStyle ?? 'not given';
+  const hand = p.handedness ? `${p.handedness}-handed` : 'hand not given';
+  const backhand = p.backhand ? `${p.backhand} backhand` : 'backhand not given';
+  const court = p.preferredSurface ? `Prefers ${p.preferredSurface}` : 'Preferred surface not given';
+  return `Style: ${style}, ${hand}, ${backhand}. ${court}.`;
+}
+
 /** The profile part of what the coach is told: everything you set yourself. */
 function profileLines(p: PlayerProfile) {
   return [
-    `Rating: ${p.skillSystem} ${p.rating}. Style: ${p.playStyle}, ${p.handedness}-handed, ${p.backhand} backhand. Prefers ${p.preferredSurface}. Fitness: ${p.fitnessLevel}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
+    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
     p.tournaments[0] ? `Next tournament: ${p.tournaments[0].name} on ${formatDate(p.tournaments[0].startsAt)}.` : 'No tournament scheduled.',

@@ -99,9 +99,21 @@ export function SoftText({ text, color, style, slot, whole, maxFontSizeMultiplie
 }
 
 /** A word with more after it on its line: its width eases to the new word's (see the top of the file). */
-export function GlideText({ text, style, maxFontSizeMultiplier }: { text: string; style: StyleProp<TextStyle>; maxFontSizeMultiplier?: number }) {
+export function GlideText({ text, color, style, maxFontSizeMultiplier }: {
+  text: string;
+  /**
+   * Its ink, kept with the word: a faint stand-in ("Style", not picked yet) leaves in its own faint ink as the
+   * picked word comes in. Left out: the style's own colour, as before.
+   */
+  color?: string;
+  style: StyleProp<TextStyle>;
+  maxFontSizeMultiplier?: number;
+}) {
   const still = useReducedMotion();
-  const s = useSwap<string>(text, (a, b) => a === b, () => SWAP);
+  const s = useSwap<Ink>({ text, color: color ?? '' }, (a, b) => a.text === b.text, () => SWAP);
+  // The word on show always takes the ink it is given now; the one on its way out keeps the ink it had.
+  const ink = color ? { color } : null;
+  const wasInk = s.was?.color ? { color: s.was.color } : null;
   const w = useSharedValue(0);
   const h = useSharedValue(0);
   // Laid out as plain text in the line until its width is known, then held at that width (no remount between).
@@ -121,11 +133,11 @@ export function GlideText({ text, style, maxFontSizeMultiplier }: { text: string
   const one = sized ? undefined : 1;
   return (
     <Reanimated.View style={[box, s.way !== null && styles.clip]}>
-      <InText key={`n${s.n}`} way={s.way?.in ?? null} numberOfLines={one} maxFontSizeMultiplier={maxFontSizeMultiplier} style={[style, sized && styles.loose]}>{s.now}</InText>
-      {out && s.was ? <OutText key={`g${s.n}`} way={out} aria-hidden maxFontSizeMultiplier={maxFontSizeMultiplier} style={[style, styles.loose]}>{s.was}</OutText> : null}
+      <InText key={`n${s.n}`} way={s.way?.in ?? null} numberOfLines={one} maxFontSizeMultiplier={maxFontSizeMultiplier} style={[style, sized && styles.loose, ink]}>{s.now.text}</InText>
+      {out && s.was ? <OutText key={`g${s.n}`} way={out} aria-hidden maxFontSizeMultiplier={maxFontSizeMultiplier} style={[style, styles.loose, wasInk]}>{s.was.text}</OutText> : null}
       {/* The new word at its own width, unseen: what the line eases to. */}
       <View pointerEvents="none" style={styles.ruler}>
-        <Text numberOfLines={1} maxFontSizeMultiplier={maxFontSizeMultiplier} onLayout={measure} style={[style, styles.measured]}>{s.now}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={maxFontSizeMultiplier} onLayout={measure} style={[style, styles.measured]}>{s.now.text}</Text>
       </View>
     </Reanimated.View>
   );
