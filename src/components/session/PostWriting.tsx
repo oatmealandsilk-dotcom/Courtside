@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, View, type TextInput } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { MentionSuggestions } from '@/components/MentionSuggestions';
@@ -8,7 +8,7 @@ import { useMentionCandidates, type MentionCandidate } from '@/features/mentions
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { activeMention, applyMention } from '@/lib/mentions';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, colors, font, spacing } from '@/theme';
+import { TextScale, colors, font, spacing, typography } from '@/theme';
 
 /**
  * Writing a post's title and description on the improved New post page (features/compose/newPostPage; owner, Dec 14:
@@ -31,6 +31,8 @@ export interface PostWritingHandle {
 
 const WEB = Platform.OS === 'web';
 const BODY_LINE = 24;
+/** The feed card's caption line (ActivitiesList's captionText). */
+const CARD_LINE = 20;
 
 export const PostWriting = forwardRef<PostWritingHandle, {
   title: string;
@@ -42,14 +44,33 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   bodyMax: number;
   onWriting: (writing: boolean) => void;
   onMentioning: (mentioning: Mentioning) => void;
-}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, onMentioning }, ref) {
+  /**
+   * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
+   * real post how it would"): the words in the feed card's own type, at its own sizes and gaps, so the post typed into is
+   * the post the feed shows. At rest, the description shows as the card shows it: on one run of lines, cut at the card's
+   * `bodyLines` with its "…"; a tap anywhere on it writes in the whole of it again.
+   */
+  look?: 'card';
+  /** No title: a plain post's caption alone (with `look`). */
+  noTitle?: boolean;
+  /** Between the title and the description: a session's numbers, where the card has them. */
+  between?: React.ReactNode;
+  /** The description's grey example, in place of "How did it go?". */
+  bodyHint?: string;
+  /** What the description is called aloud ("Caption" for a plain post). */
+  bodyLabel?: string;
+  /** With `look`: the most lines the card shows of the description. */
+  bodyLines?: number;
+}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, onMentioning, look, noTitle = false, between, bodyHint, bodyLabel = 'Description', bodyLines }, ref) {
   const styles = useThemedStyles(styleDefinitions);
   const titleBox = useRef<TextInput>(null);
   const bodyBox = useRef<TextInput>(null);
   const [focus, setFocus] = useState<null | 'title' | 'body'>(null);
   const [caret, setCaret] = useState(body.length);
   // A browser's text area does not grow by itself: it is given the height of what is in it.
-  const [webHeight, setWebHeight] = useState(BODY_LINE);
+  const card = look === 'card';
+  const line = card ? CARD_LINE : BODY_LINE;
+  const [webHeight, setWebHeight] = useState(line);
   const reveal = useRevealOnFocus();
   const candidatesFor = useMentionCandidates();
 
@@ -78,9 +99,13 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   // page, so they seldom do). A browser does that itself: asked to as well, it moved the page.
   const shown = (box: TextInput | null) => { if (!WEB) reveal(box as unknown as Parameters<typeof reveal>[0]); };
 
+  // At rest, the description as the card shows it (its line breaks as spaces, cut with "…"), over the box, which keeps
+  // only that many lines; it lets a tap through to the box, which then shows all of it to write in.
+  const atRest = card && !!bodyLines && focus !== 'body' && !!body.trim();
+  const restWords = atRest ? body.replace(/\s+/g, ' ').trim() : '';
   return (
-    <View style={styles.wrap}>
-      <View style={styles.titleRow}>
+    <View style={[styles.wrap, card && (noTitle ? styles.cardCaptionWrap : styles.cardWrap)]}>
+      {noTitle ? null : <View style={styles.titleRow}>
         <TextBox
           ref={titleBox}
           accessibilityLabel="Title"
@@ -96,7 +121,7 @@ export const PostWriting = forwardRef<PostWritingHandle, {
           onSubmitEditing={() => bodyBox.current?.focus()}
           onFocus={() => { setFocus('title'); shown(titleBox.current); }}
           onBlur={() => setFocus((f) => (f === 'title' ? null : f))}
-          style={[styles.title, WEB && styles.webText]}
+          style={[styles.title, card && styles.cardTitle, WEB && styles.webText]}
         />
         {/* The pencil says "tap to change"; while writing it steps aside. */}
         <Pressable
@@ -104,18 +129,20 @@ export const PostWriting = forwardRef<PostWritingHandle, {
           importantForAccessibility="no-hide-descendants"
           hitSlop={12}
           onPress={() => titleBox.current?.focus()}
-          style={[styles.pencil, focus === 'title' && styles.pencilAway]}
+          style={[styles.pencil, card && styles.cardPencil, focus === 'title' && styles.pencilAway]}
         >
-          <Ionicons name="pencil" size={17} color={colors.textMuted} />
+          <Ionicons name="pencil" size={card ? 15 : 17} color={colors.textMuted} />
         </Pressable>
-      </View>
+      </View>}
+      {between}
+      <View style={card && !noTitle ? styles.cardDescription : null}>
       <TextBox
         ref={bodyBox}
-        accessibilityLabel="Description"
+        accessibilityLabel={bodyLabel}
         value={body}
         onChangeText={(t) => { onBody(t); setCaret((c) => c + (t.length - body.length)); }}
         onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
-        placeholder={DESCRIPTION_HINT}
+        placeholder={bodyHint ?? DESCRIPTION_HINT}
         placeholderTextColor={colors.textFaint}
         selectionColor={colors.brand}
         multiline
@@ -124,11 +151,17 @@ export const PostWriting = forwardRef<PostWritingHandle, {
         maxFontSizeMultiplier={TextScale.BODY}
         // iPhone's keyboard with @ beside the space bar, as Instagram's caption has.
         keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined}
-        onContentSizeChange={WEB ? (e) => setWebHeight(Math.max(BODY_LINE, Math.ceil(e.nativeEvent.contentSize.height))) : undefined}
+        onContentSizeChange={WEB ? (e) => setWebHeight(Math.max(line, Math.ceil(e.nativeEvent.contentSize.height))) : undefined}
         onFocus={() => { setFocus('body'); shown(bodyBox.current); }}
         onBlur={() => setFocus((f) => (f === 'body' ? null : f))}
-        style={[styles.body, WEB && styles.webText, WEB && { height: webHeight }]}
+        style={[styles.body, card && styles.cardBody, WEB && styles.webText, WEB && { height: webHeight }, atRest && bodyLines ? { height: bodyLines * line, overflow: 'hidden' } : null]}
       />
+      {atRest ? (
+        <View pointerEvents="none" style={styles.rest}>
+          <Text numberOfLines={bodyLines} maxFontSizeMultiplier={TextScale.BODY} style={styles.restText}>{restWords}</Text>
+        </View>
+      ) : null}
+      </View>
     </View>
   );
 });
@@ -189,5 +222,14 @@ const styleDefinitions = StyleSheet.create({
   body: { ...font('400'), fontSize: 17, lineHeight: BODY_LINE, minHeight: BODY_LINE, color: colors.text, padding: 0, paddingTop: 2, paddingBottom: 2, marginTop: 2, borderWidth: 0, backgroundColor: 'transparent', textAlignVertical: 'top' },
   // No browser ring or resize handle: the words are the field. The caret is the brand's green.
   webText: { outlineStyle: 'none', resize: 'none', caretColor: colors.brand } as object,
+  // `look="card"`: the feed card's own type and gaps (ActivitiesList: block, title, description, caption, captionText).
+  cardWrap: { marginTop: spacing.md - 4 },
+  cardCaptionWrap: { marginTop: 10 },
+  cardTitle: { ...typography.heading, lineHeight: 22, minHeight: 22, paddingVertical: 0 },
+  cardPencil: { height: 22 },
+  cardDescription: { marginTop: 6 },
+  cardBody: { ...typography.body, fontSize: 14, lineHeight: CARD_LINE, minHeight: CARD_LINE, paddingTop: 0, paddingBottom: 0, marginTop: 0 },
+  rest: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg },
+  restText: { ...typography.body, fontSize: 14, lineHeight: CARD_LINE, color: colors.text },
   dock: { position: 'absolute', left: 0, right: 0, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
 });

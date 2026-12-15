@@ -1134,29 +1134,34 @@ const noPreviewClip = () => false;
 
 /**
  * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
- * real post how it would"): the post drawn by the feed card's own parts, in the card's own order, at the page's full
- * width: who posts it, then (a session) the title and description and its numbers over the picture, or (any other
- * post) the caption under the picture; the actions row under it all. `writing` stands where the card's words stand,
- * so they are typed in place. Several photos swipe sideways as the card's do, with its dots in the actions row.
- * Nothing on it answers a tap but the swipe and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
+ * real post how it would"): the post drawn by the feed card's own parts, in the order of the feed it lands in, at the
+ * page's full width. A session (Activities): who posts it, its title, numbers and description, the picture, the
+ * actions. Any other post (Posts, Instagram's order): who posts it by handle, the picture, the actions with the dots,
+ * the caption. `writing` stands where the card's words stand (PostWriting's card look, the numbers inside it as
+ * StepNumbers), so they are typed in place. Several photos swipe sideways as the card's do, with its dots. A session
+ * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
+ * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
  */
 export function GalleryStepPreview({ post, author, width, writing, onEdit }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
   const s = post.session;
+  const media = hasPicture(post);
   const clip = isClip(post);
+  const ig = !s;
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
   const [at, setAt] = useState(0);
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
-  const picture = (
-    <View style={[styles.photo, !s && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
+  const picture = media ? (
+    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
       {many ? (
         <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} /></View>
       ) : (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} /></View>
+        // A clip: no play mark (the feed plays it by itself, with none), so Edit has the corner.
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} bare={ig} plays={clip} /></View>
       )}
       {onEdit ? (
         <Pressable accessibilityRole="button" accessibilityLabel={clip ? 'Edit the clip' : many ? `Edit photo ${shownAt + 1}` : 'Edit the photo'} hitSlop={8} onPress={() => onEdit(shownAt)} style={({ pressed }) => [styles.stepEdit, pressed && { opacity: PRESS_DIM }]}>
@@ -1165,24 +1170,53 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit }: { p
         </Pressable>
       ) : null}
     </View>
-  );
-  const numbers = s ? (
-    <View pointerEvents="none" accessible accessibilityLabel={inlineWords(s)}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
-        {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
-      </Text>
-    </View>
   ) : null;
   const actions = (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
+  const head = <View pointerEvents="none"><GalleryHead post={post} author={author} handle={ig} /></View>;
+  if (ig) {
+    return (
+      <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>
+        {head}{picture}{actions}{writing}
+      </View>
+    );
+  }
   return (
     <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
-      <View pointerEvents="none"><GalleryHead post={post} author={author} /></View>
-      {s ? <>{writing}{numbers}{picture}</> : <>{picture}<View style={styles.stepCaption}>{writing}</View></>}
-      {actions}
+      {head}{writing}{picture}{actions}
+    </View>
+  );
+}
+
+/**
+ * A session's numbers as its feed card shows them, for step 2's words (PostWriting's `between`): one line under the title
+ * on a card with a picture; with none, the card's two large figures.
+ */
+export function StepNumbers({ session, picture }: { session: SessionDetail; picture: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  if (picture) {
+    return (
+      <View pointerEvents="none" accessible accessibilityLabel={inlineWords(session)}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
+          {inlineStats(session).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
+        </Text>
+      </View>
+    );
+  }
+  const stats = twoStats(session);
+  return (
+    <View pointerEvents="none" style={styles.stats} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}>
+      {stats.map((x) => (
+        <View key={x.label} style={styles.stat}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{x.label}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.value}>
+            {x.value}{x.unit ? <Text style={styles.unit}> {x.unit}</Text> : null}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -3183,7 +3217,6 @@ const styleDefinitions = StyleSheet.create({
   // Posting as steps' preview (GalleryStepPreview): Edit on the picture, the caption under it.
   stepEdit: { position: 'absolute', top: spacing.md, right: spacing.md, height: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 15, backgroundColor: colors.overlay },
   stepEditText: { ...font('600'), fontSize: 13, lineHeight: 17, color: colors.onMedia },
-  stepCaption: { marginTop: spacing.sm },
   // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
   cardPictureFirst: { paddingTop: 0 },
   photoFirst: { marginTop: 0 },
