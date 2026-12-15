@@ -9,7 +9,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Submit } from '@/components/sheet/SheetForm';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -456,11 +456,13 @@ export default function SignIn() {
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
   // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
-  // Safari" (to use Google) still lands on it, and joins the hit, after sign-up (referral.ts).
+  // Safari" (to use Google) still lands on it, and joins the hit, after sign-up (referral.ts). Set on this page's own
+  // route: router.setParams put them on the outermost one, which never reached the address.
+  const navigation = useNavigation();
   useEffect(() => {
     if (!WEB) return;
     const carry = shareTargetParams();
-    if (carry.length && carried !== carry[0][1]) router.setParams(Object.fromEntries(carry));
+    if (carry.length && carried !== carry[0][1]) navigation.setParams(Object.fromEntries(carry) as never);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
   }, []);
   const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' ? (joining ?? 'Free, and it takes a minute.') : 'Tennis clips, people to hit with, and real coaches.';

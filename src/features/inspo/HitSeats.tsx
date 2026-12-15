@@ -21,7 +21,7 @@ import { learned } from '@/features/tips/tips';
 import { levelBadge } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { dropPagesUnder, goBack, isChatPageOf } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatPageOf, isHitPageOf } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -121,7 +121,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       const chat = hit.conversationId;
       const ok = await actions.leaveHit(hit.id);
       // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      if (ok && chat) dropPagesUnder(isChatPageOf(chat));
+      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
+      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
       showToast(ok
         ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
         : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
@@ -155,8 +156,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
       <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
 
-      {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be. */}
-      <Pressable accessibilityRole={spot ? 'link' : 'text'} accessibilityLabel={spot ? `${hit.place.name}${courtFacts ? `, ${courtFacts}` : ''}. See the court` : undefined} disabled={!spot} onPress={() => { if (spot) openCourt({ id: hit.place.id, name: hit.place.name, lat: spot.lat, lng: spot.lng }); }} style={({ pressed }) => [styles.place, pressed && spot && styles.pressed]}>
+      {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
+          With no court the row is not one item, so VoiceOver on iPhone reaches its words and Set court on their own. */}
+      <Pressable accessible={!!spot} accessibilityRole={spot ? 'link' : 'text'} accessibilityLabel={spot ? `${hit.place.name}${courtFacts ? `, ${courtFacts}` : ''}. See the court` : undefined} disabled={!spot} onPress={() => { if (spot) openCourt({ id: hit.place.id, name: hit.place.name, lat: spot.lat, lng: spot.lng }); }} style={({ pressed }) => [styles.place, pressed && spot && styles.pressed]}>
         <View style={styles.placeWords}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={2}>{flex ? FLEXIBLE_COURT : hit.place.name}</Text>
           {/* A court on the map keeps this line while its facts and town are asked, so nothing under it jumps when they land. */}

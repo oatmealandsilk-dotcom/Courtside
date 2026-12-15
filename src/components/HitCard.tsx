@@ -22,7 +22,7 @@ import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { confirm, confirmReport } from '@/lib/confirm';
-import { dropPagesUnder, goBack, isChatPageOf } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatPageOf, isHitPageOf } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
@@ -182,7 +182,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
       const chat = hit.conversationId;
       const ok = await actions.leaveHit(hit.id);
       // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      if (ok && chat) dropPagesUnder(isChatPageOf(chat));
+      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
+      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
       showToast(ok
         ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
         : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });

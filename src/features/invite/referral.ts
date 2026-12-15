@@ -124,10 +124,17 @@ export interface ShareTarget {
   /** The host's first name, for the landing's words when the join can't go through. */
   host?: string;
   at: number;
+  /**
+   * Read off a page's address (readShareTargetFromAddress), not tapped in this browser. Anyone can make such an
+   * address, so its join is only for the account the "I'm in" was tapped for: one made after `at` (useShareLanding).
+   */
+  fromAddress?: boolean;
 }
 
 const TARGET_KEY = 'courtside-share-target';
 const WEEK = 7 * 86_400_000;
+/** How far ahead of this device's clock a time may be (another phone's clock running fast); beyond it, it is made up. */
+export const CLOCK_SKEW = 5 * 60_000;
 let pendingTarget: ShareTarget | null | undefined;
 
 const fresh = (raw: string | null): ShareTarget | null => {
@@ -136,12 +143,14 @@ const fresh = (raw: string | null): ShareTarget | null => {
     const t = JSON.parse(raw) as ShareTarget;
     // Only a page inside the app, never somewhere else.
     if (typeof t.href !== 'string' || !/^\/[a-z]/.test(t.href) || t.href.startsWith('//')) return null;
-    if (typeof t.at !== 'number' || Date.now() - t.at > WEEK) return null;
+    // Over a week old, or later than now (a made-up time would otherwise never go stale).
+    if (typeof t.at !== 'number' || Date.now() - t.at > WEEK || t.at - Date.now() > CLOCK_SKEW) return null;
     return {
       href: t.href, joinHit: typeof t.joinHit === 'string' ? t.joinHit : undefined,
       label: typeof t.label === 'string' ? t.label.slice(0, 120) : undefined,
       host: typeof t.host === 'string' ? t.host.slice(0, 30) : undefined,
       at: t.at,
+      fromAddress: t.fromAddress === true ? true : undefined,
     };
   } catch { return null; }
 };
@@ -217,7 +226,7 @@ export function readShareTargetFromAddress(): void {
   if (href === null) return;
   const joinHit = url.searchParams.get(JOIN_PARAM) ?? undefined;
   const at = Number(url.searchParams.get(AT_PARAM));
-  const target = fresh(JSON.stringify({ href, joinHit: joinHit && HIT_ID.test(joinHit) ? joinHit : undefined, at }));
+  const target = fresh(JSON.stringify({ href, joinHit: joinHit && HIT_ID.test(joinHit) ? joinHit : undefined, at, fromAddress: true }));
   if (target) {
     pendingTarget = target;
     try { localStorage.setItem(TARGET_KEY, JSON.stringify(target)); } catch { /* private mode: kept for this visit */ }

@@ -1090,6 +1090,8 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
           {...PRESS_AT_ONCE}
           accessibilityRole="tab"
           accessibilityState={{ selected: active }}
+          // The website reads only the aria form (react-native-web drops accessibilityState).
+          aria-selected={active}
           accessibilityLabel={item.label}
           accessibilityActions={hold ? SHOW_ALL_FEEDS : undefined}
           onAccessibilityAction={hold ? (e) => { if (e.nativeEvent.actionName === 'showAllFeeds') hold(); } : undefined}

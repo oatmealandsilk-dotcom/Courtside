@@ -1026,7 +1026,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const frameWords = (
     <View style={styles.words}>
       {(['portrait', 'landscape'] as const).map((o) => (
-        <Pressable key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
+        <Pressable key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} aria-checked={frame === o} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
           <Text style={[styles.wordText, frame === o && styles.wordTextOn]}>{o === 'portrait' ? 'Portrait' : 'Landscape'}</Text>
           {frame === o ? <View style={styles.wordLine} /> : null}
         </Pressable>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
@@ -161,6 +161,10 @@ export function pageInFront(): PageAt | null {
 export const isChatPageOf = (conversationId: string) => (r: { name: string; params?: unknown }) =>
   (r.name === 'messages/[id]' || r.name === 'messages/group') && (r.params as { id?: string } | undefined)?.id === conversationId;
 
+/** A hit's own page, by the hit's id. */
+export const isHitPageOf = (hitId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'hit-request/[id]' && (r.params as { id?: string } | undefined)?.id === hitId;
+
 /**
  * Takes pages off the app's stack from under the one in front (never that one), without moving it: a chat you just
  * left from the hit's page (Can't make it) used to wait underneath as "This chat is gone" and then "Conversation not
@@ -289,6 +293,34 @@ export function goBack(fallback: Href = HOME) {
 let browserBackHeld: (() => boolean) | null = null;
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   window.addEventListener('popstate', (e) => { if (browserBackHeld?.()) e.stopImmediatePropagation(); }, true);
+}
+
+/**
+ * The browser's own Back (Android's back gesture on the website, Safari's edge swipe) for a page with steps of its own,
+ * as useAndroidBack is for Android's: while the page is in front, `handle` is asked first and, when it takes one step
+ * back itself (returning true), the address is put forward again and the page stays. False lets Back leave as usual.
+ * `handle` is the latest one, so it reads the page's current state; it must not move the router itself. Nothing on an
+ * iPhone or Android, which have their own.
+ */
+export function useBrowserBack(handle: () => boolean): void {
+  const navigation = useNavigation();
+  const latest = useRef(handle);
+  latest.current = handle;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let undoing: ReturnType<typeof setTimeout> | null = null;
+    const hold = () => {
+      // The address coming forward again, our own doing.
+      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
+      // Only while this page is the one showing: Back from a page opened over it is that page's.
+      if (!navigation.isFocused() || !latest.current()) return false;
+      undoing = setTimeout(() => { undoing = null; }, 400);
+      window.history.go(1);
+      return true;
+    };
+    browserBackHeld = hold;
+    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
+  }, [navigation]);
 }
 
 /**

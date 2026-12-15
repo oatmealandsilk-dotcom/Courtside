@@ -2,7 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -291,6 +291,33 @@ function recapHours(preview: string | undefined | null): string | null {
   if (!m) return null;
   return m[0].includes('h') ? `${m[1]}h` : `${m[1]}m`;
 }
+
+/**
+ * Measures, out of sight and out of a screen reader's reach, whether a row's preview with its time after it ("… · 8h")
+ * still fits in the preview's `lines`: drawn once clamped and once whole, at the preview's own width, style and text
+ * size. When the whole is taller, the time would be cut off with the last words (`onFit(false)`).
+ */
+function FitsWithTime({ words, after, lines, style, onFit }: { words: string; after: string; lines: number; style: StyleProp<TextStyle>; onFit: (fits: boolean) => void }) {
+  const [h, setH] = useState<{ clamped?: number; whole?: number }>({});
+  const latest = useRef(onFit);
+  latest.current = onFit;
+  useEffect(() => {
+    if (h.clamped === undefined || h.whole === undefined) return;
+    latest.current(h.whole <= h.clamped + 1);
+  }, [h.clamped, h.whole]);
+  return (
+    <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={fitStyles.probe}>
+      <Text maxFontSizeMultiplier={TextScale.BODY} style={[style, fitStyles.text]} numberOfLines={lines} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH((was) => (was.clamped === v ? was : { ...was, clamped: v })); }}>{words}{after}</Text>
+      <Text maxFontSizeMultiplier={TextScale.BODY} style={[style, fitStyles.text]} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH((was) => (was.whole === v ? was : { ...was, whole: v })); }}>{words}{after}</Text>
+    </View>
+  );
+}
+
+const fitStyles = StyleSheet.create({
+  // No room of its own and nothing drawn: it only lays the words out at the preview's width.
+  probe: { position: 'absolute', left: 0, right: 0, top: 0, height: 0, overflow: 'hidden', opacity: 0 },
+  text: { flexShrink: 0 },
+});
 
 /**
  * Under a page opened from here, the list keeps up as background work, as the tabs do (AppStateLater): what that page
@@ -659,6 +686,9 @@ function NotificationsBody() {
   // The first screenful with the page, every row once it has slid in (see useArrived). The headings
   // still look one row back in `groups`: the rows drawn are always its first ones.
   const arrived = useArrived();
+  // Rows whose preview and time no longer fit the preview's lines together (FitsWithTime): their time has its own line.
+  const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
+  const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));
   const shownGroups = arrived ? groups : groups.slice(0, FIRST_ROWS);
   // A take-down's or a kept review's reason and thing, from the row's own words.
   const reasonOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).reason : reviewNotice(group.preview).reason);
@@ -772,7 +802,25 @@ function NotificationsBody() {
             const timeInline = onRow && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
-            const after = timeInline && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            // The time ends the preview only while both still fit its lines (measured, below): a long caption had the
+            // time cut off with its last words, so then it has its own line, as before.
+            const timeCut = timeInline && !!cutTimes[group.key];
+            const after = timeInline && !timeCut && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
+              ? <FitsWithTime words={words} after={` · ${when}`} lines={lines} style={onRow ? styles.previewOn : styles.preview} onFit={(fits) => noteTimeFit(group.key, fits)} />
+              : null);
+            // The answers drawn in the row (Accept or Decline a tag or a follow request, Join or Not now a group) are
+            // buttons inside its link, which VoiceOver on iPhone never reaches: the row offers them as its own actions.
+            const answers: { name: string; label: string; run: () => void }[] = tagAsk && tag ? [
+              { name: 'accept', label: `Accept ${nameOf(first)}’s tag`, run: () => { if (!answering) void answerTag(tag.id, true); } },
+              { name: 'decline', label: `Decline ${nameOf(first)}’s tag`, run: () => { if (!answering) void answerTag(tag.id, false); } },
+            ] : groupInvite ? [
+              { name: 'join', label: `Join ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, true); } },
+              { name: 'notNow', label: `Not now, ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, false); } },
+            ] : followAsk ? [
+              { name: 'accept', label: `Accept ${nameOf(first)}`, run: () => takeAway(() => actions.acceptFollowRequest(first)) },
+              { name: 'decline', label: `Decline ${nameOf(first)}`, run: () => takeAway(() => actions.declineFollowRequest(first)) },
+            ] : [];
 
             // The heading is its own piece, keyed by its words: when the row under it goes, the next row
             // takes it over without it fading out and jumping back in.
@@ -788,6 +836,8 @@ function NotificationsBody() {
                 accessibilityLabel={`${who} ${verb}`}
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
                 accessibilityHint={LESS_AI && group.kind === 'activity' && !verb ? 'Log it' : undefined}
+                accessibilityActions={answers.length ? answers.map(({ name, label }) => ({ name, label })) : undefined}
+                onAccessibilityAction={answers.length ? (e) => answers.find((a) => a.name === e.nativeEvent.actionName)?.run() : undefined}
                 onPress={() => open(group)}
                 style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], pressed && styles.rowPressed]}
               >
@@ -838,14 +888,20 @@ function NotificationsBody() {
                   {group.kind === 'session-tag' ? (
                     // Where the tag stands first (the one thing that changes), then what it was from your side: "Declined · You won · Sep 30 · 1h 15m".
                     tag ? (
+                      <>
                       <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
                         {/* With the time after it, the session's length goes: "You won · Dec 12 · 2h", as the picture has it. */}
-                        {after ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
+                        {timeInline ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
                       </Text>
+                      {probe([tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · '), onRow ? 2 : 1)}
+                      </>
                     ) : null
                   ) : group.found ? (
                     // What they were, newest first, and where from: "Run, Tennis, Walk and 2 more · from your Apple Watch".
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{after ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
+                    <>
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{timeInline ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
+                    {probe(foundLine(group.found.activityIds, group.found.previews, detectedActivities), 2)}
+                    </>
                   ) : group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored) ? (
                     // The reason (the whole sentence is already the row's words), then the way to the rule
                     // it broke: "Something else" opens the rules at the top, where a plain removal is explained.
@@ -861,12 +917,15 @@ function NotificationsBody() {
                   ) : group.kind === 'review' ? (
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
                   ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : plainPreview ? (
+                    <>
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
                       {/* The words their own piece, the time after them, so the row's words are found as they are. */}
-                      {after ? <><Text>{preview}</Text>{after}</> : preview}
+                      {timeInline ? <><Text>{preview}</Text>{after}</> : preview}
                     </Text>
+                    {probe(preview ?? '', onRow ? 2 : 1)}
+                    </>
                   ) : null}
-                  {timeInline ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
+                  {timeInline && !timeCut ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
                   {tag?.status === 'pending' && !tag.dropped && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable

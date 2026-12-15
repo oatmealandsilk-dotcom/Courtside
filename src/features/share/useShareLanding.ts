@@ -6,7 +6,7 @@ import { goHome } from '@/lib/goBack';
 import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { openDiscussions } from '@/features/navigation/discussionsTab';
 import { popUp } from '@/features/notifications/whereTo';
-import { peekShareTarget, takeShareTarget } from '@/features/invite/referral';
+import { CLOCK_SKEW, peekShareTarget, takeShareTarget } from '@/features/invite/referral';
 import { ageUnknown } from '@/features/players/age';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
@@ -50,6 +50,13 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         else if (['/discuss', '/coaches', '/profile'].includes(tab)) router.navigate(tab as never);
         else router.push(target.href as never);
         if (!target.joinHit) return;
+        // Carried in an address (the sign-up email's link, a sign-up page moved to another browser), the join is only
+        // for the account made after that "I'm in": anyone can write such a link, and one opened by a player who already
+        // had an account must never sign them up for a stranger's hit. They see the hit, with I'm in to tap.
+        if (target.fromAddress) {
+          const joined = Date.parse(currentUser?.joinedAt ?? '');
+          if (!Number.isFinite(joined) || joined < target.at - CLOCK_SKEW) return;
+        }
         const host = target.host || 'the host';
         const needBirthday = () => showToast({
           title: 'Add your birthday to join',

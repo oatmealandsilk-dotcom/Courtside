@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -180,7 +180,7 @@ export default function ShareSheet() {
    * have actually talked to. Someone you blocked is left out (a group they
    * are in stays: both of you can still write there).
    */
-  const recent = useMemo((): Target[] => {
+  const recentFresh = useMemo((): Target[] => {
     if (!currentUserId) return [];
     const list: Target[] = [];
     const seen = new Set<string>();
@@ -201,6 +201,13 @@ export default function ShareSheet() {
     }
     return list;
   }, [conversations, users, currentUserId, blockedIds, members]);
+  // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
+  // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
+  const recentOrder = useRef(new Map<string, number>());
+  const recent = useMemo(() => {
+    for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
+    return [...recentFresh].sort((a, b) => (recentOrder.current.get(a.key) ?? 0) - (recentOrder.current.get(b.key) ?? 0));
+  }, [recentFresh]);
 
   /**
    * Everyone else: people you follow first, then the rest by name. Someone

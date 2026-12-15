@@ -74,7 +74,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome } from '@/lib/goBack';
+import { goHome, useBrowserBack } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -435,6 +435,10 @@ function Compose() {
   // asks "Discard post?". Without it Back threw the whole post away at once.
   const stageBack = useRef<() => boolean>(() => false);
   useAndroidBack(() => stageBack.current());
+  // The website: the browser's Back (Android's back gesture there, Safari's edge swipe) takes the same step back once a
+  // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. Nothing picked,
+  // the session-log page and a hit leave as before.
+  useBrowserBack(() => (!logMode && mode !== 'hit' && !!media && (stage === 'edit' || stage === 'form') ? stageBack.current() : false));
   const [mode, setMode] = useState<Mode>(isHit ? 'hit' : params.mode === 'story' ? 'story' : entering || trimming ? 'clip' : 'post');
   const [media, setMedia] = useState<PickedMedia | null>(isHit ? { uri: shotUri as string, label: 'Instant', kind: 'photo', thumbnailUrl: shotUri as string, orientation: 'portrait' } : null);
   // A session's post goes where its picture goes (owner, Oct 2): with a video
@@ -1527,7 +1531,7 @@ function Compose() {
   // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
   const stepPreview = (words: React.ReactNode) => (stepPost && currentUser ? (
     <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); }}>
-      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} /> : null}
+      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} startAt={stepAt} /> : null}
     </View>
   ) : null);
   const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
@@ -1689,6 +1693,8 @@ function Compose() {
     const one = several && cropAt ? shots[cropAt] : null;
     const oneSource = one ? (one.uri && originals.current.get(one.uri)) || one : null;
     const backToRow = () => { slideNext.current = null; setCropAt(null); };
+    // Back (Android's, the browser's) takes the editor's own step: back to your photos, all of them kept.
+    if (several) stageBack.current = () => { backToRow(); return true; };
     return (
       <View key="edit-stage" style={styles.flex}>
       {groundUnder}

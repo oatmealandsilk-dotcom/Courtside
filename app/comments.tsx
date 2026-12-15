@@ -33,6 +33,7 @@ import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
 const QUICK = ['🎾', '🔥', '👏', '😂', '😮', '🙌', '💯', '❤️'];
@@ -842,6 +843,9 @@ function CommentList({ listRef, pull, tapsPutKeyboardAway = false, scrollYValue,
     },
   });
   const hideKeyboard = () => Keyboard.dismiss();
+  // A swipe down the list takes the keyboard with it, following the finger on an iPhone (in a browser, only a
+  // finger's drag: the list's own scroll to a reply must not put the box's focus away).
+  const dragDismiss = useDragDismiss(Platform.OS === 'ios' ? 'interactive' : 'on-drag');
   // Made once: the sheet re-draws as you type, and the pull must not be re-made under a finger.
   const gesture = useMemo(() => {
     if (!pull || !drag) return null;
@@ -890,8 +894,7 @@ function CommentList({ listRef, pull, tapsPutKeyboardAway = false, scrollYValue,
       style={{ flex: 1 }}
       contentContainerStyle={contentContainerStyle}
       keyboardShouldPersistTaps={tapsPutKeyboardAway ? 'never' : 'handled'}
-      // A swipe down the list takes the keyboard with it, following the finger on an iPhone.
-      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      {...dragDismiss}
       bounces={!pull}
       scrollEventThrottle={16}
       onScroll={onScroll}

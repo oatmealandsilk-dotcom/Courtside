@@ -13,6 +13,12 @@ import { TextScale, buttonShape, colors, font, radius, spacing, typography } fro
 const PORTRAIT = 5 / 4;
 /** The room left of each photo, and so between them. */
 const GAP = 12;
+/**
+ * A second tap on an × this soon after one is the same tap: the next photo slides in under the finger with an × of
+ * its own, and a quick double tap took two photos away. Kept outside the step, which is drawn again as one goes.
+ */
+const REMOVE_GUARD_MS = 400;
+let removedAt = 0;
 /** How much of the screen one photo takes, the next one showing at the edge (Instagram's edit screen). */
 const SHARE = 0.84;
 /** The + at the end of the row: narrow, as tall as the photos. */
@@ -124,7 +130,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
               >
                 {shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.onMedia} />
               </Pressable>
               <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
