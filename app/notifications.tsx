@@ -27,6 +27,7 @@ import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import Svg, { Line, Rect } from 'react-native-svg';
 import { HitGlyph } from '@/components/HitGlyph';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -42,6 +43,7 @@ import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
+import { useAlertsLook } from '@/features/inspo/alerts';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -301,6 +303,8 @@ const BODY = <NotificationsBody />;
 
 function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
+  // Join, Accept and Log it at the right of the alert, with a small x (features/inspo/alerts; 'off' is today).
+  const onRow = useAlertsLook();
   const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
@@ -509,6 +513,19 @@ function NotificationsBody() {
   for (const n of mine) if (!n.read) newWhileOpen.current.add(n.id);
   const fresh = (n: Notification) => !n.read || newWhileOpen.current.has(n.id);
 
+  // (Answers on the row) A session your tracker found that is still waiting to be logged: its row carries Log it.
+  // Fitbit's "Sport" ones ask "Was this tennis?" in their own row above, so not here.
+  const logWaits = (a: DetectedActivity | undefined): a is DetectedActivity => !!a && a.status === 'new' && !a.unsure;
+  // (Answers on the row) A row still waiting on your answer: an open invite to a group, a tag, a follow request, a session
+  // to log. These lead the New section, so a yes is the first thing you see.
+  const waitsOnYou = (g: Group): boolean => {
+    if (g.kind === 'group-invite') return feedGroupInvites.some((i) => i.groupId === g.targetId);
+    if (g.kind === 'session-tag') return sessionTags.some((t) => t.taggedId === currentUserId && t.sessionId === g.targetId && t.status === 'pending' && !t.dropped);
+    if (g.kind === 'follow-request') return followRequests.some((r) => r.fromId === g.actorIds[0] && r.toId === currentUserId);
+    if (g.kind === 'activity' && !g.found) return logWaits(detectedActivities.find((a) => a.id === g.targetId));
+    return false;
+  };
+
   // Snapshot on first render so rows do not lose their tint as we mark them read.
   const groups = useMemo<Group[]>(() => {
     const byTarget = new Map<string, Group>();
@@ -571,11 +588,15 @@ function NotificationsBody() {
         unread: fresh(n),
       });
     }
-    return [...byTarget.values()].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    // Worked out once here, so a row you answer stays where it is.
+    const waiting = onRow ? new Set([...byTarget.values()].filter((g) => g.section === 'New' && waitsOnYou(g)).map((g) => g.key)) : null;
+    return [...byTarget.values()].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section)
+      || (waiting ? Number(waiting.has(b.key)) - Number(waiting.has(a.key)) : 0)
+      || Date.parse(b.createdAt) - Date.parse(a.createdAt));
     // Deliberately keyed on length only: re-grouping on every row marked read is
     // not needed (the tint is kept above either way).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine.length, followRequests.length, detectedActivities.length]);
+  }, [mine.length, followRequests.length, detectedActivities.length, onRow]);
 
   // The post each row is about, small on the right the way Instagram's inbox
   // shows it, so "liked your clip" says which clip. Posts the app hasn't
@@ -633,6 +654,20 @@ function NotificationsBody() {
     const handle = reviewAsk(group.preview).who.replace(/^@/, '').toLowerCase();
     return users.find((u) => u.handle.toLowerCase() === handle);
   };
+
+  // (Answers on the row) The green answer at the right of a row, the same size whatever it says while it spins.
+  const sideYes = (word: string, label: string, onPress: () => void, busy = false, dim = false, disabled = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }} disabled={disabled} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={onPress} style={({ pressed }) => [styles.yesOn, pressed && styles.buttonPressed, dim && styles.answerDim]}>
+      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.yesOnText, busy && styles.hidden]}>{word}</Text>
+      {busy ? <View style={styles.spinOver}><ActivityIndicator size="small" color={colors.brandInk} /></View> : null}
+    </Pressable>
+  );
+  // Its small x: Not now, or Decline. 32 drawn, 44 to the finger.
+  const sideNo = (label: string, onPress: () => void, busy = false, dim = false, disabled = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }} disabled={disabled} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={onPress} style={({ pressed }) => [styles.noOn, (pressed || dim) && styles.answerDim]}>
+      {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Ionicons name="close" size={20} color={colors.text} />}
+    </Pressable>
+  );
 
   return (
     <Screen title="Notifications" compactTitle onBack={() => goBack()} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
@@ -709,13 +744,28 @@ function NotificationsBody() {
             const tag = tagFor(group);
             const groupInvite = inviteFor(group);
             const verb = verbFor(group);
+            // (Answers on the row) What sits at the right of the row, what face it shows, and where its time goes.
+            const tagAsk = tag?.status === 'pending' && !tag.dropped ? tag : undefined;
+            const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
+            const logIt = onRow && logWaits(activity) ? activity : undefined;
+            const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
+            const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'friend-court');
+            // "1 mi from you": never how near a person is (messages board, idea 2).
+            const preview = onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
+            const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && preview !== INVITE_LINE;
+            const when = relativeTime(group.createdAt);
+            // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
+            const timeInline = onRow && (group.kind === 'weekly-recap'
+              || (group.kind === 'session-tag' ? !!tag
+                : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
+            const after = timeInline && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
 
             // The heading is its own piece, keyed by its words: when the row under it goes, the next row
             // takes it over without it fading out and jumping back in.
             return [
               heading ? (
                 <Animated.View key={`heading:${heading}`} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
-                  <Text style={[styles.heading, index > 0 && { marginTop: spacing.lg }]}>{heading}</Text>
+                  <Text maxFontSizeMultiplier={onRow ? TextScale.TITLE : undefined} style={[onRow ? styles.headingOn : styles.heading, index > 0 && { marginTop: spacing.lg }]}>{heading}</Text>
                 </Animated.View>
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
@@ -725,11 +775,14 @@ function NotificationsBody() {
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
                 accessibilityHint={LESS_AI && group.kind === 'activity' && !verb ? 'Log it' : undefined}
                 onPress={() => open(group)}
-                style={({ pressed }) => [styles.row, !heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread, pressed && styles.rowPressed]}
+                style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], pressed && styles.rowPressed]}
               >
                 <View>
                   {/* Two faces, overlapped, when more than one person did it. */}
-                  {group.kind === 'weekly-recap' ? (
+                  {yours && currentUser ? (
+                    // (Answers on the row) Your week and a session your tracker found: your own face, with a small badge.
+                    <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={44} />
+                  ) : group.kind === 'weekly-recap' ? (
                     // Your own week: its bars in a brand disc, no badge.
                     LESS_AI && recapHours(group.preview) ? (
                       // The week's real hours where the chart was (Oct 24).
@@ -748,7 +801,11 @@ function NotificationsBody() {
                       <View style={styles.pairFront}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={32} /></View>
                     </View>
                   ) : <Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={44} />}
-                  {group.kind === 'weekly-recap' || (LESS_AI_ROUND2 && group.kind !== 'hit-called-off') ? null : (
+                  {yours ? (
+                    <View style={[styles.badge, { backgroundColor: group.kind === 'weekly-recap' ? colors.brand : colors.text }]}>
+                      <Ionicons name={group.kind === 'weekly-recap' ? 'stats-chart' : 'watch-outline'} size={11} color={group.kind === 'weekly-recap' ? colors.brandInk : colors.bg} />
+                    </View>
+                  ) : group.kind === 'weekly-recap' || (LESS_AI_ROUND2 && group.kind !== 'hit-called-off') ? null : (
                     <View style={[styles.badge, { backgroundColor: colors[icon.tint] }]}>
                       {icon.name === 'hit'
                         ? <HitGlyph size={HIT_BADGE} color={colors.brandInk} rim={colors[icon.tint]} />
@@ -758,20 +815,23 @@ function NotificationsBody() {
                 </View>
 
                 <View style={styles.body}>
-                  <Text style={styles.text}>
-                    <Text style={styles.who}>{who}</Text>
-                    <Text> {verb}</Text>
+                  <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.textOn : styles.text}>
+                    <Text style={onRow ? styles.whoOn : styles.who}>{onRow && group.kind === 'weekly-recap' ? `${who}:` : who}</Text>
+                    {/* With Log it beside it, "Tap to log it." would say the button again. */}
+                    {logIt && verb === VERB.activity ? null : <Text> {verb}</Text>}
+                    {onRow && group.kind === 'weekly-recap' ? <Text style={styles.timeAfterOn}> {when}</Text> : null}
                   </Text>
                   {group.kind === 'session-tag' ? (
                     // Where the tag stands first (the one thing that changes), then what it was from your side: "Declined · You won · Sep 30 · 1h 15m".
                     tag ? (
-                      <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={1}>
-                        {[tagState(tag), yourResult(tag), shortDay(tag.day), duration(tag.minutes)].filter(Boolean).join(' · ')}
+                      <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
+                        {/* With the time after it, the session's length goes: "You won · Dec 12 · 2h", as the picture has it. */}
+                        {after ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
                       </Text>
                     ) : null
                   ) : group.found ? (
                     // What they were, newest first, and where from: "Run, Tennis, Walk and 2 more · from your Apple Watch".
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{after ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
                   ) : group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored) ? (
                     // The reason (the whole sentence is already the row's words), then the way to the rule
                     // it broke: "Something else" opens the rules at the top, where a plain removal is explained.
@@ -786,13 +846,14 @@ function NotificationsBody() {
                     </>
                   ) : group.kind === 'review' ? (
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
-                  ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : group.preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && group.preview !== INVITE_LINE ? (
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={1}>
-                      {group.preview}
+                  ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : plainPreview ? (
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
+                      {/* The words their own piece, the time after them, so the row's words are found as they are. */}
+                      {after ? <><Text>{preview}</Text>{after}</> : preview}
                     </Text>
                   ) : null}
-                  <Text style={styles.time}>{relativeTime(group.createdAt)}</Text>
-                  {tag?.status === 'pending' && !tag.dropped ? (
+                  {timeInline ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
+                  {tag?.status === 'pending' && !tag.dropped && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable
                         accessibilityRole="button"
@@ -816,7 +877,7 @@ function NotificationsBody() {
                       </Pressable>
                     </View>
                   ) : null}
-                  {groupInvite ? (
+                  {groupInvite && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable
                         accessibilityRole="button"
@@ -840,7 +901,7 @@ function NotificationsBody() {
                       </Pressable>
                     </View>
                   ) : null}
-                  {group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId) ? (
+                  {followAsk && !onRow ? (
                     <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.askRow}>
                       <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${nameOf(first)}`} onPress={() => takeAway(() => actions.acceptFollowRequest(first))} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Accept</Text></Pressable>
                       <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${nameOf(first)}`} onPress={() => takeAway(() => actions.declineFollowRequest(first))} style={({ pressed }) => [styles.decline, pressed && styles.buttonPressed]}><Text style={styles.declineText}>Decline</Text></Pressable>
@@ -849,7 +910,28 @@ function NotificationsBody() {
                 </View>
 
                 {/* Follow back, right from the row, the way Instagram's inbox does it. */}
-                {group.kind === 'hit-match' && first && first !== currentUserId ? (
+                {onRow && tag && tagAsk ? (
+                  // (Answers on the row) A tag: Accept, or the x to decline it.
+                  <View style={styles.sideOn}>
+                    {sideYes('Accept', `Accept ${nameOf(first)}’s tag`, () => { void answerTag(tag.id, true); }, answering?.id === tag.id && answering.accept, !!answering && !(answering.id === tag.id && answering.accept), !!answering)}
+                    {sideNo(`Decline ${nameOf(first)}’s tag`, () => { void answerTag(tag.id, false); }, answering?.id === tag.id && !answering.accept, !!answering && !(answering.id === tag.id && !answering.accept), !!answering)}
+                  </View>
+                ) : onRow && groupInvite ? (
+                  // An invite to a group: Join, or the x for Not now.
+                  <View style={styles.sideOn}>
+                    {sideYes('Join', `Join ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, true); }, answeringInvite?.id === groupInvite.groupId && answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && answeringInvite.accept), !!answeringInvite)}
+                    {sideNo(`Not now, ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, false); }, answeringInvite?.id === groupInvite.groupId && !answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && !answeringInvite.accept), !!answeringInvite)}
+                  </View>
+                ) : onRow && followAsk ? (
+                  // Asked to follow you: Accept, or the x to decline.
+                  <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.sideOn}>
+                    {sideYes('Accept', `Accept ${nameOf(first)}`, () => takeAway(() => actions.acceptFollowRequest(first)))}
+                    {sideNo(`Decline ${nameOf(first)}`, () => takeAway(() => actions.declineFollowRequest(first)))}
+                  </Animated.View>
+                ) : logIt ? (
+                  // A session your tracker found: Log it opens the same New post page the row does.
+                  sideYes('Log it', `Log it, ${who}`, () => open(group))
+                ) : group.kind === 'hit-match' && first && first !== currentUserId ? (
                   // Someone after the same game: the message is one tap away.
                   <Pressable accessibilityRole="button" accessibilityLabel={`Message ${nameOf(first)}`} onPress={async () => {
                     // Locked (checked with the server first), it says why in a note that stays to be read.
@@ -876,7 +958,12 @@ function NotificationsBody() {
                       : <CourtGlyph size={14} color={colors.brandInk} />}
                     {thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
                   </View>
-                ) : group.unread ? <View style={styles.dot} /> : null}
+                ) : courtTile ? (
+                  // (Answers on the row) Where it is: the court's small tile, where a post's picture goes.
+                  <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <CourtTile />
+                  </View>
+                ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
               </Animated.View>,
             ];
@@ -885,6 +972,22 @@ function NotificationsBody() {
         </LayoutAnimationConfig>
       )}
     </Screen>
+  );
+}
+
+/** (Answers on the row) A hard court from above, edge to edge in a row's picture slot: where the hit is. */
+function CourtTile() {
+  return (
+    <Svg width={44} height={44} viewBox="0 0 44 44">
+      <Rect x={0} y={0} width={44} height={44} fill={colors.court} />
+      <Rect x={4} y={9} width={36} height={26} fill={colors.hard} stroke={colors.brandInk} strokeWidth={1} />
+      <Line x1={4} y1={13} x2={40} y2={13} stroke={colors.brandInk} strokeWidth={0.75} />
+      <Line x1={4} y1={31} x2={40} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
+      <Line x1={12} y1={13} x2={12} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
+      <Line x1={32} y1={13} x2={32} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
+      <Line x1={12} y1={22} x2={32} y2={22} stroke={colors.brandInk} strokeWidth={0.75} />
+      <Line x1={22} y1={8} x2={22} y2={36} stroke={colors.brandInk} strokeWidth={1.5} />
+    </Svg>
   );
 }
 
@@ -952,4 +1055,19 @@ const styleDefinitions = StyleSheet.create({
   answerBox: { minWidth: 84, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   answerDim: { opacity: 0.6 },
   declineText: { ...typography.smallStrong, color: colors.text },
+  // Answers on the row (features/inspo/alerts): rows touch with no line, the words at body size, the answer at the right.
+  rowOn: { paddingVertical: spacing.sm },
+  headingOn: { ...typography.heading, color: colors.text, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
+  textOn: { ...typography.body, color: colors.text, lineHeight: 20 },
+  whoOn: { ...typography.bodyStrong, color: colors.text },
+  previewOn: { ...typography.body, color: colors.textMuted, lineHeight: 20 },
+  timeOn: { ...typography.body, color: colors.textMuted },
+  // The week's sentence ends in its time, a size down.
+  timeAfterOn: { ...typography.small, color: colors.textMuted },
+  sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
+  yesOnText: { ...typography.bodyStrong, color: colors.brandInk },
+  noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  hidden: { opacity: 0 },
+  spinOver: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
 });
