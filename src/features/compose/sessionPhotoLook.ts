@@ -26,7 +26,7 @@ import { useApp } from '@/store/AppContext';
  * the switch says (kept for the visit), for comparison pictures. Undo: SESSION_PHOTO_LOOK = 'today', then an update.
  */
 export type SessionPhotoLook = 'today' | 'A' | 'B' | 'C';
-export const SESSION_PHOTO_LOOK: SessionPhotoLook = 'today';
+export const SESSION_PHOTO_LOOK: SessionPhotoLook = 'A';
 export const SESSION_PHOTO_FOR: 'admins' | 'everyone' = 'admins';
 
 const LOOKS: readonly SessionPhotoLook[] = ['today', 'A', 'B', 'C'];
