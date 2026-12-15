@@ -31,6 +31,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { learned } from '@/features/tips/tips';
 import { useArrived } from '@/lib/useArrived';
 import { TextScale } from '@/theme/textScale';
+import { useUnreadLook } from '@/features/inspo/unread';
 
 type Section = 'all' | 'groups' | 'coaches' | 'clients';
 /** Chats drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
@@ -95,6 +96,8 @@ function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
   const { conversations, messages, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
   const [search, setSearch] = useState('');
+  // Unread chats stand out, the rest goes quiet (UNREAD_LOOK; off = exactly today).
+  const quiet = useUnreadLook();
   // Found the chats on your own: the "Your chats live here" tip on Profile is never needed.
   useEffect(() => { learned('messages'); }, []);
   // Opened from the Coaching tab's chats button: straight onto Coaches (or Clients, for a coach).
@@ -334,7 +337,7 @@ function InboxBody() {
       ) : null}
       <View style={styles.sections}>
         {sections.map((seg) => (
-          <Chip key={seg.value} label={seg.label} selected={section === seg.value} tint={colors.text} ink={colors.brandInk} onPress={() => { setOpenRow(null); setSection(seg.value); }} />
+          <Chip key={seg.value} label={seg.label} selected={section === seg.value} quiet={quiet} tint={colors.text} ink={colors.brandInk} onPress={() => { setOpenRow(null); setSection(seg.value); }} />
         ))}
       </View>
 
@@ -406,6 +409,7 @@ function InboxBody() {
                 <InboxRow
                   thread={t}
                   first={index === 0}
+                  quiet={quiet}
                   styles={styles}
                   line={(said) => preview(t.group, t.last, said)}
                   typing={typing}
@@ -439,8 +443,8 @@ function InboxBody() {
 /** Something a row offers a screen reader: what the swipes and the hold menu do. */
 interface RowAction { name: string; label: string; run: () => void }
 
-function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActions }: {
-  thread: Thread; first: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
+function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, rowActions }: {
+  thread: Thread; first: boolean; quiet: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
 }) {
   const { conversation, other, last, at, group, muted, unread, name, people } = thread;
   const link = last?.kind === 'text' ? isOnlyLink(last.body) : null;
@@ -467,28 +471,56 @@ function InboxRow({ thread, first, styles, line, typing, onOpen, onHold, rowActi
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       {group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} /> : <Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={52} />}
-      <View style={[styles.rowBody, !first && styles.rowLine]}>
-        <View style={styles.rowTop}>
-          <View style={styles.nameLine}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, loud && styles.unreadName]} numberOfLines={1}>{name}</Text>
-            <StreakFlame days={streak} />
+      {quiet ? (
+        // Unread stands out, the rest goes quiet (UNREAD_LOOK): Instagram's inbox. A bold name and last message and one
+        // green dot while there is something new; else a regular name and grey words. The time is grey, after the words.
+        <View style={[styles.rowBody, styles.quietBody, !first && styles.rowLine]}>
+          <View style={styles.quietWords}>
+            <View style={styles.nameLine}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.quietName, loud && styles.unreadName]} numberOfLines={1}>{name}</Text>
+              <StreakFlame days={streak} />
+            </View>
+            <View style={styles.quietLine}>
+              <Text numberOfLines={1} style={[styles.quietPreview, loud && styles.quietUnreadPreview, typing && styles.typingPreview]} accessibilityLiveRegion="polite">
+                {typing ?? (notSent
+                  ? <><Text style={styles.notSent}>Not sent</Text>{last?.kind === 'text' && last.body.trim() && said === last.body ? `: ${said}` : ''}</>
+                  : line(said))}
+              </Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietTime} numberOfLines={1}>{`\u00A0· ${relativeTime(at)}`}</Text>
+            </View>
           </View>
-          <View style={styles.when}>
-            {pinned ? <Ionicons name="pin" size={12} color={colors.textFaint} accessibilityLabel="Pinned" /> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, loud && styles.unreadTime]}>{relativeTime(at)}</Text>
-            {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
+          {pinned || muted || unread ? (
+            <View style={styles.quietSide}>
+              {pinned ? <Ionicons name="pin" size={12} color={colors.textFaint} accessibilityLabel="Pinned" /> : null}
+              {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
+              {unread ? <View style={[styles.dot, muted && styles.dotMuted]} /> : null}
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <View style={[styles.rowBody, !first && styles.rowLine]}>
+          <View style={styles.rowTop}>
+            <View style={styles.nameLine}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, loud && styles.unreadName]} numberOfLines={1}>{name}</Text>
+              <StreakFlame days={streak} />
+            </View>
+            <View style={styles.when}>
+              {pinned ? <Ionicons name="pin" size={12} color={colors.textFaint} accessibilityLabel="Pinned" /> : null}
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, loud && styles.unreadTime]}>{relativeTime(at)}</Text>
+              {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
+            </View>
+          </View>
+          <View style={styles.rowBottom}>
+            <Text numberOfLines={1} style={[styles.preview, loud && styles.unreadPreview, typing && styles.typingPreview]} accessibilityLiveRegion="polite">
+              {typing ?? (notSent
+                // Yours that never went out says so here too, not only inside the chat (its words when it is words; else just that).
+                ? <><Text style={styles.notSent}>Not sent</Text>{last?.kind === 'text' && last.body.trim() && said === last.body ? `: ${said}` : ''}</>
+                : line(said))}
+            </Text>
+            {unread ? <View style={[styles.dot, muted && styles.dotMuted]} /> : null}
           </View>
         </View>
-        <View style={styles.rowBottom}>
-          <Text numberOfLines={1} style={[styles.preview, loud && styles.unreadPreview, typing && styles.typingPreview]} accessibilityLiveRegion="polite">
-            {typing ?? (notSent
-              // Yours that never went out says so here too, not only inside the chat (its words when it is words; else just that).
-              ? <><Text style={styles.notSent}>Not sent</Text>{last?.kind === 'text' && last.body.trim() && said === last.body ? `: ${said}` : ''}</>
-              : line(said))}
-          </Text>
-          {unread ? <View style={[styles.dot, muted && styles.dotMuted]} /> : null}
-        </View>
-      </View>
+      )}
     </Pressable>
   );
 }
@@ -526,6 +558,16 @@ const styleDefinitions = StyleSheet.create({
   unreadPreview: { color: colors.text, ...font('500') },
   dot: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.brand },
   dotMuted: { backgroundColor: colors.textFaint },
+  // UNREAD_LOOK: the words in one column, the pin, bell-off and dot at the right, the time after the last message.
+  quietBody: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  quietWords: { flex: 1, minWidth: 0, gap: 3 },
+  quietName: { ...font('400') },
+  quietLine: { flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  // As long as its words, giving way to the time (not stretched to the row, or the time would sit at the far end).
+  quietPreview: { ...typography.small, fontSize: 14, color: colors.textMuted, flexShrink: 1, minWidth: 0 },
+  quietUnreadPreview: { color: colors.text, ...font('600') },
+  quietTime: { ...typography.small, fontSize: 14, color: colors.textMuted, flexShrink: 0 },
+  quietSide: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   // Under a row slid to the left: Mute, then Delete.
   action: { width: 78, alignItems: 'center', justifyContent: 'center', gap: 3 },
   actionQuiet: { backgroundColor: colors.surfaceAlt },
