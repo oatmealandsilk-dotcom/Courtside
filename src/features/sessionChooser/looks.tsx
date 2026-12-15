@@ -14,9 +14,9 @@ import { startedWords, waitingLabel, waitingTitle } from '@/features/sessionChoo
 import type { CalendarDay } from '@/features/sessionChooser/useSessionChoices';
 import { duration } from '@/lib/format';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, spacing, typography, withAlpha } from '@/theme';
+import { buttonShape, colors, font, readsOn, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /*
@@ -221,10 +221,17 @@ function StartC({ court, onStart }: SheetLookProps) {
   );
 }
 
-/** A tracker's session waiting: how long, what and when with the tracker in grey words, and "Log it". */
+/**
+ * A tracker's session waiting: how long, what and when with the tracker in grey words, and "Log it". The whole row is
+ * the button (64pt and up, so the finger always has room). In A, "Log it" is drawn as a small button in the theme's
+ * soft green (owner, Dec 15, picking A: "the log it needs to also be more apparent"), a step quieter than the solid
+ * Start a session above it, and it gives a little as the row is held.
+ */
 function Waiting({ look, activity: x, first, onPress }: { look: SheetLookProps['look']; activity: DetectedActivity; first: boolean; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const source = pickSource({ type: 'tracker', activity: x });
+  // The theme's green on its soft green where it reads (4.5:1), else the theme's text (Melbourne's light blue).
+  const logInk = readsOn(colors.brand, colors.brandDim) ? colors.brand : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -232,18 +239,26 @@ function Waiting({ look, activity: x, first, onPress }: { look: SheetLookProps['
       onPress={onPress}
       style={({ pressed }) => [look === 'B' ? styles.rowB : styles.row, pressed && styles.pressed]}
     >
-      <Ionicons name={isTennisActivity(x) ? 'tennisball-outline' : workoutIcon(x.sport)} size={22} color={look === 'B' ? colors.brand : colors.textMuted} style={styles.rowIcon} />
-      <View style={[styles.rowMain, !first && (look === 'B' ? styles.insetLine : styles.line)]}>
-        <View style={styles.grow}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTime}>{duration(x.minutes)}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted13} numberOfLines={2}>{`${waitingTitle(x)} · ${startedWords(x)} · ${source}`}</Text>
-        </View>
-        {look === 'B' ? (
-          <View style={styles.logB}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logBText}>Log it</Text></View>
-        ) : (
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logText}>Log it</Text>
-        )}
-      </View>
+      {({ pressed }) => (
+        <>
+          <Ionicons name={isTennisActivity(x) ? 'tennisball-outline' : workoutIcon(x.sport)} size={22} color={look === 'B' ? colors.brand : colors.textMuted} style={styles.rowIcon} />
+          <View style={[styles.rowMain, !first && (look === 'B' ? styles.insetLine : styles.line)]}>
+            <View style={styles.grow}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTime}>{duration(x.minutes)}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted13} numberOfLines={2}>{`${waitingTitle(x)} · ${startedWords(x)} · ${source}`}</Text>
+            </View>
+            {look === 'B' ? (
+              <View style={styles.logB}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logBText}>Log it</Text></View>
+            ) : look === 'A' ? (
+              <View style={[styles.logA, pressed && styles.logAPressed]}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.logAText, { color: logInk }]}>Log it</Text>
+              </View>
+            ) : (
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logText}>Log it</Text>
+            )}
+          </View>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -348,6 +363,10 @@ const styleDefinitions = StyleSheet.create({
   insetLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowTime: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
   logText: { ...font('600'), fontSize: 15, color: colors.brand, paddingVertical: 8, paddingLeft: spacing.sm },
+  // A's Log it: the app's compact button (Follow's size and corner) in the theme's soft green, never squeezed by the words.
+  logA: { minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  logAText: { ...font('600'), fontSize: 15, color: colors.brand },
+  logAPressed: { transform: [{ scale: PRESS_SHRINK }] },
   logB: { minHeight: 32, paddingHorizontal: 14, borderRadius: corner(10), backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md - spacing.xs },
   logBText: { ...font('600'), fontSize: 14, color: colors.brandInk },
   byHandTitle: { ...typography.bodyStrong, color: colors.text },

@@ -11,21 +11,24 @@ import { useApp } from '@/store/AppContext';
  *
  *  - 'today': the sheet as it is (the gradient Start card, the uppercase labels, the tags and tinted icon circles).
  *  - 'A' Quiet: plain sheet, the week as a slim row, the clock big over one full-width green Start button, the
- *    tracker sessions as plain rows on hairlines with the tracker in small grey words and a green "Log it" in words.
+ *    tracker sessions as plain rows on hairlines with the tracker in small grey words and "Log it" as a small
+ *    soft-green button (it was green words until the owner picked A, Dec 15: "Do quiet list but the log it needs to
+ *    also be more apparent").
  *  - 'B' Fitness: the week's time big with a ring per day, Start as one solid green card (no fade, no sheen), the
  *    sessions and Log one yourself in inset grouped lists, as Apple's Settings draws them.
  *  - 'C' Start row: today's green week numbers kept, Start as one compact solid green row with the clock in it,
  *    the rest plain rows on hairlines. The shortest of the three.
  *
  * It is the log-session sheet, so nothing changes until the owner picks one (memory: activity-experience, no-boxes).
- * SESSION_SHEET_FOR says who gets the picked look: 'admins' to try it, then 'everyone'. Undo: SESSION_SHEET_LOOK back
- * to 'today' (or SESSION_SHEET_FOR to 'off') and ship an update.
+ * He picked A (Dec 15), admins first so it is on his phone before anyone else's. SESSION_SHEET_FOR says who gets the
+ * picked look: 'admins' to try it, then 'everyone'. Undo: SESSION_SHEET_LOOK back to 'today' (or SESSION_SHEET_FOR to
+ * 'off') and ship an update.
  *
  * The demo website (no Supabase) can show any look for pictures: ?sessionsheet=today|A|B|C in its address (kept for
  * the rest of that visit). The live website and the store apps always follow the two switches.
  */
 export type SessionSheetLook = 'today' | 'A' | 'B' | 'C';
-export const SESSION_SHEET_LOOK: SessionSheetLook = 'today';
+export const SESSION_SHEET_LOOK: SessionSheetLook = 'A';
 export const SESSION_SHEET_FOR: Reach = 'admins';
 
 const LOOKS: readonly string[] = ['today', 'A', 'B', 'C'];
