@@ -1,4 +1,5 @@
 import { asTabRoute } from '@/features/navigation/tabFocus';
+import { useTopFadeOn } from '@/features/topBar/topFade';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { PlayerName } from '@/components/PlayerName';
 import { DEFAULT_THEME, themeList, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -113,6 +114,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const { isPhone } = useResponsive();
  // The slim top (topBarLook 'slim', on a phone): the bell, the chats and the menu as round glass buttons.
  const topBarSlim = useTopBarSlim();
+ const topFade = useTopFadeOn();
  const slimTop = topBarSlim && isPhone;
  const inboxTipEligible = isPhone && !tourOpen && previewSection === undefined && forNewPlayer(user?.joinedAt);
  // The section lives here, not in the address (see discuss.tsx for why).
@@ -217,11 +219,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
-   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
  }
  if (!user) {
    const remembered = savedAccounts.find((a) => a.id === currentUserId);
-   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
  }
  const profile = user.profile;
  const share = () => router.push(`/share?kind=profile&id=${user.id}`);
@@ -304,7 +306,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
   // the tab row's (Profile to Coaching). Only the grid below the line changes.
   return body;
  };
- return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={slimTop ? <>
+ return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={slimTop ? <>
    <NotificationButton round />
    <InboxButton variant="round" />
    <ProfileMenu groupsAsking={groupsAsking} groupCount={feedGroups.length} invites={feedGroupInvites.length} round />

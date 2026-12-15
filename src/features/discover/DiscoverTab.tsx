@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
+import { useTopFadeOn } from '@/features/topBar/topFade';
 import { PaneScroller } from '@/components/ui/PaneScroller';
 import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
 import { DiscussionsSection } from '@/features/community/DiscussionsSection';
@@ -269,6 +270,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // further down (each section's own place, along the line's way).
   const topBarSlim = useTopBarSlim();
   const slimTop = topBarSlim && isPhone;
+  // The faded top (topFade): the row goes into the top, over the posts, which run up under it.
+  const fade = useTopFadeOn() && isPhone && !slimTop;
   const [wordWidths, setWordWidths] = useState<Record<string, number>>({});
   const [wordH, setWordH] = useState(20);
   const widths = sections.map((v) => wordWidths[v] ?? 0);
@@ -323,11 +326,28 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     activities: standIn('activities') ? <View key="activities" style={styles.standIn} />
       : <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
   };
+  const sectionsRow = (
+      <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
+        {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
+        <View accessibilityRole="tablist" style={[styles.sections, fade ? styles.sectionsFaded : null]} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
+          {sections.map((value, i) => (
+            // (On the website its word is its label too, as the Feed's top row's words were: what the auto-tester taps; and
+            // the browser is told which one is on show, which accessibilityState alone does not reach there.)
+            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? WORDS[value] : undefined} aria-selected={WEB_DISCOVER ? section === value : undefined} accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
+              <SectionWord value={value} index={i} count={sections.length} base={lineBase} progress={lineProgress} style={styles.sectionWord} />
+            </Pressable>
+          ))}
+          {tabWidth > 0 && <Reanimated.View pointerEvents="none" style={[styles.sectionUnderline, { width: tabWidth }, underline.style]} />}
+        </View>
+      </View>
+  );
   return (
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
       // (The website's Feed keeps its own name, the one its side menu and bar give it.)
       title={WEB_DISCOVER ? 'Feed' : 'Discover'}
       slimTop={topBarSlim}
+      fadeTop={fade}
+      fadeRow={fade ? sectionsRow : undefined}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
       topCover={slimTop ? slimCover : undefined}
@@ -343,20 +363,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         </Pressable>
       }
     >
-      {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other. */}
-      {slimTop ? null : <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
-        {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
-        <View accessibilityRole="tablist" style={styles.sections} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
-          {sections.map((value, i) => (
-            // (On the website its word is its label too, as the Feed's top row's words were: what the auto-tester taps; and
-            // the browser is told which one is on show, which accessibilityState alone does not reach there.)
-            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? WORDS[value] : undefined} aria-selected={WEB_DISCOVER ? section === value : undefined} accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
-              <SectionWord value={value} index={i} count={sections.length} base={lineBase} progress={lineProgress} style={styles.sectionWord} />
-            </Pressable>
-          ))}
-          {tabWidth > 0 && <Reanimated.View pointerEvents="none" style={[styles.sectionUnderline, { width: tabWidth }, underline.style]} />}
-        </View>
-      </View>}
+      {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other (with the faded top, in the top itself). */}
+      {slimTop || fade ? null : sectionsRow}
       {/* Posts on the left, Discussions on the right, each its own page. A swipe right from Posts goes on to Community; a
           swipe left from Discussions goes on to Coaching. */}
       <SectionPager
@@ -382,6 +390,8 @@ const styleDefinitions = StyleSheet.create({
   // The row: Community's "Find Players | Discussions" exactly (app/(tabs)/discuss.tsx), in the page's side margins.
   sectionsColumn: { alignSelf: 'center', width: '100%', paddingHorizontal: spacing.lg },
   sections: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
+  // (The faded top: no grey line under the row; the green line stays.)
+  sectionsFaded: { borderBottomWidth: 0 },
   sectionWord: { ...typography.bodyStrong, fontSize: 16 },
   section: { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 16 },
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },

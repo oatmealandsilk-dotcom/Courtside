@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTopFadeOn } from '@/features/topBar/topFade';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -37,6 +38,7 @@ export function CoachingTab() {
   const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
   const topBarSlim = useTopBarSlim();
+  const topFade = useTopFadeOn();
   const notHere = useNotHere();
   const { shown: questions, more } = useTabQuestions();
 
@@ -74,7 +76,7 @@ export function CoachingTab() {
       memoryKey="coaches"
       title="Coaching"
       wash
-      slimTop={topBarSlim}
+      slimTop={topBarSlim} fadeTop={topFade}
       slimRowHold={!isGuest}
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
       right={isGuest ? <GuestSignIn /> : slimTop ? (

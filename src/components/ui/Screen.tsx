@@ -27,6 +27,8 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
+import { TopFadeContext } from '@/features/topBar/topFade';
+import { TopFade } from '@/features/topBar/TopFadeLayer';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
 
@@ -184,6 +186,13 @@ interface Props {
    * the slim row holds that height (an unseen stand-in) and the top looks exactly as today at the page's top.
    */
   slimRowHold?: boolean;
+  /**
+   * One of the four tabs, with topFade on (on a phone): the top stays exactly as today, but the page runs up under it
+   * (still starting under it at rest) and the top's ground is the faded gradient (TopFade) instead of the page's solid
+   * colour. `fadeRow` is a page's own row in the top (Discover's "Posts | Discussions"), drawn under the title in it.
+   */
+  fadeTop?: boolean;
+  fadeRow?: ReactNode;
 }
 
 /**
@@ -234,6 +243,8 @@ const ScreenBody = React.memo(function ScreenBody({
   topOver,
   topCover,
   slimRowHold = false,
+  fadeTop = false,
+  fadeRow,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -263,6 +274,9 @@ const ScreenBody = React.memo(function ScreenBody({
   // The slim top (topBarLook 'slim'): one of the four tabs, on a phone.
   const slim = slimTop && isPhone && !bled;
   // Where the page's content starts under it (the whole top, measured), the title's size, the round buttons' width.
+  // The faded top (topFade): over the page, today's top exactly; the page's room under it is its height.
+  const fade = fadeTop && isPhone && !bled && !slim;
+  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
   const [rightW, setRightW] = useState(ROUND);
@@ -809,8 +823,9 @@ const ScreenBody = React.memo(function ScreenBody({
     <KeyboardScrollContext.Provider value={scroll ? reveal : null}>
     <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
     <SlimTopContext.Provider value={slimCtx}>
+    <TopFadeContext.Provider value={fade ? fadeH : 0}>
     <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: bled || slim ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
+      style={[styles.root, { paddingTop: bled || slim || fade ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
       // A scrolling page moves the box itself; a fixed page lifts everything.
       behavior={Platform.OS === 'ios' && !scroll ? 'padding' : undefined}
       // A page whose sections scroll themselves (scrollsInside) has them clear the keys, the way a scrolling page does.
@@ -819,7 +834,7 @@ const ScreenBody = React.memo(function ScreenBody({
     >
       {wash ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
       {themeFade ? <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <PageCopy key={layer.key} op={layer.op} theme={layer.theme} washStyle={wash ? washStyle : null} />)} /> : null}
-      {slim ? null : headerWrapper ? headerWrapper(header) : header}
+      {slim || fade ? null : headerWrapper ? headerWrapper(header) : header}
       {scroll ? (
         <View
           style={styles.flex}
@@ -873,6 +888,8 @@ const ScreenBody = React.memo(function ScreenBody({
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
           {/* The slim top's room: the page starts where it did under today's top. */}
           {slim ? <View pointerEvents="none" style={{ height: topH }} /> : null}
+          {/* The faded top's room: the page starts where it did under today's top. */}
+          {fade ? <View pointerEvents="none" style={{ height: fadeH }} /> : null}
           {body}
           {KEYBOARD_ROOM ? <Reanimated.View pointerEvents="none" style={keyboardRoom} /> : null}
         </Reanimated.ScrollView>
@@ -880,12 +897,12 @@ const ScreenBody = React.memo(function ScreenBody({
             pull, closes at the line and turns while it fetches. In front, so it is never seen
             through the page or hidden by it; it only ever shows inside the gap. */}
         {strip > 0 ? (
-          <Reanimated.View pointerEvents="none" style={[styles.pullRow, underBar, slim ? { top: topH } : null, rowStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.pullRow, underBar, slim ? { top: topH } : fade ? { top: fadeH } : null, rowStyle]}>
             {discIn ? <PullDisc gap={gap} disc={disc} line={PULL_LINE} /> : null}
           </Reanimated.View>
         ) : null}
         {updatedNote}
-        {scrollEdge && !slim ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
+        {scrollEdge && !slim && !fade ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
       ) : (
         <View style={styles.flex}>
@@ -896,14 +913,24 @@ const ScreenBody = React.memo(function ScreenBody({
         </View>
       )}
       {slimLayer}
+      {fade ? (
+        <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+          <TopFade status={insets.top} top={fadeH} />
+          <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
+            {headerWrapper ? headerWrapper(header) : header}
+            {fadeRow}
+          </View>
+        </View>
+      ) : null}
       {onRefresh && Platform.OS === 'web' ? (
-        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : null, webDiscStyle]}>
+        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : fade ? { top: fadeH + 10 } : null, webDiscStyle]}>
           {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
           {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
             : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
         </Reanimated.View>
       ) : null}
     </KeyboardAvoidingView>
+    </TopFadeContext.Provider>
     </SlimTopContext.Provider>
     </PageWashContext.Provider>
     </KeyboardScrollContext.Provider>
