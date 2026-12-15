@@ -10,7 +10,7 @@ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
@@ -91,6 +91,9 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
+import { usePostSteps } from '@/features/compose/postFlow';
+import { PhotosStep } from '@/features/compose/PhotosStep';
+import { GalleryStepPreview, StepNumbers } from '@/features/activity/feedLooks/ActivitiesList';
 import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
@@ -154,6 +157,10 @@ type Stage = 'choose' | 'library' | 'edit' | 'form';
  * button, the streak rolling up. Posting goes on to the feed a little sooner.
  */
 const CELEBRATE_MS = 1150;
+/** The sheet's widest (a computer's); a phone's is the screen's width. */
+const SHEET_MAX = 700;
+/** A plain post's step 2 has no title to change. */
+const noTitle = () => undefined;
 const CELEBRATE_SHARE_MS = 900;
 
 /**
@@ -392,7 +399,7 @@ function Compose() {
   // is a little short of room for five full-size cards), so all five show
   // without scrolling there; a big iPhone gets them full size.
   // A challenge entry's one card is left exactly as it was.
-  const { height: windowH } = useWindowDimensions();
+  const { height: windowH, width: windowW } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const menuMaxH = Math.max(320, windowH - insets.top - insets.bottom - 40);
   const tight = windowH < 900 && !entering;
@@ -686,7 +693,22 @@ function Compose() {
   const keysUp = useKeysUp();
   // The improved New post page (features/compose/newPostPage): admins first. Writing in place, Done while writing,
   // the @ names over the keyboard, and Save privately as "Who can see it: Only me".
-  const newPage = useNewPostPage();
+  // Posting as steps (features/compose/postFlow): step 1 your photos, step 2 the words and the choices. It is built on
+  // the improved page's writing, so it has that page too.
+  const steps = usePostSteps();
+  const newPage = useNewPostPage() || steps;
+  // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
+  const slideNext = useRef<null | 'on' | 'back'>(null);
+  // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
+  const fromTiles = useRef(false);
+  // Step 1 with several photos (round 2): which one it opens on, the one being cropped (null: the carousel), and each
+  // cropped photo's own first pick, so cropping it again starts from the whole photo.
+  const [stepAt, setStepAt] = useState(0);
+  const [cropAt, setCropAt] = useState<number | null>(null);
+  const originals = useRef(new Map<string, PickedMedia>());
+  // Step 2's post preview: the page's full width.
+  const [stepW, setStepW] = useState(0);
+  const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
   const [writingNow, setWritingNow] = useState(false);
   const [mentioning, setMentioning] = useState<Mentioning>(null);
   const [onlyMe, setOnlyMe] = useState(false);
@@ -736,8 +758,9 @@ function Compose() {
   // What the post goes up with: the title on the first line, the description (if any) under it (postTitle).
   const logBody = titledBody(logTitle, body, logCaption);
   // The post as it will go up, for the preview: Community's card draws exactly this.
-  const previewPost: Post | null = logMode && media && currentUserId ? {
-    id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' ? 'clip' : 'note', createdAt: previewAt, body: logBody,
+  // (Posting as steps draws a plain post's preview too: step 2 is the post as the feed will show it.)
+  const previewPost: Post | null = (logMode || steps) && media && currentUserId ? {
+    id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' ? 'clip' : 'note', createdAt: previewAt, body: logMode ? logBody : body,
     orientation, trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
     imageUrl: media.kind === 'photo' ? media.uri : undefined,
     imageUrls: photoList,
@@ -746,9 +769,15 @@ function Compose() {
     mediaLabel: media.label,
     location: (adult && location.trim()) || undefined,
     court: adult && location.trim() && court ? court : undefined,
-    session: cardSession ?? undefined,
+    session: logMode ? cardSession ?? undefined : undefined,
     likedBy: [], commentIds: [], tags: [],
   } : null;
+  // Posting as steps, a session with no picture yet: step 2 is still the post, as its card shows it without one.
+  const stepPost: Post | null = previewPost ?? (steps && logMode && currentUserId ? {
+    id: 'compose-preview', authorId: currentUserId, kind: 'note', createdAt: previewAt, body: logBody,
+    location: (adult && location.trim()) || undefined, court: adult && location.trim() && court ? court : undefined,
+    session: cardSession ?? undefined, likedBy: [], commentIds: [], tags: [],
+  } : null);
   const logInput = () => ({
     kind,
     won: pickedWon,
@@ -1297,9 +1326,12 @@ function Compose() {
     setMedia(next);
     setOrientation(next.orientation ?? 'portrait');
     setEdit({});
+    setStepAt(0);
+    setCropAt(null);
     // Back from the editor, "Log it" shows the length as its one line again.
     setEditLength(false);
     // A clip or photo goes through the edit step first; a hit already has its shot.
+    slideNext.current = 'on';
     setStage(mode === 'hit' ? 'form' : 'edit');
   };
 
@@ -1467,6 +1499,50 @@ function Compose() {
     </>
   );
 
+  // Step 2's photos (features/compose/postFlow): along the top, small, in order, the cover first; a tap goes back to
+  // step 1 with everything kept. With none yet (a session), an "Add photos" tile where they will go, as Strava has.
+  const toPhotos = (at = 0) => { slideNext.current = 'back'; fromTiles.current = true; setStepAt(at); setCropAt(null); setStage('edit'); };
+  // Round 2 (owner, Dec 14: "make the post so that it looks like the real post how it would"): with a picture, step 2's
+  // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
+  const stepPreview = (words: React.ReactNode) => (stepPost && currentUser ? (
+    <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); }}>
+      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} /> : null}
+    </View>
+  ) : null);
+  const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
+  const stepCanAdd = !media || (media.kind === 'photo' && mode === 'post' && album.length < CAROUSEL_MAX - 1);
+  const stepPhotos = (
+    <View style={styles.stepPhotos}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepPhotoRow} keyboardShouldPersistTaps="handled">
+        {stepShots.map((shot, i) => (
+          <Pressable
+            key={shot.uri ?? i}
+            accessibilityRole="button"
+            accessibilityLabel={i === 0 ? (stepShots.length > 1 ? 'Edit photos. Photo 1, the cover' : media?.kind === 'video' ? 'Edit clip' : 'Edit photo') : `Edit photos. Photo ${i + 1}`}
+            onPress={() => toPhotos(i)}
+            style={({ pressed }) => [styles.stepPhoto, pressed && { opacity: PRESS_DIM }]}
+          >
+            {shot.thumbnailUrl || shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.thumbnailUrl ?? shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
+            {shot.kind === 'video' ? <Ionicons name="play" size={18} color={colors.onMedia} style={styles.tileBadge} /> : null}
+          </Pressable>
+        ))}
+        {stepCanAdd ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={media ? 'Add more photos' : 'Add photos'}
+            accessibilityState={{ busy: !!preparing || adding }}
+            onPress={media ? addPhotos : () => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }}
+            style={({ pressed }) => [styles.stepPhoto, styles.stepAdd, pressed && { opacity: PRESS_DIM }]}
+          >
+            {preparing || adding ? <PreparingRing size={22} done={prepDone} /> : <Ionicons name={media ? 'add' : 'images-outline'} size={22} color={colors.textMuted} />}
+            <Text style={styles.stepAddText} maxFontSizeMultiplier={TextScale.CARD}>{media ? 'Add more' : 'Add photos'}</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+      {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
+    </View>
+  );
+
   if (stage === 'choose') stageBack.current = () => { closeMenu(); return true; };
   const choiceStyle = (line: boolean) => (plainMenu ? [styles.choiceRow, line && styles.choiceRowLine] : [styles.choiceOption, tight && styles.choiceOptionTight, tighter && styles.choiceOptionTighter]);
   const menuIcon = plainMenu ? 22 : choiceIcon;
@@ -1528,6 +1604,9 @@ function Compose() {
     // Back means "wrong one": straight back into your photos to pick again,
     // not out to the menu. Stories go back to their own library.
     const editBack = () => {
+      slideNext.current = 'back';
+      // Posting as steps, opened from step 2's photos: back is back to step 2, the photos and words as they were.
+      if (steps && fromTiles.current) { fromTiles.current = false; slideNext.current = 'on'; setStage('form'); return; }
       // A session's photo is optional: back drops a fresh pick and returns to the post. Back from
       // "Trim or edit" on one already chosen (returning) keeps it as it was.
       if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); setAlbum([]); } setStage('form'); return; }
@@ -1538,21 +1617,87 @@ function Compose() {
       void openDevice(mode === 'clip' ? 'video' : 'all', mode === 'post');
     };
     stageBack.current = () => { editBack(); return true; };
+    // Step 1 with several photos (features/compose/postFlow, round 2): Instagram's edit screen, the photos side by side
+    // as a carousel (PhotosStep); a tap on one opens the photo editor on it, Next there comes back to the carousel.
+    const several = steps && mode === 'post' && media.kind === 'photo' && album.length > 0;
+    const shots = [media, ...album];
+    const toForm = () => { slideNext.current = 'on'; fromTiles.current = false; setCropAt(null); setStage('form'); };
+    if (several && cropAt === null) {
+      const coverOf = (index: number) => {
+        const chosen = shots[index];
+        if (!chosen || !index) return;
+        if (picked && picked !== media && media.uri) originals.current.set(media.uri, picked);
+        setAlbum(shots.filter((_, k) => k !== index));
+        setMedia(chosen);
+        setPicked((chosen.uri && originals.current.get(chosen.uri)) || chosen);
+        setOrientation(chosen.orientation ?? 'portrait');
+        setEdit({});
+      };
+      const removeAt = (index: number) => {
+        if (index) { removePhoto(index); return; }
+        const [first, ...rest] = album;
+        if (!first) return;
+        setMedia({ ...first });
+        setPicked((first.uri && originals.current.get(first.uri)) || first);
+        setOrientation(first.orientation ?? 'portrait');
+        setEdit({});
+        setAlbum(rest);
+      };
+      return (
+        <Reanimated.View entering={stepIn()} style={[styles.backdrop, { backgroundColor: '#000' }]}>
+          <PhotosStep
+            key={stepAt}
+            photos={shots}
+            startAt={stepAt}
+            max={CAROUSEL_MAX}
+            adding={adding}
+            onBack={editBack}
+            onNext={toForm}
+            onCrop={(index) => { slideNext.current = null; setStepAt(index); setCropAt(index); }}
+            onRemove={removeAt}
+            onCover={coverOf}
+            onAdd={addPhotos}
+          />
+        </Reanimated.View>
+      );
+    }
+    // The editor on one of several (from the carousel): its own photo as first picked, back and Next both to the carousel.
+    const one = several && cropAt ? shots[cropAt] : null;
+    const oneSource = one ? (one.uri && originals.current.get(one.uri)) || one : null;
+    const backToRow = () => { slideNext.current = null; setCropAt(null); };
     return (
-      <View style={[styles.backdrop, { backgroundColor: '#000' }]}>
+      <Reanimated.View entering={stepIn()} style={[styles.backdrop, { backgroundColor: '#000' }]}>
         <MediaEditor
-          media={source}
+          key={steps ? (oneSource ?? source).uri : undefined}
+          media={oneSource ?? source}
           portraitRatio={portraitRatio}
-          initial={initial}
-          onBack={editBack}
+          initial={oneSource ? {} : initial}
+          onBack={several ? backToRow : editBack}
           onDone={(result) => {
+            if (one && oneSource && cropAt) {
+              const at = cropAt - 1;
+              if (result.media.uri) originals.current.set(result.media.uri, oneSource);
+              setAlbum((was) => was.map((m, k) => (k === at ? result.media : m)));
+              backToRow();
+              return;
+            }
             setMedia(result.media);
             setOrientation(result.orientation);
             setEdit({ trimStart: result.trimStart, trimEnd: result.trimEnd, muted: result.muted, volume: result.volume, speed: result.speed, crop: result.crop, coverAt: result.coverAt });
-            setStage('form');
+            if (several) { backToRow(); return; }
+            toForm();
           }}
+          foot={steps && mode === 'post' && source.kind === 'photo' && !several ? (
+            // One photo: a small + to make it a carousel (Instagram's), the photos then side by side.
+            <View style={styles.addMoreRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={addPhotos} style={({ pressed }) => [styles.addMorePill, pressed && { opacity: PRESS_DIM }]}>
+                {adding ? <PreparingRing size={16} /> : <Ionicons name="add" size={17} color={colors.onMedia} />}
+                <Text style={styles.addMoreText} maxFontSizeMultiplier={TextScale.CARD}>Add photos</Text>
+              </Pressable>
+            </View>
+          ) : undefined}
         />
-      </View>
+      </Reanimated.View>
     );
   }
 
@@ -1622,9 +1767,10 @@ function Compose() {
     stageBack.current = () => { leaveLog(); return true; };
     // The improved page: Post in the top corner and "Who can see it" for Save privately; a session logged for you
     // keeps its own foot (Keep private or Done), and one logged already has only Post.
-    const topPost = newPage && !autoOpen;
+    const topPost = newPage && !autoOpen && !steps;
     const canKeep = !openedLog;
     const keepOnly = topPost && canKeep && onlyMe;
+    const keepOnlyStep = steps && canKeep && onlyMe;
     const postOff = !!busy || checking || !!ticked || (!keepOnly && (!(opened || liveOnly) || !postsChecked || photosComing));
     const typing = newPage && (writingNow || keysUp);
     const doneWriting = () => { writer.current?.done(); Keyboard.dismiss(); };
@@ -1642,13 +1788,18 @@ function Compose() {
         bodyMax={POST_MAX - TITLE_MAX - 1}
         onWriting={setWritingNow}
         onMentioning={setMentioning}
+        // Step 2 (postFlow): the words in the card's own type, its numbers between title and description.
+        look={steps ? 'card' : undefined}
+        between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media} /> : undefined}
+        bodyLines={steps ? 3 : undefined}
       />
     ) : null;
     return (
       <View style={styles.backdrop}>
         <SheetBackdrop shown={!!handed} leaving={away} />
-        <Reanimated.View style={[styles.sheet, riseStyle]}>
+        <Reanimated.View style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides, riseStyle]}>
           <Reanimated.View style={[styles.riseBody, riseBody]}>
+          <Reanimated.View entering={stepIn()} style={styles.flex}>
           <Screen
             // Still "New post" with a clip on it (owner, Oct 3): the page stays the same page.
             title="New post"
@@ -1677,7 +1828,7 @@ function Compose() {
             {!newPage && photoList && media ? (
               <View style={styles.logPhotos}><CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} /></View>
             ) : null}
-            <View style={styles.logTop}>
+            {steps ? (media ? stepPreview(writing) : <>{stepPreview(writing)}{stepPhotos}</>) : <View style={styles.logTop}>
               <LogComposerTop
                 session={cardSession}
                 people={cardPeople}
@@ -1700,13 +1851,13 @@ function Compose() {
                 preview={{ post: previewPost, author: currentUser ?? undefined }}
                 writing={media ? writing ?? undefined : undefined}
               />
-            </View>
+            </View>}
             {/* The improved page: the photos under the picture, the cover first, a + for more (one photo: just the +). */}
-            {newPage && mode === 'post' && media?.kind === 'photo' && (SEVERAL_PHOTOS_EVERYWHERE || album.length) ? (
+            {newPage && !steps && mode === 'post' && media?.kind === 'photo' && (SEVERAL_PHOTOS_EVERYWHERE || album.length) ? (
               <CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} />
             ) : null}
             {/* The improved page with no picture yet: the words under the session's card, as they will show. */}
-            {newPage && !media ? <View style={styles.writingAlone}>{writing}</View> : null}
+            {newPage && !media && !steps ? <View style={styles.writingAlone}>{writing}</View> : null}
             {/* The title, filled in and yours to change, then an optional description: plain lines, no boxes (Dec 9). */}
             {newPage ? null : <View style={styles.logWords}>
               <View style={styles.logWordRow}>
@@ -1823,7 +1974,7 @@ function Compose() {
               {!whoRow && (media || tagged.length) ? <TagPlayers variant="row" line label="Tag people" tagged={tagged} onChange={setTagged} /> : null}
             </Reanimated.View>
             {/* The improved page: Save privately is "Only me" here, Post up in the corner; then the streak it makes. */}
-            {topPost && canKeep ? (
+            {(topPost || steps) && canKeep ? (
               <View style={styles.whoSees}>
                 <Text style={styles.whoSeesTitle} maxFontSizeMultiplier={TextScale.CARD}>Who can see it</Text>
                 <SegmentedControl calm radio accessibilityLabel="Who can see it" segments={[{ value: 'everyone', label: 'Everyone' }, { value: 'me', label: 'Only me' }]} value={onlyMe ? 'me' : 'everyone'} onChange={(v) => setOnlyMe(v === 'me')} />
@@ -1853,8 +2004,23 @@ function Compose() {
             ) : null}
             <View style={{ height: (topPost ? spacing.xxl : DOCK_ROOM) + insets.bottom }} />
           </Screen>
+          </Reanimated.View>
           {newPage ? <MentionDock mentioning={mentioning} /> : null}
-          {keysUp || topPost ? null : (
+          {keysUp || topPost ? null : steps && !autoOpen ? (
+            // Step 2's one big button: Post (Save, for Only me), green, along the foot.
+            <LogDock
+              canJustLog={false}
+              busy={busy ?? (checking ? 'share' : null)}
+              ticked={ticked}
+              error={logError}
+              onJustLog={() => undefined}
+              onShare={() => { if (keepOnlyStep) void runJustLog(); else submit(); }}
+              shareDisabled={keepOnlyStep ? false : !(opened || liveOnly) || !postsChecked || photosComing}
+              label={keepOnlyStep ? 'Save' : 'Post'}
+              shareA11y={keepOnlyStep ? 'Save privately' : 'Post session'}
+              streak={savedStreak ?? streakPreview}
+            />
+          ) : (
             <LogDock
               canJustLog={!openedLog || autoOpen}
               busy={busy ?? (checking ? 'share' : null)}
@@ -1878,7 +2044,14 @@ function Compose() {
   }
 
   // (Opened for a workout that has gone, nothing picked: back to the alert it came from, not to an empty picture page.)
-  const formBack = () => (mode === 'hit' ? router.navigate('/hit') : (opened || params.activity) && !media ? goBackNow() : setStage('edit'));
+  const formBack = () => {
+    if (mode === 'hit') { router.navigate('/hit'); return; }
+    if ((opened || params.activity) && !media) { goBackNow(); return; }
+    // Back to step 1 slides in from the left, as an iPhone page going back.
+    slideNext.current = 'back';
+    fromTiles.current = false;
+    setStage('edit');
+  };
   stageBack.current = () => { formBack(); return true; };
   // Share is the big green button along the foot, as on a session's post ("Log it"): one look on every
   // posting screen (owner, Oct 6). While the phone's keyboard covers the foot, it is up in the corner, still green.
@@ -1908,7 +2081,7 @@ function Compose() {
   return (
     <View style={[styles.backdrop, mode === 'hit' && { backgroundColor: colors.bg }]}>
       {mode === 'hit' ? null : <SheetBackdrop />}
-      <View style={styles.sheet}>
+      <Reanimated.View entering={mode === 'post' || mode === 'clip' ? stepIn() : undefined} style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides]}>
         <Screen
           title={mode === 'clip' || openedClip ? 'New clip' : mode === 'post' ? 'New post' : mode === 'story' ? 'New story' : 'New Instant'}
           compactTitle
@@ -1976,7 +2149,29 @@ function Compose() {
                 {/* The caption, with no label over it: the box says what it is. With a photo or clip, the
                     picture sits small at its left, the words beside it, the way Instagram's share screen has them.
                     Tapping the picture opens the larger preview, and Edit cover the Cover page, as before. */}
-                {withThumb ? (
+                {withThumb && steps && mode !== 'clip' && !openedClip ? (
+                  // Step 2 (features/compose/postFlow): the photos along the top, the caption under them, growing as you write.
+                  // The caption in the card's own type under the actions, as the Posts feed shows it (two lines at rest).
+                  stepPreview(
+                    <PostWriting
+                      ref={writer}
+                      noTitle
+                      look="card"
+                      bodyLines={2}
+                      bodyLabel="Caption"
+                      bodyHint={opened && !openedPosted ? `${pickCaption(opened)}. How did it go?` : 'Write a caption…'}
+                      title=""
+                      onTitle={noTitle}
+                      titleHint=""
+                      titleMax={0}
+                      body={body}
+                      onBody={setBody}
+                      bodyMax={POST_MAX}
+                      onWriting={setWritingNow}
+                      onMentioning={setMentioning}
+                    />,
+                  )
+                ) : withThumb ? (
                   <>
                   <View style={styles.captionRow}>
                     <MediaPicker bare thumb={thumb} orientation={orientation} portraitRatio={portraitRatio} selection={mode === 'clip' ? 'video' : 'all'} value={media} onChange={setMedia} trim={edit} onCoverAt={(at) => setEdit((was) => ({ ...was, coverAt: at }))} />
@@ -2079,10 +2274,12 @@ function Compose() {
           </View>
           <View style={{ height: DOCK_ROOM + insets.bottom }} />
         </Screen>
+        {/* Step 2's caption (PostWriting): the @ names just over the keyboard, so the words being typed never move. */}
+        {steps ? <MentionDock mentioning={mentioning} /> : null}
         {keysUp ? null : (
           <LogDock canJustLog={false} busy={checking ? 'share' : null} ticked={false} error="" onJustLog={() => undefined} onShare={submit} shareDisabled={shareOff} label={shareLabel} />
         )}
-      </View>
+      </Reanimated.View>
     </View>
   );
 }
@@ -2113,7 +2310,7 @@ const styleDefinitions = StyleSheet.create({
   riseBody: { flex: 1 },
   sheet: {
     height: '100%',
-    maxWidth: 700,
+    maxWidth: SHEET_MAX,
     width: '100%',
     alignSelf: 'center',
     overflow: 'hidden',
@@ -2122,6 +2319,8 @@ const styleDefinitions = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: colors.border,
   },
+  // Posting as steps on a phone: no side lines, so step 2's post is the feed's full width (the feed has none).
+  sheetSides: { borderLeftWidth: 0, borderRightWidth: 0 },
   form: { gap: spacing.md, paddingTop: 0 },
   // Bleed past the screen's own padding so the media runs edge to edge.
   // A little room under the header, so the preview's rounded top corners show.
@@ -2166,6 +2365,17 @@ const styleDefinitions = StyleSheet.create({
   // The improved page (features/compose/newPostPage).
   logChipsNew: { marginTop: spacing.xl },
   writingAlone: { marginTop: spacing.md },
+  // Posting as steps (features/compose/postFlow).
+  stepPhotos: { marginTop: spacing.sm, gap: spacing.sm },
+  stepPhotoRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  // The post's own 4:5 shape, big enough to see what you picked, small enough that the words sit under it.
+  stepPhoto: { width: 112, height: 140, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  stepAdd: { alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  stepAddText: { ...font('500'), fontSize: 13, lineHeight: 17, color: colors.textMuted },
+  addMoreRow: { paddingTop: spacing.md, alignItems: 'center' },
+  addMorePill: { height: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)' },
+  addMoreText: { ...font('600'), fontSize: 14, lineHeight: 18, color: colors.onMedia },
+  stepBleed: { marginHorizontal: -spacing.lg },
   doneWriting: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 2 },
   doneWritingText: { ...font('600'), fontSize: 17, color: colors.brand },
   whoSees: { marginTop: spacing.xl, gap: spacing.sm },
