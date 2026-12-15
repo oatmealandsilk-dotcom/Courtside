@@ -12,6 +12,7 @@ import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSw
 import { colors, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
+import { ROUND, TopRound } from '@/features/topBar/TopBar';
 
 /**
  * The little count in the corner of a header icon: a green pill, "9+" past
@@ -55,7 +56,8 @@ export function UnreadBadge({ count, style }: { count: number; style?: StyleProp
  * clip, a bright sky or a written post scrolling underneath.
  */
 export function InboxButton({ variant = 'plain', size = 24, ink, style, coaching = false }: {
-  variant?: 'plain' | 'tile';
+  /** `round`: in a round glass button of the slim top (topBarLook 'slim'). */
+  variant?: 'plain' | 'tile' | 'round';
   size?: number;
   /** The icon's colour; the page's text colour unless given. */
   ink?: string;
@@ -77,14 +79,26 @@ export function InboxButton({ variant = 'plain', size = 24, ink, style, coaching
     }).length
     : unreadChatCount(conversations, currentUserId, blockedIds);
   const tile = variant === 'tile';
+  const label = unread ? `Messages, ${unread} unread` : 'Messages';
+  const open = () => router.push(coaching ? { pathname: '/messages', params: { section: coach ? 'clients' : 'coaches' } } : '/messages');
+  if (variant === 'round') {
+    return (
+      <TopRound style={style}>
+        <Tappable accessibilityRole="link" accessibilityLabel={label} onPress={open} dim style={styles.round}>
+          <Ionicons name={unread ? 'paper-plane' : 'paper-plane-outline'} size={ROUND_ICON} color={ink ?? colors.text} />
+          <UnreadBadge count={unread} style={styles.roundBadge} />
+        </Tappable>
+      </TopRound>
+    );
+  }
   // At least 44 points to aim at, however small the icon is drawn.
   const box = tile ? 40 : size + 8;
   const slop = Math.max(8, Math.ceil((44 - box) / 2));
   return (
     <Tappable
       accessibilityRole="link"
-      accessibilityLabel={unread ? `Messages, ${unread} unread` : 'Messages'}
-      onPress={() => router.push(coaching ? { pathname: '/messages', params: { section: coach ? 'clients' : 'coaches' } } : '/messages')}
+      accessibilityLabel={label}
+      onPress={open}
       hitSlop={slop}
       dim
       style={[tile ? styles.tile : styles.plain, style]}
@@ -100,7 +114,9 @@ export function InboxButton({ variant = 'plain', size = 24, ink, style, coaching
  * and, since Oct 4 (owner), on Community too, the page the app opens on, so
  * new likes and follows are seen without going looking.
  */
-export function NotificationButton({ size = 24 }: { size?: number }) {
+export function NotificationButton({ size = 24, round = false }: { size?: number;
+  /** In a round glass button of the slim top (topBarLook 'slim'). */
+  round?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { notifications, detectedActivities, currentUserId, currentUser, blockedIds } = useApp();
   // CourtSide's own welcome counts too, until Notifications is first opened (welcomeNote).
@@ -111,6 +127,16 @@ export function NotificationButton({ size = 24 }: { size?: number }) {
   const instantsOn = useInstantsOn();
   const unseen = unseenCount(withoutInstantRows(notifications.filter((n) => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn), detectedActivities) + (welcome.unread ? 1 : 0);
   const slop = Math.max(8, Math.ceil((44 - (size + 8)) / 2));
+  if (round) {
+    return (
+      <TopRound>
+        <Tappable accessibilityRole="link" accessibilityLabel={unseen ? `Notifications, ${unseen} new` : 'Notifications'} onPress={() => router.push('/notifications')} dim style={styles.round}>
+          <Ionicons name={unseen ? 'notifications' : 'notifications-outline'} size={ROUND_ICON} color={colors.text} />
+          <UnreadBadge count={unseen} style={styles.roundBadge} />
+        </Tappable>
+      </TopRound>
+    );
+  }
   return (
     <Tappable accessibilityRole="link" accessibilityLabel={unseen ? `Notifications, ${unseen} new` : 'Notifications'} onPress={() => router.push('/notifications')} hitSlop={slop} dim style={styles.plain}>
       <Ionicons name={unseen ? 'notifications' : 'notifications-outline'} size={size} color={colors.text} />
@@ -119,8 +145,14 @@ export function NotificationButton({ size = 24 }: { size?: number }) {
   );
 }
 
+/** An icon's size in a round glass button of the slim top. */
+export const ROUND_ICON = 22;
+
 const styleDefinitions = StyleSheet.create({
   plain: { padding: 4 },
+  // The slim top's round button: the whole circle is the button; the count just over its top right edge.
+  round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center' },
+  roundBadge: { top: -4, right: 1 },
   // The Feed's tile: nearly solid page colour with a hairline, so it holds on anything.
   tile: { width: 40, height: 40, borderRadius: 12, backgroundColor: `${colors.bg}E6`, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   badgeFrame: { position: 'absolute', top: -1, right: -2, width: 48, alignItems: 'flex-end' },

@@ -20,6 +20,7 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { scrollMemory } from './scrollMemory';
+import { COLLAPSE, clamp01, useSlimTop, useWebSettle, webNode } from '@/features/topBar/TopBar';
 
 const IOS = Platform.OS === 'ios';
 const WEB = Platform.OS === 'web';
@@ -178,12 +179,35 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const disc = usePullDisc();
   const canRefresh = useRef(false);
   canRefresh.current = Boolean(onRefresh);
+  // The slim top (topBarLook 'slim', Screen's): the section runs up under it, starting where today's top ended. The
+  // section on show moves it (`p`); the others are kept in step with it while they are near their own tops, so a swipe
+  // between them never changes the top.
+  const slimTop = useSlimTop();
+  const slimH = slimTop?.height ?? 0;
+  const noP = useSharedValue(0);
+  const noY = useSharedValue(0);
+  const sP = slimTop?.p ?? noP;
+  const sY = slimTop?.y ?? noY;
+  const slimOn = !!slimTop;
+  // Where this section was at its last report while on show (-1: not on show since, or not yet reported).
+  const pPrev = useSharedValue(-1);
+  const isActive = useSharedValue(active);
+  useState(() => {
+    // The section on show as the page is built sets the top where it was left.
+    if (slimTop && active) { slimTop.p.value = clamp01(initial.current / COLLAPSE); slimTop.y.value = initial.current; }
+    return 0;
+  });
 
   // Whether this section's scrolls count for the bar's tuck: on show, in the tab on show.
   const live = useSharedValue(active && tabActive);
   useEffect(() => { live.value = active && tabActive; }, [active, tabActive, live]);
   const activeRef = useRef(active);
   activeRef.current = active;
+  useEffect(() => {
+    isActive.value = active;
+    pPrev.value = -1;
+    if (active && slimTop) slimTop.y.value = Math.max(0, scrollY.value - strip);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastY = useSharedValue(-1);
   const scrollY = useSharedValue(initial.current + strip);
@@ -209,6 +233,32 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     quietTo.value = y;
     quietSince.value = Date.now();
   }, [scrollY, quietTo, quietSince]);
+
+  // A section not on show, near its own top, is kept where the top's change says (quietly, out of sight), so it
+  // slides in under the top exactly as the top is: its first row under the pill, or under the open top.
+  const alignNow = useCallback(() => {
+    if (!slimTop || activeRef.current) return;
+    const net = scrollY.value - strip;
+    if (net > COLLAPSE + 0.5) return;
+    const want = strip + slimTop.p.value * COLLAPSE;
+    if (Math.abs(scrollY.value - want) < 0.5) return;
+    hush(want);
+    scroller.current?.scrollTo({ y: want, animated: false });
+  }, [slimTop, strip, scrollY, hush]);
+  useAnimatedReaction(() => sP.value, (v, was) => {
+    if (!slimOn || v === was || isActive.value || dragging.value) return;
+    if (WEB) { runOnJS(alignNow)(); return; }
+    const net = scrollY.value - strip;
+    if (net > COLLAPSE + 0.5) return;
+    const want = strip + v * COLLAPSE;
+    if (Math.abs(scrollY.value - want) < 0.5) return;
+    quietTo.value = want;
+    quietSince.value = Date.now();
+    scrollTo(list, 0, want, false);
+  }, [slimOn, strip, alignNow]);
+  // A browser's section let go part way through the change glides on to the nearer end (a phone snaps).
+  const webEl = useRef<HTMLElement | null>(null);
+  useWebSettle(() => webEl.current, slimOn, strip);
 
   const webPull = useCallback((node: ScrollView | null) => {
     if (!WEB || !node) return;
@@ -324,6 +374,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const onScrollAnimated = useAnimatedScrollHandler({
     onScroll: (event) => {
       const y = event.contentOffset.y;
+      // (Where it was before this report, for the slim top's first move since it came on show.)
+      const before = scrollY.value;
       scrollY.value = y;
       if (tellsMoving && reports.value && (dragging.value || coasting.value)) {
         const t = Date.now();
@@ -355,6 +407,17 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         if (Math.abs(y - panY.value) > 0.5) scrollTo(list, 0, panY.value, false);
         lastY.value = panY.value;
         return;
+      }
+      // The slim top follows the section on show: on the way down it goes slim as the page moves (never past where the
+      // page is), on the way up it opens again only once the page is back near its top.
+      if (slimOn && isActive.value) {
+        const net = y - strip;
+        sY.value = net;
+        const was = pPrev.value > -0.5 ? pPrev.value : before - strip;
+        const reach = clamp01(net / COLLAPSE);
+        if (net > was) sP.value = Math.min(reach, sP.value + (net - was) / COLLAPSE);
+        else sP.value = Math.min(sP.value, reach);
+        pPrev.value = net;
       }
       if (strip > 0) {
         gap.value = strip - y;
@@ -486,7 +549,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     try { await (inflight ??= pullFetch(work).finally(() => { inflight = null; })); } finally { busy.current = false; setNativeSpinning(false); }
   }, []);
   const nativeControl = NATIVE_PULL && onRefresh
-    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} />
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={slimOn ? slimH : undefined} />
     : undefined;
 
   // "Top" is just under the strip. The section on show does as Screen does; the other only jumps,
@@ -509,8 +572,10 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     style: styles.flex,
     // The auto-tester finds each section's scroller by this (scripts/smoke.mjs, community-swipe-still).
     testID: `pane-${memoryKey}`,
-    contentContainerStyle: [styles.content, verticalOnlyTouch, strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
-    onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h); },
+    // (The slim top: room enough under it for its whole change, even in a short section.)
+    contentContainerStyle: [styles.content, verticalOnlyTouch, slimOn && viewH > 0 ? { minHeight: viewH + strip + COLLAPSE } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
+    // (Under the slim top the section runs up to the top of the phone: its height as a page is what is under the top.)
+    onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h - slimH); },
     scrollEnabled: !swiping,
     // A tap on an iPhone's clock takes the section on show to its top; only one scroller may say yes.
     scrollsToTop: active && tabActive,
@@ -520,7 +585,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     keyboardDismissMode: Platform.OS === 'android' ? ('on-drag' as const) : ('interactive' as const),
     showsVerticalScrollIndicator: false,
     scrollEventThrottle: 16,
-    snapToOffsets: strip > 0 && !keysUp ? [strip] : undefined,
+    // (The slim top: a section let go part way through its change goes on to the nearer end.)
+    snapToOffsets: slimOn && !keysUp ? [strip, strip + COLLAPSE] : strip > 0 && !keysUp ? [strip] : undefined,
     snapToStart: false,
     snapToEnd: false,
     contentOffset: { x: 0, y: strip + initial.current },
@@ -534,7 +600,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         hush(strip);
         scroller.current?.scrollTo({ y: strip, animated: false });
       }
-      if (restored.current) return;
+      if (restored.current) { alignNow(); return; }
       // Put back where it was left once the content is tall enough to hold that place.
       if (height > initial.current) {
         restored.current = true;
@@ -560,6 +626,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
                 const outer = node as (FlatList & { getNode?: () => FlatList }) | null;
                 const flat = outer && typeof outer.scrollToOffset !== 'function' ? outer.getNode?.() ?? null : outer;
                 const handle = flat ? ({ scrollTo: ({ y = 0, animated = true }: { y?: number; animated?: boolean } = {}) => flat.scrollToOffset({ offset: y, animated }) } as unknown as ScrollView) : null;
+                webEl.current = webNode(flat);
                 scroller.current = handle;
                 if (scrollRef) scrollRef.current = handle;
               }}
@@ -570,6 +637,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               ListHeaderComponent={
                 <>
                   {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
+                  {slimOn ? <View pointerEvents="none" style={{ height: slimH }} /> : null}
                   <View style={[styles.body, bodyColumn, top !== undefined ? { paddingTop: top } : null]}>{children}</View>
                 </>
               }
@@ -591,10 +659,11 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           </PaneShownContext.Provider>
         ) : (
         <Reanimated.ScrollView
-          ref={(node: unknown) => { list(node as never); scroller.current = node as unknown as ScrollView | null; if (scrollRef) scrollRef.current = node as unknown as ScrollView | null; }}
+          ref={(node: unknown) => { list(node as never); scroller.current = node as unknown as ScrollView | null; webEl.current = webNode(node); if (scrollRef) scrollRef.current = node as unknown as ScrollView | null; }}
           {...scrollProps}
         >
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
+          {slimOn ? <View pointerEvents="none" style={{ height: slimH }} /> : null}
           <View style={[styles.body, bodyColumn, { paddingBottom: room + spacing.xxxl }, top !== undefined ? { paddingTop: top } : null]}>
             {/* Whether this section is the one on show, for looping animations to rest out of sight (loopShown). */}
             <PaneShownContext.Provider value={active}>{children}</PaneShownContext.Provider>
@@ -603,18 +672,18 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         </Reanimated.ScrollView>
         )}
         {strip > 0 ? (
-          <Reanimated.View pointerEvents="none" style={[styles.pullRow, rowStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.pullRow, slimOn ? { top: slimH } : null, rowStyle]}>
             <PullDisc gap={gap} disc={disc} line={PULL_LINE} />
           </Reanimated.View>
         ) : null}
         {onRefresh && WEB ? (
-          <Reanimated.View pointerEvents="none" style={[styles.webRefresh, webDiscStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.webRefresh, slimOn ? { top: slimH + 10 } : null, webDiscStyle]}>
             {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
             {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null) : <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} />}
           </Reanimated.View>
         ) : null}
         {onRefresh && !REFRESH_NEW ? (
-          <Animated.View pointerEvents="none" style={[styles.updated, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
+          <Animated.View pointerEvents="none" style={[styles.updated, slimOn ? { top: 8 + slimH } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
             <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>
           </Animated.View>

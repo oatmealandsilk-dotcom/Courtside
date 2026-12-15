@@ -13,11 +13,11 @@ import { usePathname } from 'expo-router';
 import { isPageDragging, subscribePageDragging } from '@/features/navigation/swipeLock';
 import { KeyboardScrollContext, useKeyboardFollow } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
-import { TAB_FOR_KEY, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
+import { TAB_FOR_KEY, requestScrollToTop, subscribeScrollToTop } from '@/features/navigation/scrollToTop';
 import { barCompact } from '@/features/navigation/barShrink';
 import { usePressV2 } from '@/features/navigation/pressV2';
 import { tapPage } from '@/features/navigation/tapTiming';
-import Reanimated, { type AnimatedRef, type SharedValue, cancelAnimation, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Reanimated, { type AnimatedRef, type SharedValue, cancelAnimation, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useDerivedValue, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
@@ -27,6 +27,7 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
+import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
 
 // Pull-to-refresh on the phone, the same way the Home feed does it (the
@@ -158,6 +159,31 @@ interface Props {
    * box and map closer under the title). The title itself stays where it is on every page.
    */
   headerBelow?: number;
+  /**
+   * One of the four tabs, with topBarLook 'slim': on a phone the page runs up to the top edge under its top, and once it
+   * scrolls the title goes (into a glass pill holding the page's name, or away when the page has a row of its own,
+   * `topBelow`), the buttons on the right sit in round glass, and the page blurs and fades behind them. `right` is then
+   * the round buttons. Left out (or on a computer), the page is drawn as always.
+   */
+  slimTop?: boolean;
+  /**
+   * With `slimTop`: a page's own row in the top (Discover's "Posts | Discussions"), and the title leaves rather than
+   * becoming a pill. `topBelow` holds its room under the title (in the top's layout); `topOver` is drawn over the whole
+   * top, placed by what SlimRowContext tells it (the title's line, where `topBelow` starts).
+   */
+  topBelow?: ReactNode;
+  topOver?: ReactNode;
+  /**
+   * With `slimTop`, for a page of sections: how much of the sheet that keeps the open top readable it needs (0 to 1, as
+   * if the top were open), when the page works it out itself (Discover, following a swipe between sections). Left out:
+   * from the section on show.
+   */
+  topCover?: SharedValue<number>;
+  /**
+   * With `slimTop`: today's buttons on the right made the title's row taller than the title (Community, Coaching), so
+   * the slim row holds that height (an unseen stand-in) and the top looks exactly as today at the page's top.
+   */
+  slimRowHold?: boolean;
 }
 
 /**
@@ -203,6 +229,11 @@ const ScreenBody = React.memo(function ScreenBody({
   themeFade,
   scrollEdge = false,
   headerBelow,
+  slimTop = false,
+  topBelow,
+  topOver,
+  topCover,
+  slimRowHold = false,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,6 +260,28 @@ const ScreenBody = React.memo(function ScreenBody({
   // Running up under the status bar (bleedTop): the pull's disc and its note keep below it.
   const bled = bleedTop && isPhone;
   const underBar = bled ? { marginTop: insets.top } : null;
+  // The slim top (topBarLook 'slim'): one of the four tabs, on a phone.
+  const slim = slimTop && isPhone && !bled;
+  // Where the page's content starts under it (the whole top, measured), the title's size, the round buttons' width.
+  const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
+  const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
+  const [rightW, setRightW] = useState(ROUND);
+  // Where `topBelow` starts, points from the top of the phone.
+  const [belowY, setBelowY] = useState(0);
+  // How far below the row's top the title's words sit at the page's top: more than none only when the row is held
+  // taller than them (slimRowHold), where they are centred as today.
+  const [textY, setTextY] = useState(HEADER_TOP);
+  const titleDrop = textY - HEADER_TOP;
+  // The slim row's line, points from the top of the phone: the round buttons and the pill are centred on it, at the
+  // same height on every tab (a held title rises by titleDrop into it).
+  const rowMid = insets.top + HEADER_TOP + (titleBox?.h ?? 36) / 2;
+  // 0 the top as at the page's top, 1 the slim row; how far down the page (or the section on show) is.
+  // (A page that scrolls as a whole starts where it was left; a page of sections hears it from the section on show.)
+  const slimP = useSharedValue(slim && scroll ? clamp01(initial.current / COLLAPSE) : 0);
+  const slimY = useSharedValue(slim && scroll ? initial.current : 0);
+  // The sheet that keeps the open top readable: there as the page moves under it, gone once the top is slim.
+  const slimCover = useDerivedValue(() => (1 - slimP.value) * (topCover ? topCover.value : clamp01(slimY.value / 8)));
+  const slimCtx = React.useMemo<SlimTop | null>(() => (slim ? { height: topH, p: slimP, y: slimY } : null), [slim, topH, slimP, slimY]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);
@@ -456,6 +509,7 @@ const ScreenBody = React.memo(function ScreenBody({
       if (Math.abs(y - scrollY.value) >= 1) pageScrolledAt.value = Date.now();
       scrollY.value = y;
       if (offsetY) offsetY.value = y;
+      if (slim && scroll) { slimY.value = y - strip; slimP.value = clamp01((y - strip) / COLLAPSE); }
       if (strip > 0) {
         gap.value = strip - y;
         // The line counts only under a finger: a fling or a bounce never ticks.
@@ -571,7 +625,7 @@ const ScreenBody = React.memo(function ScreenBody({
     try { await pullFetch(work); } finally { busy.current = false; setNativeSpinning(false); }
   }, []);
   const nativeControl = NATIVE_PULL && onRefresh
-    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : undefined} />
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : slim ? topH : undefined} />
     : undefined;
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
@@ -586,7 +640,7 @@ const ScreenBody = React.memo(function ScreenBody({
 
   // Under the header, over the top of the page: a small note once a pull has fetched.
   const updatedNote = onRefresh && !REFRESH_NEW ? (
-    <Animated.View pointerEvents="none" style={[styles.updated, underBar, noteBelow ? { top: 8 + noteBelow } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
+    <Animated.View pointerEvents="none" style={[styles.updated, underBar, noteBelow || slim ? { top: 8 + noteBelow + (slim ? topH : 0) } : null, { opacity: updated, transform: [{ translateY: updated.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }, { scale: updated.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
       <Ionicons name="checkmark-circle" size={14} color={colors.brand} />
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.updatedText}>Updated</Text>
     </Animated.View>
@@ -683,6 +737,56 @@ const ScreenBody = React.memo(function ScreenBody({
       )
     ) : null;
 
+  // ---- The slim top (topBarLook 'slim'), over the page. ----
+  // A page's name shrinks into its pill; a page with a row of its own (Discover) lets the title go with the page.
+  const named = !topBelow;
+  const titleSize = (compactTitle ? styles.titleCompact : styles.title).fontSize ?? 30;
+  const titleScale = SLIM_NAME_SIZE / titleSize;
+  const titleW = titleBox?.w ?? 0;
+  const pillW = Math.round(titleW * titleScale + 2 * SLIM_NAME_PAD);
+  const titleMorph = useAnimatedStyle(() => {
+    const v = slimP.value;
+    if (!named) return { opacity: clamp01(1 - v / 0.62), transform: [{ translateY: -COLLAPSE * v }] };
+    const g = ease(v);
+    const k = 1 + (titleScale - 1) * g;
+    // Scaled about its middle: its left edge is put where the pill's words start.
+    return { transform: [{ translateX: SLIM_NAME_PAD * g - (titleW / 2) * (1 - k) }, { translateY: -titleDrop * g }, { scale: k }] };
+  });
+  // The line under the name (Profile's @handle) is gone early and rises only half as fast, so it never runs into the
+  // name as that shrinks (Dec 14 check: at .3 it had reached the bottom of "Profile").
+  const subtitleMorph = useAnimatedStyle(() => ({ opacity: 1 - ease(slimP.value / 0.2), transform: [{ translateY: -COLLAPSE * 0.5 * slimP.value }] }));
+  // The pill answers a tap (back to the top) once it is there.
+  const [slimmed, setSlimmed] = useState(false);
+  useAnimatedReaction(() => slim && slimP.value > 0.6, (now, was) => { if (now !== was) runOnJS(setSlimmed)(now); }, [slim]);
+  const slimRow = React.useMemo(() => ({ p: slimP, rowMid, rightW, height: topH, belowY }), [slimP, rowMid, rightW, topH, belowY]);
+  useWebSettle(() => (slim && scroll ? webNode(scroller.current) : null), slim && scroll, strip);
+  const slimLayer = slim ? (
+    <View pointerEvents="box-none" style={styles.slimLayer}>
+      <SlimBackdrop p={slimP} cover={slimCover} rowMid={rowMid} height={topH} />
+      {named && titleW > 0 ? <PillGlass p={slimP} left={spacing.lg} top={rowMid - ROUND / 2} width={pillW} /> : null}
+      <SlimRowContext.Provider value={slimRow}>
+        <View pointerEvents="box-none" style={{ paddingTop: insets.top }} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0) setTopH(h); }}>
+          <View pointerEvents="box-none" style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
+            {/* (The words answer a touch as today's do: a drag that starts on them is not the page's.) */}
+            <View pointerEvents="box-none" style={styles.headerText} onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y * 2) / 2; if (y !== textY) setTextY(y); }}>
+              <Reanimated.View style={[styles.slimTitle, titleMorph]} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</Reanimated.View>
+              {subtitle ? <Reanimated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.subtitle, subtitleMorph]}>{subtitle}</Reanimated.Text> : null}
+            </View>
+            {slimRowHold ? <TodayRowHold /> : null}
+          </View>
+          {topBelow ? <View pointerEvents="box-none" onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y); if (y !== belowY) setBelowY(y); }}>{topBelow}</View> : null}
+        </View>
+        {topOver}
+      </SlimRowContext.Provider>
+      {named && slimmed && title ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${title}, back to the top`} onPress={() => requestScrollToTop(TAB_FOR_KEY[key] ?? key)} style={[styles.slimPillTap, { top: rowMid - ROUND / 2, width: pillW }]} />
+      ) : null}
+      {right ? (
+        <View pointerEvents="box-none" style={[styles.slimRight, { top: rowMid - ROUND / 2 }]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== rightW) setRightW(w); }}>{right}</View>
+      ) : null}
+    </View>
+  ) : null;
+
   const main = (
     <View style={[padded && styles.padded, { paddingBottom: (scroll && !fill ? spacing.xxxl : 0) + room, flex: showRail || !scroll ? 1 : undefined, flexGrow: fill ? 1 : undefined }]}>
       {children}
@@ -704,8 +808,9 @@ const ScreenBody = React.memo(function ScreenBody({
   return (
     <KeyboardScrollContext.Provider value={scroll ? reveal : null}>
     <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
+    <SlimTopContext.Provider value={slimCtx}>
     <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: bled ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
+      style={[styles.root, { paddingTop: bled || slim ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
       // A scrolling page moves the box itself; a fixed page lifts everything.
       behavior={Platform.OS === 'ios' && !scroll ? 'padding' : undefined}
       // A page whose sections scroll themselves (scrollsInside) has them clear the keys, the way a scrolling page does.
@@ -714,7 +819,7 @@ const ScreenBody = React.memo(function ScreenBody({
     >
       {wash ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
       {themeFade ? <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <PageCopy key={layer.key} op={layer.op} theme={layer.theme} washStyle={wash ? washStyle : null} />)} /> : null}
-      {headerWrapper ? headerWrapper(header) : header}
+      {slim ? null : headerWrapper ? headerWrapper(header) : header}
       {scroll ? (
         <View
           style={styles.flex}
@@ -724,7 +829,8 @@ const ScreenBody = React.memo(function ScreenBody({
         <Reanimated.ScrollView
           ref={(node: unknown) => { list(node as never); listRef?.(node as never); scroller.current = node as unknown as ScrollView | null; if (scrollRef) scrollRef.current = node as unknown as ScrollView | null; }}
           style={styles.flex}
-          contentContainerStyle={[styles.scrollContent, verticalOnlyTouch, strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null]}
+          // (The slim top: room enough to scroll its whole change even on a short page.)
+          contentContainerStyle={[styles.scrollContent, verticalOnlyTouch, slim && viewH > 0 ? { minHeight: viewH + strip + COLLAPSE } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null]}
           onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); }}
           scrollEnabled={!swiping}
           directionalLockEnabled
@@ -737,7 +843,8 @@ const ScreenBody = React.memo(function ScreenBody({
           scrollEventThrottle={16}
           // A fling up the page stops exactly at its top, never coasting on
           // into the pull strip; below that the page scrolls freely.
-          snapToOffsets={strip > 0 && !keysUp ? [strip] : undefined}
+          // (The slim top: a page let go part way through its change goes on to the nearer end.)
+          snapToOffsets={slim && !keysUp ? [strip, strip + COLLAPSE] : strip > 0 && !keysUp ? [strip] : undefined}
           snapToStart={false}
           snapToEnd={false}
           // Set before the first paint, so there is no visible jump. Web ignores
@@ -764,6 +871,8 @@ const ScreenBody = React.memo(function ScreenBody({
           }}
         >
           {strip > 0 ? <View pointerEvents="none" style={{ height: strip }} /> : null}
+          {/* The slim top's room: the page starts where it did under today's top. */}
+          {slim ? <View pointerEvents="none" style={{ height: topH }} /> : null}
           {body}
           {KEYBOARD_ROOM ? <Reanimated.View pointerEvents="none" style={keyboardRoom} /> : null}
         </Reanimated.ScrollView>
@@ -771,12 +880,12 @@ const ScreenBody = React.memo(function ScreenBody({
             pull, closes at the line and turns while it fetches. In front, so it is never seen
             through the page or hidden by it; it only ever shows inside the gap. */}
         {strip > 0 ? (
-          <Reanimated.View pointerEvents="none" style={[styles.pullRow, underBar, rowStyle]}>
+          <Reanimated.View pointerEvents="none" style={[styles.pullRow, underBar, slim ? { top: topH } : null, rowStyle]}>
             {discIn ? <PullDisc gap={gap} disc={disc} line={PULL_LINE} /> : null}
           </Reanimated.View>
         ) : null}
         {updatedNote}
-        {scrollEdge ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
+        {scrollEdge && !slim ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
       ) : (
         <View style={styles.flex}>
@@ -786,14 +895,16 @@ const ScreenBody = React.memo(function ScreenBody({
           {updatedNote}
         </View>
       )}
+      {slimLayer}
       {onRefresh && Platform.OS === 'web' ? (
-        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, webDiscStyle]}>
+        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : null, webDiscStyle]}>
           {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
           {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
             : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
         </Reanimated.View>
       ) : null}
     </KeyboardAvoidingView>
+    </SlimTopContext.Provider>
     </PageWashContext.Provider>
     </KeyboardScrollContext.Provider>
   );
@@ -836,8 +947,19 @@ function ScrollEdge({ y, top, style }: { y: SharedValue<number>; top: number; st
   return <Reanimated.View pointerEvents="none" style={[style, shown]} />;
 }
 
+/** Above a tab's title (Oct 25, owner: "a tiny tiny bit higher"): the slim top centres its row on the title's line from it. */
+const HEADER_TOP = spacing.xl - 6;
+/** The slim top's pill: the page's name at this size, this far in from the pill's ends. */
+const SLIM_NAME_SIZE = 16.5;
+const SLIM_NAME_PAD = 16;
+
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  // The slim top (topBarLook 'slim'): over the page, from the very top of the phone.
+  slimLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+  slimTitle: { alignSelf: 'flex-start' },
+  slimRight: { position: 'absolute', right: spacing.lg, height: ROUND, flexDirection: 'row', alignItems: 'center', gap: ROUND_GAP },
+  slimPillTap: { position: 'absolute', left: spacing.lg, height: ROUND, borderRadius: ROUND / 2 },
   flex: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   pullRow: { position: 'absolute', top: 0, left: 0, right: 0, height: PULL_DISC, alignItems: 'center', justifyContent: 'center' },
@@ -853,7 +975,7 @@ const styleDefinitions = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     // A touch higher (Oct 25, owner: "The top here should be a tiny tiny bit higher, which will also let the map be
     // bigger. And on coaching and profile tab"): 6 off the top on every big-title page, the same on each tab.
-    paddingTop: spacing.xl - 6,
+    paddingTop: HEADER_TOP,
     paddingBottom: spacing.lg,
     gap: spacing.md,
   },

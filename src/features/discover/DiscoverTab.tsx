@@ -1,6 +1,6 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Reanimated, { interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { interpolateColor, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -16,6 +16,9 @@ import { pressV2On } from '@/features/navigation/pressV2';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
+import { requestScrollToTop } from '@/features/navigation/scrollToTop';
+import { PillGlass, ROUND, TopRoundIcon, clamp01, ease, useSlimRow } from '@/features/topBar/TopBar';
+import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
@@ -64,6 +67,122 @@ function SectionWord({ value, index, count, base, progress, style }: { value: Se
     return { color: interpolateColor(at, [index - 1, index, index + 1], [textOff, textOn, textOff]) };
   });
   return <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[style, word]}>{WORDS[value]}</Reanimated.Text>;
+}
+
+/** The slim top's pill (topBarLook 'slim'): its inside edge round each word, the room round the words, a chosen word's oval. */
+const PILL_PAD = 5;
+const SEG_PAD = 14;
+const OVAL = 34;
+/** A word's own row as today: the room above it, and below it to the row's end (the row's hairline kept as room). */
+const ROW_TOP = 6;
+const ROW_BELOW = 16 + 1;
+
+/**
+ * The sections' row in the slim top (topBarLook 'slim'). At the page's top: the words where they are today, the green
+ * line as wide as the chosen word under it (no grey line across). As the page scrolls (p, 0 to 1), the words glide up
+ * and in to one small glass pill at the top left, on the title's line, the chosen one in a soft oval that follows the
+ * finger in a swipe between sections, as the line does. `Room` holds the row's height in the top; `Over` draws it.
+ */
+function SlimSectionsRoom({ wordH }: { wordH: number }) {
+  return <View pointerEvents="none" style={{ height: ROW_TOP + wordH + ROW_BELOW }} />;
+}
+
+function SlimSectionsOver({ sections, section, base, progress, onTap, widths, wordH, styles }: {
+  sections: readonly Section[]; section: Section; base: SharedValue<number>; progress: SharedValue<number>;
+  onTap: (value: Section, slimmed: boolean) => void; widths: number[]; wordH: number; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
+}) {
+  const row = useSlimRow();
+  const { width: screenW } = useResponsive();
+  const n = sections.length;
+  if (!row || widths.length !== n || widths.some((w) => !(w > 0))) return null;
+  const { p, rowMid, rightW, belowY } = row;
+  const side = spacing.lg;
+  const tabW = (screenW - 2 * side) / n;
+  const sumW = widths.reduce((a, b) => a + b, 0);
+  // The pill keeps clear of the round buttons: less room round the words before it would reach them.
+  const room = screenW - 2 * side - rightW - spacing.sm;
+  const segPad = Math.max(6, Math.min(SEG_PAD, (room - 2 * PILL_PAD - sumW) / (2 * n)));
+  // Still too wide at the least room (a 375-point phone at a large text size, three sections): the words shrink a
+  // little into the pill, so it never runs into the search button.
+  const fit = Math.min(1, Math.max(0.6, (room - 2 * PILL_PAD - 2 * n * segPad) / sumW));
+  const slimW = widths.map((w) => w * fit);
+  const segs = slimW.map((w) => w + 2 * segPad);
+  const pillW = segs.reduce((a, b) => a + b, 0) + 2 * PILL_PAD;
+  const from = widths.map((w, i) => side + tabW * (i + 0.5) - w / 2);
+  const to = widths.map((_w, i) => side + PILL_PAD + segs.slice(0, i).reduce((a, b) => a + b, 0) + segPad);
+  const top0 = belowY + ROW_TOP;
+  const top1 = rowMid - wordH / 2;
+  return (
+    <>
+      <PillGlass p={p} left={side} top={rowMid - ROUND / 2} width={pillW} />
+      <SlimOval p={p} base={base} progress={progress} to={to} from={from} segs={segs} segPad={segPad} top={rowMid - OVAL / 2} style={styles.slimOval} />
+      <SlimLine p={p} base={base} progress={progress} to={to} from={from} widths={widths} top0={top0} top1={top1} wordH={wordH} style={styles.slimLine} />
+      <View accessibilityRole="tablist" pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {sections.map((value, i) => (
+          <SlimWord key={value} p={p} x0={from[i]} x1={to[i]} top0={top0} top1={top1} width={widths[i] + 2 * segPad} w0={widths[i]} w1={slimW[i]} wordH={wordH}
+            slop={{ left: Math.max(0, (tabW - segs[i]) / 2), right: Math.max(0, (tabW - segs[i]) / 2), top: 8, bottom: 10 }}
+            selected={section === value} label={WORDS[value]} onPress={() => onTap(value, p.value > 0.5)}>
+            <SectionWord value={value} index={i} count={n} base={base} progress={progress} style={styles.sectionWord} />
+          </SlimWord>
+        ))}
+      </View>
+    </>
+  );
+}
+
+/** Where along the sections the line (or oval) is drawn: between two of them in a swipe. */
+function along(list: number[], at: number) {
+  'worklet';
+  const i = Math.max(0, Math.min(list.length - 1, Math.floor(at)));
+  const j = Math.min(list.length - 1, i + 1);
+  const f = Math.max(0, Math.min(1, at - i));
+  return list[i] + (list[j] - list[i]) * f;
+}
+
+function SlimWord({ p, x0, x1, top0, top1, width, w0, w1, wordH, slop, selected, label, onPress, children }: {
+  p: SharedValue<number>; x0: number; x1: number; top0: number; top1: number; width: number;
+  /** The word's width at the page's top and in the pill (smaller only when it has to fit). */
+  w0: number; w1: number; wordH: number;
+  slop: { left: number; right: number; top: number; bottom: number }; selected: boolean; label: string; onPress: () => void; children: React.ReactNode;
+}) {
+  const place = useAnimatedStyle(() => {
+    const v = p.value;
+    const g = ease(v);
+    // The word's middle, from its place in the row to its place in the pill; the box is centred on it.
+    const mid = x0 + w0 / 2 + (x1 + w1 / 2 - x0 - w0 / 2) * g;
+    const y = top0 + (top1 - top0) * v - (OVAL - wordH) / 2;
+    const k = w0 > 0 ? 1 + (w1 / w0 - 1) * g : 1;
+    return { transform: [{ translateX: mid - width / 2 }, { translateY: y }, { scale: k }] };
+  });
+  return (
+    <Reanimated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: OVAL }, place]}>
+      <Pressable accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? label : undefined} aria-selected={WEB_DISCOVER ? selected : undefined} accessibilityState={{ selected }} hitSlop={slop} onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {children}
+      </Pressable>
+    </Reanimated.View>
+  );
+}
+
+function SlimOval({ p, base, progress, to, from, segs, segPad, top, style }: { p: SharedValue<number>; base: SharedValue<number>; progress: SharedValue<number>; to: number[]; from: number[]; segs: number[]; segPad: number; top: number; style: object }) {
+  const look = useAnimatedStyle(() => {
+    const g = ease(p.value);
+    const at = base.value + progress.value;
+    const lefts = to.map((x, i) => from[i] + (x - from[i]) * g - segPad);
+    return { opacity: ease((p.value - 0.7) / 0.3), width: along(segs, at), transform: [{ translateX: along(lefts, at) }] };
+  });
+  return <Reanimated.View pointerEvents="none" style={[style, { top, height: OVAL, borderRadius: OVAL / 2 }, look]} />;
+}
+
+function SlimLine({ p, base, progress, to, from, widths, top0, top1, wordH, style }: { p: SharedValue<number>; base: SharedValue<number>; progress: SharedValue<number>; to: number[]; from: number[]; widths: number[]; top0: number; top1: number; wordH: number; style: object }) {
+  const look = useAnimatedStyle(() => {
+    const v = p.value;
+    const g = ease(v);
+    const at = base.value + progress.value;
+    const lefts = to.map((x, i) => from[i] + (x - from[i]) * g - 4);
+    const y = top0 + (top1 - top0) * v + wordH + 6;
+    return { opacity: 1 - ease(v / 0.6), width: along(widths, at) + 8, transform: [{ translateX: along(lefts, at) }, { translateY: y }] };
+  });
+  return <Reanimated.View pointerEvents="none" style={[style, look]} />;
 }
 
 function Discover({ previewSection }: { previewSection?: string } = {}) {
@@ -145,6 +264,38 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   const underline = useTabUnderline(sectionIndex, sections.length, tabWidth);
   jumpLine.current = underline.jump;
   const { base: lineBase, progress: lineProgress } = underline;
+  // The slim top (topBarLook 'slim', on a phone): the row is drawn in the top (SlimSectionsOver), from each word's
+  // measured width; the sheet that keeps the open top readable follows a swipe between a section at its top and one
+  // further down (each section's own place, along the line's way).
+  const topBarSlim = useTopBarSlim();
+  const slimTop = topBarSlim && isPhone;
+  const [wordWidths, setWordWidths] = useState<Record<string, number>>({});
+  const [wordH, setWordH] = useState(20);
+  const widths = sections.map((v) => wordWidths[v] ?? 0);
+  const ysAll = sections.map((v) => (v === 'posts' ? postsY : v === 'discussions' ? threadsY : actsY));
+  const slimCover = useDerivedValue(() => {
+    const at = Math.max(0, Math.min(ysAll.length - 1, lineBase.value + lineProgress.value));
+    const i = Math.floor(at);
+    const j = Math.min(ysAll.length - 1, i + 1);
+    const f = at - i;
+    return clamp01(ysAll[i].value / 8) * (1 - f) + clamp01(ysAll[j].value / 8) * f;
+  });
+  // A tap on the chosen section once the top is slim: back to its top (the pill as one button); any other, as today.
+  const slimTap = (value: Section, slimmed: boolean) => {
+    if (slimmed && value === (comingSection.current ?? section)) { requestScrollToTop('/'); return; }
+    tapSection(value);
+  };
+  const measureWords = (
+    <View pointerEvents="none" style={styles.measure} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {sections.map((value) => (
+        <Text key={value} {...oneLine(TextScale.TITLE, 0.75)} style={styles.sectionWord} onLayout={(e) => {
+          const { width: w, height: h } = e.nativeEvent.layout;
+          setWordWidths((was) => (Math.abs((was[value] ?? 0) - w) < 0.5 ? was : { ...was, [value]: w }));
+          if (h > 0 && Math.abs(h - wordH) >= 0.5) setWordH(h);
+        }}>{WORDS[value]}</Text>
+      ))}
+    </View>
+  );
   // On a computer (the website's Feed) the row and Discussions keep to the page's column, as Community's do.
   const column = WEB_DISCOVER && !isPhone ? LAYOUT.soloColumn : undefined;
   // Posts' own head ("Your groups") keeps to the cards' column there, so it lines up with the cards under it.
@@ -176,9 +327,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
       // (The website's Feed keeps its own name, the one its side menu and bar give it.)
       title={WEB_DISCOVER ? 'Feed' : 'Discover'}
+      slimTop={topBarSlim}
+      topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
+      topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
+      topCover={slimTop ? slimCover : undefined}
       right={
         // A guest on the website: one quiet way in, as on Community.
         isGuest && WEB_DISCOVER ? <GuestSignIn /> :
+        // The slim top (topBarLook 'slim', on a phone): the search in a round glass button.
+        slimTop ? <TopRoundIcon icon="search" label={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={() => router.push('/search')} /> :
         // The search alone: the bell and the chats stay on Community, the page the app opens on.
         // A finger's 44 around the 23 glyph (it has no neighbour here to crowd).
         <Pressable accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={() => router.push('/search')} hitSlop={11}>
@@ -187,7 +344,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       }
     >
       {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other. */}
-      <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
+      {slimTop ? null : <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
         {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
         <View accessibilityRole="tablist" style={styles.sections} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
           {sections.map((value, i) => (
@@ -199,7 +356,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
           ))}
           {tabWidth > 0 && <Reanimated.View pointerEvents="none" style={[styles.sectionUnderline, { width: tabWidth }, underline.style]} />}
         </View>
-      </View>
+      </View>}
       {/* Posts on the left, Discussions on the right, each its own page. A swipe right from Posts goes on to Community; a
           swipe left from Discussions goes on to Coaching. */}
       <SectionPager
@@ -229,6 +386,11 @@ const styleDefinitions = StyleSheet.create({
   section: { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 16 },
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   standIn: { flex: 1 },
+  // The slim top (topBarLook 'slim'): the chosen word's oval in the pill, the short green line under it at the top, and
+  // the words measured out of sight.
+  slimOval: { position: 'absolute', left: 0, backgroundColor: colors.surfaceAlt },
+  slimLine: { position: 'absolute', left: 0, top: 0, height: 2, borderRadius: 1, backgroundColor: colors.brand },
+  measure: { position: 'absolute', left: 0, top: 0, opacity: 0, flexDirection: 'row' },
 });
 
 /** Discover, as a tab of the phone's tab row (TabsPager puts it in the Feed's place), or a picture of it (a thread's swipe back). */
