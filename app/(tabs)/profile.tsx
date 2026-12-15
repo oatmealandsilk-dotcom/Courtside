@@ -30,7 +30,9 @@ import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
 import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
-import { InboxButton, UnreadBadge } from '@/components/InboxButton';
+import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
+import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
+import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { CardWash, boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
@@ -66,6 +68,8 @@ const tallButton = { minHeight: buttonShape.profileHeight };
 
 /** The messages tip's pointer from the right edge of the page's content (the header's own right edge): the menu button (38), the gap (14), then half the paper plane (35), less half the pointer (12). */
 const INBOX_POINTER = 38 + 14 + 17 - 6;
+/** The same under the slim top (topBarLook 'slim'): the round menu button, the gap, half the round chats button, less half the pointer. */
+const INBOX_POINTER_SLIM = ROUND + ROUND_GAP + ROUND / 2 - 6;
 
 /**
  * A row of the Coach studio / Saved list. Today: the icon and the rest side by side, the row's own top hairline. Polished
@@ -107,6 +111,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Whether this tab is on show is asked by the tip itself (InboxTip), not here (see useShownAt).
  const tourOpen = useTourOpen();
  const { isPhone } = useResponsive();
+ // The slim top (topBarLook 'slim', on a phone): the bell, the chats and the menu as round glass buttons.
+ const slimTop = TOP_BAR_SLIM && isPhone;
  const inboxTipEligible = isPhone && !tourOpen && previewSection === undefined && forNewPlayer(user?.joinedAt);
  // The section lives here, not in the address (see discuss.tsx for why).
  const [localTab, setLocalTab] = useState<'Posts' | 'Clips' | 'Activity' | 'Tagged'>('Posts');
@@ -210,11 +216,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
-   return <Screen memoryKey="profile" title="Profile" wash right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
  }
  if (!user) {
    const remembered = savedAccounts.find((a) => a.id === currentUserId);
-   return <Screen memoryKey="profile" title="Profile" wash subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} subtitle={remembered?.handle ? `@${remembered.handle}` : ' '}><ProfileSkeleton name={remembered?.name} avatarUrl={remembered?.avatarUrl} seed={currentUserId ?? 'you'}/></Screen>;
  }
  const profile = user.profile;
  const share = () => router.push(`/share?kind=profile&id=${user.id}`);
@@ -223,7 +229,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
   const body = <>
    {/* At the top of the page, in its flow, its pointer under the paper plane in the header: it lines up with the cards
        and covers nothing (the first-move card included), and the page eases back up once it is closed. */}
-   <InboxTip eligible={inboxTipEligible} live={live} style={styles.inboxTip} />
+   <InboxTip eligible={inboxTipEligible} live={live} style={styles.inboxTip} slim={slimTop} />
    {firstWeek.card}
    {!hasMoved && !firstWeek.showing && !firstWeek.deciding && <Pressable accessibilityRole="link" accessibilityLabel="Make your first move" onPress={() => router.push({ pathname: '/first-move', params: { from: 'profile' } })} style={styles.setup}>
      <Ionicons name="videocam-outline" size={20} color={colors.brand}/>
@@ -297,7 +303,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
   // the tab row's (Profile to Coaching). Only the grid below the line changes.
   return body;
  };
- return <Screen memoryKey="profile" title="Profile" wash subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={<View style={styles.headerActions}>
+ return <Screen memoryKey="profile" title="Profile" wash slimTop={TOP_BAR_SLIM} subtitle={`@${user.handle}`} scrollEdge={PROFILE_POLISH} onRefresh={previewSection === undefined && !isDesktopBrowser() ? pull : undefined} right={slimTop ? <>
+   <NotificationButton round />
+   <InboxButton variant="round" />
+   <ProfileMenu groupsAsking={groupsAsking} groupCount={feedGroups.length} invites={feedGroupInvites.length} round />
+ </> : <View style={styles.headerActions}>
    <View style={styles.headerActions}>
      <Tappable accessibilityRole="link" accessibilityLabel={unseen ? `Notifications, ${unseen} new` : 'Notifications'} onPress={() => router.push('/notifications')} hitSlop={10} dim style={styles.headerButton}>
        <Ionicons name={unseen ? 'notifications' : 'notifications-outline'} size={27} color={colors.text}/>
@@ -315,9 +325,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  * page opening anywhere redraws this, not the whole tab (see useShownAt). Drawn only on the live
  * page (`live`), never a picture of it; asked for either way, as when Profile asked.
  */
-function InboxTip({ eligible, live, style }: { eligible: boolean; live: boolean; style: StyleProp<ViewStyle> }) {
+function InboxTip({ eligible, live, style, slim = false }: { eligible: boolean; live: boolean; style: StyleProp<ViewStyle>; slim?: boolean }) {
  const inboxTip = useTip('messages', useShownAt('/profile') && eligible);
- return live ? <TipBubble tip="messages" shown={inboxTip.shown} onClose={inboxTip.close} pointer="up" pointerRight={INBOX_POINTER} inline on="page" style={style} /> : null;
+ return live ? <TipBubble tip="messages" shown={inboxTip.shown} onClose={inboxTip.close} pointer="up" pointerRight={slim ? INBOX_POINTER_SLIM : INBOX_POINTER} inline on="page" style={style} /> : null;
 }
 /**
  * ☰ at the top of your profile: a small menu under it with Groups (and how
@@ -334,7 +344,9 @@ function InboxTip({ eligible, live, style }: { eligible: boolean; live: boolean;
  * spring from the button's corner, settling with the faintest overshoot, and
  * a quicker shrink back into it on close (MenuCard).
  */
-function ProfileMenu({ groupsAsking, groupCount, invites }: { groupsAsking: number; groupCount: number; invites: number }) {
+function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { groupsAsking: number; groupCount: number; invites: number;
+  /** A round glass button of the slim top (topBarLook 'slim'). */
+  round?: boolean }) {
   // Invites to groups waiting for your answer (migration 181) light the same dot.
   const invitesWords = invites ? `${invites} ${invites === 1 ? 'invite' : 'invites'}` : '';
   const { theme } = useTheme();
@@ -374,10 +386,12 @@ function ProfileMenu({ groupsAsking, groupCount, invites }: { groupsAsking: numb
   const place = at ?? last.current;
   return <>
     <View ref={anchor} collapsable={false} onLayout={() => measure()}>
-      <Tappable accessibilityRole="button" accessibilityLabel={`Menu: groups, theme and settings${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open} hitSlop={10} dim style={styles.headerButton}>
+      {round ? <TopRoundIcon role="button" icon="menu-outline" label={`Menu: groups, theme and settings${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open}>
+        {groupsAsking || invites || themeNew ? <View style={styles.menuDotRound} /> : null}
+      </TopRoundIcon> : <Tappable accessibilityRole="button" accessibilityLabel={`Menu: groups, theme and settings${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open} hitSlop={10} dim style={styles.headerButton}>
         <Ionicons name="menu-outline" size={30} color={colors.text}/>
         {groupsAsking || invites || themeNew ? <View style={styles.menuDot} /> : null}
-      </Tappable>
+      </Tappable>}
     </View>
     <Modal visible={up} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>
       {/* The backdrop beside the menu, not around it: a button may not hold buttons in a browser. */}
@@ -521,7 +535,7 @@ const styleDefinitions = StyleSheet.create({
  menuText:{...typography.body,color:colors.text,flex:1},
  menuTag:{paddingHorizontal:7,paddingVertical:3,borderRadius:6,backgroundColor:colors.brandDim},
  menuTagText:{...typography.caption,letterSpacing:0.2,color:colors.brand},
- menuDot:{position:'absolute',top:5,right:3,width:9,height:9,borderRadius:5,backgroundColor:colors.brand,borderWidth:1.5,borderColor:colors.bg},rowDot:{width:8,height:8,borderRadius:4,backgroundColor:colors.brand},
+ menuDot:{position:'absolute',top:5,right:3,width:9,height:9,borderRadius:5,backgroundColor:colors.brand,borderWidth:1.5,borderColor:colors.bg},menuDotRound:{position:'absolute',top:9,right:9,width:9,height:9,borderRadius:5,backgroundColor:colors.brand,borderWidth:1.5,borderColor:colors.bg},rowDot:{width:8,height:8,borderRadius:4,backgroundColor:colors.brand},
  // The banner's shape while the account loads.
  bannerBlank:{padding:16,borderRadius: corner(16),gap:10,overflow:'hidden'},
  bannerBlankHero:{paddingVertical:2},

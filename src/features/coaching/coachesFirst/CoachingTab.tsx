@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { InboxButton, NotificationButton } from '@/components/InboxButton';
+import { TopRoundIcon, useSlimTopOn } from '@/features/topBar/TopBar';
+import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
 import { SwipePressable } from '@/components/SwipePressable';
 import { Screen } from '@/components/ui';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
@@ -63,14 +65,23 @@ export function CoachingTab() {
   // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page, in place
   // of the box and of "No coaches yet".
   const join = isGuest && !faces.length;
+  // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
+  const slimTop = useSlimTopOn();
 
   return (
     <Screen
       memoryKey="coaches"
       title="Coaching"
       wash
+      slimTop={TOP_BAR_SLIM}
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
-      right={isGuest ? <GuestSignIn /> : (
+      right={isGuest ? <GuestSignIn /> : slimTop ? (
+        <>
+          <NotificationButton round />
+          <InboxButton variant="round" coaching />
+          <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />
+        </>
+      ) : (
         // Bell, chats, search: the same three, sizes and spacing as Community's header.
         <View style={styles.header}>
           <NotificationButton size={25} />

@@ -15,6 +15,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, Screen } from '@/components/ui';
 import { LiveDot } from '@/components/LiveDot';
 import { InboxButton, NotificationButton } from '@/components/InboxButton';
+import { TopRoundIcon, useSlimTopOn } from '@/features/topBar/TopBar';
+import { TOP_BAR_SLIM } from '@/features/topBar/topBarLook';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { money, relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -42,6 +44,8 @@ function Coaching() {
   const { coaches, users, coachingRequests, coachQuestions, currentUserId, currentUser, actions, isGuest } = useApp();
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
+  // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
+  const slimTop = useSlimTopOn();
   // Where the box sits on screen, so the question page can grow out of it.
   const askPill = useRef<View>(null);
   // The first time a new player opens Coaching, a tip over the box (Oct 5: it
@@ -72,7 +76,11 @@ function Coaching() {
   const shown = coaches.filter((c) => c.listed !== false);
 
   return (
-    <Screen memoryKey="coaches" title="Coaching" wash onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> :
+    <Screen memoryKey="coaches" title="Coaching" wash slimTop={TOP_BAR_SLIM} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
+          <NotificationButton round />
+          <InboxButton variant="round" coaching />
+          <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />
+        </> :
         // Bell, chats, search: the same three, sizes and spacing as Community's header, so the chats
         // button sits in exactly the same spot on every tab (Oct 5, owner). Search opens on people (coaches).
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
