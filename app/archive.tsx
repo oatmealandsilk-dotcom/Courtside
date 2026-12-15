@@ -24,6 +24,7 @@ import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography, lift } from '@/theme';
 import { corner } from '@/theme/look';
+import { spokenKind } from '@/features/posts/postWord';
 
 type Tab = 'stories' | 'posts';
 /** Left to right. Instants first: they land here on their own, so that is where most things are. */
@@ -136,7 +137,7 @@ export default function Archive() {
                   {post.thumbnailUrl || post.imageUrl ? <CarouselMark post={post} size={11} inset={4} /> : null}
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={styles.postKind}>{KIND[post.kind] ?? 'Post'} · {day(post.createdAt)}</Text>
+                  <Text style={styles.postKind}>{(post.kind === 'note' && spokenKind(post) === 'photo' ? 'Photo' : KIND[post.kind]) ?? 'Post'} · {day(post.createdAt)}</Text>
                   <Text numberOfLines={2} style={styles.postText}>{post.body}</Text>
                 </View>
               </Pressable>

@@ -14,6 +14,9 @@ import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/
 import { corner } from '@/theme/look';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 
+/** Each player's record as last answered, by your account and theirs, for this run of the app. */
+const seen = new Map<string, HeadToHead | null>();
+
 /**
  * Your record against this player, on their profile (Oct 4, owner;
  * head_to_head, migration 91): "You lead 3–2", the last result with its
@@ -25,12 +28,17 @@ import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, sessionTags, sessions, currentUserId } = useApp();
-  const [record, setRecord] = useState<HeadToHead | null>(null);
+  // The record last seen for them is drawn at once, so the profile arrives whole on every visit after the first, and
+  // it is asked for again quietly (sweep Dec 15, round 4: it was asked anew on each visit, and grew in and shoved the
+  // Tennis profile and the posts down every time).
+  const key = `${currentUserId ?? ''}:${userId}`;
+  const [record, setRecord] = useState<HeadToHead | null>(() => seen.get(key) ?? null);
   useEffect(() => {
     let on = true;
-    void actions.headToHead(userId).then((h) => { if (on) setRecord(h); }).catch(() => undefined);
+    setRecord(seen.get(key) ?? null);
+    void actions.headToHead(userId).then((h) => { seen.set(key, h); if (on) setRecord(h); }).catch(() => undefined);
     return () => { on = false; };
-  }, [userId, currentUserId, sessionTags, sessions, actions]);
+  }, [key, userId, currentUserId, sessionTags, sessions, actions]);
 
   const first = name.trim().split(/\s+/)[0] || name;
   const line = recordLine(record, first);

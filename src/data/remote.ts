@@ -41,6 +41,7 @@ import { asKind, asReason } from '@/features/moderation/reasons';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { STREAK_FLAME_FROM } from '@/features/practice/streakFlame';
 import { savedCampaign } from '@/features/guest/campaignLabel';
+import { shareTargetParams } from '@/features/invite/referral';
 
 /** What a new player did first, after setup. */
 /** What the live handle check says about a handle. */
@@ -1905,7 +1906,10 @@ async function markHeld(me: ID, messages: Message[]): Promise<Message[]> {
  */
 function confirmLinkHome(base: string): string {
   const label = savedCampaign();
-  return `${window.location.origin}${base}/${label ? `?src=${encodeURIComponent(label)}` : ''}`;
+  // The shared thing they signed up for (an open hit's "I'm in", a post they liked) rides along the same way, so
+  // that browser opens on it after setup, and joins the hit (referral.ts, readShareTargetFromAddress).
+  const q = new URLSearchParams([...(label ? [['src', label] as [string, string]] : []), ...shareTargetParams()]).toString();
+  return `${window.location.origin}${base}/${q ? `?${q}` : ''}`;
 }
 
 /**
@@ -6257,6 +6261,8 @@ export interface GuestPage {
    * whole list. Null: none a guest may see. Undefined: not part of this page.
    */
   pinned?: { question: Question; pinnedAt: string } | null;
+  /** The home page's posts could not be had (the threads may have come): not the same as none. */
+  postsFailed?: boolean;
 }
 
 interface GuestPersonRow { id: string; name: string; handle: string; avatar_url?: string | null; skill_system?: string | null; rating?: number | null }

@@ -1284,6 +1284,8 @@ export async function fetchGuestHome(): Promise<GuestData | null> {
       users: pages.flatMap((x) => x.users).filter((u) => (seen.has(u.id) ? false : (seen.add(u.id), true))),
       posts: feed?.posts ?? [], comments: feed?.comments ?? [], questions: threads?.questions ?? [], answers: [], coaches: coaching?.coaches ?? [],
       more: feed?.more ?? false, moreThreads: threads?.moreThreads ?? false,
+      // Its posts never came (the threads did): the Feed says so, with Try again, not 'No posts yet'.
+      ...(feed ? {} : { postsFailed: true }),
       // The Question of the week (169), when its author passes the guest rule; left as it was when the threads could not be had.
       ...(threads ? { pinned: threads.pinned ?? null } : {}),
     };

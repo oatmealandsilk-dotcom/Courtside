@@ -423,7 +423,7 @@ export default function Health() {
             {stat('RHR', latest.restingHeartRate ? `${latest.restingHeartRate}` : null)}
           </View>
           <View style={styles.stats}>
-            {stat('Calories', latest.calories ? `${latest.calories}` : null)}
+            {stat('Calories', latest.calories ? latest.calories.toLocaleString() : null)}
             {stat('Protein', latest.proteinGrams ? `${latest.proteinGrams}g` : null)}
             {stat('Steps', latest.steps ? (latest.steps >= 10000 ? `${+(latest.steps / 1000).toFixed(1)}k` : latest.steps.toLocaleString()) : null)}
             {stat('Days', `${healthHistory.length}`)}

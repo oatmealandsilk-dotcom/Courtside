@@ -19,6 +19,7 @@ import { TipComposer } from '@/components/TipComposer';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
+import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { usePaidBooking } from '@/features/coaching/bookings';
@@ -284,6 +285,22 @@ function Train() {
   const [lines, setLines] = useState<Line[]>([]);
   // Round 2 #16 (features/inspo/aitoday.ts, off until the owner's yes): the Ask page opens on today's session.
   const aiToday = useAiTodayLook();
+  // This week opened on one day (a Today row, the morning reminder): once it has slid in and settled, the page scrolls
+  // so the day strip sits just under the header with that day's session open under it, not below the fold.
+  const pageScroll = useRef<ScrollView | null>(null);
+  const weekStrip = useRef<View>(null);
+  const [dayJump, setDayJump] = useState(params.day !== undefined && /^[0-6]$/.test(params.day) ? 1 : 0);
+  useEffect(() => {
+    if (!dayJump) return undefined;
+    const settle = setTimeout(() => {
+      const scroller = pageScroll.current as (ScrollView & { getInnerViewRef?: () => unknown }) | null;
+      const inner = scroller?.getInnerViewRef?.();
+      const strip = weekStrip.current;
+      if (!scroller || !inner || !strip) return;
+      strip.measureLayout(inner as never, (_x, y) => scroller.scrollTo({ y: Math.max(0, y - spacing.md), animated: true }), () => undefined);
+    }, DAY_JUMP_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [dayJump]);
 
   // WHOOP's numbers stay out of everything the coach is told or writes from (WHOOP's terms bar AI use):
   // the summary, and the stand-in week that goes into each question when the coach's own week is not in.
@@ -299,14 +316,31 @@ function Train() {
   // The week the coach wrote: asked for once per profile, kept by the server for the week.
   // Asked again only when planKey changes, not every time a wearable number moves; the
   // request still carries today's numbers for when a week does get written.
-  const [written, setWritten] = useState<TrainingPlan | null | undefined>(live ? undefined : null);
+  // The last week it wrote is kept on this phone (weekCache): the page opens on it at once, and the server is still
+  // asked in the background, the week replaced only when it changed. "Writing your week" only when none is kept.
+  const meId = currentUser?.id ?? '';
+  const [written, setWritten] = useState<TrainingPlan | null | undefined>(() => (live ? keptWeekNow(meId, planHash) : null));
   const asked = useRef('');
   useEffect(() => {
     if (!live || !about || !planHash) return;
     if (asked.current === planHash) return;
     asked.current = planHash;
-    setWritten(undefined);
-    void fetchAiPlan(about, planHash).then(setWritten).catch(() => setWritten(null));
+    let on = true;
+    const kept = keptWeekNow(meId, planHash);
+    setWritten(kept);
+    // The phone's storage answers later than the browser's: its copy, if one is kept, while the server is asked.
+    if (!kept) void keptWeek(meId, planHash).then((later) => { if (on && later) setWritten((now) => now ?? later); });
+    void fetchAiPlan(about, planHash).catch(() => null).then((fresh) => {
+      if (!on) return;
+      if (fresh) {
+        keepWeek(meId, planHash, fresh);
+        setWritten((now) => (now && JSON.stringify(now.days) === JSON.stringify(fresh.days) && now.headline === fresh.headline && now.summary === fresh.summary ? now : fresh));
+      } else {
+        // Not reached: the kept week stays; with none, the simpler plan (This week says so).
+        setWritten((now) => now ?? null);
+      }
+    });
+    return () => { on = false; asked.current = ''; };
   }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
 
@@ -367,13 +401,14 @@ function Train() {
 
   const totalMinutes = plan.days.flatMap((d) => d.blocks).reduce((sum, b) => sum + b.minutes, 0);
   // Opens on today: only with the week in, and a today in it. The one Try line then follows today's session.
-  const today = aiToday && written !== undefined ? todayRows(plan) : null;
+  // (Never from the simpler plan shown when the coach could not be reached: the card is your week's, as below says.)
+  const today = aiToday && written ? todayRows(plan) : null;
   const onToday = !!today;
   const trySuggestion = today?.tryText ?? 'What should I work on today?';
   const onCourtDays = plan.days.filter((d) => !d.restDay).length;
 
   return (
-    <Screen title="AI coach" compactTitle onBack={() => goBack()}>
+    <Screen title="AI coach" compactTitle onBack={() => goBack()} scrollRef={pageScroll}>
       <SegmentedControl slide calm segments={[{ value: 'ask', label: 'Ask' }, { value: 'plan', label: 'This week' }]} value={section} onChange={setSection} />
 
       {/* Ask and This week side by side, slid between (Oct 20 sweep, as Profile's sections do). */}
@@ -385,7 +420,7 @@ function Train() {
               {LESS_AI_ROUND2 ? null : <Text style={styles.lead}>Ask about your next session, a shot, or recovery. It answers from your profile and this week’s plan, and remembers what you talk about.</Text>}
               {/* Today and tomorrow from your week once it is in (never the stand-in shown while the coach writes it). */}
               {onToday ? (
-                <AiToday plan={plan} tournaments={currentUser.profile.tournaments} onOpenDay={(d) => { setOpenDay(d); setSection('plan'); }} />
+                <AiToday plan={plan} tournaments={currentUser.profile.tournaments} onOpenDay={(d) => { setOpenDay(d); setSection('plan'); setDayJump((n) => n + 1); }} />
               ) : null}
               {LESS_AI_ROUND2 ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
@@ -502,7 +537,7 @@ function Train() {
             </View>
           ) : null}
 
-          <View style={styles.section}>
+          <View ref={weekStrip} style={styles.section}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} nativeID="week-strip" contentContainerStyle={styles.week} style={{ marginHorizontal: -spacing.lg }}>
               {plan.days.map((day) => {
                 const open = openDay === day.dayIndex;
@@ -583,6 +618,8 @@ function wordFit(title: string, scale: number) {
 }
 
 /** A new chat line, the thinking bubble or an opened day fades in rather than popping. */
+/** How long This week takes to slide in and take its height before it is scrolled to a day opened from elsewhere. */
+const DAY_JUMP_SETTLE_MS = 420;
 const ARRIVE = FadeIn.duration(220).easing(Easing.bezier(0.33, 1, 0.68, 1));
 
 /** One figure in the week's summary: no box, just the number and what it is. */

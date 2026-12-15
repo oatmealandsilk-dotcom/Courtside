@@ -25,7 +25,7 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
-import type { Conversation, Message, User } from '@/data/types';
+import type { Conversation, Message, Post, User } from '@/data/types';
 import { colors, spacing, typography, font } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { learned } from '@/features/tips/tips';
@@ -60,6 +60,8 @@ interface Thread {
   unread: boolean;
   name: string;
   people: User[];
+  /** The last message's shared post, when it is one and loaded here: the line names it for what it is ("Sent a session"). */
+  sharedPost?: Post;
 }
 
 /**
@@ -94,7 +96,7 @@ const BODY = <InboxBody />;
  */
 function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
+  const { conversations, messages, users, posts, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
   const [search, setSearch] = useState('');
   // Unread chats stand out, the rest goes quiet (UNREAD_LOOK; off = exactly today).
   const quiet = useUnreadLook();
@@ -148,6 +150,7 @@ function InboxBody() {
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
+  const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
   const all = useMemo<Thread[]>(() => conversations
     // A chat you deleted from your inbox stays away until someone writes in it again.
     .filter((c) => !c.hiddenAt || Date.parse(c.updatedAt) > Date.parse(c.hiddenAt))
@@ -173,6 +176,7 @@ function InboxBody() {
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
         name: group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
         people: othersIn(conversation, users, currentUserId),
+        sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,
       };
     })
     // A group stays even when everyone else has gone (or is not loaded yet);
@@ -180,7 +184,7 @@ function InboxBody() {
     // One with nothing in it yet is not listed (Instagram's way): a chat opened
     // and left without a word is only a chat once someone writes in it.
     .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0)),
-  [conversations, byId, usersById, users, currentUserId, blockedIds]);
+  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById]);
 
   const threads = useMemo(() => {
     const words = search.trim().toLowerCase();
@@ -450,7 +454,7 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
   const link = last?.kind === 'text' ? isOnlyLink(last.body) : null;
   // Read so the line changes from "Sent a link" to the page's title as soon as it is known.
   useLinkPreview(link ? link.url : null);
-  const said = messageSummary(last);
+  const said = messageSummary(last, thread.sharedPost);
   const pinned = !!conversation.pinnedAt;
   // A muted chat's news is still news, but quiet: no bold, no brand colour.
   const loud = unread && !muted;

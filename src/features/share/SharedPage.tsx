@@ -25,6 +25,7 @@ import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/co
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { newPostLookOn } from '@/features/posts/newPostLook';
 import { duration } from '@/lib/format';
+import { useHoldWebLoader } from '@/lib/webLoader';
 
 /** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
 const PLAIN = noBoxes(13);
@@ -79,6 +80,8 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
     : `/court/${id}?name=${encodeURIComponent(courtName)}&lat=${encodeURIComponent(String(params.lat ?? ''))}&lng=${encodeURIComponent(String(params.lng ?? ''))}`;
 
   const waiting = preview === undefined || !refDone;
+  // The website's loader stays up until this is in (webLoader.web.ts).
+  useHoldWebLoader(waiting);
   const open = !!preview?.open;
   const author = preview?.author;
   const city = cityOf(author?.location);

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { RecapHighlights } from '@/components/recap/RecapCard';
+import { RecapHighlights, spokenWeekDays } from '@/components/recap/RecapCard';
 import type { ID, PracticeSession } from '@/data/types';
 import { spokenDuration } from '@/features/activity/format';
 import { plainCompareLine, recentWeeks, type WeekRecap } from '@/features/recap/recap';
@@ -62,7 +62,7 @@ export function WeekPlain({ recap, me, sessions }: { recap: WeekRecap; me: ID; s
         ))}
       </View>
 
-      <View style={styles.days} accessible accessibilityLabel={`Each day: ${recap.days.map((m, i) => `${DAY_LETTERS[i]} ${m} minutes`).join(', ')}`}>
+      <View style={styles.days} accessible accessibilityLabel={spokenWeekDays(recap.days)}>
         {recap.days.map((m, i) => (
           <View key={i} style={styles.dayCol}>
             <View style={[styles.dayBar, m ? { height: `${Math.max(14, Math.round((m / mostDay) * 100))}%` } : styles.barNone]} />
@@ -97,7 +97,13 @@ export function WeekPlain({ recap, me, sessions }: { recap: WeekRecap; me: ID; s
           <View style={styles.weekNames} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {weeks.map((w, i) => (
               <View key={w.week} style={styles.weekNameCol}>
-                {NAMED.includes(i) ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.weekName, i === weeks.length - 1 && styles.weekNameNow]}>{monday(w.week)}</Text> : null}
+                {/* Its own 64-wide room, centred on the slim column and past its sides, so a browser (which holds one line
+                    to its box) never cuts "Dec 14" to "Dec …"; an iPhone already gave it that width. */}
+                {NAMED.includes(i) ? (
+                  <View style={styles.weekNameRoom}>
+                    <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.weekName, i === weeks.length - 1 && styles.weekNameNow]}>{monday(w.week)}</Text>
+                  </View>
+                ) : null}
               </View>
             ))}
           </View>
@@ -160,6 +166,7 @@ const styleDefinitions = StyleSheet.create({
   tip: { ...font('600'), fontSize: 12, lineHeight: 16, color: colors.brand, fontVariant: ['tabular-nums'] },
   weekNames: { flexDirection: 'row', gap: 8, marginTop: 6 },
   weekNameCol: { flex: 1, alignItems: 'center' },
+  weekNameRoom: { width: 64, alignItems: 'center' },
   weekName: { width: 64, textAlign: 'center', ...typography.small, fontSize: 12, lineHeight: 16, color: colors.textMuted },
   weekNameNow: { ...font('600'), color: colors.text },
   footRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 12 },

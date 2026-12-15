@@ -9,7 +9,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Submit } from '@/components/sheet/SheetForm';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -21,7 +21,8 @@ import { auth as remoteAuth, remote, type HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { Lingering, SigningInAs, SigningInWith } from '@/components/SigningInAs';
 import { useLeave } from '@/components/LeaveCurtain';
-import { peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { handleFromText, peekReferrer, peekShareTarget, shareTargetParams } from '@/features/invite/referral';
+import { savedCampaign } from '@/features/guest/campaignLabel';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
@@ -77,7 +78,7 @@ export default function SignIn() {
   // "Add account" from the accounts page arrives with ?add=1 to skip it.
   // A shared link or an invite arrives with ?mode=create (or ?mode=sign-in):
   // they have already seen what CourtSide is, so the form opens straight away.
-  const { add, mode: asked } = useLocalSearchParams<{ add?: string; mode?: string }>();
+  const { add, mode: asked, open: carried, ref: carriedRef, src: carriedSrc } = useLocalSearchParams<{ add?: string; mode?: string; open?: string; ref?: string; src?: string }>();
   const [mode, setMode] = useState<Mode>(asked === 'create' ? 'sign-up' : 'sign-in');
   // Clear of the status bar at the top and the home bar at the bottom, the same as every page before the app.
   const space = useGateSpace();
@@ -153,7 +154,9 @@ export default function SignIn() {
   const [invitedBy, setInvitedBy] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void peekReferrer().then(async (kept) => {
+    void peekReferrer().then(async (stored) => {
+      // Opened in Safari from Instagram's browser (for Google), the invite is in this page's address, not yet in this browser's storage.
+      const kept = stored ?? (WEB && typeof carriedRef === 'string' ? handleFromText(carriedRef) : null);
       const handle = kept && /^[a-z0-9_]{2,24}$/.test(kept) ? kept : null;
       if (!handle || !live) return;
       setInviteRoom(true);
@@ -430,9 +433,14 @@ export default function SignIn() {
   // from Account center's Add account (which has already logged you out);
   // otherwise to the welcome. An iPhone has no other way back from these.
   const showBack = (started && !chooser) || useAnother || !!add;
+  // The website, opened with ?mode= (a visitor's Sign up or Log in, a join pop-up, an invite): the arrow goes back the
+  // way the browser's would, to the posts they were reading (or the Feed when this page is the first), never to the
+  // app's first-launch welcome, which has no tabs and no way back to them (sweep Dec 15, round 2). The iPhone app
+  // reaches this form from its welcome, so there the arrow still goes to the welcome.
   const goBackHere = () => {
     if (useAnother) backToAccounts();
     else if (add) { setMode('sign-in'); setError(null); setProviderError(null); router.replace('/sign-in'); }
+    else if (WEB && asked) { if (router.canGoBack()) router.back(); else router.replace('/'); }
     else backToWelcome();
   };
   useAndroidBack(() => {
@@ -450,6 +458,30 @@ export default function SignIn() {
   const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Log in';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
+  // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
+  // Safari" (to use Google) still lands on it, and joins the hit, after sign-up (referral.ts). Set on this page's own
+  // route: router.setParams put them on the outermost one, which never reached the address.
+  const navigation = useNavigation();
+  // The friend who invited them (?ref) and the link's campaign label (?src) go along the same way (sweep Dec 15,
+  // round 4): kept only in Instagram's browser, they were lost in Safari, and a Google sign-up there credited nobody.
+  // AppShell reads both back off the address as the page loads (readLanding).
+  useEffect(() => {
+    if (!WEB) return undefined;
+    let live = true;
+    void peekReferrer().catch(() => null).then((ref) => {
+      if (!live) return;
+      const carry = shareTargetParams();
+      const src = savedCampaign();
+      const next: [string, string][] = [
+        ...(carry.length && carried !== carry[0][1] ? carry : []),
+        ...(ref && ref !== carriedRef ? [['ref', ref] as [string, string]] : []),
+        ...(src && src !== carriedSrc ? [['src', src] as [string, string]] : []),
+      ];
+      if (next.length) navigation.setParams(Object.fromEntries(next) as never);
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+  }, []);
   const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' ? (joining ?? 'Free, and it takes a minute.') : 'Tennis clips, people to hit with, and real coaches.';
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).

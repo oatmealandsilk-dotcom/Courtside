@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { MentionSuggestions } from '@/components/MentionSuggestions';
@@ -103,6 +103,15 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   // only that many lines; it lets a tap through to the box, which then shows all of it to write in.
   const atRest = card && !!bodyLines && focus !== 'body' && !!body.trim();
   const restWords = atRest ? body.replace(/\s+/g, ' ').trim() : '';
+  // The box at rest is exactly as tall as the words drawn over it: one line for a one-line caption (no empty lines
+  // under it), up to the card's `bodyLines`, and taller with the iPhone's larger Text Size as the words are. Until
+  // those words have been measured, it is capped at the card's lines at the current text size.
+  const { fontScale } = useWindowDimensions();
+  const [restSize, setRestSize] = useState<{ words: string; height: number } | null>(null);
+  const restHeight = atRest && restSize?.words === restWords ? restSize.height : 0;
+  const restBox = atRest && bodyLines
+    ? restHeight ? { height: restHeight, overflow: 'hidden' as const } : { maxHeight: bodyLines * line * Math.min(Math.max(fontScale, 1), TextScale.BODY), overflow: 'hidden' as const }
+    : null;
   return (
     <View style={[styles.wrap, card && (noTitle ? styles.cardCaptionWrap : styles.cardWrap)]}>
       {noTitle ? null : <View style={styles.titleRow}>
@@ -154,10 +163,10 @@ export const PostWriting = forwardRef<PostWritingHandle, {
         onContentSizeChange={WEB ? (e) => setWebHeight(Math.max(line, Math.ceil(e.nativeEvent.contentSize.height))) : undefined}
         onFocus={() => { setFocus('body'); shown(bodyBox.current); }}
         onBlur={() => setFocus((f) => (f === 'body' ? null : f))}
-        style={[styles.body, card && styles.cardBody, WEB && styles.webText, WEB && { height: webHeight }, atRest && bodyLines ? { height: bodyLines * line, overflow: 'hidden' } : null]}
+        style={[styles.body, card && styles.cardBody, WEB && styles.webText, WEB && { height: webHeight }, restBox]}
       />
       {atRest ? (
-        <View pointerEvents="none" style={styles.rest}>
+        <View pointerEvents="none" style={styles.rest} onLayout={(e) => { const height = Math.ceil(e.nativeEvent.layout.height); setRestSize((r) => (r?.words === restWords && r.height === height ? r : { words: restWords, height })); }}>
           <Text numberOfLines={bodyLines} maxFontSizeMultiplier={TextScale.BODY} style={styles.restText}>{restWords}</Text>
         </View>
       ) : null}

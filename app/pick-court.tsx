@@ -18,6 +18,7 @@ import { plain } from '@/features/search/words';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
+import { useDragDismiss } from '@/lib/dragDismiss';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -31,6 +32,8 @@ import { colors, font, radius, spacing, typography } from '@/theme';
  * where to meet; the sheet slides away as it lands.
  */
 export default function PickCourt() {
+  // A finger's drag on the list puts the keyboard away (in a browser, not the list's own jump back to the top as you type).
+  const dragDismiss = useDragDismiss();
   const styles = useThemedStyles(styleDefinitions);
   // `reply`: the message being answered in the chat when the court was picked; the court goes as its answer.
   const { conversation, reply } = useLocalSearchParams<{ conversation?: string; reply?: string }>();
@@ -102,7 +105,7 @@ export default function PickCourt() {
           ) : null}
         </View>
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" {...dragDismiss}>
         {courts === null ? (
           <View style={styles.loading}><CourtSpinner size={28} /></View>
         ) : failed && !list.length ? (

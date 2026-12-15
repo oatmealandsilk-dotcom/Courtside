@@ -434,11 +434,7 @@ function QuestionDetail() {
         ) : null}
 
         <JumpProvider value={jump.ctx}>
-          {shownReplies.map((answer, k) => (
-            <MediaLaterContext.Provider key={answer.id} value={!restBuilt && photoLater[k]}>
-              <ThreadReply answer={answer} thread={thread} askerId={question.authorId} closed={!!removed} />
-            </MediaLaterContext.Provider>
-          ))}
+          <ThreadReplyList shownReplies={shownReplies} thread={thread} askerId={question.authorId} closed={!!removed} restBuilt={restBuilt} photoLater={photoLater} />
         </JumpProvider>
 
         {restBuilt ? (
@@ -485,6 +481,27 @@ function QuestionDetail() {
     </Screen></SwipeSurface>
   );
 }
+
+/**
+ * The thread's replies, drawn again only when they (or how they are drawn) change: a letter typed in the reply box
+ * used to redraw every reply, so typing fell behind in a long thread (sweep Dec 15, round 4: 42 ms a letter at 40
+ * replies). The lists are rebuilt on each draw of the page, so they are compared reply by reply.
+ */
+const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const ThreadReplyList = React.memo(function ThreadReplyList({ shownReplies, thread, askerId, closed, restBuilt, photoLater }: {
+  shownReplies: Answer[]; thread: Answer[]; askerId: string; closed: boolean; restBuilt: boolean; photoLater: boolean[];
+}) {
+  return (
+    <>
+      {shownReplies.map((answer, k) => (
+        <MediaLaterContext.Provider key={answer.id} value={!restBuilt && photoLater[k]}>
+          <ThreadReply answer={answer} thread={thread} askerId={askerId} closed={closed} />
+        </MediaLaterContext.Provider>
+      ))}
+    </>
+  );
+}, (a, b) => a.askerId === b.askerId && a.closed === b.closed && a.restBuilt === b.restBuilt
+  && sameItems(a.shownReplies, b.shownReplies) && sameItems(a.thread, b.thread) && sameItems(a.photoLater, b.photoLater));
 
 const styleDefinitions = StyleSheet.create({
   sheet: {

@@ -64,6 +64,7 @@ import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabR
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { useProfileLook } from '@/features/profile/profileQuiet';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
+import { spokenKind } from '@/features/posts/postWord';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -202,7 +203,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    // Pinned first, then newest.
    const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: 320, backgroundColor: colors.bg }}>
-     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
        {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -506,6 +507,10 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
   const styles = useThemedStyles(styleDefinitions);
   const profileLook = useProfileLook();
   const quiet = profileLook === 'on' || profileLook === 'mid3';
+  // The Light tint and Soft card looks (profileQuiet mid1 / mid2): the blank is drawn as the loaded banner is, a card
+  // with a hairline edge and no wash (on the page's own colour for the Soft card), and Saved's box the same as the
+  // loaded one's, so nothing swaps from the old filled box when the account arrives (sweep Dec 15, round 2).
+  const between = profileLook === 'mid1' || profileLook === 'mid2' ? profileLook : undefined;
   const { theme } = useTheme();
   // The banner's own colours (the session box's: cream here, the court colour on the city courts), so it fades into the real one in place.
   // On Clean the banner is the stats sheet's light box (Oct 25, item 1), and on the other courts but Night the quiet box, so its blank is too.
@@ -542,6 +547,16 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
      <View style={styles.quietLinks}>
        <View style={styles.quietRow}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text></View>
      </View>
+   </> : between ? <>
+   <View style={[styles.bannerBlank, { backgroundColor: between === 'mid2' ? 'transparent' : colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}>
+     <Blank w={120} h={17} />
+     <View style={styles.bannerBlankHero}><Blank w={64} h={36} /></View>
+     <Blank w={140} h={14} />
+     <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} /></View>)}</View>
+   </View>
+   <View style={[styles.links, PROFILE_POLISH && styles.linksPolished, styles.linksBetween, between === 'mid2' && styles.linksSoft]}>
+     <View style={[styles.linkRow, PROFILE_POLISH && styles.linkRowPolished]}>{linkParts(styles, false, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>)}</View>
+   </View>
    </> : <>
    <View style={[styles.bannerBlank, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
      <CardWash look={look} radius={corner(16)} />

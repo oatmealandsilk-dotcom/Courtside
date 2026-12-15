@@ -2,7 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -270,9 +270,11 @@ function detectedWho(preview: string | undefined, sport: string | undefined): st
  * gives ("Run · 32 min · …"), so it is said once. Undefined while it is still
  * waiting, or not held here: the row reads as the alert did.
  */
-function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it'): { who: string; verb: string } | undefined {
+function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only you can see it', posted = false): { who: string; verb: string } | undefined {
   if (!a) return undefined;
   const what = isTennisActivity(a) ? 'Tennis' : 'Activity';
+  // Posted by you since (the tap already opens that post, whereTo's workout()): never "Tap to post it" under "Your post is live".
+  if (a.status === 'logged' && posted) return { who: `${what} posted.`, verb: 'Tap to see it.' };
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
   if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.` };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.' };
@@ -289,6 +291,33 @@ function recapHours(preview: string | undefined | null): string | null {
   if (!m) return null;
   return m[0].includes('h') ? `${m[1]}h` : `${m[1]}m`;
 }
+
+/**
+ * Measures, out of sight and out of a screen reader's reach, whether a row's preview with its time after it ("… · 8h")
+ * still fits in the preview's `lines`: drawn once clamped and once whole, at the preview's own width, style and text
+ * size. When the whole is taller, the time would be cut off with the last words (`onFit(false)`).
+ */
+function FitsWithTime({ words, after, lines, style, onFit }: { words: string; after: string; lines: number; style: StyleProp<TextStyle>; onFit: (fits: boolean) => void }) {
+  const [h, setH] = useState<{ clamped?: number; whole?: number }>({});
+  const latest = useRef(onFit);
+  latest.current = onFit;
+  useEffect(() => {
+    if (h.clamped === undefined || h.whole === undefined) return;
+    latest.current(h.whole <= h.clamped + 1);
+  }, [h.clamped, h.whole]);
+  return (
+    <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={fitStyles.probe}>
+      <Text maxFontSizeMultiplier={TextScale.BODY} style={[style, fitStyles.text]} numberOfLines={lines} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH((was) => (was.clamped === v ? was : { ...was, clamped: v })); }}>{words}{after}</Text>
+      <Text maxFontSizeMultiplier={TextScale.BODY} style={[style, fitStyles.text]} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setH((was) => (was.whole === v ? was : { ...was, whole: v })); }}>{words}{after}</Text>
+    </View>
+  );
+}
+
+const fitStyles = StyleSheet.create({
+  // No room of its own and nothing drawn: it only lays the words out at the preview's width.
+  probe: { position: 'absolute', left: 0, right: 0, top: 0, height: 0, overflow: 'hidden', opacity: 0 },
+  text: { flexShrink: 0 },
+});
 
 /**
  * Under a page opened from here, the list keeps up as background work, as the tabs do (AppStateLater): what that page
@@ -310,7 +339,19 @@ function NotificationsBody() {
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
   const autoHeld = useMemo(() => new Set(posts.filter((p) => p.autoHeld && isOwnAutoPostOf(p, currentUserId, p.session?.activityId)).map((p) => p.session!.activityId!)), [posts, currentUserId]);
-  const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined);
+  // Tracker sessions you have posted yourself (not the server's own post of one that logged itself), by the tracker
+  // session's id and by the session's id: the same test as the tap's (whereTo's workout()).
+  const postedOf = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of posts) {
+      if (p.authorId !== currentUserId || p.autoLogged || !p.session) continue;
+      if (p.session.activityId) ids.add(`a:${p.session.activityId}`);
+      if (p.session.sessionId) ids.add(`s:${p.session.sessionId}`);
+    }
+    return ids;
+  }, [posts, currentUserId]);
+  const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined,
+    !!a && (postedOf.has(`a:${a.id}`) || (!!a.sessionId && postedOf.has(`s:${a.sessionId}`))));
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
@@ -645,6 +686,9 @@ function NotificationsBody() {
   // The first screenful with the page, every row once it has slid in (see useArrived). The headings
   // still look one row back in `groups`: the rows drawn are always its first ones.
   const arrived = useArrived();
+  // Rows whose preview and time no longer fit the preview's lines together (FitsWithTime): their time has its own line.
+  const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
+  const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));
   const shownGroups = arrived ? groups : groups.slice(0, FIRST_ROWS);
   // A take-down's or a kept review's reason and thing, from the row's own words.
   const reasonOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).reason : reviewNotice(group.preview).reason);
@@ -758,7 +802,25 @@ function NotificationsBody() {
             const timeInline = onRow && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
-            const after = timeInline && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            // The time ends the preview only while both still fit its lines (measured, below): a long caption had the
+            // time cut off with its last words, so then it has its own line, as before.
+            const timeCut = timeInline && !!cutTimes[group.key];
+            const after = timeInline && !timeCut && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
+              ? <FitsWithTime words={words} after={` · ${when}`} lines={lines} style={onRow ? styles.previewOn : styles.preview} onFit={(fits) => noteTimeFit(group.key, fits)} />
+              : null);
+            // The answers drawn in the row (Accept or Decline a tag or a follow request, Join or Not now a group) are
+            // buttons inside its link, which VoiceOver on iPhone never reaches: the row offers them as its own actions.
+            const answers: { name: string; label: string; run: () => void }[] = tagAsk && tag ? [
+              { name: 'accept', label: `Accept ${nameOf(first)}’s tag`, run: () => { if (!answering) void answerTag(tag.id, true); } },
+              { name: 'decline', label: `Decline ${nameOf(first)}’s tag`, run: () => { if (!answering) void answerTag(tag.id, false); } },
+            ] : groupInvite ? [
+              { name: 'join', label: `Join ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, true); } },
+              { name: 'notNow', label: `Not now, ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, false); } },
+            ] : followAsk ? [
+              { name: 'accept', label: `Accept ${nameOf(first)}`, run: () => takeAway(() => actions.acceptFollowRequest(first)) },
+              { name: 'decline', label: `Decline ${nameOf(first)}`, run: () => takeAway(() => actions.declineFollowRequest(first)) },
+            ] : [];
 
             // The heading is its own piece, keyed by its words: when the row under it goes, the next row
             // takes it over without it fading out and jumping back in.
@@ -774,6 +836,8 @@ function NotificationsBody() {
                 accessibilityLabel={`${who} ${verb}`}
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
                 accessibilityHint={LESS_AI && group.kind === 'activity' && !verb ? 'Log it' : undefined}
+                accessibilityActions={answers.length ? answers.map(({ name, label }) => ({ name, label })) : undefined}
+                onAccessibilityAction={answers.length ? (e) => answers.find((a) => a.name === e.nativeEvent.actionName)?.run() : undefined}
                 onPress={() => open(group)}
                 style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], pressed && styles.rowPressed]}
               >
@@ -824,14 +888,20 @@ function NotificationsBody() {
                   {group.kind === 'session-tag' ? (
                     // Where the tag stands first (the one thing that changes), then what it was from your side: "Declined · You won · Sep 30 · 1h 15m".
                     tag ? (
+                      <>
                       <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
                         {/* With the time after it, the session's length goes: "You won · Dec 12 · 2h", as the picture has it. */}
-                        {after ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
+                        {timeInline ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
                       </Text>
+                      {probe([tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · '), onRow ? 2 : 1)}
+                      </>
                     ) : null
                   ) : group.found ? (
                     // What they were, newest first, and where from: "Run, Tennis, Walk and 2 more · from your Apple Watch".
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{after ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
+                    <>
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{timeInline ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
+                    {probe(foundLine(group.found.activityIds, group.found.previews, detectedActivities), 2)}
+                    </>
                   ) : group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored) ? (
                     // The reason (the whole sentence is already the row's words), then the way to the rule
                     // it broke: "Something else" opens the rules at the top, where a plain removal is explained.
@@ -847,12 +917,15 @@ function NotificationsBody() {
                   ) : group.kind === 'review' ? (
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
                   ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : plainPreview ? (
+                    <>
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
                       {/* The words their own piece, the time after them, so the row's words are found as they are. */}
-                      {after ? <><Text>{preview}</Text>{after}</> : preview}
+                      {timeInline ? <><Text>{preview}</Text>{after}</> : preview}
                     </Text>
+                    {probe(preview ?? '', onRow ? 2 : 1)}
+                    </>
                   ) : null}
-                  {timeInline ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
+                  {timeInline && !timeCut ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
                   {tag?.status === 'pending' && !tag.dropped && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable
@@ -977,16 +1050,18 @@ function NotificationsBody() {
 
 /** (Answers on the row) A hard court from above, edge to edge in a row's picture slot: where the hit is. */
 function CourtTile() {
+  // The court-drawing colours, which mean grass, a hard court and white lines on every court theme (as the map's and
+  // the court cards' do); the theme's own court and hard are its accents (London's purple, New York's blue on blue).
   return (
     <Svg width={44} height={44} viewBox="0 0 44 44">
-      <Rect x={0} y={0} width={44} height={44} fill={colors.court} />
-      <Rect x={4} y={9} width={36} height={26} fill={colors.hard} stroke={colors.brandInk} strokeWidth={1} />
-      <Line x1={4} y1={13} x2={40} y2={13} stroke={colors.brandInk} strokeWidth={0.75} />
-      <Line x1={4} y1={31} x2={40} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
-      <Line x1={12} y1={13} x2={12} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
-      <Line x1={32} y1={13} x2={32} y2={31} stroke={colors.brandInk} strokeWidth={0.75} />
-      <Line x1={12} y1={22} x2={32} y2={22} stroke={colors.brandInk} strokeWidth={0.75} />
-      <Line x1={22} y1={8} x2={22} y2={36} stroke={colors.brandInk} strokeWidth={1.5} />
+      <Rect x={0} y={0} width={44} height={44} fill={colors.surfaceGrass} />
+      <Rect x={4} y={9} width={36} height={26} fill={colors.surfaceHard} stroke={colors.onMedia} strokeWidth={1} />
+      <Line x1={4} y1={13} x2={40} y2={13} stroke={colors.onMedia} strokeWidth={0.75} />
+      <Line x1={4} y1={31} x2={40} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
+      <Line x1={12} y1={13} x2={12} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
+      <Line x1={32} y1={13} x2={32} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
+      <Line x1={12} y1={22} x2={32} y2={22} stroke={colors.onMedia} strokeWidth={0.75} />
+      <Line x1={22} y1={8} x2={22} y2={36} stroke={colors.onMedia} strokeWidth={1.5} />
     </Svg>
   );
 }

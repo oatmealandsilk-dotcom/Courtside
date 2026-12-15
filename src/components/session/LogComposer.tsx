@@ -256,8 +256,9 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
           {streak.now >= 2 ? (
             <View style={styles.streakWords}>
               <Text style={styles.streakText}>Day </Text>
-              {/* Rolls up from the streak before this session, once saved. */}
-              <CountUp value={streak.now} from={grew ? streak.before : streak.now} play={!!ticked && grew} duration={650} style={styles.streakText} maxFontSizeMultiplier={1.3} />
+              {/* The streak with this session is on show before saving, so once saved it only takes the bump:
+                  rolling up from the streak before would first drop it a day (10, 9, 10). */}
+              <CountUp value={streak.now} from={streak.now} play={false} duration={650} style={styles.streakText} maxFontSizeMultiplier={1.3} />
               <Text style={styles.streakText}> streak</Text>
               {grew && !ticked ? <Text style={styles.streakMore}> with this session</Text> : null}
             </View>
