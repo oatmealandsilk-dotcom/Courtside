@@ -18,6 +18,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { publicRoute } from '@/features/share/publicRoute';
 import { HitSeats, HitSeatsMenu } from '@/features/inspo/HitSeats';
+import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { useSeatLook } from '@/features/inspo/seat';
 
 /** How long a hit that is not here is waited for before the page says it is over. */
@@ -65,6 +66,10 @@ function HitRequestPage() {
   const chat = chatId && conversations.some((c) => c.id === chatId) ? chatId : undefined;
   const byName = calledOff ? (calledOff.by === currentUserId ? 'You' : users.find((u) => u.id === calledOff.by)?.name.split(' ')[0] ?? 'The poster') : '';
   return (
+    <View style={pageRoot.root}>
+    {/* First, so everything else covers it, and outside the page's scroll, so it is always in the visible screen (a web
+        view scrolled out of sight may never draw): where the seat look's small court map is drawn (a browser needs none). */}
+    {seatLook ? <CourtMapSnapshots /> : null}
     <Screen title="Hit" compactTitle onBack={() => goBack('/discuss')} right={seatLook && hit ? <HitSeatsMenu hit={hit} /> : undefined}>
       {calledOff ? (
         <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title={`${byName} called off this hit`} body={calledOff.words} action={chat ? { label: 'Open the chat', onPress: () => router.push(`/messages/${chat}`) } : undefined} />
@@ -77,6 +82,7 @@ function HitRequestPage() {
         </View>
       ) : loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." />}
     </Screen>
+    </View>
   );
 }
 
@@ -129,6 +135,8 @@ function WhosIn({ hit }: { hit: HitRequest }) {
     </View>
   );
 }
+
+const pageRoot = StyleSheet.create({ root: { flex: 1 } });
 
 const styleDefinitions = StyleSheet.create({
   title: { ...typography.heading, color: colors.text, marginBottom: spacing.xs },

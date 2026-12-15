@@ -133,8 +133,12 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   }, [lifted, lift]);
 
   const lastHeight = useRef(-1);
-  const onLayout = useCallback((e: { nativeEvent: { layout: { height: number } } }) => {
+  const onLayout = useCallback((e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     if (!measurable.current) return;
+    // A browser's page out of sight (another page open over it, display: none) measures everything at 0 by 0: that
+    // is not the fold emptying, so it keeps its height and its gap, and the page comes back exactly as it was left.
+    // (A fold that is really empty still has its width.)
+    if (Platform.OS === 'web' && e.nativeEvent.layout.width === 0 && e.nativeEvent.layout.height === 0) return;
     lastHeight.current = e.nativeEvent.layout.height;
     height.value = e.nativeEvent.layout.height;
     if (waiting.current) { waiting.current = false; run(1); }

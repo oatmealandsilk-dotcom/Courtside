@@ -666,7 +666,7 @@ export default function CommentsSheet() {
     // Instagram's: "Comments" alone in the middle over a hairline (the count is still said to a screen reader); the × stays, quiet, at the right.
     <View style={styles.headerLook}>
       <Text ref={heading} accessibilityRole="header" accessibilityLabel={count ? `Comments, ${count}` : 'Comments'} maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.headingLook}>Comments</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeLook}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={{ top: spacing.sm / 2, bottom: spacing.sm / 2 }} style={styles.closeLook}>
         <Ionicons name="close" size={20} color={colors.textFaint} />
       </Pressable>
     </View>
@@ -944,7 +944,9 @@ const styleDefinitions = StyleSheet.create({
   // Comments like Instagram (look): a centred title over a hairline, the × quiet at the right.
   headerLook: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 56, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   headingLook: { ...typography.bodyStrong, fontSize: 17, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
-  closeLook: { position: 'absolute', right: spacing.lg - 11, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // In the same band as the title (the header's height less its foot), so the × sits on the title's line; the band is
+  // 36 points, and the tap reaches 4 more above and below, the 44 it had.
+  closeLook: { position: 'absolute', right: spacing.lg - 11, top: 0, bottom: spacing.sm, width: 44, alignItems: 'center', justifyContent: 'center' },
   listLook: { paddingTop: spacing.lg },
   meLook: { marginBottom: 4 },
   // Inside the round box at its right end: the photo as a bare icon, send as a small green circle.

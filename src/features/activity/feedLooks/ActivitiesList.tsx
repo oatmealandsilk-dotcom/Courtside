@@ -893,14 +893,26 @@ function ScoreWho({ post }: { post: Post }) {
   const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
   if (!people) return null;
   const lead = people.list[0];
+  const several = people.list.length > 1;
   const face = users.find((u) => u.id === lead.id);
   const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
   return (
     <View style={styles.scoreWho}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord}>{people.word}</Text>
-      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessibilityRole="link" accessibilityLabel={`${people.word} ${people.list.map(nameOf).join(', ')}`} accessibilityHint="Opens their profile" style={styles.scoreWhoTap}>
+      {/* One person: the whole line is their link. Several: each name opens its own player (a name's own tap wins over
+          the line's, on both iPhone and the website), and the face and the space around still open the first. */}
+      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
         <Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} />
-        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>{people.list.map(nameOf).join(', ')}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
+          {several
+            ? people.list.map((w, i) => (
+                <Text key={w.id}>
+                  {i ? ', ' : ''}
+                  <Text accessibilityRole="link" accessibilityLabel={`${people.word} ${nameOf(w)}`} accessibilityHint="Opens their profile" onPress={() => router.push(`/user/${w.id}`)}>{nameOf(w)}</Text>
+                </Text>
+              ))
+            : nameOf(lead)}
+        </Text>
       </Pressable>
     </View>
   );
@@ -1219,6 +1231,12 @@ const noPreviewClip = () => false;
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
  * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
  */
+/** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
+function stepQuiet(node: View | null) {
+  if (Platform.OS !== 'web' || !node) return;
+  (node as unknown as HTMLElement).setAttribute?.('inert', '');
+}
+
 export function GalleryStepPreview({ post, author, width, writing, onEdit }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
@@ -1248,12 +1266,15 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit }: { p
       ) : null}
     </View>
   ) : null;
+  // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
+  // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it
+  // is "Just now" however long the words take, as it will be when it lands in the feed.
   const actions = (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
-  const head = <View pointerEvents="none"><GalleryHead post={post} author={author} handle={ig} /></View>;
+  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" /></View>;
   if (ig) {
     return (
       <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>

@@ -128,6 +128,8 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
           </View>
           {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={1}>{line}</Text> : null}
         </View>
+        {/* Follow back and the x go together: where the name would get too little room (large text), they go under it. */}
+        <View style={styles.end}>
         <FollowPill
           small
           soft
@@ -150,6 +152,7 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
         >
           <Ionicons name="close" size={18} color={colors.textFaint} />
         </Pressable>
+        </View>
       </View>
     </SwipePressable>
   );
@@ -169,8 +172,10 @@ const styleDefinitions = StyleSheet.create({
   why: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   // A player: 68 high, the hairline from the words to the x.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  main: { flex: 1, minWidth: 0, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  words: { flex: 1, minWidth: 0, paddingVertical: spacing.md, gap: 1, marginRight: 2 },
+  main: { flex: 1, minWidth: 0, minHeight: 68, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  // Never squeezed to a letter: below this the buttons move under it instead.
+  words: { flex: 1, minWidth: 110, paddingVertical: spacing.md, gap: 1, marginRight: 2 },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...font('500'), fontSize: 16, lineHeight: 21, color: colors.text, flexShrink: 1 },
   flame: { marginLeft: -1 },

@@ -73,6 +73,8 @@ import { SendToRow, useSendTo } from '@/features/inspo/SendToRow';
 const SHADOW_ROOM = 16;
 /** Space between the designs as they sit side by side. */
 const CARD_GAP = 14;
+/** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
+const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the colour dots, Add score and the buttons. */
 const CHROME_H = 424;
 /** Straight after posting, the quiet line under the title and its gap: the pictures give up that much. */
@@ -245,12 +247,14 @@ export default function ShareSession() {
   const sendTo = useSendTo(story, sendToLook && !postGone);
   const sendToRow = sendTo.available;
   const sendPicked = sendToRow && sendTo.selected.length > 0;
+  // When Send last sent (the share buttons take its place at once).
+  const sentAt = useRef(0);
   // The buttons' own height, kept by Send when it takes their place, so the pictures never jump.
   const [actionsH, setActionsH] = useState(0);
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
   const upload = useUploadState(posted ? postParam : undefined);
 
-  const { height: windowH, fontScale } = useWindowDimensions();
+  const { height: windowH, width: windowW, fontScale } = useWindowDimensions();
   // The score is the session's own, saved in your log and drawn by the designs themselves (Oct 6, owner:
   // "practices can have scores too"): no Score box here. A tennis session of yours with none yet offers
   // a quiet "Add score", which opens its edit with the score ready to type, then comes back here.
@@ -261,7 +265,9 @@ export default function ShareSession() {
   // Narrow enough that the designs either side peek in, the way Strava's share screen shows there is more to swipe (Oct 5, owner).
   const sendToRoom = sendToRow ? (addScore ? SENDTO_WITH_SCORE : SENDTO_ROOM) + Math.ceil(SENDTO_WORDS_H * Math.max(0, Math.min(fontScale || 1, TextScale.CARD) - 1)) : 0;
   const chrome = CHROME_H + (posted ? POSTED_LINE : 0) + sendToRoom;
-  const cardW = Math.floor(Math.max(150, Math.min(290, pageW - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16)));
+  // Until the page has been measured, the window's width stands in (the page is the window's width on a phone), so the
+  // first frame already holds the cards' room and nothing under them moves when they arrive.
+  const cardW = Math.floor(Math.max(150, Math.min(290, (pageW || windowW) - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16)));
   const cardH = Math.round((cardW * 16) / 9);
   const step = cardW + CARD_GAP;
   const sidePad = Math.max(0, (pageW - cardW) / 2 - CARD_GAP / 2);
@@ -585,7 +591,7 @@ export default function ShareSession() {
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { if (sendTo.send()) noteShared(); }}
+                    onPress={() => { if (sendTo.send()) { sentAt.current = Date.now(); noteShared(); } }}
                     full
                   />
                 </View>
@@ -593,7 +599,8 @@ export default function ShareSession() {
               <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h !== actionsH) setActionsH(h); }}>
               <ShareActions
                 busy={busy}
-                onRun={(a) => { void run(a); }}
+                // A double tap on Send: its second tap lands on these buttons, back in Send's place; it is let go.
+                onRun={(a) => { if (Date.now() - sentAt.current < SEND_GUARD_MS) return; void run(a); }}
                 steps={steps}
                 // Send it to someone on CourtSide, as the post's share arrow did before it came here (Oct 15).
                 // Straight after posting, once the post is up: still going up, there is nothing yet for a chat to open.

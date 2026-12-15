@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
-import { CourtMapSnapshots, CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
@@ -28,7 +28,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, pageIsDark, radius, spacing, typography } from '@/theme';
 
 /** The court's small map, square. */
 const THUMB = 64;
@@ -134,8 +134,6 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
   return (
     <View style={styles.page}>
-      {/* Native: where the small map's picture is drawn (a browser needs nothing here). */}
-      <CourtMapSnapshots />
       {/* Who posted it, and when; the paper plane sends it to a chat. */}
       <View style={styles.head}>
         <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
@@ -179,7 +177,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       <View style={styles.facts}>
         <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
         <Fact label="Level" value={level} />
-        {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceTint(surface)} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
+        {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceWord(surfaceTint(surface))} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
       </View>
 
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.note}>{hit.note}</Text> : null}
@@ -302,13 +300,27 @@ export function HitSeatsMenu({ hit }: { hit: HitRequest }) {
   );
 }
 
+/**
+ * The surface's colour as words: as it is on a light court; on a dark one (Night, New York), moved 30% toward white,
+ * since the court-drawing colour itself is too dark to read as small words on a dark page.
+ */
+function surfaceWord(tint: string): string {
+  if (!pageIsDark()) return tint;
+  const hex = tint.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return tint;
+  return `#${[0, 2, 4].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16); return Math.round(c + (255 - c) * 0.3).toString(16).padStart(2, '0'); }).join('')}`;
+}
+
+/** A browser does not shrink a fact to fit (adjustsFontSizeToFit): one too long for its column there goes onto a second line. */
+const FACT_LINES = Platform.OS === 'web' ? 2 : 1;
+
 /** One column of the facts strip: a small label over its value. */
 function Fact({ label, value, tint, first = false, a11y }: { label: string; value: string; tint?: string; first?: boolean; a11y?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View accessible accessibilityLabel={a11y ?? `${label}: ${value}`} style={[styles.fact, first ? styles.factFirst : styles.factLine]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.factLabel} numberOfLines={1}>{label}</Text>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.factValue, tint ? { color: tint } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.factValue, tint ? { color: tint } : null]} numberOfLines={FACT_LINES} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
     </View>
   );
 }

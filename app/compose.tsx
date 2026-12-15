@@ -6,6 +6,7 @@ import { TextBox } from '@/components/ui/TextBox';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { show as showToast } from '@/lib/toast';
+import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
@@ -709,6 +710,26 @@ function Compose() {
   // Step 2's post preview: the page's full width.
   const [stepW, setStepW] = useState(0);
   const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
+  // While a step slides in over the whole phone screen, the step it leaves keeps its ground under it (black from step 1,
+  // the page from step 2), so the page behind the post (Community, the Feed) never shows between the two. Only for
+  // the slide's length; a computer's centred sheet keeps the page and its dim around it as before.
+  const [stepGround, setStepGround] = useState<null | 'black' | 'page'>(null);
+  const stageWas = useRef(stage);
+  useLayoutEffect(() => {
+    const was = stageWas.current;
+    stageWas.current = stage;
+    const sliding = steps && windowW <= SHEET_MAX && !!slideNext.current && ((was === 'edit' && stage === 'form') || (was === 'form' && stage === 'edit'));
+    if (!sliding) { setStepGround(null); return undefined; }
+    setStepGround(was === 'edit' ? 'black' : 'page');
+    const done = setTimeout(() => setStepGround(null), 360);
+    return () => clearTimeout(done);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+  const groundUnder = stepGround ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: stepGround === 'black' ? '#000' : colors.bg }]} /> : null;
+  // Step 1 and the photo editor are black up under the iPhone's clock: its icons turn light while they are up, as on
+  // every other black page (lib/statusBarStyle), and the theme's own come back on step 2.
+  const blackUp = stage === 'edit' && !!media;
+  useEffect(() => (blackUp ? holdLightStatusBar() : undefined), [blackUp]);
   const [writingNow, setWritingNow] = useState(false);
   const [mentioning, setMentioning] = useState<Mentioning>(null);
   const [onlyMe, setOnlyMe] = useState(false);
@@ -1644,6 +1665,8 @@ function Compose() {
         setAlbum(rest);
       };
       return (
+        <View key="edit-stage" style={styles.flex}>
+        {groundUnder}
         <Reanimated.View entering={stepIn()} style={[styles.backdrop, { backgroundColor: '#000' }]}>
           <PhotosStep
             key={stepAt}
@@ -1659,6 +1682,7 @@ function Compose() {
             onAdd={addPhotos}
           />
         </Reanimated.View>
+        </View>
       );
     }
     // The editor on one of several (from the carousel): its own photo as first picked, back and Next both to the carousel.
@@ -1666,6 +1690,8 @@ function Compose() {
     const oneSource = one ? (one.uri && originals.current.get(one.uri)) || one : null;
     const backToRow = () => { slideNext.current = null; setCropAt(null); };
     return (
+      <View key="edit-stage" style={styles.flex}>
+      {groundUnder}
       <Reanimated.View entering={stepIn()} style={[styles.backdrop, { backgroundColor: '#000' }]}>
         <MediaEditor
           key={steps ? (oneSource ?? source).uri : undefined}
@@ -1698,6 +1724,7 @@ function Compose() {
           ) : undefined}
         />
       </Reanimated.View>
+      </View>
     );
   }
 
@@ -1796,6 +1823,7 @@ function Compose() {
     ) : null;
     return (
       <View style={styles.backdrop}>
+        {groundUnder}
         <SheetBackdrop shown={!!handed} leaving={away} />
         <Reanimated.View style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides, riseStyle]}>
           <Reanimated.View style={[styles.riseBody, riseBody]}>
@@ -1818,7 +1846,7 @@ function Compose() {
                 label={ticked ? (ticked === 'log' ? 'Saved' : 'Posted') : keepOnly ? 'Save' : 'Post'}
                 accessibilityLabel={keepOnly ? 'Save privately' : 'Post session'}
                 // Saved: the button says so ("Posted", "Saved") until the page goes, not greyed out.
-                onPress={() => { if (ticked || busy) return; if (keepOnly) void runJustLog(); else submit(); }}
+                onPress={() => { if (ticked || busy) return; if (keepOnly) justLog(); else submit(); }}
                 loading={!!busy && !ticked}
                 disabled={postOff && !ticked}
               />
@@ -2014,7 +2042,8 @@ function Compose() {
               ticked={ticked}
               error={logError}
               onJustLog={() => undefined}
-              onShare={() => { if (keepOnlyStep) void runJustLog(); else submit(); }}
+              // Only me with words or a picture added: asked first, as Save privately always has (they are not kept).
+              onShare={() => { if (keepOnlyStep) justLog(); else submit(); }}
               shareDisabled={keepOnlyStep ? false : !(opened || liveOnly) || !postsChecked || photosComing}
               label={keepOnlyStep ? 'Save' : 'Post'}
               shareA11y={keepOnlyStep ? 'Save privately' : 'Post session'}
@@ -2080,6 +2109,7 @@ function Compose() {
   );
   return (
     <View style={[styles.backdrop, mode === 'hit' && { backgroundColor: colors.bg }]}>
+      {groundUnder}
       {mode === 'hit' ? null : <SheetBackdrop />}
       <Reanimated.View entering={mode === 'post' || mode === 'clip' ? stepIn() : undefined} style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides]}>
         <Screen
