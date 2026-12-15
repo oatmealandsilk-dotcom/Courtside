@@ -12,7 +12,7 @@ import { corner } from '@/theme/look';
  * along than it is (Instagram's trick). Only opacity moves, on the native
  * animation thread, so it costs nothing while the real content is fetched.
  */
-function Breathing({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Breathing({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
