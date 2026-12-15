@@ -1218,8 +1218,10 @@ const noPreviewClip = () => false;
  * StepNumbers), so they are typed in place. Several photos swipe sideways as the card's do, with its dots. A session
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
  * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
+ * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
+ * own frame, where the photo will show; left out, a post with no picture has no frame, as before.
  */
-export function GalleryStepPreview({ post, author, width, writing, onEdit }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void }) {
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1247,6 +1249,8 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit }: { p
         </Pressable>
       ) : null}
     </View>
+  ) : empty ? (
+    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>{empty}</View>
   ) : null;
   const actions = (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
