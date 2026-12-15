@@ -8,7 +8,9 @@ import Animated, { FadeOut } from 'react-native-reanimated';
 import Home from './(tabs)/index';
 import { GlassHoldContext } from '@/components/ui/Glass';
 import { markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
-import { MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
+import { EDGE, MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
+import { PageSwipeBack } from '@/components/PageSwipeBack';
+import { goBack } from '@/lib/goBack';
 import { cropLayer } from '@/lib/crop';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -109,10 +111,17 @@ export default function ClipReel() {
     // Moved in: a dark ground (a clip's), so nothing light ever shows round the picture as it grows or shrinks.
     <View style={[StyleSheet.absoluteFill, { backgroundColor: moved && Platform.OS === 'ios' ? '#000' : colors.bg }]}>
       {moved ? <MoveInEdge /> : null}
-      <GlassHoldContext.Provider value={moved && !steady}>
-        <Home scope={{ ids: ids.current, start: params.start, reel: true }} />
-      </GlassHoldContext.Provider>
-      {bridged && bridge.current ? <Bridge bridge={bridge.current} /> : null}
+      {/* Back by a drag to the right from anywhere on the clip, as Instagram's reels (Dec 14, owner: "Swiping right here
+          should take you out of full screen"); up and down still page the clips. Moved in (Apple's zoom), iOS's own close
+          starts only at the left edge (MoveInEdge, which stays), so the page takes the drag itself, beyond that edge, on
+          every iPhone, and Back then shrinks it into its card; opened as any page, iOS 26 and later go back from anywhere
+          by themselves and older iPhones get the app's own (PageSwipeBack); the website, its own with touch. */}
+      <PageSwipeBack onBack={goBack} own={moved} edge={moved ? EDGE : undefined}>
+        <GlassHoldContext.Provider value={moved && !steady}>
+          <Home scope={{ ids: ids.current, start: params.start, reel: true }} />
+        </GlassHoldContext.Provider>
+        {bridged && bridge.current ? <Bridge bridge={bridge.current} /> : null}
+      </PageSwipeBack>
     </View>
   );
 }
