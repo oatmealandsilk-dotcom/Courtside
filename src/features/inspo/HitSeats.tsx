@@ -1,0 +1,374 @@
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+
+import { Avatar } from '@/components/ui';
+import { CourtMapSnapshots, CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { surfaceTint } from '@/components/place/SurfaceTag';
+import type { HitRequest, User } from '@/data/types';
+import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
+import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
+import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { afterReport } from '@/features/moderation/reportThanks';
+import { sameCourt } from '@/features/places/court';
+import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
+import { areaOf } from '@/features/places/search';
+import { openCourt } from '@/features/players/courtLink';
+import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
+import { isOfficial } from '@/features/players/official';
+import { learned } from '@/features/tips/tips';
+import { levelBadge } from '@/lib/badges';
+import { confirm, confirmReport } from '@/lib/confirm';
+import { agoInWords } from '@/lib/format';
+import { goBack } from '@/lib/goBack';
+import * as haptics from '@/lib/haptics';
+import { show as showToast } from '@/lib/toast';
+import { useApp } from '@/store/AppContext';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { PRESS_SHRINK } from '@/theme/press';
+import { TextScale } from '@/theme/textScale';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+
+/** The court's small map, square. */
+const THUMB = 64;
+/** One seat: a face (or the empty dashed ring) over a name and a line. */
+const SEAT_W = 84;
+const RING = 64;
+
+/**
+ * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
+ * same things to do as HitCard + Who's in, laid out as the findplay board's "Improved" picture. Who posted it and
+ * when, the time big, the court (its map's facts and town, a small map), a Game | Level | Surface strip, the note,
+ * then Players as seats: the poster, everyone in it this account is shown, and each spot still open as an empty
+ * dashed ring, the first one "You?" while you can take it. Then the one thing to do: I'm in (full width, green),
+ * or Chat with Call off / Can't make it.
+ *
+ * People in it this account is not shown (a teen who joined, to someone they do not follow: hiddenJoins) and anyone
+ * blocked either way take a spot but get no seat and no name: counted under the seats, as Who's in counts them.
+ */
+export function HitSeats({ hit }: { hit: HitRequest }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { users, currentUserId, actions, blockedIds, blockedMeIds } = useApp();
+  const [busy, setBusy] = useState(false);
+  const author = users.find((u) => u.id === hit.authorId);
+  const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
+  // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
+  const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
+    .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
+  const mine = hit.authorId === currentUserId;
+  const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
+  const canLeave = inIt && !mine && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+  const total = joinedCount(hit);
+  const left = Math.max(0, hit.spots - total);
+  const full = left === 0;
+  const quiet = full && !mine && !inIt;
+  const canJoin = !mine && !inIt && !full;
+  const unnamed = Math.max(0, total - joined.length);
+  const open = isHitOpen(hit);
+  const theirs = !mine && !!currentUserId;
+  const openPoster = theirs && author ? () => router.push(`/user/${author.id}`) : undefined;
+  const flex = isFlexibleHit(hit);
+  const spot = !flex && hit.place.lat !== undefined && hit.place.lng !== undefined ? { lat: hit.place.lat, lng: hit.place.lng } : null;
+  const canSetCourt = mine && flex && !hit.cancelled && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+
+  // What the map knows about the court (how many, lights, surface) and its town, as the court's own page asks.
+  const [mapCourt, setMapCourt] = useState<Court | null>(null);
+  const [town, setTown] = useState<string | null>(null);
+  const placeId = hit.place.id;
+  const lat = spot?.lat;
+  const lng = spot?.lng;
+  useEffect(() => {
+    if (lat === undefined || lng === undefined) return undefined;
+    let on = true;
+    fetchCourts({ lat, lng }, 2000)
+      .then((list) => { if (on) setMapCourt(list.find((c) => !!placeId && c.id === placeId) ?? list.find((c) => sameCourt(c, { lat, lng })) ?? null); })
+      .catch(() => undefined);
+    areaOf({ lat, lng }).then((t) => { if (on && t) setTown(t.split(',')[0].trim()); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [placeId, lat, lng]);
+  const loaded = useLoadedSurface(placeId);
+  const surface: SurfaceKind | null = (mapCourt ? courtSurfaceOf(mapCourt) : null) ?? surfaceKind(loaded);
+  const courtFacts = flex
+    ? (hit.place.near ? `near ${hit.place.near}` : FLEXIBLE_LINE)
+    : [mapCourt ? (mapCourt.count > 1 ? `${mapCourt.count} courts` : '1 court') : null, mapCourt?.lit ? 'Lights' : null, town].filter(Boolean).join(' · ');
+
+  const scale = author?.profile.skillSystem;
+  const level = levelText(hit, scale === 'NTRP' ? undefined : scale);
+  const line = audienceLine(hit, currentUserId);
+  const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u) : [];
+  const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
+    : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
+
+  const openChat = () => { if (hit.conversationId) router.push(`/messages/${hit.conversationId}`); };
+  const join = async () => {
+    if (busy) return;
+    learned('join-hit');
+    haptics.tap();
+    setBusy(true);
+    const result = await actions.joinHit(hit.id);
+    setBusy(false);
+    if (result.error) { showToast({ title: result.error, icon: 'alert-circle-outline' }); return; }
+    if (result.conversationId) router.push(`/messages/${result.conversationId}`);
+    else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
+  };
+  const cantMakeIt = () => confirm({
+    title: 'Free your spot?',
+    message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
+    confirmLabel: 'Can’t make it',
+    destructive: true,
+    onConfirm: async () => {
+      const ok = await actions.leaveHit(hit.id);
+      showToast(ok
+        ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
+        : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
+    },
+  });
+  const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
+
+  const seats: { user: User; sub: string | null }[] = [
+    ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelBadge(author.profile).label }] : []),
+    ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelBadge(user.profile).label })),
+  ];
+  const seatCount = seats.length + left;
+
+  return (
+    <View style={styles.page}>
+      {/* Native: where the small map's picture is drawn (a browser needs nothing here). */}
+      <CourtMapSnapshots />
+      {/* Who posted it, and when; the paper plane sends it to a chat. */}
+      <View style={styles.head}>
+        <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
+          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
+          <View style={styles.headWords}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, mine && styles.nameMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} numberOfLines={1}>Posted {agoInWords(hit.createdAt).replace(/^Just now$/, 'just now')}</Text>
+          </View>
+        </Pressable>
+        {open ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Send this hit to a chat" hitSlop={8} onPress={() => router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } })} style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
+            <Ionicons name="paper-plane-outline" size={21} color={colors.text} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+
+      {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be. */}
+      <Pressable accessibilityRole={spot ? 'link' : 'text'} accessibilityLabel={spot ? `${hit.place.name}${courtFacts ? `, ${courtFacts}` : ''}. See the court` : undefined} disabled={!spot} onPress={() => { if (spot) openCourt({ id: hit.place.id, name: hit.place.name, lat: spot.lat, lng: spot.lng }); }} style={({ pressed }) => [styles.place, pressed && spot && styles.pressed]}>
+        <View style={styles.placeWords}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={2}>{flex ? FLEXIBLE_COURT : hit.place.name}</Text>
+          {/* A court on the map keeps this line while its facts and town are asked, so nothing under it jumps when they land. */}
+          {courtFacts || spot ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} numberOfLines={2}>{courtFacts || ' '}</Text> : null}
+        </View>
+        {spot ? (
+          <View style={styles.thumb}>
+            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} />
+            <View pointerEvents="none" style={styles.thumbDot} />
+            <View pointerEvents="none" style={styles.thumbEdge} />
+          </View>
+        ) : canSetCourt ? (
+          <Pressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Set court. Pick the court for this hit" onPress={() => router.push({ pathname: '/set-court', params: { id: hit.id } })} style={({ pressed }) => [styles.smallButton, pressed && styles.shrink]}>
+            <Ionicons name="location-outline" size={16} color={colors.text} />
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.smallButtonText}>Set court</Text>
+          </Pressable>
+        ) : null}
+      </Pressable>
+
+      {/* Game | Level | Surface, each a label over its value, hairlines between. No surface known, two columns. */}
+      <View style={styles.facts}>
+        <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
+        <Fact label="Level" value={level} />
+        {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceTint(surface)} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
+      </View>
+
+      {hit.note ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.note}>{hit.note}</Text> : null}
+
+      {line ? (
+        <View style={styles.audience}>
+          <View style={styles.audienceRow}>
+            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : 'time-outline'} size={15} color={colors.brand} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{line}</Text>
+          </View>
+          {invitedText ? (
+            <View style={styles.audienceRow}>
+              {invited.slice(0, 4).map((u, i) => <Avatar key={u.id} name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={[styles.faceSmall, { marginLeft: i ? -6 : 0 }]} />)}
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
+            </View>
+          ) : null}
+          {mine && hit.audience === 'invite_first' && left > 0 ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Open to everyone now" onPress={() => confirm({ title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it', onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
+              <Ionicons name="earth-outline" size={15} color={colors.text} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>Open to everyone now</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={styles.rule} />
+
+      {/* Players, as seats: who's in, then each spot still open. */}
+      <View style={styles.playersHead}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.section}>Players</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} open`}</Text>
+      </View>
+      <View style={[styles.seats, seatCount >= 4 && styles.seatsTight]}>
+        {seats.map(({ user, sub }) => {
+          const you = user.id === currentUserId;
+          return (
+            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${sub ? `, ${sub}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
+              {sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>{sub}</Text> : null}
+            </Pressable>
+          );
+        })}
+        {Array.from({ length: left }, (_, i) => {
+          const yours = canJoin && i === 0;
+          return (
+            <View key={`open-${i}`} accessible accessibilityLabel={yours ? 'You? Open spot' : 'Open spot'} style={styles.seat}>
+              <View style={styles.openRing}>
+                <Ionicons name="add" size={28} color={colors.brand} />
+              </View>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : 'Open spot'}</Text>
+              {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
+            </View>
+          );
+        })}
+      </View>
+      {unnamed ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unnamed}>{`and ${unnamed} more ${unnamed === 1 ? 'player' : 'players'}`}</Text> : null}
+
+      {/* The one thing to do. */}
+      {canJoin ? (
+        <View style={styles.cta}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.join, busy && styles.joinBusy, pressed && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.joinText}>{busy ? 'Joining…' : 'I’m in'}</Text>
+          </Pressable>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>{`A chat with ${posterFirst} opens to sort the details.`}</Text>
+        </View>
+      ) : mine ? (
+        <View style={styles.pair}>
+          {hit.conversationId ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Chat with who’s in" onPress={openChat} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
+              <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.text} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.dangerText}>Call off</Text>
+          </Pressable>
+        </View>
+      ) : canLeave ? (
+        <View style={styles.pair}>
+          {hit.conversationId ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="You’re in. Open the hit’s chat" onPress={openChat} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
+              <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.text} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={cantMakeIt} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.dangerText}>Can’t make it</Text>
+          </Pressable>
+        </View>
+      ) : inIt && hit.conversationId ? (
+        <View style={styles.pair}>
+          <Pressable accessibilityRole="button" accessibilityLabel="You’re in. Open the hit’s chat" onPress={openChat} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
+            <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.text} />
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The page header's "...", on someone else's hit: Report (today's flag on the card, moved up where the picture has it).
+ * Reported, the hit leaves your screens at once: the page goes back.
+ */
+export function HitSeatsMenu({ hit }: { hit: HitRequest }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { users, currentUserId, actions } = useApp();
+  if (!currentUserId || hit.authorId === currentUserId) return null;
+  const author = users.find((u) => u.id === hit.authorId);
+  const report = () => confirmReport('hit', () => {
+    afterReport(actions.reportUser(hit.authorId, `hit-request:${hit.id}`), author, actions);
+    goBack('/discuss');
+  });
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Report this hit" hitSlop={8} onPress={report} style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
+      <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+    </Pressable>
+  );
+}
+
+/** One column of the facts strip: a small label over its value. */
+function Fact({ label, value, tint, first = false, a11y }: { label: string; value: string; tint?: string; first?: boolean; a11y?: string }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View accessible accessibilityLabel={a11y ?? `${label}: ${value}`} style={[styles.fact, first ? styles.factFirst : styles.factLine]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.factLabel} numberOfLines={1}>{label}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.factValue, tint ? { color: tint } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
+    </View>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  page: { paddingTop: 6, paddingBottom: spacing.xl },
+  pressed: { opacity: 0.6 },
+  shrink: { transform: [{ scale: PRESS_SHRINK }] },
+  headerButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  headerButtonPressed: { backgroundColor: colors.surfaceAlt },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headWords: { flex: 1, minWidth: 0 },
+  name: { ...typography.body, ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
+  nameMine: { color: colors.brand },
+  small: { ...typography.small, lineHeight: 18, color: colors.textMuted },
+  when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18 },
+  whenQuiet: { color: colors.textMuted },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
+  placeWords: { flex: 1, minWidth: 0 },
+  thumb: { width: THUMB, height: THUMB, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt, ...buttonShape.curve },
+  thumbDot: { position: 'absolute', left: (THUMB - 18) / 2, top: (THUMB - 18) / 2, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.surface },
+  thumbEdge: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  smallButtonText: { ...typography.bodyStrong, color: colors.text },
+  facts: { flexDirection: 'row', marginTop: 18 },
+  fact: { flex: 1, minWidth: 0, paddingHorizontal: 12, gap: 1 },
+  factFirst: { paddingLeft: 0 },
+  factLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  factLabel: { fontSize: 12, lineHeight: 16, ...font('400'), color: colors.textMuted },
+  factValue: { fontSize: 17, lineHeight: 22, ...font('500'), letterSpacing: -0.2, color: colors.text },
+  note: { ...typography.body, lineHeight: 21, color: colors.text, marginTop: 18 },
+  audience: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgElevated, marginTop: 18 },
+  audienceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  audienceText: { ...typography.smallStrong, color: colors.brand, flex: 1 },
+  invitedText: { ...typography.small, color: colors.textMuted, flex: 1 },
+  faceSmall: { borderWidth: 1.5, borderColor: colors.bgElevated, borderRadius: 11 },
+  openNow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  openNowText: { ...typography.smallStrong, color: colors.text },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 20, marginBottom: 16 },
+  playersHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
+  section: { ...typography.heading, lineHeight: 21, color: colors.text },
+  seats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 16, marginTop: 16 },
+  seatsTight: { columnGap: 6 },
+  seat: { width: SEAT_W, alignItems: 'center' },
+  openRing: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  seatName: { ...typography.bodyStrong, lineHeight: 20, color: colors.text, marginTop: 8, textAlign: 'center' },
+  seatYou: { color: colors.brand },
+  seatOpen: { ...font('400'), color: colors.textMuted },
+  seatSub: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
+  unnamed: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
+  cta: { marginTop: 26 },
+  join: { height: 50, borderRadius: 12, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  joinBusy: { opacity: 0.6 },
+  joinText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.brandInk },
+  ctaNote: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 10 },
+  pair: { flexDirection: 'row', gap: spacing.sm, marginTop: 26 },
+  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 50, borderRadius: 12, ...buttonShape.curve, borderWidth: 1 },
+  secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+  secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
+  quietButton: { backgroundColor: 'transparent', borderColor: colors.border },
+  dangerText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.danger },
+});
