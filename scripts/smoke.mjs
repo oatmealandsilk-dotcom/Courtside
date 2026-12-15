@@ -1257,7 +1257,16 @@ const STEPS = [
     },
     // The tester is an Android phone: the strip says the iPhone app is there and Android is coming,
     // with no "Get the app" button (that is for iPhones and iPads only, Oct 22 sweep item 50).
-    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Log in' }] : [])],
+    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Sign up' }, { label: 'Log in' }] : [])],
+    // Sign up beside Log in (sweep Dec 15, owner: "All of these are good") opens the form on Create your account.
+    after: async (page) => {
+      if (!NEW_FEED) return;
+      await page.tap({ label: 'Sign up' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Sign up to open the sign-in page');
+      await page.waitFor({ text: 'Create your account' }, 15000);
+      await page.goto('/');
+      await page.waitFor({ label: FEED_LIKE }, 45000);
+    },
   },
   {
     name: 'guest-like',
