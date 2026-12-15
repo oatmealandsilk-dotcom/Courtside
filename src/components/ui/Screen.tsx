@@ -27,7 +27,7 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { TopFadeContext } from '@/features/topBar/topFade';
+import { TOP_FADE_SCROLLED, TopFadeContext, TopFadeScrollContext, fadeShown } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
@@ -193,6 +193,12 @@ interface Props {
    */
   fadeTop?: boolean;
   fadeRow?: ReactNode;
+  /**
+   * With `fadeTop`, a version that draws its fade only once the page has moved ('6'), for a page of sections: how much
+   * of that fade to draw (0 to 1), when the page works it out itself (Discover, following a swipe between sections).
+   * Left out: from how far the page (or the section on show, PaneScroller) has moved under the top.
+   */
+  fadeShow?: SharedValue<number>;
 }
 
 /**
@@ -245,6 +251,7 @@ const ScreenBody = React.memo(function ScreenBody({
   slimRowHold = false,
   fadeTop = false,
   fadeRow,
+  fadeShow,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -277,6 +284,12 @@ const ScreenBody = React.memo(function ScreenBody({
   // The faded top (topFade): over the page, today's top exactly; the page's room under it is its height.
   const fade = fadeTop && isPhone && !bled && !slim;
   const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
+  // A version whose fade comes in once the page moves ('6'): how far the page has moved under the top (a page that
+  // scrolls as a whole starts where it was left; a page of sections hears it from the section on show), and so how
+  // much of the fade under the top's foot is drawn.
+  const fadeScrolls = fade && TOP_FADE_SCROLLED;
+  const fadeScroll = useSharedValue(fadeScrolls && scroll ? initial.current : 0);
+  const fadeBand = useDerivedValue(() => (fadeShow ? fadeShow.value : fadeShown(fadeScroll.value)));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
   const [rightW, setRightW] = useState(ROUND);
@@ -528,6 +541,7 @@ const ScreenBody = React.memo(function ScreenBody({
       scrollY.value = y;
       if (offsetY) offsetY.value = y;
       if (slim && scroll) { slimY.value = y - strip; slimP.value = clamp01((y - strip) / COLLAPSE); }
+      if (fadeScrolls && scroll) fadeScroll.value = y - strip;
       if (strip > 0) {
         gap.value = strip - y;
         // The line counts only under a finger: a fling or a bounce never ticks.
@@ -828,6 +842,7 @@ const ScreenBody = React.memo(function ScreenBody({
     <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
     <SlimTopContext.Provider value={slimCtx}>
     <TopFadeContext.Provider value={fade ? fadeH : 0}>
+    <TopFadeScrollContext.Provider value={fadeScrolls && !scroll ? fadeScroll : null}>
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: bled || slim || fade ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
       // A scrolling page moves the box itself; a fixed page lifts everything.
@@ -919,7 +934,7 @@ const ScreenBody = React.memo(function ScreenBody({
       {slimLayer}
       {fade ? (
         <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
-          <TopFade status={insets.top} top={fadeH} />
+          <TopFade status={insets.top} top={fadeH} shown={fadeScrolls ? fadeBand : undefined} />
           <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
             {headerWrapper ? headerWrapper(header) : header}
             {fadeRow}
@@ -934,6 +949,7 @@ const ScreenBody = React.memo(function ScreenBody({
         </Reanimated.View>
       ) : null}
     </KeyboardAvoidingView>
+    </TopFadeScrollContext.Provider>
     </TopFadeContext.Provider>
     </SlimTopContext.Provider>
     </PageWashContext.Provider>

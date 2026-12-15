@@ -20,7 +20,7 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { scrollMemory } from './scrollMemory';
-import { useTopFadeHeight } from '@/features/topBar/topFade';
+import { useTopFadeHeight, useTopFadeScroll } from '@/features/topBar/topFade';
 import { COLLAPSE, clamp01, useSlimTop, useWebSettle, webNode } from '@/features/topBar/TopBar';
 
 const IOS = Platform.OS === 'ios';
@@ -35,6 +35,11 @@ const QUIET_MS = 900;
 const verticalOnlyTouch = WEB ? ({ touchAction: 'pan-y' } as unknown as ViewStyle) : null;
 /** REFRESH_LOOK 'new' in a browser: today's pull, a plain spinner in place of the ring (see topAlertLook). */
 const WEB_PLAIN_PULL = REFRESH_NEW && WEB;
+
+/** The pull-to-refresh strip above a section that can refresh (none in a browser, or with the phone's own pull, REFRESH_LOOK). */
+export function paneStrip(refreshes: boolean): number {
+  return !WEB && refreshes && !NATIVE_PULL ? PULL_GAP : 0;
+}
 
 /**
  * One refresh at a time for every section of a page: pulling the second
@@ -157,7 +162,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const initial = useRef(scrollMemory.get(memoryKey) ?? 0);
   const here = useRef(initial.current);
   // The strip only exists on the phone, and only while the page can refresh (and never with the phone's own pull, REFRESH_LOOK).
-  const strip = !WEB && onRefresh && !NATIVE_PULL ? PULL_GAP : 0;
+  const strip = paneStrip(!!onRefresh);
   const restored = useRef(initial.current === 0);
   const [viewH, setViewH] = useState(0);
   // With the keys up an iPhone lets a page scroll past its end, so the stop at the top stands down meanwhile (as Screen).
@@ -193,12 +198,15 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   // The faded top (topFade, Screen's): the section runs up under it too, starting where today's top ended; it never moves.
   const fadeH = useTopFadeHeight();
   const roomTop = slimOn ? slimH : fadeH;
+  // A faded top whose fade comes in once the page moves ('6'): the section on show tells it how far it has moved.
+  const fadeScroll = useTopFadeScroll();
   // Where this section was at its last report while on show (-1: not on show since, or not yet reported).
   const pPrev = useSharedValue(-1);
   const isActive = useSharedValue(active);
   useState(() => {
     // The section on show as the page is built sets the top where it was left.
     if (slimTop && active) { slimTop.p.value = clamp01(initial.current / COLLAPSE); slimTop.y.value = initial.current; }
+    if (fadeScroll && active) fadeScroll.value = initial.current;
     return 0;
   });
 
@@ -211,6 +219,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     isActive.value = active;
     pPrev.value = -1;
     if (active && slimTop) slimTop.y.value = Math.max(0, scrollY.value - strip);
+    if (active && fadeScroll) fadeScroll.value = Math.max(0, scrollY.value - strip);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastY = useSharedValue(-1);
@@ -416,6 +425,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         lastY.value = panY.value;
         return;
       }
+      if (fadeScroll && isActive.value) fadeScroll.value = y - strip;
       // The slim top follows the section on show: on the way down it goes slim as the page moves (never past where the
       // page is), on the way up it opens again only once the page is back near its top.
       if (slimOn && isActive.value) {

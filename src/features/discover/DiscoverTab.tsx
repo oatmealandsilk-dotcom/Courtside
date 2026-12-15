@@ -6,8 +6,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
-import { useTopFadeOn } from '@/features/topBar/topFade';
-import { PaneScroller } from '@/components/ui/PaneScroller';
+import { TOP_FADE_SCROLLED, fadeShown, useTopFadeOn } from '@/features/topBar/topFade';
+import { PaneScroller, paneStrip } from '@/components/ui/PaneScroller';
+import { scrollMemory } from '@/components/ui/scrollMemory';
 import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
 import { DiscussionsSection } from '@/features/community/DiscussionsSection';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -283,6 +284,23 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     const f = at - i;
     return clamp01(ysAll[i].value / 8) * (1 - f) + clamp01(ysAll[j].value / 8) * f;
   });
+  // The faded top's fade under its foot, for a version that draws it only once the page has moved ('6'): as far as the
+  // section on show has moved, following a swipe between a section at its top and one further down along the line's way
+  // (the slim top's sheet above, the same way), so nothing in the top changes at the end of a swipe.
+  // (Each section's pull strip, as its scroller has it: every section here refreshes, or none does.)
+  const placeStrip = paneStrip(!!refresh);
+  const postsPlace = useFadePlace(postsY, 'discover:posts', placeStrip);
+  const threadsPlace = useFadePlace(threadsY, 'discover:discussions', placeStrip);
+  const actsPlace = useFadePlace(actsY, 'discover:activities', placeStrip);
+  const placesAll = sections.map((v) => (v === 'posts' ? postsPlace : v === 'discussions' ? threadsPlace : actsPlace));
+  const fadeShow = useDerivedValue(() => {
+    if (!TOP_FADE_SCROLLED) return 0;
+    const at = Math.max(0, Math.min(placesAll.length - 1, lineBase.value + lineProgress.value));
+    const i = Math.floor(at);
+    const j = Math.min(placesAll.length - 1, i + 1);
+    const f = at - i;
+    return fadeShown(placesAll[i].value) * (1 - f) + fadeShown(placesAll[j].value) * f;
+  });
   // A tap on the chosen section once the top is slim: back to its top (the pill as one button); any other, as today.
   const slimTap = (value: Section, slimmed: boolean) => {
     if (slimmed && value === (comingSection.current ?? section)) { requestScrollToTop('/'); return; }
@@ -348,6 +366,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       slimTop={topBarSlim}
       fadeTop={fade}
       fadeRow={fade ? sectionsRow : undefined}
+      fadeShow={fade ? fadeShow : undefined}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
       topCover={slimTop ? slimCover : undefined}
@@ -402,6 +421,18 @@ const styleDefinitions = StyleSheet.create({
   slimLine: { position: 'absolute', left: 0, top: 0, height: 2, borderRadius: 1, backgroundColor: colors.brand },
   measure: { position: 'absolute', left: 0, top: 0, opacity: 0, flexDirection: 'row' },
 });
+
+/**
+ * How far one of Discover's sections has moved under the top, in points, for the faded top ('6'): where it was left
+ * (scrollMemory) as the page is built, so a picture of the tab starts as the tab was, then as its scroller reports
+ * (`offsetY`, its place with its pull strip, which stays at 0 until the first report).
+ */
+function useFadePlace(offsetY: SharedValue<number>, memoryKey: string, strip: number): SharedValue<number> {
+  const place = useSharedValue(scrollMemory.get(memoryKey) ?? 0);
+  // (Only a version that draws its fade once the page has moved listens at all.)
+  useAnimatedReaction(() => (TOP_FADE_SCROLLED ? offsetY.value : 0), (y, was) => { if (was !== null) place.value = y - strip; }, [strip]);
+  return place;
+}
 
 /** Discover, as a tab of the phone's tab row (TabsPager puts it in the Feed's place), or a picture of it (a thread's swipe back). */
 export const DiscoverTab = asTabRoute<{ previewSection?: string }>(Discover, '/');
