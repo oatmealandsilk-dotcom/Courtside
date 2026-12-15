@@ -1249,6 +1249,10 @@ const noPreviewClip = () => false;
  * posts it, the title, the numbers stacked, the picture, the buttons right under it, then the description, typed in
  * place. For that, a session's `writing` is a maker that takes the picture and its buttons, to put between its numbers
  * and its description (PostWriting's `middle`).
+ * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
+ * own frame, where the photo will show; left out, a post with no picture has no frame, as before. `emptyHeight`: that
+ * frame drawn shorter than the picture will be (look A on a screen too short for it and the line under it, app/compose).
+ * In the "Score before the photo" order the frame stands where the photo will, so nothing moves when the photo lands.
  */
 /** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
 function stepQuiet(node: View | null) {
@@ -1259,7 +1263,7 @@ function stepQuiet(node: View | null) {
 /** Step 2's words: drawn as they are, or made with what goes between a session's numbers and its description. */
 export type StepWriting = React.ReactNode | ((middle?: React.ReactNode) => React.ReactNode);
 
-export function GalleryStepPreview({ post, author, width, writing, onEdit, startAt = 0 }: { post: Post; author: User; width: number; writing: StepWriting; onEdit?: (at: number) => void; startAt?: number }) {
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, emptyHeight, startAt = 0 }: { post: Post; author: User; width: number; writing: StepWriting; onEdit?: (at: number) => void; empty?: React.ReactNode; emptyHeight?: number; startAt?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1269,7 +1273,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
   const ig = !s;
   // "Score before the photo" draws a session's picture card in its own order (GalleryCard's scoreLed): step 2 follows it.
   const scoreLook = useScoreLook();
-  const scoreLed = scoreLook && !!s && media && typeof writing === 'function';
+  const scoreLed = scoreLook && !!s && (media || !!empty) && typeof writing === 'function';
   const words = (middle?: React.ReactNode) => (typeof writing === 'function' ? writing(middle) : writing);
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
@@ -1292,6 +1296,8 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
         </Pressable>
       ) : null}
     </View>
+  ) : empty ? (
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), emptyHeight ? { height: emptyHeight } : null, computer && styles.photoCentred]}>{empty}</View>
   ) : null;
   // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
   // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it
