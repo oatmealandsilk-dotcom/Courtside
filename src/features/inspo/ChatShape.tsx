@@ -10,7 +10,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * A chat on its way, drawn as its own shape (CHATLOAD_LOOK in ./chatload): grey shapes where the messages will be
  * (who it is with, a day line, a photo, three bubbles, theirs on the left and yours on the right), breathing gently,
  * and the message box's outline at the foot, the same size and place as the real one, so nothing jumps when the chat
- * comes in. The header (back, name, face) is drawn by the chat page itself, with its own styles.
+ * comes in. The shapes sit at the bottom, on the box, where a chat's newest messages land (Dec 15 sweep loop, #5: at
+ * the top, the page seemed to drop when the chat came in). The header (back, name, face) is drawn by the chat page
+ * itself, with its own styles.
  *
  * `bottom` is the room under the box (the page's own: the home bar, or 12 with none).
  */
@@ -45,9 +47,11 @@ export function ChatShape({ bottom }: { bottom: number }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  body: { flex: 1, minHeight: 0, overflow: 'hidden' },
-  // The messages' own column: 16 in from each side, no wider than a computer's 700.
-  column: { maxWidth: 700, width: '100%', alignSelf: 'center', paddingHorizontal: spacing.lg },
+  // From the bottom up, as the chat itself is (an upside-down list): too short a window loses the top, never the newest.
+  body: { flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: 'flex-end' },
+  // The messages' own column: 16 in from each side, no wider than a computer's 700; the last shape as high over the box
+  // as the newest message sits (app/messages/[id] listBottom: 22 with the shape's own 8).
+  column: { maxWidth: 700, width: '100%', alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.lg - 2 },
   intro: { alignItems: 'center', gap: 10, marginTop: 28, marginBottom: 36 },
   day: { alignSelf: 'center', marginBottom: 14 },
   next: { marginBottom: spacing.sm },

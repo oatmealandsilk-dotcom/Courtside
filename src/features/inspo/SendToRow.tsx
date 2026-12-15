@@ -116,12 +116,16 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
     setPicked((prev) => [...prev, t.key]);
   };
 
-  /** Puts the post in every chat ticked, as the Send sheet does, then says who got it. False when nothing went. */
-  const send = (): boolean => {
-    if (!selected.length || !postId || !currentUserId) return false;
+  /**
+   * Puts the post in every chat ticked, as the Send sheet does, then says who got it ("June", "June and Mira",
+   * "3 chats"): in a note at the top of the page, or with `quiet`, only in what it gives back, for the page to say under
+   * its title (straight after posting, where the note sat on Done: Dec 15 sweep loop, #2). Null when nothing went.
+   */
+  const send = ({ quiet = false }: { quiet?: boolean } = {}): string | null => {
+    if (!selected.length || !postId || !currentUserId) return null;
     if (!posts.some((p) => p.id === postId)) {
       showToast({ title: 'Your post is still uploading', body: 'Send it once it is up.', icon: 'cloud-upload-outline' });
-      return false;
+      return null;
     }
     actions.shareToChats(
       {
@@ -136,12 +140,13 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
     const only = selected.length === 1 ? selected[0] : null;
     const me = currentUserId;
     setPicked([]);
+    if (quiet) return to ?? '';
     // The chat it landed in is made in the same update: asked for once it is there, so one chat's toast opens it.
     setTimeout(() => {
       const chat = only?.startsWith('c:') ? only.slice(2) : only ? findDirectChat(held().conversations ?? [], me, only.slice(2))?.id : undefined;
       showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
     }, 120);
-    return true;
+    return to ?? '';
   };
 
   return { targets, selected, toggle, send, available: active && !!postId };

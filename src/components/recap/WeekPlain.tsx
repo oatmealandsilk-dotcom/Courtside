@@ -5,8 +5,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { RecapHighlights, spokenWeekDays } from '@/components/recap/RecapCard';
 import type { ID, PracticeSession } from '@/data/types';
 import { spokenDuration } from '@/features/activity/format';
-import { plainCompareLine, recentWeeks, type WeekRecap } from '@/features/recap/recap';
+import { streakLabel } from '@/features/practice/streakFlame';
+import { plainCompareLine, recapStreakNow, recentWeeks, type WeekRecap } from '@/features/recap/recap';
 import { duration } from '@/lib/format';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, oneLine, spacing, typography, withAlpha } from '@/theme';
 
@@ -114,18 +116,22 @@ export function WeekPlain({ recap, me, sessions }: { recap: WeekRecap; me: ID; s
 }
 
 /**
- * Under the share row: a hairline, then the day streak (its rules unchanged) and, when it is the longest yet, "Best
- * streak yet"; then any record the week beat, as plain rows.
+ * Under the share row: a hairline, then the day streak and, when it is the longest yet, "Best streak yet"; then any
+ * record the week beat, as plain rows. A streak still going is today's count, the number Friends on a streak has
+ * beside You under it ("9-day streak", recapStreakNow); one that has ended, the week's own.
  */
 export function WeekPlainFoot({ recap, sessions }: { recap: WeekRecap; sessions: PracticeSession[] }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { currentUser, currentUserId, posts, stories } = useApp();
+  const live = currentUser?.stats.currentStreakDays ?? 0;
+  const streak = useMemo(() => (currentUserId ? recapStreakNow(recap, live, currentUserId, sessions, posts, stories) : recap.streak), [recap, live, currentUserId, sessions, posts, stories]);
   return (
     <View>
       <View style={styles.footRule} />
-      <View style={styles.streak} accessible accessibilityLabel={`${recap.streak} day streak${recap.bestStreak ? '. Best streak yet' : ''}`}>
+      <View style={styles.streak} accessible accessibilityLabel={`${streakLabel(streak)}${recap.bestStreak ? '. Best streak yet' : ''}`}>
         <Ionicons name="flame" size={20} color={colors.clay} style={styles.streakIcon} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{recap.streak} day streak</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{streakLabel(streak)}</Text>
           {recap.bestStreak ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>Best streak yet</Text> : null}
         </View>
       </View>
