@@ -693,6 +693,8 @@ function Compose() {
   const newPage = useNewPostPage() || steps;
   // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
   const slideNext = useRef<null | 'on' | 'back'>(null);
+  // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
+  const fromTiles = useRef(false);
   const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
   const [writingNow, setWritingNow] = useState(false);
   const [mentioning, setMentioning] = useState<Mentioning>(null);
@@ -1477,7 +1479,7 @@ function Compose() {
 
   // Step 2's photos (features/compose/postFlow): along the top, small, in order, the cover first; a tap goes back to
   // step 1 with everything kept. With none yet (a session), an "Add photos" tile where they will go, as Strava has.
-  const toPhotos = () => { slideNext.current = 'back'; setStage('edit'); };
+  const toPhotos = () => { slideNext.current = 'back'; fromTiles.current = true; setStage('edit'); };
   const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
   const stepCanAdd = !media || (media.kind === 'photo' && mode === 'post' && album.length < CAROUSEL_MAX - 1);
   const stepPhotos = (
@@ -1574,6 +1576,8 @@ function Compose() {
     // not out to the menu. Stories go back to their own library.
     const editBack = () => {
       slideNext.current = 'back';
+      // Posting as steps, opened from step 2's photos: back is back to step 2, the photos and words as they were.
+      if (steps && fromTiles.current) { fromTiles.current = false; slideNext.current = 'on'; setStage('form'); return; }
       // A session's photo is optional: back drops a fresh pick and returns to the post. Back from
       // "Trim or edit" on one already chosen (returning) keeps it as it was.
       if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); setAlbum([]); } setStage('form'); return; }
@@ -1591,12 +1595,11 @@ function Compose() {
       if (!chosen) return;
       setAlbum([source, ...album.filter((_, k) => k !== index - 1)]);
       setPicked(chosen);
-      setMedia({ ...chosen });
+      setMedia(chosen);
       setEdit({});
     };
     return (
       <Reanimated.View entering={stepIn()} style={[styles.backdrop, { backgroundColor: '#000' }]}>
-        <View style={styles.flex}>
         <MediaEditor
           key={steps ? source.uri : undefined}
           media={source}
@@ -1608,30 +1611,30 @@ function Compose() {
             setOrientation(result.orientation);
             setEdit({ trimStart: result.trimStart, trimEnd: result.trimEnd, muted: result.muted, volume: result.volume, speed: result.speed, crop: result.crop, coverAt: result.coverAt });
             slideNext.current = 'on';
+            fromTiles.current = false;
             setStage('form');
           }}
+          foot={covers ? (
+            <View style={styles.coverPick}>
+              <Text style={styles.coverPickText} maxFontSizeMultiplier={TextScale.CARD}>Tap a photo to make it the cover</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepPhotoRow}>
+                {covers.map((shot, i) => (
+                  <Pressable
+                    key={shot.uri ?? i}
+                    accessibilityRole="button"
+                    accessibilityLabel={i === 0 ? 'Photo 1, the cover' : `Make photo ${i + 1} the cover`}
+                    accessibilityState={{ selected: i === 0 }}
+                    onPress={() => makeCover(i)}
+                    style={({ pressed }) => [styles.coverTile, i === 0 && styles.coverTileOn, pressed && { opacity: PRESS_DIM }]}
+                  >
+                    <Image accessibilityIgnoresInvertColors source={{ uri: shot.thumbnailUrl ?? shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                    {i === 0 ? <View pointerEvents="none" style={styles.coverTag}><Text style={styles.coverTagText}>Cover</Text></View> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : undefined}
         />
-        </View>
-        {covers ? (
-          <View style={[styles.coverPick, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-            <Text style={styles.coverPickText} maxFontSizeMultiplier={TextScale.CARD}>Tap a photo to make it the cover</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepPhotoRow}>
-              {covers.map((shot, i) => (
-                <Pressable
-                  key={shot.uri ?? i}
-                  accessibilityRole="button"
-                  accessibilityLabel={i === 0 ? 'Photo 1, the cover' : `Make photo ${i + 1} the cover`}
-                  accessibilityState={{ selected: i === 0 }}
-                  onPress={() => makeCover(i)}
-                  style={[styles.coverTile, i === 0 && styles.coverTileOn]}
-                >
-                  <Image accessibilityIgnoresInvertColors source={{ uri: shot.thumbnailUrl ?? shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-                  {i === 0 ? <View pointerEvents="none" style={styles.coverTag}><Text style={styles.coverTagText}>Cover</Text></View> : null}
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        ) : null}
       </Reanimated.View>
     );
   }
@@ -1975,7 +1978,14 @@ function Compose() {
   }
 
   // (Opened for a workout that has gone, nothing picked: back to the alert it came from, not to an empty picture page.)
-  const formBack = () => (mode === 'hit' ? router.navigate('/hit') : (opened || params.activity) && !media ? goBackNow() : setStage('edit'));
+  const formBack = () => {
+    if (mode === 'hit') { router.navigate('/hit'); return; }
+    if ((opened || params.activity) && !media) { goBackNow(); return; }
+    // Back to step 1 slides in from the left, as an iPhone page going back.
+    slideNext.current = 'back';
+    fromTiles.current = false;
+    setStage('edit');
+  };
   stageBack.current = () => { formBack(); return true; };
   // Share is the big green button along the foot, as on a session's post ("Log it"): one look on every
   // posting screen (owner, Oct 6). While the phone's keyboard covers the foot, it is up in the corner, still green.
@@ -2280,7 +2290,7 @@ const styleDefinitions = StyleSheet.create({
   stepAddText: { ...font('500'), fontSize: 13, lineHeight: 17, color: colors.textMuted },
   stepWriting: { marginTop: spacing.lg },
   stepCaption: { marginTop: spacing.md },
-  coverPick: { backgroundColor: '#000', paddingTop: spacing.md, paddingHorizontal: spacing.lg, gap: spacing.sm },
+  coverPick: { paddingTop: spacing.md, gap: spacing.sm },
   coverPickText: { ...typography.small, color: colors.onMedia, opacity: 0.8 },
   coverTile: { width: 52, height: 65, borderRadius: radius.sm, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent' },
   coverTileOn: { borderColor: colors.onMedia },

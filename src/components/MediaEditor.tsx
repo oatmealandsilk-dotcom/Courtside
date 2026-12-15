@@ -95,8 +95,10 @@ const discIn = FadeIn.duration(120).reduceMotion(ReduceMotion.System);
  * remembered and honoured at playback, so it is instant and never touches
  * the original. A photo gets a turn, a frame and a crop, cut once on Next.
  */
-export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 / 16 }: {
+export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 / 16, foot }: {
   media: PickedMedia;
+  /** Something of the caller's under the tools, on the same dark deck (posting as steps: the photos, to pick the cover). */
+  foot?: React.ReactNode;
   /** An earlier pass's decisions, restored on the way back from the caption. */
   initial?: EditorInitial;
   onBack: () => void;
@@ -1281,6 +1283,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
             <Animated.View pointerEvents="none" style={[styles.railLine, railLineStyle]} />
           </View>
         ) : null}
+        {foot}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
     </View>

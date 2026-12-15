@@ -149,6 +149,11 @@ export function Field({
     const box = (inputRef && typeof inputRef === 'object' && inputRef.current) || own.current;
     // Put the caret after the inserted handle, once the new text has landed.
     setTimeout(() => box?.setNativeProps?.({ selection: { start: next.caret, end: next.caret } }), 0);
+    // A browser ignores that: the text lands with the caret at the start. Place it on the box itself, after the render.
+    if (Platform.OS === 'web') {
+      const el = box as unknown as { focus?: () => void; setSelectionRange?: (a: number, b: number) => void } | null;
+      setTimeout(() => { el?.focus?.(); el?.setSelectionRange?.(next.caret, next.caret); }, 16);
+    }
   };
   return (
     <View ref={wrap} style={styles.wrap}>
