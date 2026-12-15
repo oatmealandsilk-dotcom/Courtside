@@ -12,7 +12,7 @@ import { RECORD_ICON, RECORD_LABEL, recordValue } from '@/features/records/recor
 import { CardWash, type CardLook } from '@/components/session/SessionCard';
 import { duration } from '@/lib/format';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography, withAlpha, wordmarkFont } from '@/theme';
+import { TextScale, colors, font, lift, radius, spacing, typography, withAlpha, wordmarkFont } from '@/theme';
 import { LESS_AI, LESS_AI_SESSIONS, corner } from '@/theme/look';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -131,7 +131,9 @@ export function RecapCard({ recap, label = 'LAST WEEK', story = false }: { recap
  * against (a typed name may be someone who never agreed to be on it) and no
  * days or dates: the week's dates are over the card already.
  */
-export function RecapHighlights({ recap, sessions = [], limit, compact = false, story = false }: { recap: WeekRecap; /** Your log, for the day and who a record was against (not needed for the picture). */ sessions?: PracticeSession[]; /** Only the first few (the Instagram picture has room for one). */ limit?: number; /** A little tighter, for the picture. */ compact?: boolean; /** The Instagram picture's words: first person, no names, no days. */ story?: boolean }) {
+export function RecapHighlights({ recap, sessions = [], limit, compact = false, story = false, plain = false, omit = [] }: { recap: WeekRecap; /** Your log, for the day and who a record was against (not needed for the picture). */ sessions?: PracticeSession[]; /** Only the first few (the Instagram picture has room for one). */ limit?: number; /** A little tighter, for the picture. */ compact?: boolean; /** The Instagram picture's words: first person, no names, no days. */ story?: boolean;
+  /** "Your week says what happened" (features/inspo/weekrecap): no box and no tinted disc, the icon beside plain words. */ plain?: boolean;
+  /** Rows said elsewhere on the page ('week': the title; 'streak': the streak line). */ omit?: string[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const rows: { key: string; icon: 'flame' | typeof RECORD_ICON | 'stats-chart'; tint: string; title: string; line: string }[] = [];
   // The number is big on the card already: here, the best it beat.
@@ -157,8 +159,24 @@ export function RecapHighlights({ recap, sessions = [], limit, compact = false, 
       line: `${recordValue(b.now)}${s?.opponent ? ` vs ${s.opponent.split(/\s+/)[0]}` : ''}${s ? `, ${new Date(`${s.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })}` : ''}`,
     });
   }
-  const shown = limit ? rows.slice(0, limit) : rows;
+  const kept = rows.filter((r) => !omit.includes(r.key));
+  const shown = limit ? kept.slice(0, limit) : kept;
   if (!shown.length) return null;
+  if (plain) {
+    return (
+      <View style={styles.plainRows}>
+        {shown.map((r) => (
+          <View key={r.key} style={styles.plainRow} accessible accessibilityLabel={`${r.title}. ${r.line}`}>
+            <Ionicons name={r.icon} size={20} color={r.tint} style={styles.plainIcon} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainTitle}>{r.title}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainLine}>{r.line}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    );
+  }
   return (
     <View style={styles.highlights}>
       {shown.map((r, i) => (
@@ -315,6 +333,12 @@ const styleDefinitions = StyleSheet.create({
   highlightDisc: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   highlightTitle: { ...font('600'), fontSize: 15, color: colors.text },
   highlightLine2: { ...typography.small, color: colors.textMuted },
+  // "Your week says what happened": what stood out as plain rows, the icon level with the title.
+  plainRows: { gap: spacing.lg, marginTop: spacing.lg },
+  plainRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  plainIcon: { width: 20, marginTop: 1 },
+  plainTitle: { ...typography.heading, lineHeight: 22, color: colors.text },
+  plainLine: { ...typography.body, lineHeight: 21, color: colors.textMuted },
   // The lockup along the story card's foot, as on a session's picture.
   foot: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   site: { ...font('500'), fontSize: 11.5, color: colors.textMuted },

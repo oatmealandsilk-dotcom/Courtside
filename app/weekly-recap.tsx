@@ -9,6 +9,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { FriendsOnStreak } from '@/components/recap/FriendsOnStreak';
 import { RecapCard, RecapHighlights } from '@/components/recap/RecapCard';
 import { RecapStoryArt } from '@/components/recap/RecapStoryArt';
+import { WeekPlain, WeekPlainFoot } from '@/components/recap/WeekPlain';
 import { Button, Screen } from '@/components/ui';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -25,6 +26,7 @@ import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
+import { useWeekRecapLook } from '@/features/inspo/weekrecap';
 
 /** No boxes (features/noBoxes): a quiet week in plain words, no card or disc, the way back one ink button. */
 const PLAIN = noBoxes(31);
@@ -56,6 +58,8 @@ export default function WeeklyRecap() {
   const { week: weekParam } = useLocalSearchParams<{ week?: string }>();
   const { currentUserId, sessions, posts, stories, ready } = useApp();
   const week = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekStart(weekParam) : lastWeekStart();
+  // "Your week says what happened" (features/inspo/weekrecap): no boxed card, off unless switched on.
+  const plain = useWeekRecapLook();
   const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, week) : null), [currentUserId, sessions, posts, stories, week]);
 
   // The out-of-sight copy that is photographed, at 1080 × 1920 pixels (storyImage.ts).
@@ -126,11 +130,17 @@ export default function WeeklyRecap() {
       </View>
       <View style={styles.page}>
         <Screen title={title} subtitle={weekRange(week)} compactTitle onBack={() => goBack('/your-sessions')} bar={false}>
-          <View style={styles.body}>
-            <RecapCard recap={recap} label={label} />
-            <RecapHighlights recap={recap} sessions={sessions} />
+          <View style={[styles.body, plain && styles.bodyPlain]}>
+            {plain && currentUserId ? (
+              <WeekPlain recap={recap} me={currentUserId} sessions={sessions} />
+            ) : (
+              <>
+                <RecapCard recap={recap} label={label} />
+                <RecapHighlights recap={recap} sessions={sessions} />
+              </>
+            )}
             {/* The same round buttons as sharing a session: Stories leads, the rest follow. */}
-            <View style={styles.actions}>
+            <View style={[styles.actions, plain && styles.actionsPlain]}>
               {ACTIONS.filter((a) => (a.key !== 'save' || save) && (a.key !== 'copy' || canCopyStory())).map((a) => {
                 const lead = a.key === 'instagram';
                 return (
@@ -145,11 +155,12 @@ export default function WeeklyRecap() {
             </View>
             {note ? <Text style={styles.note}>{note}</Text> : null}
             <View style={styles.only}>
-              <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />
+              {plain ? null : <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />}
               <Text style={styles.onlyText}>Only you see this until you share it.</Text>
             </View>
+            {plain ? <WeekPlainFoot recap={recap} sessions={sessions} /> : null}
             {/* Friends on a streak: only here, never on the picture above. */}
-            <FriendsOnStreak />
+            {plain ? <View style={styles.friendsPlain}><FriendsOnStreak /></View> : <FriendsOnStreak />}
           </View>
         </Screen>
       </View>
@@ -163,6 +174,10 @@ const styleDefinitions = StyleSheet.create({
   page: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: colors.bg },
   wait: { paddingTop: spacing.xxl, alignItems: 'center' },
   body: { gap: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
+  // "Your week says what happened": the page's own rhythm (the designer's), not the cards' even gap.
+  bodyPlain: { gap: 12, paddingTop: spacing.lg },
+  actionsPlain: { marginTop: 30 - 12 },
+  friendsPlain: { marginTop: spacing.lg },
   // A rest week's card.
   rest: { ...lift, borderRadius: corner(24), backgroundColor: colors.surface, padding: spacing.xl, alignItems: 'center', gap: spacing.sm },
   restDisc: { width: 56, height: 56, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
