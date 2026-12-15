@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -161,6 +161,22 @@ function Tile({ icon, label, height, busy, done, disabled, onPress }: { icon: Re
 }
 
 /**
+ * The ground under the dock (Dec 15, owner, of the New post page's foot: "This should be much more better faded"): the
+ * page's own colour (Night and the city courts follow), faded in over DOCK_FADE points down an ease-in-out curve
+ * (smoothstep, 3t² − 2t³, drawn as DOCK_FADE_STEPS + 1 stops), so it has no edge where it starts and none where it
+ * turns solid; then solid from DOCK_SOLID points over the first line in the dock (the streak line, or the buttons
+ * where there is none) to the foot of the screen. Until Dec 15 it was one straight ramp over the dock's top quarter
+ * (about 40 points), which turned solid halfway down the streak line, so the line sat on a hard-looking band.
+ * The iPhone draws it with expo-linear-gradient (a gradient through these stops) and a plain View; the website gets
+ * the same stops as a CSS linear-gradient. Never takes a touch, and nothing in it animates.
+ */
+const DOCK_FADE = 120;
+const DOCK_SOLID = 10;
+const DOCK_FADE_STEPS = 16;
+const DOCK_FADE_AT = Array.from({ length: DOCK_FADE_STEPS + 1 }, (_, i) => i / DOCK_FADE_STEPS) as unknown as readonly [number, number, ...number[]];
+const DOCK_FADE_ALPHA = DOCK_FADE_AT.map((t) => Number((t * t * (3 - 2 * t)).toFixed(4)));
+
+/**
  * The two buttons pinned to the bottom of the composer: the quiet one
  * ("Save privately" on a session's "Log it": it goes in your log and your
  * streak, nothing is posted) and the green one ("Post session"). Already
@@ -213,9 +229,13 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   // late): it neither starts nor adds to one, so nothing is claimed. "Starts" only when it does start one.
   const hasStreak = !!streak && streak.now >= 1;
   const streakWords = !streak ? '' : streak.now >= 2 ? `Day ${streak.now} streak` : grew && !ticked ? 'Starts your streak' : 'Day 1 streak';
+  // The page's colour as it is now: the fade's every stop and the solid under it are this one colour.
+  const ground = colors.bg;
+  const fade = useMemo(() => DOCK_FADE_ALPHA.map((a) => withAlpha(ground, a)) as unknown as readonly [string, string, ...string[]], [ground]);
   return (
     <View pointerEvents="box-none" style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}>
-      <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg, colors.bg]} locations={[0, 0.26, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient pointerEvents="none" colors={fade} locations={DOCK_FADE_AT} style={styles.dockFade} />
+      <View pointerEvents="none" style={[styles.dockSolid, { backgroundColor: ground }]} />
       {error ? <Text style={styles.dockError} accessibilityLiveRegion="polite">{error}</Text> : null}
       {streak && hasStreak ? (
         <Reanimated.View
@@ -272,8 +292,13 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   );
 }
 
-/** How much room the dock takes, so the rows above can scroll clear of it (the streak line over the buttons included). */
-export const DOCK_ROOM = 54 + 8 + 40 + 34;
+/**
+ * How much room the rows leave under them, so the last can scroll clear of the dock: the buttons and their foot, the
+ * streak line over them and the fade with its solid over that, with the same few points to spare as before, less the
+ * page's own foot (Screen keeps spacing.xxxl under the last row of a scrolling page), which already counts toward it.
+ * Dec 15: the fade grew, and this with it, so nothing stays under the fade once the page is scrolled to its end.
+ */
+export const DOCK_ROOM = 54 + 8 + 40 + DOCK_FADE + DOCK_SOLID + 8 - spacing.xxxl;
 
 const styleDefinitions = StyleSheet.create({
   top: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
@@ -300,7 +325,12 @@ const styleDefinitions = StyleSheet.create({
   toolEdit: { width: 'auto', height: 36, borderRadius: 18, flexDirection: 'row', gap: 5, paddingLeft: 11, paddingRight: 14 },
   toolEditText: { ...font('600'), fontSize: 15, color: colors.onMedia },
   toolRound: { width: 36, height: 36, borderRadius: 18 },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 26, paddingHorizontal: 16 },
+  // The fade and the solid under it fill the dock's top: whatever is first in it (the streak line, or the buttons) starts
+  // DOCK_SOLID under the fade's end. The solid starts a point before the fade ends (where the fade is solid already, to
+  // the eye), so no seam can show between the two.
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: DOCK_FADE + DOCK_SOLID, paddingHorizontal: 16 },
+  dockFade: { position: 'absolute', left: 0, right: 0, top: 0, height: DOCK_FADE },
+  dockSolid: { position: 'absolute', left: 0, right: 0, top: DOCK_FADE - 1, bottom: 0 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
   dockRow: { flexDirection: 'row', gap: 10 },
   pill: { height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
