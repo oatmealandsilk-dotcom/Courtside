@@ -108,7 +108,7 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
   const space = useGateSpace();
   const wide = width >= WIDE;
   const reduced = useReducedMotion();
-  // "Welcome shows a real post" (features/inspo/welcome, off until the owner's yes): the second moment as a session in the feed.
+  // "Welcome shows a real post" (features/inspo/welcome, on for everyone since Dec 15): the second moment as a session in the feed.
   const realPost = useWelcomeLook();
 
   // Back from the form, the moment they left on.

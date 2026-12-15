@@ -144,10 +144,10 @@ async function forgetLocalSession() {
 
 // No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
 // picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
+// No fitness either (Dec 15, the same evening): never a Recreational nobody picked. One saved before stays.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
   rating: 3,
-  fitnessLevel: 'recreational',
   goals: [],
   constraints: [],
   tournaments: [],
