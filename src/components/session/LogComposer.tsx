@@ -175,7 +175,7 @@ function Tile({ icon, label, height, busy, done, disabled, onPress }: { icon: Re
  * green pill, its number rolling up when this session made it grow. With
  * Reduce Motion it simply changes.
  */
-export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, shareDisabled, label = 'Share', quietLabel = 'Save privately', quietIcon = 'lock-closed-outline', quietHint = 'Only you see it, and it counts toward your streak', streak }: {
+export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, shareDisabled, label = 'Share', quietLabel = 'Save privately', quietIcon = 'lock-closed-outline', quietHint = 'Only you see it, and it counts toward your streak', streak, shareA11y }: {
   canJustLog: boolean;
   busy: null | 'log' | 'share';
   /** Saved, and by which button (false: not yet). */
@@ -186,6 +186,8 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   shareDisabled?: boolean;
   /** The green button's word: Share, "Post session", or "Post Instant". */
   label?: string;
+  /** What a screen reader hears for it, when that says more than its word ("Post session" for "Post"). */
+  shareA11y?: string;
   /** The quiet button's word. */
   quietLabel?: string;
   /** The quiet button's mark: a lock while only you see it; a tick for a session that logged itself which others see (migration 193). */
@@ -256,7 +258,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={label}
+          accessibilityLabel={shareA11y ?? label}
           accessibilityState={{ disabled: off || shareDisabled, busy: busy === 'share' }}
           disabled={off || shareDisabled}
           onPress={onShare}

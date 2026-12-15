@@ -74,6 +74,10 @@ if (!SEVERAL_PHOTOS) {
   console.error('smoke: cannot read SEVERAL_PHOTOS_EVERYWHERE in src/features/compose/carousel.ts');
   process.exit(2);
 }
+// Posting as steps (POST_FLOW in src/features/compose/postFlow.ts; owner, Dec 14): a session's photos are a row of
+// tiles at the top of its page ("Add photos", then each photo as "Edit photos. Photo N"), not the picture and its strip.
+const POST_STEPS = /POST_FLOW: 'page' \| 'steps' = 'steps'/.test(fs.readFileSync(path.join(ROOT, 'src/features/compose/postFlow.ts'), 'utf8'))
+  && /POST_FLOW_FOR: Reach = 'everyone'/.test(fs.readFileSync(path.join(ROOT, 'src/features/compose/postFlow.ts'), 'utf8'));
 // Your Tennis profile as your month, with All your days behind it (MONTH_PAGE in src/features/players/month/monthLook.ts;
 // owner, Dec 14): where it is off, the page is the one with tabs and a bar a day, and the steps written for that run.
 const MONTH_PAGE = /MONTH_PAGE: Reach = '(off|admins|everyone)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/players/month/monthLook.ts'), 'utf8'))?.[1];
@@ -2467,11 +2471,11 @@ const STEPS = [
         await page.screenshot(second);
         await page.reveal({ label: /^Log it: / });
         await page.tap({ label: /^Log it: / });
-        await page.tap({ label: 'Add a photo' });
+        await page.tap({ label: POST_STEPS ? 'Add photos' : 'Add a photo' });
         await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
         await page.tap({ text: 'Next' });
         await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
-        await page.waitFor({ text: '2 photos · swipes like a carousel' });
+        await page.waitFor(POST_STEPS ? { label: 'Edit photos. Photo 2' } : { text: '2 photos · swipes like a carousel' });
         await page.tap({ css: '[aria-label="Post session"]:not([aria-disabled="true"])' });
         await page.tap({ label: 'Done' });
         await page.gone({ text: 'Share your session' });
