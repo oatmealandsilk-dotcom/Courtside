@@ -71,7 +71,7 @@ import { INSTANT_MAX, POST_MAX } from '@/features/feed/limits';
 import { homeFor, type LatLng } from '@/features/players/positions';
 import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
-import { colors, radius, spacing, typography, font } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
 import { goHome } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
@@ -90,6 +90,9 @@ import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useAndroidBack } from '@/lib/androidBack';
 import { SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
+import { useNewPostPage } from '@/features/compose/newPostPage';
+import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
 /** The plain Create list (round 2, item 2): off until the owner says (Oct 25: "Don't change create tab yet"). */
 const CREATE_PLAIN = false;
@@ -681,6 +684,13 @@ function Compose() {
   })();
   const typedShare = chosenShare(health, availableShare(typedNumbers));
   const keysUp = useKeysUp();
+  // The improved New post page (features/compose/newPostPage): admins first. Writing in place, Done while writing,
+  // the @ names over the keyboard, and Save privately as "Who can see it: Only me".
+  const newPage = useNewPostPage();
+  const [writingNow, setWritingNow] = useState(false);
+  const [mentioning, setMentioning] = useState<Mentioning>(null);
+  const [onlyMe, setOnlyMe] = useState(false);
+  const writer = useRef<PostWritingHandle>(null);
   const shownKind = openedLog?.kind ?? kind;
   const shownWon = openedLog ? (openedLog.kind === 'match' ? openedLog.won : undefined) : pickedWon;
   const shownSets = openedLog ? (canScore(openedLog.kind) ? openedLog.sets : undefined) : scoreSets;
@@ -1610,6 +1620,30 @@ function Compose() {
 
   if (logMode) {
     stageBack.current = () => { leaveLog(); return true; };
+    // The improved page: Post in the top corner and "Who can see it" for Save privately; a session logged for you
+    // keeps its own foot (Keep private or Done), and one logged already has only Post.
+    const topPost = newPage && !autoOpen;
+    const canKeep = !openedLog;
+    const keepOnly = topPost && canKeep && onlyMe;
+    const postOff = !!busy || checking || !!ticked || (!keepOnly && (!(opened || liveOnly) || !postsChecked || photosComing));
+    const typing = newPage && (writingNow || keysUp);
+    const doneWriting = () => { writer.current?.done(); Keyboard.dismiss(); };
+    const streakNow = savedStreak ?? streakPreview;
+    const streakWords = !streakNow || streakNow.now < 1 ? '' : streakNow.now >= 2 ? `Day ${streakNow.now} streak` : streakNow.now > streakNow.before ? 'Starts your streak' : 'Day 1 streak';
+    const writing = newPage ? (
+      <PostWriting
+        ref={writer}
+        title={logTitle}
+        onTitle={setTitleText}
+        titleHint={logCaption || `${logHint} title`}
+        titleMax={TITLE_MAX}
+        body={body}
+        onBody={setBody}
+        bodyMax={POST_MAX - TITLE_MAX - 1}
+        onWriting={setWritingNow}
+        onMentioning={setMentioning}
+      />
+    ) : null;
     return (
       <View style={styles.backdrop}>
         <SheetBackdrop shown={!!handed} leaving={away} />
@@ -1621,11 +1655,26 @@ function Compose() {
             compactTitle
             bar={false}
             onBack={leaveLog}
-            // The dock has Post session; while the keyboard hides the dock, Post is up here.
-            right={keysUp ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || photosComing || !!busy || checking || !!ticked} /> : undefined}
+            // The dock has Post session; while the keyboard hides the dock, Post is up here. The improved page: Post
+            // always up here (Save when Only me), Done while writing.
+            right={typing ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Done" hitSlop={10} onPress={doneWriting} style={({ pressed }) => [styles.doneWriting, pressed && { opacity: PRESS_DIM }]}>
+                <Text style={styles.doneWritingText} maxFontSizeMultiplier={TextScale.CARD}>Done</Text>
+              </Pressable>
+            ) : topPost ? (
+              <Button
+                size="sm"
+                label={ticked ? (ticked === 'log' ? 'Saved' : 'Posted') : keepOnly ? 'Save' : 'Post'}
+                accessibilityLabel={keepOnly ? 'Save privately' : 'Post session'}
+                // Saved: the button says so ("Posted", "Saved") until the page goes, not greyed out.
+                onPress={() => { if (ticked || busy) return; if (keepOnly) void runJustLog(); else submit(); }}
+                loading={!!busy && !ticked}
+                disabled={postOff && !ticked}
+              />
+            ) : keysUp && !newPage ? <Button label="Post" variant="secondary" onPress={submit} disabled={!(opened || liveOnly) || !postsChecked || photosComing || !!busy || checking || !!ticked} /> : undefined}
           >
             {/* Several photos: each one small and in order, over the post as it will show (whose picture runs on past the foot of the screen). */}
-            {photoList && media ? (
+            {!newPage && photoList && media ? (
               <View style={styles.logPhotos}><CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} /></View>
             ) : null}
             <View style={styles.logTop}>
@@ -1644,15 +1693,22 @@ function Compose() {
                 onEdit={() => setStage('edit')}
                 // With more photos, taking out the one on show makes the next the cover; alone, the session's card is back.
                 onRemove={() => { if (album.length) { removePhoto(0); return; } setMedia(null); setPicked(null); setEdit({}); }}
-                onAddMore={SEVERAL_PHOTOS_EVERYWHERE && !album.length ? addPhotos : undefined}
+                onAddMore={!newPage && SEVERAL_PHOTOS_EVERYWHERE && !album.length ? addPhotos : undefined}
                 adding={adding}
                 error={pickError}
                 // With a photo or clip, the top is the post exactly as Community's card will show it, title and all.
                 preview={{ post: previewPost, author: currentUser ?? undefined }}
+                writing={media ? writing ?? undefined : undefined}
               />
             </View>
+            {/* The improved page: the photos under the picture, the cover first, a + for more (one photo: just the +). */}
+            {newPage && mode === 'post' && media?.kind === 'photo' && (SEVERAL_PHOTOS_EVERYWHERE || album.length) ? (
+              <CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} />
+            ) : null}
+            {/* The improved page with no picture yet: the words under the session's card, as they will show. */}
+            {newPage && !media ? <View style={styles.writingAlone}>{writing}</View> : null}
             {/* The title, filled in and yours to change, then an optional description: plain lines, no boxes (Dec 9). */}
-            <View style={styles.logWords}>
+            {newPage ? null : <View style={styles.logWords}>
               <View style={styles.logWordRow}>
                 <Text style={styles.logWordLabel}>Title</Text>
                 <Field bare strong accessibilityLabel="Title" value={logTitle} onChangeText={(t) => setTitleText(t.replace(/\n/g, ' '))} placeholder={logCaption || `${logHint} title`} maxLength={TITLE_MAX} />
@@ -1660,7 +1716,7 @@ function Compose() {
               <View style={[styles.logWordRow, styles.logWordLast]}>
                 <Field bare accessibilityLabel="Description" value={body} onChangeText={setBody} placeholder="Add a description (optional)" multiline minHeight={44} mentions maxLength={POST_MAX - TITLE_MAX - 1} />
               </View>
-            </View>
+            </View>}
             {autoOpen ? (
               // Logged for you (migration 185), seen by whoever the player chose (migration 193). What it was can still change.
               <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logChips}>
@@ -1691,20 +1747,22 @@ function Compose() {
               // Logged already ("Post it"): what it was is said; a tennis session with no score can still get one.
               addScoreTo ? <AddScore sessionId={addScoreTo} style={styles.addScore} /> : null
             ) : (
-              <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logChips}>
-                <Chips value={kind} onChange={(k) => { if (!k) return; setKind(k); if (k !== 'match') setWon(null); }} options={kinds} />
+              <Reanimated.View layout={LinearTransition.duration(220)} style={[styles.logChips, newPage && styles.logChipsNew]}>
+                {newPage ? (
+                  <SegmentedControl calm radio accessibilityLabel="What it was" segments={kinds} value={kind} onChange={(k) => { setKind(k); if (k !== 'match') setWon(null); }} />
+                ) : <Chips value={kind} onChange={(k) => { if (!k) return; setKind(k); if (k !== 'match') setWon(null); }} options={kinds} />}
                 {kind === 'match' ? (
                   <Reanimated.View entering={FadeInDown.duration(220).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={FadeOut.duration(160)}>
                     {/* A score that says who won decides it; the chips are for a match with no score, or one level on sets. */}
                     {decided === undefined ? (
                       <Chips brand clearable value={won ?? undefined} onChange={(v) => setWon(v ?? null)} options={[{ value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
                     ) : null}
-                    <View style={styles.scoreBox}><ScoreField value={score} onChange={setScore} /></View>
+                    <View style={newPage ? null : styles.scoreBox}><ScoreField value={score} onChange={setScore} row={newPage} /></View>
                   </Reanimated.View>
                 ) : canScore(kind) ? (
                   // A practice or drills can carry its sets too (Oct 6, owner): optional, no result.
                   <Reanimated.View entering={FadeInDown.duration(220).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={FadeOut.duration(160)}>
-                    <View style={styles.scoreBox}><ScoreField kind={kind} label="Score (optional)" value={score} onChange={setScore} /></View>
+                    <View style={newPage ? null : styles.scoreBox}><ScoreField kind={kind} label="Score (optional)" value={score} onChange={setScore} row={newPage} /></View>
                   </Reanimated.View>
                 ) : null}
               </Reanimated.View>
@@ -1755,15 +1813,30 @@ function Compose() {
             <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logRows}>
               {whoRow}
               {opened?.type === 'tracker' ? (
-                <HealthShareRow line={!!whoRow} activity={numbersOf(opened) ?? {}} choice={health} onChoice={setHealth} />
+                <HealthShareRow line={!!whoRow} activity={numbersOf(opened) ?? {}} choice={health} onChoice={setHealth} label={newPage ? 'Heart rate and calories' : undefined} />
               ) : typedNumbers ? (
                 // The numbers typed in above, by the same switch and rules as a tracker's (Oct 8).
-                <HealthShareRow line={!!whoRow} activity={typedNumbers} choice={health} onChoice={setHealth} />
+                <HealthShareRow line={!!whoRow} activity={typedNumbers} choice={health} onChoice={setHealth} label={newPage ? 'Heart rate and calories' : undefined} />
               ) : null}
               {placeRows}
               {/* One people row: "Who was there" on a match or a practice; on drills or fitness, Tag people once there is a photo or a clip to tag them in. */}
               {!whoRow && (media || tagged.length) ? <TagPlayers variant="row" line label="Tag people" tagged={tagged} onChange={setTagged} /> : null}
             </Reanimated.View>
+            {/* The improved page: Save privately is "Only me" here, Post up in the corner; then the streak it makes. */}
+            {topPost && canKeep ? (
+              <View style={styles.whoSees}>
+                <Text style={styles.whoSeesTitle} maxFontSizeMultiplier={TextScale.CARD}>Who can see it</Text>
+                <SegmentedControl calm radio accessibilityLabel="Who can see it" segments={[{ value: 'everyone', label: 'Everyone' }, { value: 'me', label: 'Only me' }]} value={onlyMe ? 'me' : 'everyone'} onChange={(v) => setOnlyMe(v === 'me')} />
+                <Text style={styles.whoSeesNote} maxFontSizeMultiplier={TextScale.CARD}>Only me keeps it in your log and streak, not posted.</Text>
+              </View>
+            ) : null}
+            {topPost && streakWords ? (
+              <View style={styles.streakLine} accessible accessibilityLabel={ticked ? `Saved. ${streakWords}` : streakWords}>
+                <Ionicons name="flame" size={16} color={colors.clay} />
+                <Text style={styles.streakLineText} maxFontSizeMultiplier={TextScale.CARD}>{streakWords}</Text>
+              </View>
+            ) : null}
+            {topPost && logError ? <Text style={styles.twiceNote}>{logError}</Text> : null}
             {fromLive ? (
               // From Finish: thrown away, asked first (the log sheet's own "Discard session").
               <Pressable accessibilityRole="button" accessibilityLabel="Discard session" hitSlop={8} onPress={hideIt} style={({ pressed }) => [styles.hideIt, pressed && { opacity: PRESS_DIM }]}>
@@ -1778,9 +1851,10 @@ function Compose() {
                 <Text style={styles.hideItText}>{workoutLog ? 'Hide this workout' : 'Not tennis? Hide it'}</Text>
               </Pressable>
             ) : null}
-            <View style={{ height: DOCK_ROOM + insets.bottom }} />
+            <View style={{ height: (topPost ? spacing.xxl : DOCK_ROOM) + insets.bottom }} />
           </Screen>
-          {keysUp ? null : (
+          {newPage ? <MentionDock mentioning={mentioning} /> : null}
+          {keysUp || topPost ? null : (
             <LogDock
               canJustLog={!openedLog || autoOpen}
               busy={busy ?? (checking ? 'share' : null)}
@@ -2089,6 +2163,16 @@ const styleDefinitions = StyleSheet.create({
   logWordLabel: { ...font('500'), fontSize: 12, lineHeight: 16, color: colors.textMuted, marginTop: spacing.sm },
   flex: { flex: 1 },
   logChips: { gap: spacing.md, marginTop: spacing.lg },
+  // The improved page (features/compose/newPostPage).
+  logChipsNew: { marginTop: spacing.xl },
+  writingAlone: { marginTop: spacing.md },
+  doneWriting: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 2 },
+  doneWritingText: { ...font('600'), fontSize: 17, color: colors.brand },
+  whoSees: { marginTop: spacing.xl, gap: spacing.sm },
+  whoSeesTitle: { ...font('600'), fontSize: 16, lineHeight: 21, color: colors.text },
+  whoSeesNote: { ...typography.small, lineHeight: 18, color: colors.textMuted },
+  streakLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: spacing.xl },
+  streakLineText: { ...font('600'), fontSize: 15, lineHeight: 20, color: colors.text },
   scoreBox: { marginTop: spacing.md },
   addScore: { alignSelf: 'flex-start', marginTop: spacing.lg },
   addScoreStats: { alignSelf: 'flex-start', marginTop: -spacing.sm, marginBottom: spacing.lg },

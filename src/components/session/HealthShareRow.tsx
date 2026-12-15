@@ -20,13 +20,15 @@ import { colors, font, spacing, typography } from '@/theme';
  * FormRow, with the link and the switch beside the row's own tap area (a
  * button inside a button is not allowed in a browser).
  */
-export function HealthShareRow({ activity, choice, onChoice, line = false }: {
+export function HealthShareRow({ activity, choice, onChoice, line = false, label = 'Share health data' }: {
   /** The session's numbers: its tracker's, or those typed into your log. */
   activity: HealthNumbers;
   choice: HealthChoice;
   onChoice: (next: HealthChoice) => void;
   /** The thin line above it, as on every row but the first. */
   line?: boolean;
+  /** Its words: "Heart rate and calories" on the improved New post page (features/compose/newPostPage). */
+  label?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const available = availableShare(activity);
@@ -44,13 +46,13 @@ export function HealthShareRow({ activity, choice, onChoice, line = false }: {
           accessibilityRole="switch"
           accessibilityState={{ checked: on }}
           aria-checked={on}
-          accessibilityLabel={summary ? `Share health data, ${summary}` : 'Share health data'}
+          accessibilityLabel={summary ? `${label}, ${summary}` : label}
           onPress={() => flip(!on)}
           style={({ pressed }) => [styles.main, pressed && styles.pressed]}
         >
           <View style={styles.lead}><Ionicons name="heart-outline" size={20} color={colors.textMuted} /></View>
           <View style={[styles.body, line && styles.line]}>
-            <Text style={styles.label} numberOfLines={2}>Share health data</Text>
+            <Text style={styles.label} numberOfLines={2}>{label}</Text>
             {summary ? <Text style={styles.value} numberOfLines={1}>{summary}</Text> : null}
           </View>
         </Pressable>
