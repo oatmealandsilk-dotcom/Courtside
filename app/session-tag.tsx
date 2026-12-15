@@ -22,6 +22,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
+import { goBack } from '@/lib/goBack';
 
 /** How long an alert opened on a slow connection waits for your tags before saying they couldn't be loaded. */
 const GIVE_UP_MS = 10_000;
@@ -151,7 +152,7 @@ export default function SessionTagSheet() {
     : KIND_LABEL[tag.kind];
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
       {waiting ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : failed ? (

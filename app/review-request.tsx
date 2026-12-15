@@ -19,6 +19,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
+import { goBack } from '@/lib/goBack';
 
 /**
  * "Ask for a review" (Oct 5, owner): a small sheet over something of yours
@@ -85,7 +86,7 @@ export default function ReviewRequestSheet() {
   const answered = !blocked && review ? review : null;
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.9} contentHeight={contentH || undefined}
       beforeClose={() => !sending}
       header={<SheetTitle title="Ask for a review" line={removed ? removedLine(removed) : undefined} onClose={close} />}>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>

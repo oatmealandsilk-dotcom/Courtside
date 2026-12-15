@@ -22,7 +22,7 @@ import { BIRTHDAY_OPENS_IT, ageUnknown } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, font, lift, radius, spacing, typography, withAlpha } from '@/theme';
-import { mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 
 /**
  * "Who can see you on the map?" (migration 189, after Apple's 5.1.2(i)
@@ -279,7 +279,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
  * phone's usual text size, and wraps by itself as a sentence does when larger.
  */
 function askTitle(upToHit: boolean): string {
-  return upToHit ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
+  return upToHit || !mapPeopleOn ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
 }
 
 /**

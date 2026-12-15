@@ -31,6 +31,7 @@ import { TextScale } from '@/theme/textScale';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { goBack } from '@/lib/goBack';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
 const QUICK = ['🎾', '🔥', '👏', '😂', '😮', '🙌', '💯', '❤️'];
@@ -124,7 +125,7 @@ export default function CommentsSheet() {
   const navigation = useNavigation();
   const route = useRoute();
   const leave = () => {
-    if (navigation.isFocused()) { router.back(); return; }
+    if (navigation.isFocused()) { goBack(); return; }
     navigation.dispatch({ type: 'POP', payload: { count: 1 }, source: route.key, target: navigation.getState()?.key });
   };
 

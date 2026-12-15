@@ -22,6 +22,7 @@ import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { trackCorner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale, oneLine } from '@/theme/textScale';
+import { goBack } from '@/lib/goBack';
 
 const entries = <K extends string>(labels: Record<K, string>) => Object.entries(labels) as [K, string][];
 const WHEN: { key: 'weekday' | 'weekend'; label: string }[] = [{ key: 'weekday', label: 'Weekdays' }, { key: 'weekend', label: 'Weekends' }];
@@ -108,7 +109,7 @@ export default function CourtReport() {
   if (COURT_REPORT_V2) {
     const lightsValue = lights === undefined ? undefined : lights ? 'yes' : 'no';
     return (
-      <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9}
+      <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.9}
         header={<SheetTitle title="Tell players about this court" titleSize={21} line={name} onClose={() => setCloseSignal((n) => n + 1)} />}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} contentContainerStyle={[formBody, styles.v2Body]} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
@@ -197,7 +198,7 @@ export default function CourtReport() {
   }
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.9}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.9}
       header={<SheetTitle title={mine ? 'Update what you know' : 'What do you know?'} line={name} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
       <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>

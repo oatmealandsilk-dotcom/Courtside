@@ -13,6 +13,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { goBack } from '@/lib/goBack';
 
 /*
  * "Invite" on a group's page and on its empty feed: the same last step as
@@ -89,7 +90,7 @@ export default function GroupInvite() {
   return (
     <DragSheet
       closeSignal={closeSignal}
-      onDismissed={() => router.back()}
+      onDismissed={() => goBack()}
       beforeClose={() => guard.current()}
       peekFraction={0.9}
       header={<FlowHeader title="Invite people" line={group?.name} onClose={requestClose} />}

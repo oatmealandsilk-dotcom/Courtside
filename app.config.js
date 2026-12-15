@@ -197,9 +197,9 @@ module.exports = {
       // given (they stay in the app even though CourtSide never asks for them), so each gets honest words instead.
       // None can be left out: the add-on's own code still mentions them. Next App Store build (Oct 5).
       ['expo-location', {
-        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show courts near you, and when you tap Up to hit, to show friends who follow you back where you are until 10pm.',
-        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show courts near you and, when you tap Check in, to show friends where you are. It never tracks you in the background.',
-        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show courts near you and, when you tap Check in, to show friends where you are. It never tracks you in the background.',
+        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
+        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
+        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
         motionUsagePermission: 'CourtSide does not use motion data.',
       }],
       // Android draws the status-bar alert icon in white from the picture's shape alone, so

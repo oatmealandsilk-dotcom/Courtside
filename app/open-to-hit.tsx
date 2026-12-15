@@ -19,6 +19,7 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { appleWouldAsk } from '@/lib/geo';
 import { mapWords } from '@/features/players/mapPeople';
+import { goBack } from '@/lib/goBack';
 
 /** The quick picks for "Open until", "Pick a time" for any other, and "keep": the time your ring has now, when it is none of the others. */
 type Until = 'keep' | 'two-hours' | 'six' | 'nine' | 'midnight' | 'time';
@@ -180,7 +181,7 @@ export default function OpenToHitSheet() {
   ];
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.8} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
       header={<SheetTitle title="Open to hit" line={summary} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         <Section title="Open until">

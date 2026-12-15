@@ -12,6 +12,7 @@ import { HEALTH_LABEL, healthValue } from '@/features/activity/healthShare';
 import { clearHealthShare, peekHealthShare } from '@/features/activity/healthSharePicker';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
+import { goBack } from '@/lib/goBack';
 
 /**
  * "Choose", beside "Share health data" in the composer: a tick for each
@@ -36,7 +37,7 @@ export default function HealthShareSheet() {
   // A tracker's numbers say whose they are ("Data by WHOOP"); ones you typed in have no one to name.
   const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device })) : '';
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.5} header={<SheetTitle title="Share health data" line="Ticked numbers show on your post" onClose={close} />}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.5} header={<SheetTitle title="Share health data" line="Ticked numbers show on your post" onClose={close} />}>
       <ScrollView contentContainerStyle={formBody}>
         {request ? (
           <>

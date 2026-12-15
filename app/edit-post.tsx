@@ -24,6 +24,7 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
+import { goBack } from '@/lib/goBack';
 
 /**
  * Editing something of yours after it is up: a post's caption, who is in it
@@ -170,7 +171,7 @@ export default function EditPost() {
   return (
     <DragSheet fitContent
       closeSignal={closeSignal}
-      onDismissed={() => router.back()}
+      onDismissed={() => goBack()}
       peekFraction={0.72}
       contentHeight={contentH || undefined}
       header={

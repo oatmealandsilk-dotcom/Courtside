@@ -27,6 +27,7 @@ import { courtLink, shareLink } from '@/lib/shareLink';
 import { courtShareText, hitShareText, postShareText, profileShareText, questionShareText } from '@/features/share/shareText';
 import { isMapCourtId } from '@/features/places/courtName';
 import { corner } from '@/theme/look';
+import { goBack } from '@/lib/goBack';
 
 /**
  * Instagram's Send sheet, CourtSide's way (Oct 22, owner picked B): a
@@ -437,7 +438,7 @@ export default function ShareSheet() {
   return (
     <DragSheet
       closeSignal={closeSignal}
-      onDismissed={() => router.back()}
+      onDismissed={() => goBack()}
       peekFraction={0.72}
       plain
       header={

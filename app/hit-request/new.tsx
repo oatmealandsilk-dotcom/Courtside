@@ -29,6 +29,7 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { goBack } from '@/lib/goBack';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 /**
@@ -218,7 +219,7 @@ export default function NewHit() {
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
   const done = () => {
-    router.back();
+    goBack();
     const id = posted.current;
     if (!id) return;
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).

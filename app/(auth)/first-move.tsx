@@ -299,7 +299,7 @@ export default function FirstMove() {
   };
 
   // Context only: the list under it says what to do.
-  const line = !adult ? mapWords('Your map shows only your friends.', 'Only your friends see where you are.')
+  const line = !adult ? mapWords('Your map shows only your friends.', 'Only your friends see when you’re up to hit.')
     : empty && cityName ? `CourtSide is new in ${cityName}.`
       : 'Follow anyone you know. Their clips and hits fill your feed and map.';
 

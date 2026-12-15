@@ -9,6 +9,7 @@ import type { SessionPlayer } from '@/data/types';
 import { clearWhoPlayed, peekWhoPlayed } from '@/features/activity/whoPlayedPicker';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
+import { goBack } from '@/lib/goBack';
 
 /**
  * "Who was there", over the composer of a session's post: the same people
@@ -29,7 +30,7 @@ export default function WhoPlayedSheet() {
   useEffect(() => () => { if (request) clearWhoPlayed(request); }, [request]);
   const done = () => { request?.onDone(players, text); close(); };
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => router.back()} peekFraction={0.62} header={<SheetTitle title="Who was there" onClose={close} />}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.62} header={<SheetTitle title="Who was there" onClose={close} />}>
       <KeyboardScrollContext.Provider value={reveal}>
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
           {request ? (

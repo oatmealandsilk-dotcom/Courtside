@@ -207,7 +207,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       // The round arrow: "Up to hit?" first, every time (the first time, the question above was it).
       const yes = await new Promise<boolean>((resolve) => confirm({
         title: 'Up to hit?',
-        message: `Friends who follow you back see where you are ${litSpan()}.`,
+        message: mapWords(`Friends who follow you back see where you are ${litSpan()}.`, `Friends who follow you back see you’re up to hit ${litSpan()}.`),
         confirmLabel: 'Up to hit',
         cancelLabel: 'Not now',
         onConfirm: () => resolve(true),

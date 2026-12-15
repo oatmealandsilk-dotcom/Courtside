@@ -15,6 +15,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import type { QuestionTopic } from '@/data/types';
 import { colors, spacing, typography } from '@/theme';
+import { goBack } from '@/lib/goBack';
 
 const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
 
@@ -75,7 +76,7 @@ export default function Ask() {
   return (
     <DragSheet fitContent
       closeSignal={closeSignal}
-      onDismissed={() => (posted ? router.replace(`/question/${posted}`) : router.back())}
+      onDismissed={() => (posted ? router.replace(`/question/${posted}`) : goBack())}
       header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

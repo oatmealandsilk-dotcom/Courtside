@@ -43,6 +43,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { goBack } from '@/lib/goBack';
 
 const KINDS: { value: PracticeSession['kind']; label: string }[] = [
   { value: 'practice', label: 'Practice' },
@@ -574,7 +575,7 @@ function LogSession() {
   // A tracker's numbers, yours alone.
   const numbers = fresh ? privateLine(fresh) : '';
   // Once the sheet is gone: the new post with this session's stats, in this page's place, or back where it was opened from.
-  const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } }) : router.back());
+  const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } }) : goBack());
 
   return (
     <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
