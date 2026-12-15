@@ -1,0 +1,176 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
+
+import type { PickedMedia } from '@/components/MediaPicker';
+import { PreparingRing } from '@/components/PreparingRing';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { PRESS_DIM } from '@/theme/press';
+import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+
+/** The feed's picture shape (ActivitiesList GALLERY.portrait): 4 wide, 5 tall. */
+const PORTRAIT = 5 / 4;
+/** The room left of each photo, and so between them. */
+const GAP = 12;
+/** How much of the screen one photo takes, the next one showing at the edge (Instagram's edit screen). */
+const SHARE = 0.84;
+/** The + at the end of the row: narrow, as tall as the photos. */
+const ADD_W = 76;
+
+/**
+ * Posting as steps, step 1 with several photos (features/compose/postFlow; owner, Dec 14 round 2: "if its a multi post
+ * the editing page should also make it look basically like a regular instagram carousel"): the photos side by side,
+ * each at the feed's 4:5 shape, swiped through with the next one peeking at the edge, as Instagram's edit screen has
+ * them. A tap on a photo (or its Crop) opens the photo editor on that one; the × takes one out; "Make cover" puts one
+ * first; the + at the end adds more. Next in the top corner goes on to the post.
+ *
+ * One file for phones and browsers: a sideways scroll that stops on each photo (snapToInterval on a phone; in a
+ * browser, react-native-web's pagingEnabled is CSS scroll-snap, each page stopping at its start).
+ */
+export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd }: {
+  /** The post's photos in order, the cover first. */
+  photos: PickedMedia[];
+  /** The photo to open on (Edit on step 2's photo in view). */
+  startAt?: number;
+  max: number;
+  adding: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  onCrop: (index: number) => void;
+  onRemove: (index: number) => void;
+  onCover: (index: number) => void;
+  onAdd: () => void;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  const [rowW, setRowW] = useState(0);
+  const W = rowW || Math.min(screenW, 600);
+  const photoW = Math.round(Math.min(W * SHARE, 520));
+  const photoH = Math.round(photoW * PORTRAIT);
+  const step = photoW + GAP;
+  const row = useRef<ScrollView>(null);
+  const [at, setAt] = useState(Math.max(0, Math.min(photos.length - 1, startAt)));
+  const canAdd = photos.length < max;
+
+  // Opened on a photo (from step 2's Edit): the row starts there, once its width is known.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current || !rowW || !at) return;
+    placed.current = true;
+    row.current?.scrollTo({ x: at * step, animated: false });
+  }, [rowW]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One taken out from the end: the one in view is the new last.
+  useEffect(() => { if (at > photos.length - 1) setAt(Math.max(0, photos.length - 1)); }, [photos.length, at]);
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.max(0, Math.min(photos.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+    if (i !== at) setAt(i);
+  };
+  const snap = Platform.OS === 'web'
+    ? { pagingEnabled: true }
+    : { snapToInterval: step, snapToAlignment: 'start' as const, decelerationRate: 'fast' as const, disableIntervalMomentum: true };
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={styles.bar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}>
+          <Ionicons name="chevron-back" size={26} color={colors.onMedia} />
+        </Pressable>
+        <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>New post</Text>
+        <View style={[styles.barSide, styles.barRight]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Next" onPress={onNext} style={({ pressed }) => [styles.next, pressed && { opacity: PRESS_DIM }]}>
+            <Text style={styles.nextText} maxFontSizeMultiplier={TextScale.CARD}>Next</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.stage} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== rowW) setRowW(w); }}>
+        <ScrollView
+          ref={row}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          {...snap}
+          {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})}
+          contentContainerStyle={{ paddingRight: Math.max(GAP, W - step - (canAdd ? ADD_W + GAP : 0)) }}
+          style={{ flexGrow: 0, height: photoH }}
+          accessibilityLabel={`Your ${photos.length} photos`}
+        >
+          {photos.map((shot, i) => (
+            <View key={`${shot.uri ?? 'photo'}-${i}`} style={{ width: step, paddingLeft: GAP, height: photoH }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Photo ${i + 1} of ${photos.length}${i === 0 ? ', the cover' : ''}. Crop it`}
+                onPress={() => onCrop(i)}
+                style={({ pressed }) => [styles.photo, { width: photoW, height: photoH }, pressed && { opacity: PRESS_DIM }]}
+              >
+                {shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
+                <Ionicons name="close" size={16} color={colors.onMedia} />
+              </Pressable>
+              <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Crop photo ${i + 1}`} hitSlop={6} onPress={() => onCrop(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                  <Ionicons name="crop" size={15} color={colors.onMedia} />
+                  <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Crop</Text>
+                </Pressable>
+                {i === 0 ? (
+                  <View style={[styles.chip, styles.chipWords]} accessible accessibilityLabel="The cover">
+                    <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text>
+                  </View>
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Make photo ${i + 1} the cover`} hitSlop={6} onPress={() => onCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                    <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Make cover</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          ))}
+          {canAdd ? (
+            <View style={{ paddingLeft: GAP, height: photoH, justifyContent: 'center' }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add more photos"
+                accessibilityState={{ busy: adding }}
+                onPress={onAdd}
+                style={({ pressed }) => [styles.add, { width: ADD_W, height: photoH }, pressed && { opacity: PRESS_DIM }]}
+              >
+                {adding ? <PreparingRing size={22} /> : <Ionicons name="add" size={28} color={colors.onMedia} />}
+              </Pressable>
+            </View>
+          ) : null}
+        </ScrollView>
+        <View style={styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${photos.length}`}>
+          {photos.map((_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
+        </View>
+        <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>Swipe through your photos. Tap one to crop it.</Text>
+      </View>
+    </View>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  // The photo editor's own dark deck, so step 1 is one place whichever way it opens.
+  root: { flex: 1, backgroundColor: '#000' },
+  bar: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg },
+  barSide: { minWidth: 72 },
+  barRight: { alignItems: 'flex-end' },
+  barTitle: { ...typography.smallStrong, color: colors.onMedia },
+  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
+  nextText: { ...typography.smallStrong, color: colors.brandInk },
+  stage: { flex: 1, justifyContent: 'center' },
+  photo: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  chip: { height: 30, minWidth: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
+  chipWords: { flexDirection: 'row', gap: 5, paddingHorizontal: 11 },
+  chipText: { ...font('600'), fontSize: 13, lineHeight: 17, color: colors.onMedia },
+  remove: { position: 'absolute', top: spacing.sm, right: spacing.sm },
+  foot: { position: 'absolute', bottom: spacing.sm, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.sm },
+  add: { borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(255,255,255,0.35)' },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: spacing.lg },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)' },
+  dotOn: { backgroundColor: colors.onMedia },
+  hint: { ...typography.small, color: colors.onMedia, opacity: 0.7, textAlign: 'center', marginTop: spacing.md },
+});

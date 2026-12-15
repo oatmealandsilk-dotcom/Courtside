@@ -74,8 +74,8 @@ if (!SEVERAL_PHOTOS) {
   console.error('smoke: cannot read SEVERAL_PHOTOS_EVERYWHERE in src/features/compose/carousel.ts');
   process.exit(2);
 }
-// Posting as steps (POST_FLOW in src/features/compose/postFlow.ts; owner, Dec 14): a session's photos are a row of
-// tiles at the top of its page ("Add photos", then each photo as "Edit photos. Photo N"), not the picture and its strip.
+// Posting as steps (POST_FLOW in src/features/compose/postFlow.ts; owner, Dec 14): a session with no photo has "Add photos";
+// more photos are added in step 1 (a carousel, "Photo N of M. Crop it"), and step 2 is the post with "Edit photo N" on it.
 const POST_STEPS = /POST_FLOW: 'page' \| 'steps' = 'steps'/.test(fs.readFileSync(path.join(ROOT, 'src/features/compose/postFlow.ts'), 'utf8'))
   && /POST_FLOW_FOR: Reach = 'everyone'/.test(fs.readFileSync(path.join(ROOT, 'src/features/compose/postFlow.ts'), 'utf8'));
 // Your Tennis profile as your month, with All your days behind it (MONTH_PAGE in src/features/players/month/monthLook.ts;
@@ -2473,9 +2473,18 @@ const STEPS = [
         await page.tap({ label: /^Log it: / });
         await page.tap({ label: POST_STEPS ? 'Add photos' : 'Add a photo' });
         await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
-        await page.tap({ text: 'Next' });
-        await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
-        await page.waitFor(POST_STEPS ? { label: 'Edit photos. Photo 2' } : { text: '2 photos · swipes like a carousel' });
+        if (POST_STEPS) {
+          // Step 1: "Add more photos" under the one photo makes it a carousel (Instagram's edit screen), then Next; step 2
+          // is the post as the feed will show it, a small Edit on its picture.
+          await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
+          await page.waitFor({ label: 'Photo 2 of 2. Crop it' });
+          await page.tap({ text: 'Next' });
+          await page.waitFor({ label: 'Edit photo 1' });
+        } else {
+          await page.tap({ text: 'Next' });
+          await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
+          await page.waitFor({ text: '2 photos · swipes like a carousel' });
+        }
         await page.tap({ css: '[aria-label="Post session"]:not([aria-disabled="true"])' });
         await page.tap({ label: 'Done' });
         await page.gone({ text: 'Share your session' });

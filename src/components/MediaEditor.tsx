@@ -97,7 +97,7 @@ const discIn = FadeIn.duration(120).reduceMotion(ReduceMotion.System);
  */
 export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 / 16, foot }: {
   media: PickedMedia;
-  /** Something of the caller's under the tools, on the same dark deck (posting as steps: the photos, to pick the cover). */
+  /** Something of the caller's under the tools, on the same dark deck (posting as steps: "Add photos", to make a carousel). */
   foot?: React.ReactNode;
   /** An earlier pass's decisions, restored on the way back from the caption. */
   initial?: EditorInitial;

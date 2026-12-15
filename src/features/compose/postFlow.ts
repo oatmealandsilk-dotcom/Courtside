@@ -6,11 +6,13 @@ import { useApp } from '@/store/AppContext';
  * saying the whole experience. Like stravas and instagrams feel good").
  *
  *  - 'page': as it was: a session's New post page holds the picture, the words and every choice on one page.
- *  - 'steps': one thing per screen. Step 1 is only your photos, full screen (pick, crop, tap one to make it the
- *    cover, Next). Step 2 is one calm screen to finish: the photos small along the top (tap them to go back to step 1,
- *    everything kept), the title and caption written straight in, a short list of choices under them, and one big
- *    green Post along the foot (Done in the top corner while typing). A session with no photo yet opens on step 2,
- *    with an "Add photos" tile where the photos go. The steps slide like iPhone pages.
+ *  - 'steps': one thing per screen. Step 1 is only your photos, full screen: one photo in the photo editor (with a
+ *    small "Add photos"), several side by side as Instagram's edit screen has them (PhotosStep: swipe through, tap one
+ *    to crop it, × to take one out, Make cover, + for more), Next in the top corner. Step 2 is the post exactly as the
+ *    feed will draw it (GalleryStepPreview, owner Dec 14 round 2: "make the post so that it looks like the real post
+ *    how it would"), its title and caption typed in place, several photos a carousel with the feed's dots and a small
+ *    Edit back to step 1 on the photo in view; the choices under it and one big green Post along the foot. A session
+ *    with no photo yet opens on step 2, with an "Add photos" tile where the photos go. The steps slide like iPhone pages.
  *
  * POST_FLOW_FOR says who gets 'steps': 'admins' to try it, then 'everyone'. Undo: set POST_FLOW to 'page' (or
  * POST_FLOW_FOR to 'off') and ship an update.

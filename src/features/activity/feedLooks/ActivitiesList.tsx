@@ -20,6 +20,7 @@ import { useActions, useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { PRESS_DIM } from '@/theme/press';
 import { useBarInset } from '@/features/navigation/barInset';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
@@ -1130,6 +1131,61 @@ export function GalleryCardPreview({ post, author, width, tools, writing }: { po
 }
 const noPreviewTap = () => undefined;
 const noPreviewClip = () => false;
+
+/**
+ * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
+ * real post how it would"): the post drawn by the feed card's own parts, in the card's own order, at the page's full
+ * width: who posts it, then (a session) the title and description and its numbers over the picture, or (any other
+ * post) the caption under the picture; the actions row under it all. `writing` stands where the card's words stand,
+ * so they are typed in place. Several photos swipe sideways as the card's do, with its dots in the actions row.
+ * Nothing on it answers a tap but the swipe and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
+ */
+export function GalleryStepPreview({ post, author, width, writing, onEdit }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const computer = width >= GALLERY.phoneUnder;
+  const column = computer ? GALLERY.column : width;
+  const s = post.session;
+  const clip = isClip(post);
+  const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
+  const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
+  const [at, setAt] = useState(0);
+  const shownAt = many ? Math.min(at, many.length - 1) : 0;
+  const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
+  const picture = (
+    <View style={[styles.photo, !s && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
+      {many ? (
+        <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} /></View>
+      ) : (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} /></View>
+      )}
+      {onEdit ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={clip ? 'Edit the clip' : many ? `Edit photo ${shownAt + 1}` : 'Edit the photo'} hitSlop={8} onPress={() => onEdit(shownAt)} style={({ pressed }) => [styles.stepEdit, pressed && { opacity: PRESS_DIM }]}>
+          <Ionicons name="crop" size={15} color={colors.onMedia} />
+          <Text style={styles.stepEditText} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Edit</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+  const numbers = s ? (
+    <View pointerEvents="none" accessible accessibilityLabel={inlineWords(s)}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
+        {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
+      </Text>
+    </View>
+  ) : null;
+  const actions = (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
+    </View>
+  );
+  return (
+    <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
+      <View pointerEvents="none"><GalleryHead post={post} author={author} /></View>
+      {s ? <>{writing}{numbers}{picture}</> : <>{picture}<View style={styles.stepCaption}>{writing}</View></>}
+      {actions}
+    </View>
+  );
+}
 
 /* ------------------------------------------------------------------ who played ('gallery-rollup') */
 
@@ -3124,6 +3180,10 @@ const styleDefinitions = StyleSheet.create({
   // The improved New post page's preview (GalleryCardPreview's `writing`): its words above, its picture below.
   cardWriting: { overflow: 'visible' },
   cardPictureOnly: { paddingTop: 0 },
+  // Posting as steps' preview (GalleryStepPreview): Edit on the picture, the caption under it.
+  stepEdit: { position: 'absolute', top: spacing.md, right: spacing.md, height: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 15, backgroundColor: colors.overlay },
+  stepEditText: { ...font('600'), fontSize: 13, lineHeight: 17, color: colors.onMedia },
+  stepCaption: { marginTop: spacing.sm },
   // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
   cardPictureFirst: { paddingTop: 0 },
   photoFirst: { marginTop: 0 },
