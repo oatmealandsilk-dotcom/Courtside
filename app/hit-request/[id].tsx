@@ -17,6 +17,8 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { publicRoute } from '@/features/share/publicRoute';
+import { HitSeats, HitSeatsMenu } from '@/features/inspo/HitSeats';
+import { useSeatLook } from '@/features/inspo/seat';
 
 /** How long a hit that is not here is waited for before the page says it is over. */
 const ASK_MS = 6_000;
@@ -37,6 +39,8 @@ function HitRequestPage() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { hitRequests, notifications, messages, conversations, users, currentUserId, actions } = useApp();
   const stillLoading = useStillLoading();
+  // Round 1 #6, off until the owner says yes (features/inspo/seat): the hit laid out with its seats.
+  const seatLook = useSeatLook();
   const found = hitRequests.find((h) => h.id === id);
   // An alert can be about a hit posted since this phone last had the list (the app left open behind others): the list is
   // asked for once before saying the hit is over, and for no longer than ASK_MS.
@@ -61,9 +65,11 @@ function HitRequestPage() {
   const chat = chatId && conversations.some((c) => c.id === chatId) ? chatId : undefined;
   const byName = calledOff ? (calledOff.by === currentUserId ? 'You' : users.find((u) => u.id === calledOff.by)?.name.split(' ')[0] ?? 'The poster') : '';
   return (
-    <Screen title="Hit" compactTitle onBack={() => goBack('/discuss')}>
+    <Screen title="Hit" compactTitle onBack={() => goBack('/discuss')} right={seatLook && hit ? <HitSeatsMenu hit={hit} /> : undefined}>
       {calledOff ? (
         <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title={`${byName} called off this hit`} body={calledOff.words} action={chat ? { label: 'Open the chat', onPress: () => router.push(`/messages/${chat}`) } : undefined} />
+      ) : hit && seatLook ? (
+        <HitSeats hit={hit} />
       ) : hit ? (
         <View style={{ paddingTop: 4, gap: spacing.xl }}>
           <HitCard hit={hit} linked={false} />
