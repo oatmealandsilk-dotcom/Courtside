@@ -295,7 +295,7 @@ function HitCard({ hit, index, onJoin }: { hit: PeekHit; index: number; onJoin: 
       <View style={styles.cardFoot}>
         {/* Signed out there is no name (Oct 17 privacy pass): "A player is looking for a hit". */}
         <Text style={styles.host} numberOfLines={1}><Text style={styles.hostName}>{hit.hostFirst || 'A player'}</Text> is looking for a hit</Text>
-        {PLAIN_ASK ? <InkButton small label="I'm in" onPress={onJoin} /> : <Button label="I'm in" size="sm" onPress={onJoin} />}
+        {PLAIN_ASK ? <InkButton small label="I’m in" onPress={onJoin} /> : <Button label="I’m in" size="sm" onPress={onJoin} />}
       </View>
     </Animated.View>
   );

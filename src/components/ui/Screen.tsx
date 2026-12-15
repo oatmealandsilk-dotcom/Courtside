@@ -486,6 +486,10 @@ const ScreenBody = React.memo(function ScreenBody({
   // In a browser the page itself does not move: the disc comes down over the
   // top of it instead, as far as the held gap, and fades in on the way.
   const webDiscStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (gap.value - 8) / 24)), transform: [{ translateY: -40 + 46 * Math.min(1, gap.value / PULL_GAP) }] }));
+  // ...and the page steps down by the gap as it opens, so the disc turns in its own room above the page (as on the
+  // iPhone), never over the page's first words (the search box on Community). `top`, not a transform: no layer or
+  // stacking change for a page that is not being pulled.
+  const webPageStyle = useAnimatedStyle(() => ({ top: gap.value }));
   // REFRESH_LOOK 'new' in a browser: the plain spinner is there (and turning) only while the pull is open.
   const [webPullOpen, setWebPullOpen] = useState(false);
   useAnimatedReaction(() => WEB_PLAIN_PULL && gap.value > 0.5, (open, was) => { if (open !== was) runOnJS(setWebPullOpen)(open); }, []);
@@ -843,7 +847,7 @@ const ScreenBody = React.memo(function ScreenBody({
         >
         <Reanimated.ScrollView
           ref={(node: unknown) => { list(node as never); listRef?.(node as never); scroller.current = node as unknown as ScrollView | null; if (scrollRef) scrollRef.current = node as unknown as ScrollView | null; }}
-          style={styles.flex}
+          style={[styles.flex, onRefresh && Platform.OS === 'web' ? webPageStyle : null]}
           // (The slim top: room enough to scroll its whole change even on a short page.)
           contentContainerStyle={[styles.scrollContent, verticalOnlyTouch, slim && viewH > 0 ? { minHeight: viewH + strip + COLLAPSE } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null]}
           onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); }}

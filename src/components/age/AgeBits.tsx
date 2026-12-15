@@ -66,7 +66,7 @@ export function UnlockCard({ compact }: { compact?: boolean }) {
   const rows: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string }[] = [
     // Never the map (Oct 27 audit #8): it is friends only, at any age. What 18 opens is being listed in your town.
     { icon: 'location-outline', text: compact ? 'Players in your town can find you' : 'Players in your town can find you and join your hits' },
-    { icon: 'chatbubble-ellipses-outline', text: compact ? 'Messages from any player' : "Players you don't follow yet can message you" },
+    { icon: 'chatbubble-ellipses-outline', text: compact ? 'Messages from any player' : "Players you don’t follow yet can message you" },
   ];
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
@@ -98,11 +98,11 @@ export function AgeReadout({ month, day, year, hint, error }: { month: string; d
     const m = Number(month), d = Number(day), y = Number(year);
     const when = new Date(Date.UTC(y, m - 1, d));
     const real = when.getUTCFullYear() === y && when.getUTCMonth() === m - 1 && when.getUTCDate() === d;
-    text = !real ? "That date doesn't exist" : when.getTime() > Date.now() ? "That date hasn't happened yet" : 'Check the year';
+    text = !real ? "That date doesn’t exist" : when.getTime() > Date.now() ? "That date hasn’t happened yet" : 'Check the year';
     tone = 'bad';
   } else if (birthDate) {
     const age = yearsOld(birthDate);
-    text = age < 13 ? `You're ${age}` : groupFor(age) === 'teen' ? `${age}, teen protections on` : `${age}, everything's open`;
+    text = age < 13 ? `You’re ${age}` : groupFor(age) === 'teen' ? `${age}, teen protections on` : `${age}, everything’s open`;
     tone = 'good';
   }
   return (
@@ -191,7 +191,7 @@ export function AgeLine({ month, day, year, error }: { month: string; day: strin
     const m = Number(month), d = Number(day), y = Number(year);
     const when = new Date(Date.UTC(y, m - 1, d));
     const real = when.getUTCFullYear() === y && when.getUTCMonth() === m - 1 && when.getUTCDate() === d;
-    bad = !real ? "That date doesn't exist" : when.getTime() > Date.now() ? "That date hasn't happened yet" : 'Check the year';
+    bad = !real ? "That date doesn’t exist" : when.getTime() > Date.now() ? "That date hasn’t happened yet" : 'Check the year';
   } else if (birthDate) age = yearsOld(birthDate);
   const after = age === null ? 'Your birthday is never shown to anyone.'
     : age < 13 ? ''
@@ -200,7 +200,7 @@ export function AgeLine({ month, day, year, error }: { month: string; day: strin
     <View style={styles.line} accessibilityLiveRegion="polite" aria-live="polite">
       {bad ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lineText, styles.lineBad]}>{bad}</Text> : (
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lineText}>
-          {age !== null ? <Text style={styles.lineAge}>You're {age}.</Text> : null}
+          {age !== null ? <Text style={styles.lineAge}>You’re {age}.</Text> : null}
           {after}
         </Text>
       )}
@@ -227,7 +227,7 @@ function PlainBlock({ label, lines, oneLine, foot, rule = true }: { label: strin
 
 /** What a birthday opens up at 18. Never the map (Oct 27 audit #8): it is friends only, at any age. */
 export function AdultBlock({ compact }: { compact?: boolean }) {
-  return <PlainBlock label="At 18 and over" oneLine={compact} lines={['Players in your town can find you', "Players you don't follow can message you"]} />;
+  return <PlainBlock label="At 18 and over" oneLine={compact} lines={['Players in your town can find you', "Players you don’t follow can message you"]} />;
 }
 
 /** What no birthday means, said plainly before they choose. `rule={false}` under the 13+ answers' own bordered list. */

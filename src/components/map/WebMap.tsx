@@ -897,7 +897,7 @@ export function NearbyMap(props: NearbyMapProps) {
         {!cardShown ? (
           <Pressable
             accessibilityRole={failed || onExpand ? 'button' : undefined}
-            accessibilityLabel={failed ? "The map didn't load. Tap to try again" : MAP_CARD_LABEL}
+            accessibilityLabel={failed ? "The map didn’t load. Tap to try again" : MAP_CARD_LABEL}
             onPress={failed ? load.restart : openTap}
             disabled={!failed && !onExpand}
             style={StyleSheet.absoluteFill}

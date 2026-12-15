@@ -77,7 +77,7 @@ function PostDetail() {
     const words = (
       <Screen title="Post" compactTitle onBack={() => goBack()}>
         {looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
-          : looked || post || left ? <EmptyState icon="lock-closed-outline" title="This post isn't available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it's from a private account you don't follow."} action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
+          : looked || post || left ? <EmptyState icon="lock-closed-outline" title="This post isn’t available" body={post ? 'Whoever posted it has archived it.' : "It was deleted, or it’s from a private account you don’t follow."} action={{ label: DISCOVER ? 'Browse Discover' : 'Browse the feed', onPress: goHome }} /> : <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>}
       </Screen>
     );
     return left ? <Leaving>{words}</Leaving> : words;

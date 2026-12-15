@@ -264,7 +264,7 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
         <View style={styles.sumMain} accessible accessibilityLabel={`This week: ${spoken}`}>{body}</View>
       )}
       {onClose ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Hide this week's recap" hitSlop={6} onPress={onClose} style={({ pressed }) => [styles.sumClose, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Hide this week’s recap" hitSlop={6} onPress={onClose} style={({ pressed }) => [styles.sumClose, pressed && styles.pressed]}>
           <Ionicons name="close" size={16} color={look.muted} />
         </Pressable>
       ) : null}

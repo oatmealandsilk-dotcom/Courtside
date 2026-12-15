@@ -8198,7 +8198,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           conversations: prev.conversations.filter((c) => c.id !== chatId),
           messages: prev.messages.filter((m) => m.conversationId !== chatId),
         }));
-        showToast({ title: standing === 'blocked' ? "You can't message this account" : standing === 'limit' ? LIMIT_NOTE : chatLockNoteFor(stateRef.current.users, other), icon: 'lock-closed-outline', long: true });
+        showToast({ title: standing === 'blocked' ? "You can’t message this account" : standing === 'limit' ? LIMIT_NOTE : chatLockNoteFor(stateRef.current.users, other), icon: 'lock-closed-outline', long: true });
         return null;
       }
       if (standing !== chatId) {
@@ -8364,7 +8364,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           });
           return undefined;
         }
-        showToast({ title: "You can't message this account", icon: 'lock-closed-outline' });
+        showToast({ title: "You can’t message this account", icon: 'lock-closed-outline' });
         return undefined;
       });
     },
@@ -9873,7 +9873,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // whenever that lands. Nothing to undo in the database: it wrote nothing. Not
   // an unfollow either, so no Undo is offered (as before).
   const followRefused = (userId: ID) => {
-    showToast({ title: "You can't follow this account", icon: 'lock-closed-outline' });
+    showToast({ title: "You can’t follow this account", icon: 'lock-closed-outline' });
     haptics.untap();
     setState((prev) => {
       const me = prev.currentUserId;
@@ -10516,7 +10516,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast({ title: `Asked to follow @${them.handle}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
     } else {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
-      showToast({ title: them?.handle ?? handle ? `You're following @${them?.handle ?? handle}` : "You're following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
+      showToast({ title: them?.handle ?? handle ? `You’re following @${them?.handle ?? handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
   };
   const followInviter = async () => {

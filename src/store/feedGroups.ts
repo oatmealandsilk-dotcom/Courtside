@@ -127,8 +127,8 @@ export function groupSentence(word: string): string {
     // A database from before migration 149, when groups were for adults only.
     case 'adults_only':
     case 'their_age': return 'Groups aren’t open to everyone yet. Try again soon.';
-    case 'group_limit': return `You're in ${MAX_GROUPS} groups already. Leave one to join another.`;
-    case 'their_limit': return `They're in ${MAX_GROUPS} groups already, the most anyone can be in.`;
+    case 'group_limit': return `You’re in ${MAX_GROUPS} groups already. Leave one to join another.`;
+    case 'their_limit': return `They’re in ${MAX_GROUPS} groups already, the most anyone can be in.`;
     case 'not_admin': return 'Only the group’s admin can do that.';
     case 'not_found': return 'This group doesn’t exist any more.';
     case 'name_needed': return 'Give the group a name.';

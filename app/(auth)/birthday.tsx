@@ -140,7 +140,7 @@ export default function Birthday() {
     return (
       <View style={[styles.root, styles.centre, { paddingTop: space.top }]}>
         <BrandMark size={56} />
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, styles.centred]}>CourtSide isn't available to you yet</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, styles.centred]}>CourtSide isn’t available to you yet</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lead, styles.centred]}>You need to be a bit older to have an account. Nothing you entered has been kept.</Text>
         {/* Signed in, there was no way off this page: the account signs out here. */}
         {currentUserId
@@ -164,8 +164,8 @@ export default function Birthday() {
           </Rise>
           <Rise delay={70}>
             <AnswerList>
-              <AnswerRow first title="I'm 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
-              <AnswerRow title="I'm under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
+              <AnswerRow first title="I’m 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
+              <AnswerRow title="I’m under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
             </AnswerList>
             {error ? <Text style={[styles.error, styles.errorV2]}>{error}</Text> : null}
           </Rise>
@@ -205,8 +205,8 @@ export default function Birthday() {
           </Rise>
           <Rise delay={70} style={styles.answers}>
             <View accessibilityRole="radiogroup" aria-label="Are you 13 or older?" style={styles.answers}>
-              <AnswerCard badge="13+" title="I'm 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
-              <AnswerCard badge="<13" title="I'm under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
+              <AnswerCard badge="13+" title="I’m 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
+              <AnswerCard badge="<13" title="I’m under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
             </View>
           </Rise>
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -245,7 +245,7 @@ export default function Birthday() {
         <ScrollView ref={keyboard.scroller} onScroll={keyboard.onScroll} scrollEventThrottle={16} style={styles.fill} contentContainerStyle={[styles.scroll, styles.scrollV2, { paddingTop: setupCount ? space.header : space.top }]} keyboardShouldPersistTaps="handled">
           <Rise>
             <SetupProgress count={setupCount} />
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.titleV2, !!setupCount && styles.titleUnderBar]}>{fromSettings ? 'Add your birthday' : "When's your birthday?"}</Text>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.titleV2, !!setupCount && styles.titleUnderBar]}>{fromSettings ? 'Add your birthday' : "When’s your birthday?"}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.leadV2}>Optional. It helps us keep younger players safe.</Text>
           </Rise>
           <Rise delay={70} style={styles.wheelV2}>
@@ -280,7 +280,7 @@ export default function Birthday() {
         <Rise style={styles.head}>
           <SetupProgress count={setupCount} />
           {short ? null : <BrandMark size={40} />}
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{fromSettings ? 'Add your birthday' : "When's your birthday?"}</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{fromSettings ? 'Add your birthday' : "When’s your birthday?"}</Text>
           {/* Why we ask, honestly, and that it is up to them (Oct 17). */}
           {/* On a short phone the 18+ card drops its last line, so it is said here instead. */}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{short ? 'Optional. It helps us keep younger players safe. Everything works without it.' : 'Optional. It helps us keep younger players safe.'}</Text>

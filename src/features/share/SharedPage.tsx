@@ -84,13 +84,13 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const city = cityOf(author?.location);
   const hitOpen = open && kind === 'hit-request' && !preview?.gone && (preview?.hit?.spotsLeft ?? 0) > 0;
   const cta = !open ? 'Join CourtSide'
-    : kind === 'hit-request' ? (hitOpen ? "I'm in" : 'Find a hit near you')
+    : kind === 'hit-request' ? (hitOpen ? "I’m in" : 'Find a hit near you')
     : kind === 'profile' ? `Play with @${author?.handle ?? 'them'}`
     : kind === 'question' ? 'Join the conversation'
     : kind === 'court' ? 'See who plays here'
     : city ? `See more from ${city} players` : 'See more on CourtSide';
   const pitch = !open ? 'Players near you are already on it. Free to join.'
-    : kind === 'hit-request' && hitOpen ? `Make an account and you're in. ${first(author)} sees it straight away.`
+    : kind === 'hit-request' && hitOpen ? `Make an account and you’re in. ${first(author)} sees it straight away.`
     : kind === 'profile' ? `Hit with ${first(author)}, find courts and open hits near you.`
     : 'Find players, courts and open hits near you. Free to join.';
 
@@ -196,14 +196,14 @@ function Locked({ group = false }: { group?: boolean }) {
   if (PLAIN) {
     // Today's words, as a page's headline and its line.
     return (
-      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It's shared with players on CourtSide. Make a free account and it opens right here." />
+      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It’s shared with players on CourtSide. Make a free account and it opens right here." />
     );
   }
   return (
     <View style={[styles.card, styles.lockedCard]}>
       <View style={styles.lockedIcon}><Ionicons name="lock-closed-outline" size={24} color={colors.brand} /></View>
       <Text style={styles.lockedTitle}>{group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'}</Text>
-      <Text style={styles.lockedBody}>It's shared with players on CourtSide. Make a free account and it opens right here.</Text>
+      <Text style={styles.lockedBody}>It’s shared with players on CourtSide. Make a free account and it opens right here.</Text>
     </View>
   );
 }

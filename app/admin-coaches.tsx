@@ -126,7 +126,7 @@ export default function AdminCoaches() {
                       <>
                         <Field label="Note to them (optional)" value={note} onChangeText={setNote} multiline minHeight={60} />
                         <View style={styles.buttons}>
-                          <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" onPress={() => confirm({ title: 'Decline this application?', message: `${a.fullName} is told it was declined. This can't be undone.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(a, false) })} disabled={!!busy} full /></View>
+                          <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" onPress={() => confirm({ title: 'Decline this application?', message: `${a.fullName} is told it was declined. This can’t be undone.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(a, false) })} disabled={!!busy} full /></View>
                           <View style={{ flex: 1 }}><Button label="Approve" onPress={() => void decide(a, true)} loading={busy === a.id} disabled={!!busy} full /></View>
                         </View>
                       </>

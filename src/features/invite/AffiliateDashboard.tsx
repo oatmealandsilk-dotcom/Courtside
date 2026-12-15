@@ -233,7 +233,7 @@ function Rewards({ counted }: { counted: number }) {
             </View>
           );
         })}
-        <View style={[styles.reward, styles.rowLine]} accessible accessibilityLabel="A shoutout on @courtsidebase for the month's number one.">
+        <View style={[styles.reward, styles.rowLine]} accessible accessibilityLabel="A shoutout on @courtsidebase for the month’s number one.">
           <View style={styles.rewardIcon}>
             <Ionicons name="megaphone-outline" size={17} color={colors.textMuted} />
           </View>

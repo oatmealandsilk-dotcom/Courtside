@@ -273,7 +273,7 @@ export function MapLoadPill({ status, onRetry }: { status: MapLoadStatus; onRetr
   return (
     <Animated.View key={status} entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} style={styles.pillSpot}>
       {status === 'failed' ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="The map didn't load. Tap to try again" onPress={onRetry} style={({ pressed }) => [styles.pill, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={onRetry} style={({ pressed }) => [styles.pill, pressed && { opacity: PRESS_DIM }]}>
           <Text style={styles.pillText}>Map didn’t load · <Text style={styles.pillAgain}>Tap to try again</Text></Text>
         </Pressable>
       ) : (

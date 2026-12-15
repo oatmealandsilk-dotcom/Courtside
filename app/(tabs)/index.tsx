@@ -2067,8 +2067,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       <View style={styles.endCard}>
         <Wash height={300} strength={0.65} fade={colors.surface} />
         <View style={styles.endTile}><MarkDraw size={30} /></View>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endTitle}>You're all caught up.</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endBody}>That's every session from you and the people you follow. Log your next one after you play.</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endTitle}>You’re all caught up.</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endBody}>That’s every session from you and the people you follow. Log your next one after you play.</Text>
         {/* And the way to do it, right here (Oct 6, owner: "it should say log an activity … or it could say both"). */}
         <View style={styles.endActions}>
           <Button label="Log an activity" onPress={() => router.push('/log-session')} full />
@@ -2105,8 +2105,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
           {PLAIN ? null : <Wash height={300} strength={0.65} fade={colors.surface} />}
           {PLAIN ? null : <View style={styles.endTile}><Ionicons name="checkmark" size={30} color={colors.brand} /></View>}
           <View style={styles.caughtWords}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={[styles.endTitle, PLAIN && styles.plainEndTitle]}>You're all caught up</Text>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>{`You've seen all new posts from ${pastDays(caughtUpDays)}.`}</Text>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={[styles.endTitle, PLAIN && styles.plainEndTitle]}>You’re all caught up</Text>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.endBody, PLAIN && styles.plainEndBody]}>{`You’ve seen all new posts from ${pastDays(caughtUpDays)}.`}</Text>
           </View>
           {last && PLAIN ? (
             <PlainActions align="start" style={styles.plainEndActions}>

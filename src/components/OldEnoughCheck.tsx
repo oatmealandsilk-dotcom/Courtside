@@ -19,14 +19,14 @@ export function OldEnoughCheck({ checked, onChange }: { checked: boolean; onChan
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
-      accessibilityLabel="I'm 13 or older"
+      accessibilityLabel="I’m 13 or older"
       onPress={() => onChange(!checked)}
       hitSlop={6}
       style={styles.row}
     >
       <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
       <View style={styles.words}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>I'm 13 or older</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>I’m 13 or older</Text>
         <Text style={styles.rule}>Without a birthday your account gets the under-18 protections. Add it anytime in Settings.</Text>
       </View>
     </Pressable>

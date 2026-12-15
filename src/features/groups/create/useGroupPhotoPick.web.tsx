@@ -150,7 +150,7 @@ function WebCrop({ img, onDone, onCancel, onClose }: { img: HTMLImageElement; on
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Move and scale the group's photo"
+      aria-label="Move and scale the group’s photo"
       style={{ position: 'fixed', inset: 0, zIndex: 10000, backgroundColor: '#000', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, touchAction: 'none' }}
     >
       <div style={{ ...text, fontFamily: fontFamily.semibold, fontWeight: 600, position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', zIndex: 2, pointerEvents: 'none' }}>Move and Scale</div>

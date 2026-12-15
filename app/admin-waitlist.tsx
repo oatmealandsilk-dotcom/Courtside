@@ -47,7 +47,7 @@ export default function AdminWaitlist() {
   // Emails cannot be taken back, so the send asks once first, saying how many it will reach.
   const askSendBeta = (waiting: number) => confirm({
     title: `Email ${waiting} ${waiting === 1 ? 'person' : 'people'}?`,
-    message: "The beta invite goes out now and can't be taken back.",
+    message: "The beta invite goes out now and can’t be taken back.",
     confirmLabel: 'Send',
     onConfirm: sendBeta,
   });
@@ -165,7 +165,7 @@ export default function AdminWaitlist() {
       ) : notes === null ? (
         <Text style={styles.muted}>Loading feedback…</Text>
       ) : notes.length === 0 ? (
-        <EmptyState icon="chatbox-ellipses-outline" title="No feedback yet" body="Notes from the waitlist page's feedback box show up here." />
+        <EmptyState icon="chatbox-ellipses-outline" title="No feedback yet" body="Notes from the waitlist page’s feedback box show up here." />
       ) : (
         <View style={styles.list}>
           {notes.map((note, index) => (
@@ -176,7 +176,7 @@ export default function AdminWaitlist() {
                   {[note.email ?? 'No email left', relativeTime(note.createdAt)].join(' · ')}
                 </Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It's deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It’s deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={8}>
                 <Text style={styles.remove}>{removing === note.id ? 'Removing…' : 'Remove'}</Text>
               </Pressable>
             </View>

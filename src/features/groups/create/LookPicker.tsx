@@ -44,11 +44,11 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
           </View>
         </View>
         <View style={styles.photoActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Change the group's photo" onPress={photo.open} style={({ pressed }) => [styles.soft, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Change the group’s photo" onPress={photo.open} style={({ pressed }) => [styles.soft, pressed && styles.pressed]}>
             <Ionicons name="image-outline" size={16} color={colors.text} />
             <Text style={styles.softText}>Change photo</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Remove the group's photo" onPress={() => { haptics.untap(); onChange({ ...look, photoUrl: undefined }); }} style={({ pressed }) => [styles.soft, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Remove the group’s photo" onPress={() => { haptics.untap(); onChange({ ...look, photoUrl: undefined }); }} style={({ pressed }) => [styles.soft, pressed && styles.pressed]}>
             <Ionicons name="close-circle-outline" size={16} color={colors.textMuted} />
             <Text style={[styles.softText, styles.muted]}>Use a colour</Text>
           </Pressable>

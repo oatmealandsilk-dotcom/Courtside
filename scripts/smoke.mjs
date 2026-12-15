@@ -1155,7 +1155,7 @@ const STEPS = [
       await page.waitFor({ text: /^Optional\. It helps us keep younger players safe/ });
       await page.tap({ text: 'Skip for now' });
     },
-    expect: [{ text: 'Are you 13 or older?' }, { label: 'I\'m 13 or older' }, { label: 'I\'m under 13' }, { text: 'Add my birthday instead' }],
+    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday instead' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
@@ -1169,13 +1169,13 @@ const STEPS = [
       if (await page.find({ text: /Ella/ })) throw new Error('the peek shows a teen’s hit (Ella)');
       if (await page.find({ text: /Tomás|Harbor View/ })) throw new Error('the peek shows a hit by someone with no age on file (Tomás)');
     },
-    expect: [{ text: 'Use my location' }, { text: 'Marcus' }, { label: 'I\'m in' }, { text: 'Create a free account' }],
+    expect: [{ text: 'Use my location' }, { text: 'Marcus' }, { label: 'I’m in' }, { text: 'Create a free account' }],
   },
   {
     name: 'peek-join',
     title: 'The peek: I\'m in asks for an account',
     async run(page) {
-      await page.tap({ label: 'I\'m in' });
+      await page.tap({ label: 'I’m in' });
       await page.waitFor({ text: /^Make a free account to join Sam’s hit/ });
       // No boxes, spot 10 (Nov 29, owner: "do login"): "Log in" as words beside the ink button, the two answers
       // on one row at this 390 width, as on his board. The bar's own pair under the dim is covered, so these are the
@@ -1384,9 +1384,9 @@ const STEPS = [
       if (await page.find({ text: 'Open to hit', any: true })) throw new Error('a guest sees who is open to hit');
       await guestShowsOnlyAdults(page);
       // The first open hit sits under the map now: scrolled up to it, as a thumb would.
-      await page.reveal({ label: 'I\'m in' });
+      await page.reveal({ label: 'I’m in' });
     },
-    expect: [{ label: 'I\'m in' }, { label: 'Log in' }],
+    expect: [{ label: 'I’m in' }, { label: 'Log in' }],
   },
   // What a guest's swipe from the Feed slides in is a copy of Community as it last stood: its map and its hits are there from
   // the first moment, not only once it has landed (Oct 22, owner: "Nothing framing in or out"). Looked at with the finger
@@ -1403,7 +1403,7 @@ const STEPS = [
         const drawing = card.querySelector('canvas');
         let up = 1;
         for (let el = drawing; el && el !== card; el = el.parentElement) up *= Number(getComputedStyle(el).opacity);
-        const hits = [...(copy ?? document).querySelectorAll('[role="button"]')].filter((e) => e.textContent.trim() === "I'm in" && e.getBoundingClientRect().width > 0).length;
+        const hits = [...(copy ?? document).querySelectorAll('[role="button"]')].filter((e) => e.textContent.trim() === 'I’m in' && e.getBoundingClientRect().width > 0).length;
         // (The copy's drawing is a still, so its picture can be read: a blank one has a single colour.)
         const ctx = copy && drawing ? drawing.getContext('2d') : null;
         const px = ctx && drawing.width ? new Uint32Array(ctx.getImageData(0, 0, drawing.width, drawing.height).data.buffer) : null;

@@ -206,7 +206,7 @@ export default function AccountCentre() {
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
         {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', !known ? undefined : hasGoogle ? 'Connected' : 'Link', known && !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
         {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
-        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You'll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Logged out everywhere.') }), false, 3)}
+        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Logged out everywhere.') }), false, 3)}
       </View>
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
@@ -257,7 +257,7 @@ export default function AccountCentre() {
             ) : null}
             {sheet === 'delete' ? (
               <>
-                <SheetTitle title="Delete your account?" line="This can't be undone." onClose={() => setSheet(null)} />
+                <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />

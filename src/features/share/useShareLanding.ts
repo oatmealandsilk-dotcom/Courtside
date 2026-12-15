@@ -59,7 +59,7 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         });
         if (noBirthday) { needBirthday(); return; }
         const result = await actions.joinHit(target.joinHit);
-        if (!result.error) { showToast({ title: "You're in", body: 'Say hi in the hit’s chat.', icon: 'hit', href: popUp.inHit(target.joinHit, result.conversationId) }); return; }
+        if (!result.error) { showToast({ title: "You’re in", body: 'Say hi in the hit’s chat.', icon: 'hit', href: popUp.inHit(target.joinHit, result.conversationId) }); return; }
         if (result.reason === 'age') {
           if (ageUnknown(currentUser)) needBirthday();
           // A known teen (review, Oct 17): never told to get a stranger to
@@ -73,7 +73,7 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
           });
           return;
         }
-        showToast({ title: "Couldn't join the hit", body: `${result.error} Find another one nearby.`, icon: 'alert-circle-outline' });
+        showToast({ title: "Couldn’t join the hit", body: `${result.error} Find another one nearby.`, icon: 'alert-circle-outline' });
       } finally {
         busy.current = false;
       }

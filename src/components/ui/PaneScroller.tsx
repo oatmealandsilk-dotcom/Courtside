@@ -326,6 +326,10 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   }, [memoryKey, strip]);
   const rowStyle = useAnimatedStyle(() => ({ opacity: pullRowOpacity(gap.value), transform: [{ translateY: pullRowLift(gap.value) }] }));
   const webDiscStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (gap.value - 8) / 24)), transform: [{ translateY: -40 + 46 * Math.min(1, gap.value / PULL_GAP) }] }));
+  // ...and the section steps down by the gap as it opens, so the disc turns in its own room above it (as on the
+  // iPhone), never over its first words (Community's search box). `top`, not a transform: no layer or stacking
+  // change for a section that is not being pulled (Screen does the same for a page that scrolls as a whole).
+  const webPageStyle = useAnimatedStyle(() => ({ top: gap.value }));
   // REFRESH_LOOK 'new' in a browser: the plain spinner is there (and turning) only while the pull is open.
   const [webPullOpen, setWebPullOpen] = useState(false);
   useAnimatedReaction(() => WEB_PLAIN_PULL && gap.value > 0.5, (open, was) => { if (open !== was) runOnJS(setWebPullOpen)(open); }, []);
@@ -573,7 +577,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
 
   // The scroller's own setup, the same for the plain scroller and the list form (`list`).
   const scrollProps = {
-    style: styles.flex,
+    style: [styles.flex, onRefresh && WEB ? webPageStyle : null],
     // The auto-tester finds each section's scroller by this (scripts/smoke.mjs, community-swipe-still).
     testID: `pane-${memoryKey}`,
     // (The slim top: room enough under it for its whole change, even in a short section.)

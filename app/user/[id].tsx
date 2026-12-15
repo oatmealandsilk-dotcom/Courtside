@@ -154,7 +154,7 @@ function UserProfile() {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
         <View style={{ minHeight: 320 }}>
-            <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
+            <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
               {items.map((p, i) => (
                 <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${p.kind}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
@@ -414,7 +414,8 @@ const styleDefinitions = StyleSheet.create({
   bioLeft: { ...typography.body, lineHeight: 22, color: colors.text, textAlign: 'left', maxWidth: undefined },
   nameRow: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 4 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
-  name: { fontSize: 20, ...font('700'), color: colors.text, flexShrink: 1 },
+  // A long one-word name breaks inside the word on the website (as a chat bubble does) instead of running off the edge; a phone already does.
+  name: { fontSize: 20, ...font('700'), color: colors.text, flexShrink: 1, ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word', overflowWrap: 'anywhere' } as object) : null) },
   bio: { fontSize: 14, lineHeight: 21, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
   meta: { fontSize: 12, color: colors.textMuted, lineHeight: 19 },
   followRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -438,6 +439,8 @@ const styleDefinitions = StyleSheet.create({
   tabLine: { position: 'absolute', left: 0, bottom: -2, height: 3, backgroundColor: colors.brand, borderRadius: 1.5 },
   tabCount: { fontSize: 12, ...font('600'), color: colors.textFaint },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 0, minHeight: 120, paddingBottom: spacing.xl },
+  // Nothing in this section: no room kept for tiles, so "No posts yet" sits right under the tabs (as on your own profile), not under the bottom bar.
+  gridEmpty: { minHeight: 0, paddingBottom: 0 },
   tile: { borderWidth: 1, borderColor: colors.bg, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   tileBlank: { padding: 10, justifyContent: 'center' },
   tileText: { fontSize: 11, lineHeight: 15, color: colors.textMuted },

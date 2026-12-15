@@ -54,7 +54,7 @@ export function MapCreditDot({ style, align = 'right', label = '© OpenStreetMap
   const edge = { textShadowColor: withAlpha(colors.surface, 0.95), textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 3 };
   const words = open ? (
     <Animated.View key="words" entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${label}. Opens OpenStreetMap's copyright page`} hitSlop={6}
+      <Pressable accessibilityRole="link" accessibilityLabel={`${label}. Opens OpenStreetMap’s copyright page`} hitSlop={6}
         onPress={() => { setOpen(false); void Linking.openURL(OSM_COPYRIGHT); }}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1}
           style={[styles.words, { fontSize, lineHeight: Math.round(fontSize * 1.25) }, edge, align === 'right' ? styles.wordsBefore : styles.wordsAfter]}>

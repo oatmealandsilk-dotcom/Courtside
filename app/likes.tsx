@@ -70,7 +70,7 @@ export default function Likes() {
       ) : !item && looked === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
       ) : !item ? (
-        <EmptyState icon="lock-closed-outline" title="This post isn't available" body="It was deleted, or it's from a private account you don't follow." />
+        <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." />
       ) : (
         <>
           <Text style={styles.count}>{played ? (count === 1 ? '1 player' : `${count} players`) : tagged ? (count === 1 ? '1 person tagged' : `${count} people tagged`) : count === 1 ? '1 like' : `${count.toLocaleString()} likes`}</Text>

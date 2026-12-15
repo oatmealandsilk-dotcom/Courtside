@@ -67,7 +67,7 @@ export default function Wrapped() {
     const out: Slide[] = [{ key: 'intro', tint: brand.brand, big: String(year), title: 'Your year in tennis', sub: 'Tap to go on' }];
     if (data.days) out.push({ key: 'days', tint: brand.hard, big: String(data.days), title: data.days === 1 ? 'day playing' : 'days playing', sub: data.busiestMonth ? `${data.busiestMonth} was your busiest month.` : undefined });
     if (data.hours) out.push({ key: 'hours', tint: brand.court, big: String(data.hours), title: data.hours === 1 ? 'hour on court' : 'hours on court', sub: `Across ${data.sessions} ${data.sessions === 1 ? 'session' : 'sessions'} you logged.` });
-    if (data.clips) out.push({ key: 'clips', tint: brand.clay, big: String(data.clips), title: data.clips === 1 ? 'clip posted' : 'clips posted', sub: data.views ? `Watched ${compactNumber(data.views)} times.` : data.likes ? `${compactNumber(data.likes)} likes along the way.` : undefined });
+    if (data.clips) out.push({ key: 'clips', tint: brand.clay, big: String(data.clips), title: data.clips === 1 ? 'clip posted' : 'clips posted', sub: data.views ? `Watched ${compactNumber(data.views)} ${data.views === 1 ? 'time' : 'times'}.` : data.likes ? `${compactNumber(data.likes)} ${data.likes === 1 ? 'like' : 'likes'} along the way.` : undefined });
     if (data.topPost) {
       const post = data.topPost;
       const cover = post.thumbnailUrl || post.imageUrl;
@@ -106,7 +106,8 @@ export default function Wrapped() {
         extra: <View style={styles.people}>{people.map((p) => <Avatar key={p.id} name={p.name} seed={p.avatarSeed} uri={p.avatarUrl} size={72} ring />)}</View>,
       });
     }
-    if (out.length === 1) out.push({ key: 'quiet', tint: brand.grass, title: 'Not much to wrap up yet', sub: 'Log your sessions and post your clips, and next December this fills up.' });
+    // This year's story (December) fills up as you log, so 'next December' is said only for a year already over (early January).
+    if (out.length === 1) out.push({ key: 'quiet', tint: brand.grass, title: 'Not much to wrap up yet', sub: year < new Date().getFullYear() ? 'Log your sessions and post your clips, and next December this fills up.' : 'Log your sessions and post your clips, and this fills up.' });
     out.push({ key: 'card', tint: '#0B120E', title: '' });
     return out;
   }, [data, year, users]);

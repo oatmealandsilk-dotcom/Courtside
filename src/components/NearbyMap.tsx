@@ -1383,7 +1383,7 @@ export function NearbyMap(props: NearbyMapProps) {
     const cardPress = (
       <Pressable
         accessibilityRole={failed || onExpand ? 'button' : undefined}
-        accessibilityLabel={failed ? "The map didn't load. Tap to try again" : MAP_CARD_LABEL}
+        accessibilityLabel={failed ? "The map didn’t load. Tap to try again" : MAP_CARD_LABEL}
         onPress={moveCard ? undefined : failed ? () => { setLostFailed(false); canvas.current?.retry(); } : onExpand ? () => { if (!growBusy.current && (!tapOk || tapOk())) onExpand(); } : undefined}
         disabled={!failed && !onExpand}
         onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}

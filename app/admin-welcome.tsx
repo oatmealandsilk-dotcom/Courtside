@@ -57,7 +57,7 @@ export default function AdminWelcome() {
   return (
     <Screen title="Welcome new players" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text style={styles.lead}>
-        {posts === null ? ' ' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time and nobody has replied yet.` : 'Everyone has been welcomed.'} Saying hi on someone's first day is the best way to get them to come back.
+        {posts === null ? ' ' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time and nobody has replied yet.` : 'Everyone has been welcomed.'} Saying hi on someone’s first day is the best way to get them to come back.
       </Text>
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
@@ -132,7 +132,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
     <View style={styles.joined}>
       <Text style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
       <Text style={styles.sub}>
-        {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${waiting ? `, ${waiting} you don't follow yet` : ''}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
+        {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${waiting ? `, ${waiting} you don’t follow yet` : ''}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>
       {shown.length ? (
         <View style={styles.card}>
@@ -189,7 +189,7 @@ function Numbers({ stats }: { stats: FirstDayStats }) {
     <View style={styles.numbers}>
       <View style={styles.numRow}>
         <View style={styles.num}><Text style={styles.numValue}>{pct(stats.moved30, stats.new30)}</Text><Text style={styles.numLabel}>did something on their first day</Text><Text style={styles.numFoot}>{stats.moved30} of {stats.new30} new players, last 30 days</Text></View>
-        <View style={styles.num}><Text style={styles.numValue}>{pct(stats.moversBack, stats.movers)} <Text style={styles.numVs}>vs {pct(stats.othersBack, others)}</Text></Text><Text style={styles.numLabel}>came back a week later if they did something on day one (vs if they didn't)</Text><Text style={styles.numFoot}>{stats.cohort ? `Out of ${stats.cohort} players who joined 2+ weeks ago` : 'Needs players who joined 2+ weeks ago'}</Text></View>
+        <View style={styles.num}><Text style={styles.numValue}>{pct(stats.moversBack, stats.movers)} <Text style={styles.numVs}>vs {pct(stats.othersBack, others)}</Text></Text><Text style={styles.numLabel}>came back a week later if they did something on day one (vs if they didn’t)</Text><Text style={styles.numFoot}>{stats.cohort ? `Out of ${stats.cohort} players who joined 2+ weeks ago` : 'Needs players who joined 2+ weeks ago'}</Text></View>
       </View>
       {picks.length ? <Text style={styles.picks}>Their first step: {picks.map((k) => `${PICK_LABEL[k]} ${stats.picked[k] ?? 0}`).join(' · ')}</Text> : null}
     </View>

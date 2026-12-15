@@ -257,7 +257,7 @@ export default function SignIn() {
     if (birthDate && yearsOld(birthDate) < 13) {
       await blockDevice();
       setAgeBlocked(true);
-      setProviderError("Sorry, you can't create a CourtSide account.");
+      setProviderError("Sorry, you can’t create a CourtSide account.");
       return 'too-young';
     }
     // A phone that has had an under-13 answer makes no new account, with or
@@ -265,7 +265,7 @@ export default function SignIn() {
     // Apple or Google account was made and then stuck on the birthday page.)
     if (ageBlocked || await isDeviceBlocked()) {
       setAgeBlocked(true);
-      setProviderError("Sorry, you can't create a CourtSide account.");
+      setProviderError("Sorry, you can’t create a CourtSide account.");
       return 'too-young';
     }
     if (!birthDate) return 'none';
@@ -664,7 +664,7 @@ export default function SignIn() {
                   {/* Under 18 on the birthday they typed (review, Oct 17): said plainly before sign-up, never "ask them to follow you back". */}
                   {joining && birthDate && yearsOld(birthDate) >= 13 && yearsOld(birthDate) < 18 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.birthNote}>The hit you picked is with a player you don’t know yet, so it’s for players 18 and over. Once you’re in, you can join hits with friends who follow you back.</Text> : null}
                   {birthBlank ? <OldEnoughCheck checked={over13} onChange={setOver13} /> : null}
-                  {ageBlocked ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ageNote}>Sorry, you can't create a CourtSide account.</Text> : null}
+                  {ageBlocked ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ageNote}>Sorry, you can’t create a CourtSide account.</Text> : null}
                 </Animated.View>
               ) : null}
                     </>

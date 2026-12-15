@@ -42,5 +42,5 @@ export function questionShareText(question: Question): string {
 }
 
 export function courtShareText(name: string): string {
-  return `Who's playing at ${name}? See on CourtSide`;
+  return `Who’s playing at ${name}? See on CourtSide`;
 }

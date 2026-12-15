@@ -2539,7 +2539,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         <EmptyState
           icon="images-outline"
           title="No photos from friends yet"
-          body="Friends' sessions show up here when they add a photo or a clip. Add one to your next session and they'll see it too."
+          body="Friends’ sessions show up here when they add a photo or a clip. Add one to your next session and they’ll see it too."
         />
       )}
     </View>
@@ -2553,7 +2553,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
           <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}>Show older posts</Text>
           </Pressable>
-        ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You're all caught up</Text> : null}
+        ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You’re all caught up</Text> : null}
     </View>
   ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers, empty]);
   return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, onKeepable, quiet, end, cardW, autoplay };

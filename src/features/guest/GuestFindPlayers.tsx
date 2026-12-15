@@ -185,7 +185,7 @@ export function GuestFindPlayers() {
                     <View style={styles.chip}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.chipText}>{FORMAT_LABEL[h.format]}</Text></View>
                     <View style={styles.chip}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.chipText}>{levelText(h, h.skillSystem)}</Text></View>
                   </View>
-                  {PLAIN ? <InkButton small label="I'm in" onPress={() => join(h)} /> : <Button label="I'm in" size="sm" onPress={() => join(h)} />}
+                  {PLAIN ? <InkButton small label="I’m in" onPress={() => join(h)} /> : <Button label="I’m in" size="sm" onPress={() => join(h)} />}
                 </View>
               </View>
             );

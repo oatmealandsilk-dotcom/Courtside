@@ -71,7 +71,7 @@ export default function PrivacyCentre() {
               <Text style={styles.rowLabel}>Show me on city boards</Text>
               <Text style={styles.rowDetail}>
                 {teenBoards
-                  ? `Only friends who follow each other with you see your name there. Your sessions always count for ${boardCity ?? 'your city'}. Off: friends don't see you either.`
+                  ? `Only friends who follow each other with you see your name there. Your sessions always count for ${boardCity ?? 'your city'}. Off: friends don’t see you either.`
                   : `Your sessions always count for ${boardCity ?? 'your city'}. Off: your name and clips stay off the boards.`}
               </Text>
             </View>

@@ -308,7 +308,7 @@ function OnboardingSteps() {
 
   const INVITE_ERRORS: Record<Exclude<InviteCodeResult['error'], undefined>, string> = {
     'not-found': 'No player with that username. Check the spelling.',
-    self: "That's you. Enter the username of whoever invited you.",
+    self: "That’s you. Enter the username of whoever invited you.",
     already: 'Someone is already saved as your inviter.',
     'too-late': 'Codes can only be added on the day you join.',
     offline: 'Could not check that code. Try again.',
@@ -336,7 +336,7 @@ function OnboardingSteps() {
     }
     // A friend's waitlist link whose owner has no CourtSide account to credit yet.
     setInviteNote(r.error === 'not-found' && isWaitlistCode(code)
-      ? "That's a waitlist link we can't match to a player yet. Type your friend's @username instead, or clear this box."
+      ? "That’s a waitlist link we can’t match to a player yet. Type your friend’s @username instead, or clear this box."
       : INVITE_ERRORS[r.error]);
     return false;
   };
@@ -362,7 +362,7 @@ function OnboardingSteps() {
   const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsText === '' && existing?.startedYear != null ? undefined : oldRange;
   const playing = playingFor({ startedYear, yearsPlaying });
   const yearNote = yearsText !== '' && !yearsOk ? `Enter a number from 0 to ${maxYears}`
-    : playing ? (playing.since !== undefined ? yearsWords(playing) : `Your profile says ${experienceLabel(playing.years).toLowerCase()}. Add how many years you've played.`)
+    : playing ? (playing.since !== undefined ? yearsWords(playing) : `Your profile says ${experienceLabel(playing.years).toLowerCase()}. Add how many years you’ve played.`)
     : 'A rough number is fine.';
   // The redraw says nothing until there is something to say (an out-of-range number, or what the number means).
   const yearNoteV2 = yearsText !== '' && !yearsOk ? yearNote : playing ? yearNote : '';

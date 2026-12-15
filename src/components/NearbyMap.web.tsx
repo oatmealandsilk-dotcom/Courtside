@@ -108,7 +108,7 @@ function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
   // The still card says it as the phone's does; a tap loads the page again (the engine comes with it).
   if (!expanded) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="The map didn't load. Tap to try again" onPress={() => window.location.reload()} style={[styles.card, cardHeight ? { height: cardHeight } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={() => window.location.reload()} style={[styles.card, cardHeight ? { height: cardHeight } : null]}>
         <MapCardFailed />
       </Pressable>
     );

@@ -151,7 +151,7 @@ export function confirmUnfollow(user: { handle: string; isPrivate?: boolean }, u
   if (!user.isPrivate) { unfollow(); return; }
   (fromMenu ? confirmAfterMenu : confirm)({
     title: `Unfollow @${user.handle}?`,
-    message: "Their account is private, so you'll have to ask again to see their posts.",
+    message: "Their account is private, so you’ll have to ask again to see their posts.",
     confirmLabel: 'Unfollow',
     destructive: true,
     onConfirm: unfollow,
@@ -162,7 +162,7 @@ export function confirmUnfollow(user: { handle: string; isPrivate?: boolean }, u
 export function blockQuestion(user: { handle: string }, block: () => void): ConfirmOptions {
   return {
     title: `Block @${user.handle}?`,
-    message: "They won't see your posts or be able to message you. You can unblock them any time.",
+    message: "They won’t see your posts or be able to message you. You can unblock them any time.",
     confirmLabel: 'Block',
     destructive: true,
     onConfirm: block,
@@ -176,7 +176,7 @@ export function confirmBlock(user: { handle: string }, block: () => void, fromMe
 
 /** Older form of `confirm` for deleting: "Delete this post?" with a red Delete. */
 export function confirmDelete(onYes: () => void, what = 'this post') {
-  confirm({ title: `Delete ${what}?`, message: "This can't be undone.", confirmLabel: 'Delete', destructive: true, onConfirm: onYes });
+  confirm({ title: `Delete ${what}?`, message: "This can’t be undone.", confirmLabel: 'Delete', destructive: true, onConfirm: onYes });
 }
 
 /** Older form of `confirm`, kept so any caller still using it gets the same dialog. */

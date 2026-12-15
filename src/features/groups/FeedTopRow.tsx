@@ -393,7 +393,7 @@ export function FeedTopRow({ groups, selected, onSelect, onPlus, onPicture, hidd
     {outOfWay && !hidden ? (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Show the feed's tabs"
+        accessibilityLabel="Show the feed’s tabs"
         onPress={() => showRow(away)}
         style={[styles.tapBand, { height: insets.top + TAP_BAND }]}
       />

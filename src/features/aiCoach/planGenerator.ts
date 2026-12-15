@@ -41,7 +41,7 @@ const STYLE_PHRASE: Record<PlayerProfile['playStyle'], string> = {
   counterpuncher: 'a counterpunching game',
   'all-court': 'an all-court game',
   'serve-and-volley': 'a serve-and-volley game',
-  pusher: "a retriever's game",
+  pusher: "a retriever’s game",
 };
 
 const STYLE_NOUN: Record<PlayerProfile['playStyle'], string> = {

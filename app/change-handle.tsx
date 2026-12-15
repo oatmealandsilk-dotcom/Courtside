@@ -68,14 +68,14 @@ export default function ChangeHandle() {
     if (!canSave) return;
     confirm({
       title: `Change to @${handle}?`,
-      message: `You can't change it again for ${WAIT_DAYS} days. @${current} is kept for you for 14 days.`,
+      message: `You can’t change it again for ${WAIT_DAYS} days. @${current} is kept for you for 14 days.`,
       confirmLabel: 'Change',
       onConfirm: async () => {
         setBusy(true);
         setError('');
         try {
           await actions.changeHandle(handle);
-          showToast({ title: `You're @${handle} now`, icon: 'at-outline' });
+          showToast({ title: `You’re @${handle} now`, icon: 'at-outline' });
           // Reloaded or opened from a link there is no page behind this one: Edit profile, then.
           goBack('/edit-profile');
         } catch (e) {
