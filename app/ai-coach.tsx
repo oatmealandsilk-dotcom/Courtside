@@ -36,6 +36,8 @@ import { colors, lift, spacing, typography, buttonShape } from '@/theme';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
+import { useAiTodayLook } from '@/features/inspo/aitoday';
+import { AiToday, todayRows } from '@/features/inspo/CoachToday';
 
 /** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
 const PLAIN = noBoxes(37);
@@ -267,6 +269,8 @@ function Train() {
   const [error, setError] = useState('');
   const [remaining, setRemaining] = useState<number | undefined>(undefined);
   const [lines, setLines] = useState<Line[]>([]);
+  // Round 2 #16 (features/inspo/aitoday.ts, off until the owner's yes): the Ask page opens on today's session.
+  const aiToday = useAiTodayLook();
 
   // WHOOP's numbers stay out of everything the coach is told or writes from (WHOOP's terms bar AI use):
   // the summary, and the stand-in week that goes into each question when the coach's own week is not in.
@@ -349,6 +353,10 @@ function Train() {
   };
 
   const totalMinutes = plan.days.flatMap((d) => d.blocks).reduce((sum, b) => sum + b.minutes, 0);
+  // Opens on today: only with the week in, and a today in it. The one Try line then follows today's session.
+  const today = aiToday && written !== undefined ? todayRows(plan) : null;
+  const onToday = !!today;
+  const trySuggestion = today?.tryText ?? 'What should I work on today?';
   const onCourtDays = plan.days.filter((d) => !d.restDay).length;
 
   return (
@@ -362,9 +370,13 @@ function Train() {
             <View style={styles.intro}>
               {/* Oct 25 ("D all for less ai", item 9): no paragraph about itself, and one quiet suggestion in place of three bubbles. */}
               {LESS_AI_ROUND2 ? null : <Text style={styles.lead}>Ask about your next session, a shot, or recovery. It answers from your profile and this week’s plan, and remembers what you talk about.</Text>}
+              {/* Today and tomorrow from your week once it is in (never the stand-in shown while the coach writes it). */}
+              {onToday ? (
+                <AiToday plan={plan} tournaments={currentUser.profile.tournaments} onOpenDay={(d) => { setOpenDay(d); setSection('plan'); }} />
+              ) : null}
               {LESS_AI_ROUND2 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Try: What should I work on today?" onPress={() => setDraft({ text: 'What should I work on today?', n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
-                  <Text style={styles.tryText} numberOfLines={1}>Try “What should I work on today?”</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
+                  <Text style={styles.tryText} numberOfLines={1}>Try “{trySuggestion}”</Text>
                 </Pressable>
               ) : <View style={styles.chips}>
                 {['What should I work on today?', 'How can I improve my serve?', 'Help me plan a lighter session'].map((text) => (
