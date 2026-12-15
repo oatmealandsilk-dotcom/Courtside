@@ -32,7 +32,7 @@ export const MediaLaterContext = createContext(false);
  * the picture or clip under the words once it is posted. Showing beats
  * telling in tennis.
  */
-export function AttachButton({ onPick, disabled }: { onPick: (media: ReplyAttachment) => void; disabled?: boolean }) {
+export function AttachButton({ onPick, disabled, color, size = 22 }: { onPick: (media: ReplyAttachment) => void; disabled?: boolean; /** The icon's colour (the brand's, left out) and size: the reply box at the end of threads (inspo/replybox) draws it quieter. */ color?: string; size?: number }) {
   const [busy, setBusy] = useState(false);
   const pick = async () => {
     if (busy) return;
@@ -47,7 +47,7 @@ export function AttachButton({ onPick, disabled }: { onPick: (media: ReplyAttach
   };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>
-      {busy ? <ActivityIndicator size="small" color={colors.brand} /> : <Ionicons name="image-outline" size={22} color={colors.brand} />}
+      {busy ? <ActivityIndicator size="small" color={colors.brand} /> : <Ionicons name="image-outline" size={size} color={color ?? colors.brand} />}
     </Pressable>
   );
 }

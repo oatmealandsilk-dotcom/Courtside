@@ -55,6 +55,8 @@ import { QUESTION_OF_WEEK_MS } from '@/data/api';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_DISCUSS, corner } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { keepReplyDraft, replyDraftFor, useReplyBoxLook } from '@/features/inspo/replybox';
+import { EndReplyBox } from '@/features/inspo/EndReplyBox';
 
 /** How long after the page has slid in its view is counted (taps that answer sooner only). */
 const VIEW_AFTER_MS = 400;
@@ -187,7 +189,11 @@ function QuestionDetail() {
   // pull to refresh; a reply new since then goes at the end (Oct 22 sweep, item 9).
   const [orderRound, setOrderRound] = useState(0);
   const replyOrder = useRef<{ key: string; rank: Map<string, number> } | null>(null);
-  const [draft, setDraft] = useState('');
+  // The reply box at the end of threads (inspo/replybox, off unless switched on): its words are kept while the app runs,
+  // so leaving the thread and coming back finds them in the box again.
+  const endBox = useReplyBoxLook();
+  const [draft, setDraft] = useState(() => (endBox && currentUserId ? replyDraftFor(currentUserId, String(id)) : ''));
+  useEffect(() => { if (endBox && currentUserId) keepReplyDraft(currentUserId, String(id), draft); }, [endBox, currentUserId, id, draft]);
   const [media, setMedia] = useState<ReplyAttachment | null>(null);
   const [replying, setReplying] = useState(false);
   const replyInput = useRef<TextInput>(null);
@@ -303,7 +309,8 @@ function QuestionDetail() {
     theirs && !removed ? { key: 'report', icon: 'flag-outline', label: 'Report', spoken: 'Report this thread', onPress: report } : null,
   ].filter((row): row is MenuRow => !!row);
 
-  const submit = () => {
+  // `fromEnd`: sent from the reply box at the end of the thread (inspo/replybox), where refused words come back.
+  const submit = (fromEnd = false) => {
     const text = draft.trim();
     if (!text && !media) return;
     const attached = media;
@@ -315,7 +322,7 @@ function QuestionDetail() {
       if (!result || latest.current.draft.trim() || latest.current.media) return;
       setDraft(text);
       setMedia(attached);
-      setReplying(true);
+      if (!fromEnd) setReplying(true);
     });
     setDraft('');
     setMedia(null);
@@ -385,13 +392,13 @@ function QuestionDetail() {
           <View ref={replyBox} collapsable={false} style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={replyInput} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(replyBox.current ?? replyInput.current)} accessibilityLabel="Reply to this thread" placeholder="Add your reply… (@ to tag)" placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
               blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-              onSubmitEditing={Platform.OS === 'web' ? submit : undefined} />
+              onSubmitEditing={Platform.OS === 'web' ? () => submit() : undefined} />
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
               <Pressable accessibilityRole="button" onPress={() => { setReplying(false); setDraft(''); setMedia(null); }} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={submit} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={() => submit()} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
                 <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
               </Pressable>
             </View>
@@ -438,6 +445,23 @@ function QuestionDetail() {
           <HiddenComments count={hidden.length} noun="replies">
             {hidden.map((a) => <HiddenReplyRow key={a.id} authorId={a.authorId} body={a.body} createdAt={a.createdAt} onUnhide={() => actions.unhideByWords('answer', a.id)} />)}
           </HiddenComments>
+        ) : null}
+
+        {/* The reply box at the end of the thread (inspo/replybox), once every reply is drawn; while the box under the
+            question is open, that one holds the words. None on a thread taken down. */}
+        {endBox && restBuilt && !removed && !replying ? (
+          <EndReplyBox
+            me={isGuest || !currentUser ? null : { name: currentUser.name, seed: currentUser.avatarSeed, uri: currentUser.avatarUrl }}
+            placeholder={asker && asker.id !== currentUserId ? `Reply to ${asker.name}` : 'Add your reply… (@ to tag)'}
+            label={asker && asker.id !== currentUserId ? `Reply to ${asker.name}` : 'Add your reply'}
+            draft={draft}
+            setDraft={setDraft}
+            media={media}
+            setMedia={setMedia}
+            onSend={() => submit(true)}
+            onGuest={() => openJoinSheet('reply', { who: asker?.name })}
+            afterReply={shownReplies.length > 0 && !hidden.length}
+          />
         ) : null}
 
       </View>
