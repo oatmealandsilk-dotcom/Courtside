@@ -29,7 +29,7 @@ const SYSTEM_INK: Record<string, { light: string; dark: string; media: string }>
  * system ("UTR") set small and the number set bold, so the number is what
  * reads. Over a clip it is the frosted dark chip every reels feed uses.
  */
-export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; style?: StyleProp<ViewStyle> }) {
+export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, plain = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; /** The quieter Profile (features/profile/profileQuiet): the same words as plain text on the page, no tinted tag. */ plain?: boolean; style?: StyleProp<ViewStyle> }) {
   // Without this the pill keeps the colours of whichever theme it first drew in.
   useTheme();
   if (isOfficial(userId)) return null;
@@ -37,6 +37,13 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   const space = badge.label.indexOf(' ');
   const system = space > 0 ? badge.label.slice(0, space) : '';
   const value = space > 0 ? badge.label.slice(space + 1) : badge.label;
+  if (plain) {
+    return (
+      <Text accessibilityLabel={badge.label} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
+        {system ? <Text style={{ color: colors.textMuted }}>{`${system} `}</Text> : null}{value}
+      </Text>
+    );
+  }
   const system_ = SYSTEM_INK[system] ?? SYSTEM_INK.NTRP;
   const tone = onMedia ? system_.media : pageIsDark() ? system_.dark : system_.light;
   // Over a picture the number is white and the system wears its colour; on a page both do.
@@ -86,4 +93,6 @@ const styles = StyleSheet.create({
   systemOnMediaSmall: { fontSize: 11 },
   value: { ...font('700'), fontSize: 12.5, fontVariant: ['tabular-nums'] },
   valueSmall: { fontSize: 12 },
+  // Plain (the quieter Profile): the system in the muted ink, the number in the text's, one line at the body's size.
+  plain: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, fontVariant: ['tabular-nums'] },
 });
