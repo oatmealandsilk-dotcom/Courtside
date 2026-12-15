@@ -349,7 +349,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The website's loader goes once the first page is whole under it (Nov 12, Instagram-style load; webLoader.web.ts).
   // A guest's first page is whole only with its posts in (Nov 27: with the icon font early, the loader went
   // before them and showed "Loading your clips" for half a second).
-  useDropWebLoader(onSplash || (isGuest && !guestLoaded));
+  // Nor before the sign-in state is known (sweep Dec 15, round 4): on a shared link, nothing else kept it up meanwhile.
+  useDropWebLoader(onSplash || !ready || !authResolved || (isGuest && !guestLoaded));
   // On the comments stage the phone's bar does not pop away: it stays, out of
   // reach of touches, and fades out with the first of the opening (and back
   // in with the last of the closing), following the sheet (see commentStage).

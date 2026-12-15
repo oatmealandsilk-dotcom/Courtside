@@ -41,7 +41,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { isFlexibleHit } from '@/features/hits/flexible';
-import { goBack } from '@/lib/goBack';
+import { goBack, isProfilePageOf, openOrReturn } from '@/lib/goBack';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
 import { ChatShape } from '@/features/inspo/ChatShape';
@@ -1020,7 +1020,7 @@ export default function Thread() {
             {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
           </Text>
           {!group && other ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${other.id}`)} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
+            <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
               <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>
             </Pressable>
           ) : null}
@@ -1059,7 +1059,7 @@ export default function Thread() {
             </View>
           </Pressable>
         ) : (
-          <Pressable style={({ pressed }) => [styles.headerUser, pressed && styles.pressedDim]} accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)}>
+          <Pressable style={({ pressed }) => [styles.headerUser, pressed && styles.pressedDim]} accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))}>
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
@@ -1117,7 +1117,7 @@ export default function Thread() {
               {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
             </Text>
             {!group && other ? (
-              <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${other.id}`)} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
+              <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
                 <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>
               </Pressable>
             ) : null}

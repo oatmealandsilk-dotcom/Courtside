@@ -21,9 +21,10 @@ import { learned } from '@/features/tips/tips';
 import { levelBadge } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { dropPagesUnder, goBack, isChatPageOf, isHitPageOf } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
+import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PRESS_SHRINK } from '@/theme/press';
@@ -49,7 +50,7 @@ const RING = 64;
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, actions, blockedIds, blockedMeIds } = useApp();
+  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -100,7 +101,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
 
-  const openChat = () => { if (hit.conversationId) router.push(`/messages/${hit.conversationId}`); };
+  // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
+  const openChat = () => { const chat = hit.conversationId; if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
   const join = async () => {
     if (busy) return;
     learned('join-hit');
@@ -108,7 +110,12 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     setBusy(true);
     const result = await actions.joinHit(hit.id);
     setBusy(false);
-    if (result.error) { showToast({ title: result.error, icon: 'alert-circle-outline' }); return; }
+    if (result.error) {
+      // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
+      if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
+      else showToast({ title: result.error, icon: 'alert-circle-outline' });
+      return;
+    }
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
   };

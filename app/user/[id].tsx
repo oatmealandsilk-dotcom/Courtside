@@ -4,7 +4,7 @@ import { show as showToast } from '@/lib/toast';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -99,6 +99,8 @@ function UserProfile() {
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
   const [openingChat, setOpeningChat] = useState(false);
+  // Opened from that very chat (its name, View profile): Message goes back to it rather than opening a second copy.
+  const toChat = (id: string) => openOrReturn(`/messages/${id}`, isChatOf(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   const [notice, setNotice] = useState('');
@@ -322,7 +324,7 @@ function UserProfile() {
                   Already open to you, with taps answering sooner (pressV2's TAP_FAST, admins first): the chat
                   opens in the tap, with no spinner drawn first, which redrew this whole page before the chat
                   could start to slide in (Nov 2, owner: "Clicking should respond much faster"). */}
-              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { router.push(`/messages/${actions.openConversationWith(user.id)}`); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } router.push(`/messages/${actions.openConversationWith(user.id)}`); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" />
+              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" />
             </View>
           </View>
         ) : (

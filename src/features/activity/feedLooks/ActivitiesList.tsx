@@ -2731,6 +2731,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
       {empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
+      ) : everything && app.isGuest && app.guestPostsFailed ? (
+        // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void actions.refresh(); } }} />
       ) : everything ? (
         <EmptyState icon="images-outline" title="No posts yet" body="Photos, clips and posts from players show up here." />
       ) : rollup ? (
@@ -2747,7 +2750,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty]);
+  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>

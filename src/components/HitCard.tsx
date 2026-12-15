@@ -22,8 +22,9 @@ import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { confirm, confirmReport } from '@/lib/confirm';
-import { dropPagesUnder, goBack, isChatPageOf, isHitPageOf } from '@/lib/goBack';
+import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
+import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -96,7 +97,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, actions, blockedIds, blockedMeIds } = useApp();
+  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds } = useApp();
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<View>(null);
   const author = users.find((u) => u.id === hit.authorId);
@@ -123,7 +124,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
-  const openChat = () => { if (hit.conversationId) router.push(`/messages/${hit.conversationId}`); };
+  // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
+  const openChat = () => { const chat = hit.conversationId; if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
   // Someone else's: their profile from their picture and name, and a flag to report the hit.
   const theirs = !mine && !!currentUserId;
   const openPoster = theirs && author ? () => router.push(`/user/${author.id}`) : undefined;
@@ -167,7 +169,12 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     setBusy(true);
     const result = await actions.joinHit(hit.id);
     setBusy(false);
-    if (result.error) { showToast({ title: result.error, icon: 'alert-circle-outline' }); return; }
+    if (result.error) {
+      // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
+      if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
+      else showToast({ title: result.error, icon: 'alert-circle-outline' });
+      return;
+    }
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
     // (On the hit's own page there is nowhere else to go.)
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: linked ? popUp.inHit(hit.id) : undefined });

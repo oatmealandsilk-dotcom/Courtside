@@ -7,6 +7,7 @@ import type { ShareKind } from '@/data/types';
 import { EmptyState } from '@/components/ui';
 import { SharedPage } from '@/features/share/SharedPage';
 import { useApp } from '@/store/AppContext';
+import { useHoldWebLoader } from '@/lib/webLoader';
 import { colors } from '@/theme';
 
 /**
@@ -31,7 +32,11 @@ export function publicRoute(kind: ShareKind, Screen: React.ComponentType): React
   return PublicRoute;
 }
 
-const Waiting = () => <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><CourtSpinner size={32} /></View>;
+// On the website the loader stays up over it until the page is in (useHoldWebLoader), so it is rarely seen there.
+function Waiting() {
+  useHoldWebLoader();
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><CourtSpinner size={32} /></View>;
+}
 
 /** It could not be asked for (offline): said as that, with a way to ask again, never as something locked or gone. */
 const Failed = ({ what, onRetry }: { what: string; onRetry: () => void }) => <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}><EmptyState icon="cloud-offline-outline" title={`Couldn’t load this ${what}`} body="Check your connection and try again." action={{ label: 'Try again', onPress: onRetry }} /></View>;

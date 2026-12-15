@@ -36,8 +36,11 @@ export default function GroupFeed() {
 
 /** The group's posts, newest first (anything an admin pushed to the bottom last), its server pages asked for as the end nears. */
 function GroupPosts({ groupId }: { groupId: string }) {
-  const { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups, actions } = useApp();
+  const { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups, feedGroupsOn, actions } = useApp();
   const group = feedGroups.find((g) => g.id === groupId);
+  // Your groups, read once signed in if nothing has yet (a reload of this page, a link opened cold): without them the
+  // page had no name and kept only the posts shared to the group, dropping every member's post (sweep Dec 15, round 4).
+  useEffect(() => { if (currentUserId && feedGroupsOn !== true) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The group's pages from the server (loadFeedGroupPosts): its newest first, then each older one; null, no more.
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const nextRef = useRef(next);

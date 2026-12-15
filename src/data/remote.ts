@@ -6262,6 +6262,8 @@ export interface GuestPage {
    * whole list. Null: none a guest may see. Undefined: not part of this page.
    */
   pinned?: { question: Question; pinnedAt: string } | null;
+  /** The home page's posts could not be had (the threads may have come): not the same as none. */
+  postsFailed?: boolean;
 }
 
 interface GuestPersonRow { id: string; name: string; handle: string; avatar_url?: string | null; skill_system?: string | null; rating?: number | null }

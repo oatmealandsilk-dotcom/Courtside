@@ -184,6 +184,45 @@ export function dropPagesUnder(match: (route: { name: string; params?: unknown }
   } catch { /* Left where it was: Back still gets there. */ }
 }
 
+/** A page's route, by what it is (see isChatPageOf, isHitPageOf, isProfilePageOf). */
+type RouteMatch = (route: { name: string; params?: unknown }) => boolean;
+
+/** A one-to-one chat's own page (not its Details), by the chat's id. */
+export const isChatOf = (conversationId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'messages/[id]' && (r.params as { id?: string } | undefined)?.id === conversationId;
+
+/** A player's profile page, by their id. */
+export const isProfilePageOf = (userId: string) => (r: { name: string; params?: unknown }) =>
+  r.name === 'user/[id]' && (r.params as { id?: string } | undefined)?.id === userId;
+
+/**
+ * Opens `href`, unless that same page is the one right under this one (or under it past pages `through` allows, such
+ * as a hit's chat between its Details and the hit): then it goes back to it. Message on a profile opened from that
+ * chat, a chat's name opening the profile it came from, and a hit's chat and page used to pile up copies, so Back went
+ * round in circles through pages already left (sweep Dec 15, round 4). Any doubt, it opens the page as before.
+ */
+export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch): void {
+  try {
+    const state = pageStack();
+    const all = state?.routes ?? [];
+    const top = state?.index ?? all.length - 1;
+    for (let i = top - 1; i >= 0 && top === all.length - 1; i--) {
+      const route = all[i];
+      if (route.name === '(tabs)') break;
+      if (isIt(route)) {
+        const count = top - i;
+        // As goBack does it, so a theme picked meanwhile is on the page it uncovers.
+        noteOwnBack();
+        catchUpNow('active');
+        if (count === 1) router.back(); else router.dismiss(count);
+        return;
+      }
+      if (!through?.(route)) break;
+    }
+  } catch { /* Opened as before. */ }
+  router.push(href);
+}
+
 /** Every page open over the tabs, from the one just above them up to the one in front, as addresses. None on a tab. */
 export function pagesOpen(): PageAt[] {
   try {
