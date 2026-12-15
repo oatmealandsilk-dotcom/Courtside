@@ -161,17 +161,23 @@ function Tile({ icon, label, height, busy, done, disabled, onPress }: { icon: Re
 }
 
 /**
- * The ground under the dock (Dec 15, owner, of the New post page's foot: "This should be much more better faded"): the
- * page's own colour (Night and the city courts follow), faded in over DOCK_FADE points down an ease-in-out curve
- * (smoothstep, 3t² − 2t³, drawn as DOCK_FADE_STEPS + 1 stops), so it has no edge where it starts and none where it
- * turns solid; then solid from DOCK_SOLID points over the first line in the dock (the streak line, or the buttons
- * where there is none) to the foot of the screen. Until Dec 15 it was one straight ramp over the dock's top quarter
- * (about 40 points), which turned solid halfway down the streak line, so the line sat on a hard-looking band.
+ * The ground under the dock (Dec 15, owner, of the New post page's foot: "This should be much more better faded", then
+ * "The fading should be even lower a bit, we want to maximize space"): the page's own colour (Night and the city courts
+ * follow), faded in over DOCK_FADE points down an ease-in-out curve (smoothstep, 3t² − 2t³, drawn as DOCK_FADE_STEPS + 1
+ * stops), so it has no edge where it starts and none where it turns solid; solid from the first line in the dock (the
+ * streak line's words, or the buttons where there is none) to the foot of the screen. Short and low: the photo runs
+ * down to that line, and the dock is a little shorter than it was before Dec 15. Until Dec 15 it was one straight ramp
+ * over the dock's top quarter (about 40 points), which turned solid halfway down the streak line, so the line sat on a
+ * hard-looking band; the first fix's 120-point fade, solid from 10 points over the line, took too much of the photo.
  * The iPhone draws it with expo-linear-gradient (a gradient through these stops) and a plain View; the website gets
  * the same stops as a CSS linear-gradient. Never takes a touch, and nothing in it animates.
  */
-const DOCK_FADE = 120;
-const DOCK_SOLID = 10;
+const DOCK_FADE = 24;
+/**
+ * The streak line's row is 28 points tall around its 19-point line of words, so its top few points are empty: when it is
+ * first in the dock it starts DOCK_TUCK points before the fade ends, and the fade turns solid right where its words begin.
+ */
+const DOCK_TUCK = 4;
 const DOCK_FADE_STEPS = 16;
 const DOCK_FADE_AT = Array.from({ length: DOCK_FADE_STEPS + 1 }, (_, i) => i / DOCK_FADE_STEPS) as unknown as readonly [number, number, ...number[]];
 const DOCK_FADE_ALPHA = DOCK_FADE_AT.map((t) => Number((t * t * (3 - 2 * t)).toFixed(4)));
@@ -232,8 +238,10 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   // The page's colour as it is now: the fade's every stop and the solid under it are this one colour.
   const ground = colors.bg;
   const fade = useMemo(() => DOCK_FADE_ALPHA.map((a) => withAlpha(ground, a)) as unknown as readonly [string, string, ...string[]], [ground]);
+  // The streak line first (no error over it): its row's empty top sits in the fade's last points (DOCK_TUCK).
+  const tuck = streak && hasStreak && !error ? DOCK_TUCK : 0;
   return (
-    <View pointerEvents="box-none" style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}>
+    <View pointerEvents="box-none" style={[styles.dock, { paddingTop: DOCK_FADE - tuck, paddingBottom: insets.bottom + 8 }]}>
       <LinearGradient pointerEvents="none" colors={fade} locations={DOCK_FADE_AT} style={styles.dockFade} />
       <View pointerEvents="none" style={[styles.dockSolid, { backgroundColor: ground }]} />
       {error ? <Text style={styles.dockError} accessibilityLiveRegion="polite">{error}</Text> : null}
@@ -294,11 +302,11 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
 
 /**
  * How much room the rows leave under them, so the last can scroll clear of the dock: the buttons and their foot, the
- * streak line over them and the fade with its solid over that, with the same few points to spare as before, less the
- * page's own foot (Screen keeps spacing.xxxl under the last row of a scrolling page), which already counts toward it.
- * Dec 15: the fade grew, and this with it, so nothing stays under the fade once the page is scrolled to its end.
+ * streak line over them and the fade over that (less the streak line's tuck into it), with the same 14 points to spare
+ * as before Dec 15; the page's own foot (Screen keeps spacing.xxxl under the last row) comes on top, as it always has.
+ * So, scrolled to the end, the last row sits as far over the fade as it always did, and nothing is under it.
  */
-export const DOCK_ROOM = 54 + 8 + 40 + DOCK_FADE + DOCK_SOLID + 8 - spacing.xxxl;
+export const DOCK_ROOM = 54 + 8 + 34 + DOCK_FADE - DOCK_TUCK + 14;
 
 const styleDefinitions = StyleSheet.create({
   top: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
@@ -325,10 +333,10 @@ const styleDefinitions = StyleSheet.create({
   toolEdit: { width: 'auto', height: 36, borderRadius: 18, flexDirection: 'row', gap: 5, paddingLeft: 11, paddingRight: 14 },
   toolEditText: { ...font('600'), fontSize: 15, color: colors.onMedia },
   toolRound: { width: 36, height: 36, borderRadius: 18 },
-  // The fade and the solid under it fill the dock's top: whatever is first in it (the streak line, or the buttons) starts
-  // DOCK_SOLID under the fade's end. The solid starts a point before the fade ends (where the fade is solid already, to
-  // the eye), so no seam can show between the two.
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: DOCK_FADE + DOCK_SOLID, paddingHorizontal: 16 },
+  // The fade fills the dock's top; whatever is first in it (the error, the streak line or the buttons) starts where the
+  // fade ends (the streak line DOCK_TUCK sooner: LogDock sets the top padding). The solid starts a point before the fade
+  // ends (where the fade is solid already, to the eye), so no seam can show between the two.
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   dockFade: { position: 'absolute', left: 0, right: 0, top: 0, height: DOCK_FADE },
   dockSolid: { position: 'absolute', left: 0, right: 0, top: DOCK_FADE - 1, bottom: 0 },
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
