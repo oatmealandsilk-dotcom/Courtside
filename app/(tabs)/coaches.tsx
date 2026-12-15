@@ -76,7 +76,7 @@ function Coaching() {
   const shown = coaches.filter((c) => c.listed !== false);
 
   return (
-    <Screen memoryKey="coaches" title="Coaching" wash slimTop={TOP_BAR_SLIM} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
+    <Screen memoryKey="coaches" title="Coaching" wash slimTop={TOP_BAR_SLIM} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
           <NotificationButton round />
           <InboxButton variant="round" coaching />
           <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />

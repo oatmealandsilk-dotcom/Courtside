@@ -74,6 +74,7 @@ export function CoachingTab() {
       title="Coaching"
       wash
       slimTop={TOP_BAR_SLIM}
+      slimRowHold={!isGuest}
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
       right={isGuest ? <GuestSignIn /> : slimTop ? (
         <>

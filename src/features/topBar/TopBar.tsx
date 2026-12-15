@@ -158,6 +158,19 @@ export function TopRoundIcon({ icon, label, onPress, role = 'link', children }: 
 }
 
 /**
+ * Holds the slim top's title row as tall as today's (whose bell, chats and search made it 8 points taller than the
+ * title on Community and Coaching): an unseen copy of the tallest of them, today's chats icon in its padding, so the
+ * title and the page under it sit exactly where they do today. Never touched, never read out.
+ */
+export function TodayRowHold() {
+  return (
+    <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ padding: 4, opacity: 0 }}>
+      <Ionicons name="paper-plane-outline" size={27} color={colors.text} />
+    </View>
+  );
+}
+
+/**
  * The pill's glass at its place (left, top, width): a plain fill of about its look comes in first (p .62 to .85), the
  * glass is put in under it at .85 (moved there, never faded) and the fill goes off it by 1. Back the same way.
  */
@@ -183,15 +196,27 @@ const IOS = Platform.OS === 'ios';
 const abs = { position: 'absolute' } as const;
 const AnimatedBlur = Reanimated.createAnimatedComponent(BlurView);
 
-/** The blur behind the top, strongest at the very top: [how far down, an iPhone's strength, a browser's blur in px]. */
-const BLURS = [[22, 14, 2], [14, 28, 5], [4, 50, 12]] as const;
+/**
+ * The blur behind the top, strongest higher up: [how far under the pill's bottom edge, an iPhone's strength, a browser's
+ * blur in px]. A line of words going under the top is blurred as it dims, so what is left of it is a smudge, never words.
+ * Each ends where the fade over it is still strong, so a step from one strength to the next is not seen as a line
+ * across a photo; in a browser each one's last points are feathered off as well.
+ */
+const BLURS = [[36, 14, 7], [26, 30, 12], [16, 55, 18]] as const;
+/** The fade under the pill: solid this far under its bottom edge (nothing shows there, not words, not a coloured avatar)... */
+const SOLID_BELOW = 8;
+/** ...then gone over this many points, quickly, so a line is either hidden or plainly below the top, never a ghost under it. */
+const FADE_OVER = 30;
 
 /** One layer of blur from the top of the phone down to `to`, there in full once the top is slim (p .4). */
 function BlurLayer({ p, to, strength, px, dark }: { p: SharedValue<number>; to: number; strength: number; px: number; dark: boolean }) {
   const props = useAnimatedProps(() => ({ intensity: strength * ease(p.value / 0.4) }));
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -(to + 4) * (1 - ease(p.value / 0.4)) }] }));
   if (IOS) return <AnimatedBlur pointerEvents="none" animatedProps={props} tint={dark ? 'dark' : 'light'} style={[abs, { left: 0, right: 0, top: 0, height: to }]} />;
-  if (WEB) return <Reanimated.View pointerEvents="none" style={[abs, { left: 0, right: 0, top: 0, height: to }, { backdropFilter: `blur(${px}px)`, WebkitBackdropFilter: `blur(${px}px)` } as unknown as ViewStyle, slide]} />;
+  if (WEB) {
+    const feather = `linear-gradient(to bottom, #000 calc(100% - 10px), transparent)`;
+    return <Reanimated.View pointerEvents="none" style={[abs, { left: 0, right: 0, top: 0, height: to }, { backdropFilter: `blur(${px}px)`, WebkitBackdropFilter: `blur(${px}px)`, maskImage: feather, WebkitMaskImage: feather } as unknown as ViewStyle, slide]} />;
+  }
   // Android: no blur without a blur target (see Glass); the fade alone.
   return null;
 }
@@ -204,17 +229,23 @@ function BlurLayer({ p, to, strength, px, dark }: { p: SharedValue<number>; to: 
 export function SlimBackdrop({ p, cover, rowMid, height }: { p: SharedValue<number>; cover: SharedValue<number>; rowMid: number; height: number }) {
   const { dark } = useTheme();
   const bg = colors.bg;
-  const veilH = rowMid + 72;
+  // The pill's (and the round buttons') bottom edge.
+  const edge = rowMid + ROUND / 2;
+  const solid = edge + SOLID_BELOW;
+  const veilH = solid + FADE_OVER;
   const at = (y: number) => Math.max(0, Math.min(1, y / veilH));
-  // [points from the top, how strong]: near solid behind the pill and the clock, falling off fast under the pill's line.
-  const stops: [number, number][] = [[0, 0.97], [rowMid + 24, 0.96], [rowMid + 30, 0.86], [rowMid + 37, 0.62], [rowMid + 46, 0.34], [rowMid + 56, 0.13], [rowMid + 65, 0.03], [veilH, 0]];
+  // [points from the top, how strong]: the page's own colour, solid behind the clock, the pill and the round buttons and
+  // a little under them, then falling off fast (Dec 14 check: at .96 words and avatars still showed through beside and
+  // just under the pill).
+  const f = (k: number) => solid + FADE_OVER * k;
+  const stops: [number, number][] = [[0, 1], [solid, 1], [f(0.15), 0.93], [f(0.3), 0.78], [f(0.5), 0.5], [f(0.7), 0.22], [f(0.85), 0.07], [veilH, 0]];
   const veilLook = useAnimatedStyle(() => ({ opacity: ease(p.value / 0.45) }));
   const coverH = height + 14;
   const coverStops: [number, number][] = [[0, 1], [height - 6, 1], [height + 2, 0.7], [height + 8, 0.28], [coverH, 0]];
   const coverLook = useAnimatedStyle(() => ({ opacity: cover.value }));
   return (
     <>
-      {BLURS.map(([below, strength, px]) => <BlurLayer key={below} p={p} to={rowMid + below} strength={strength} px={px} dark={dark} />)}
+      {BLURS.map(([below, strength, px]) => <BlurLayer key={below} p={p} to={edge + below} strength={strength} px={px} dark={dark} />)}
       <Reanimated.View pointerEvents="none" style={[abs, { left: 0, right: 0, top: 0, height: veilH }, veilLook]}>
         <LinearGradient pointerEvents="none" colors={stops.map(([, a]) => withAlpha(bg, a)) as [string, string, ...string[]]} locations={stops.map(([y]) => at(y)) as [number, number, ...number[]]} style={StyleSheet.absoluteFill} />
       </Reanimated.View>

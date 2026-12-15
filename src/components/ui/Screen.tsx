@@ -27,7 +27,7 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
+import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
 
 // Pull-to-refresh on the phone, the same way the Home feed does it (the
@@ -179,6 +179,11 @@ interface Props {
    * from the section on show.
    */
   topCover?: SharedValue<number>;
+  /**
+   * With `slimTop`: today's buttons on the right made the title's row taller than the title (Community, Coaching), so
+   * the slim row holds that height (an unseen stand-in) and the top looks exactly as today at the page's top.
+   */
+  slimRowHold?: boolean;
 }
 
 /**
@@ -228,6 +233,7 @@ const ScreenBody = React.memo(function ScreenBody({
   topBelow,
   topOver,
   topCover,
+  slimRowHold = false,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -262,7 +268,12 @@ const ScreenBody = React.memo(function ScreenBody({
   const [rightW, setRightW] = useState(ROUND);
   // Where `topBelow` starts, points from the top of the phone.
   const [belowY, setBelowY] = useState(0);
-  // The title's line, points from the top of the phone: the round buttons and the pill are centred on it.
+  // How far below the row's top the title's words sit at the page's top: more than none only when the row is held
+  // taller than them (slimRowHold), where they are centred as today.
+  const [textY, setTextY] = useState(HEADER_TOP);
+  const titleDrop = textY - HEADER_TOP;
+  // The slim row's line, points from the top of the phone: the round buttons and the pill are centred on it, at the
+  // same height on every tab (a held title rises by titleDrop into it).
   const rowMid = insets.top + HEADER_TOP + (titleBox?.h ?? 36) / 2;
   // 0 the top as at the page's top, 1 the slim row; how far down the page (or the section on show) is.
   // (A page that scrolls as a whole starts where it was left; a page of sections hears it from the section on show.)
@@ -739,9 +750,11 @@ const ScreenBody = React.memo(function ScreenBody({
     const g = ease(v);
     const k = 1 + (titleScale - 1) * g;
     // Scaled about its middle: its left edge is put where the pill's words start.
-    return { transform: [{ translateX: SLIM_NAME_PAD * g - (titleW / 2) * (1 - k) }, { scale: k }] };
+    return { transform: [{ translateX: SLIM_NAME_PAD * g - (titleW / 2) * (1 - k) }, { translateY: -titleDrop * g }, { scale: k }] };
   });
-  const subtitleMorph = useAnimatedStyle(() => ({ opacity: 1 - ease(slimP.value / 0.5), transform: [{ translateY: -COLLAPSE * slimP.value }] }));
+  // The line under the name (Profile's @handle) is gone early and rises only half as fast, so it never runs into the
+  // name as that shrinks (Dec 14 check: at .3 it had reached the bottom of "Profile").
+  const subtitleMorph = useAnimatedStyle(() => ({ opacity: 1 - ease(slimP.value / 0.2), transform: [{ translateY: -COLLAPSE * 0.5 * slimP.value }] }));
   // The pill answers a tap (back to the top) once it is there.
   const [slimmed, setSlimmed] = useState(false);
   useAnimatedReaction(() => slim && slimP.value > 0.6, (now, was) => { if (now !== was) runOnJS(setSlimmed)(now); }, [slim]);
@@ -755,10 +768,11 @@ const ScreenBody = React.memo(function ScreenBody({
         <View pointerEvents="box-none" style={{ paddingTop: insets.top }} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0) setTopH(h); }}>
           <View pointerEvents="box-none" style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
             {/* (The words answer a touch as today's do: a drag that starts on them is not the page's.) */}
-            <View pointerEvents="box-none" style={styles.headerText}>
+            <View pointerEvents="box-none" style={styles.headerText} onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y * 2) / 2; if (y !== textY) setTextY(y); }}>
               <Reanimated.View style={[styles.slimTitle, titleMorph]} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</Reanimated.View>
               {subtitle ? <Reanimated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.subtitle, subtitleMorph]}>{subtitle}</Reanimated.Text> : null}
             </View>
+            {slimRowHold ? <TodayRowHold /> : null}
           </View>
           {topBelow ? <View pointerEvents="box-none" onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y); if (y !== belowY) setBelowY(y); }}>{topBelow}</View> : null}
         </View>

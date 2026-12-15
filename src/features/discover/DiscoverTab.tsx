@@ -102,7 +102,11 @@ function SlimSectionsOver({ sections, section, base, progress, onTap, widths, wo
   // The pill keeps clear of the round buttons: less room round the words before it would reach them.
   const room = screenW - 2 * side - rightW - spacing.sm;
   const segPad = Math.max(6, Math.min(SEG_PAD, (room - 2 * PILL_PAD - sumW) / (2 * n)));
-  const segs = widths.map((w) => w + 2 * segPad);
+  // Still too wide at the least room (a 375-point phone at a large text size, three sections): the words shrink a
+  // little into the pill, so it never runs into the search button.
+  const fit = Math.min(1, Math.max(0.6, (room - 2 * PILL_PAD - 2 * n * segPad) / sumW));
+  const slimW = widths.map((w) => w * fit);
+  const segs = slimW.map((w) => w + 2 * segPad);
   const pillW = segs.reduce((a, b) => a + b, 0) + 2 * PILL_PAD;
   const from = widths.map((w, i) => side + tabW * (i + 0.5) - w / 2);
   const to = widths.map((_w, i) => side + PILL_PAD + segs.slice(0, i).reduce((a, b) => a + b, 0) + segPad);
@@ -115,7 +119,7 @@ function SlimSectionsOver({ sections, section, base, progress, onTap, widths, wo
       <SlimLine p={p} base={base} progress={progress} to={to} from={from} widths={widths} top0={top0} top1={top1} wordH={wordH} style={styles.slimLine} />
       <View accessibilityRole="tablist" pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {sections.map((value, i) => (
-          <SlimWord key={value} p={p} x0={from[i]} x1={to[i]} top0={top0} top1={top1} width={segs[i]} pad={segPad} wordH={wordH}
+          <SlimWord key={value} p={p} x0={from[i]} x1={to[i]} top0={top0} top1={top1} width={widths[i] + 2 * segPad} w0={widths[i]} w1={slimW[i]} wordH={wordH}
             slop={{ left: Math.max(0, (tabW - segs[i]) / 2), right: Math.max(0, (tabW - segs[i]) / 2), top: 8, bottom: 10 }}
             selected={section === value} label={WORDS[value]} onPress={() => onTap(value, p.value > 0.5)}>
             <SectionWord value={value} index={i} count={n} base={base} progress={progress} style={styles.sectionWord} />
@@ -135,15 +139,20 @@ function along(list: number[], at: number) {
   return list[i] + (list[j] - list[i]) * f;
 }
 
-function SlimWord({ p, x0, x1, top0, top1, width, pad, wordH, slop, selected, label, onPress, children }: {
-  p: SharedValue<number>; x0: number; x1: number; top0: number; top1: number; width: number; pad: number; wordH: number;
+function SlimWord({ p, x0, x1, top0, top1, width, w0, w1, wordH, slop, selected, label, onPress, children }: {
+  p: SharedValue<number>; x0: number; x1: number; top0: number; top1: number; width: number;
+  /** The word's width at the page's top and in the pill (smaller only when it has to fit). */
+  w0: number; w1: number; wordH: number;
   slop: { left: number; right: number; top: number; bottom: number }; selected: boolean; label: string; onPress: () => void; children: React.ReactNode;
 }) {
   const place = useAnimatedStyle(() => {
     const v = p.value;
-    const x = x0 + (x1 - x0) * ease(v) - pad;
+    const g = ease(v);
+    // The word's middle, from its place in the row to its place in the pill; the box is centred on it.
+    const mid = x0 + w0 / 2 + (x1 + w1 / 2 - x0 - w0 / 2) * g;
     const y = top0 + (top1 - top0) * v - (OVAL - wordH) / 2;
-    return { transform: [{ translateX: x }, { translateY: y }] };
+    const k = w0 > 0 ? 1 + (w1 / w0 - 1) * g : 1;
+    return { transform: [{ translateX: mid - width / 2 }, { translateY: y }, { scale: k }] };
   });
   return (
     <Reanimated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: OVAL }, place]}>

@@ -1110,7 +1110,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   return (
     <Reanimated.View style={[styles.growHost, growStyle]}>
     <View ref={growRef} collapsable={false} style={styles.growHost}>
-    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={TOP_BAR_SLIM}
+    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={TOP_BAR_SLIM} slimRowHold={!isGuest}
       title="Community"
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
