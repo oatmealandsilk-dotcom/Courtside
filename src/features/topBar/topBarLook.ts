@@ -24,7 +24,7 @@ export type TopBarLook = 'today' | 'slim';
 export type TopBarReach = 'admins' | 'everyone';
 
 /** THE SWITCH. */
-export const TOP_BAR_LOOK: TopBarLook = 'slim';
+export const TOP_BAR_LOOK: TopBarLook = 'today';
 export const TOP_BAR_REACH: TopBarReach = 'admins';
 
 function pick(): TopBarLook {
