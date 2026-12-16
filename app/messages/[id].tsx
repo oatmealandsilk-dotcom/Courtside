@@ -55,6 +55,9 @@ import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/featu
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
+import { useOpenClock } from '@/features/players/useOpenClock';
+import { tillWords } from '@/features/places/courtTime';
+import { agoLabel } from '@/components/map/markers';
 import { COURT_CARD_W, CourtCard } from '@/features/messages/CourtCard';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPhoto } from '@/features/messages/ChatPhotoViews';
@@ -660,6 +663,8 @@ export default function Thread() {
     return () => clearInterval(beat);
   }, []);
 
+  // A friend's "here till 1:59pm" under their name goes by itself at 1:59pm, the chat still open (the line below).
+  useOpenClock([other ? lastSeen[other.id]?.hereUntil : undefined]);
   // A chat still on its way shows its own shape instead of a spinner, where that look is on (features/inspo/chatload).
   const shapeLook = useChatLoadLook();
   // Demo website only (&r1slow=1): every chat takes a moment to come in, so its loading page can be seen.
@@ -744,10 +749,14 @@ export default function Thread() {
   const typingLine = typers.length ? (group ? `${firstName(faceOf(typers[0]))} is typing…` : 'typing…') : null;
   const seenThere = other ? lastSeen[other.id] : undefined;
   const atCourt = !group && seenThere?.place === 'court' && seenThere.courtName && (!seenThere.seenAt || Date.now() - Date.parse(seenThere.seenAt) < 3 * 3_600_000) ? seenThere.courtName : null;
+  // At a court, the map card's own words (MapChrome PlayerSheet): until when they're playing there, as they chose
+  // ("At Alder Park · here till 1:59pm", migration 204), else how long ago ("At Alder Park · 40m ago"). Dec 15, fix 5.
+  const hereTill = atCourt ? tillWords(seenThere?.hereUntil) : null;
+  const atCourtWhen = hereTill ? ` · here ${hereTill}` : atCourt && seenThere?.seenAt ? ` · ${agoLabel(seenThere.seenAt)}` : '';
   const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
     ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
-      : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
+      : atCourt ? `At ${atCourt}${atCourtWhen}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
   const statusLive = !typingLine && (!!atCourt || upToHit);
   // Every message of the chat is here (nothing older left to load): its start, with who it is with, can show above the first.
   const wholeHistory = noMoreOlder.current || thread.length < MESSAGE_PAGE;
