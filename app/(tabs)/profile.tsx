@@ -1,5 +1,5 @@
 import { asTabRoute } from '@/features/navigation/tabFocus';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { PlayerName } from '@/components/PlayerName';
 import { DEFAULT_THEME, themeList, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -132,7 +132,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const smallTags = between === 'mid1' || between === 'mid3';
  // mid3 sets Coach studio / Saved as quieter's rows on hairlines; mid1 and mid2 keep the box, with no lift.
  const plainRows = quiet || between === 'mid3';
- const slimTop = topBarSlim && isPhone;
+ // The floating top (topFade '7', on a phone): the same three in round glass, where the slim top has them.
+ const floatTop = useFloatTopOn();
+ const slimTop = (topBarSlim && isPhone) || floatTop;
  const inboxTipEligible = isPhone && !tourOpen && previewSection === undefined && forNewPlayer(user?.joinedAt);
  // The section lives here, not in the address (see discuss.tsx for why).
  const [localTab, setLocalTab] = useState<'Posts' | 'Clips' | 'Activity' | 'Tagged'>('Posts');
@@ -236,7 +238,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds, floor]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
-   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
+   return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} right={<GuestSignIn floating={floatTop} />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
  }
  if (!user) {
    const remembered = savedAccounts.find((a) => a.id === currentUserId);

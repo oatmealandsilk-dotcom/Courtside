@@ -29,7 +29,7 @@ import { useApp } from '@/store/AppContext';
  */
 export type SessionSheetLook = 'today' | 'A' | 'B' | 'C';
 export const SESSION_SHEET_LOOK: SessionSheetLook = 'A';
-export const SESSION_SHEET_FOR: Reach = 'admins';
+export const SESSION_SHEET_FOR: Reach = 'everyone';
 
 const LOOKS: readonly string[] = ['today', 'A', 'B', 'C'];
 const KEY = 'courtside-sessionsheet';
