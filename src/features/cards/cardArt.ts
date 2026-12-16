@@ -4,23 +4,23 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
  * Which picture the profile cards wear (Dec 15, owner: "Cards should have a slight remake in design give me some
- * options, mainly the picture is the issue the format isn't bad").
+ * options, mainly the picture is the issue the format isn't bad"; of the four options, his pick: "Do B").
  *
  * The format stays exactly as it is (CollectibleCard: "Tennis profile", the rating and NTRP, how they play, the
- * record / hours / days row, every size and place). Only the art under the words changes, and each direction lives
- * in a file of its own, so they can be drawn side by side without two people touching the same file:
- *   'today'  the art as drawn on Oct 6 (art/today.tsx)
- *   'A'..'D' the four directions (art/A.tsx .. art/D.tsx), each starting as a copy of today's
+ * record / hours / days row, every size and place). Only the art under the words changes:
+ *   'B'      "Your month": a small stadium of the player's last 30 days, one block of seats a day, filled in for
+ *            each day played (art/B.tsx). The cards' art.
+ *   'today'  the art as drawn on Oct 6 (art/today.tsx), kept only to go back to: set CARD_ART to 'today'.
  *
  * The cards are still held until after launch (nothing shows them to players yet); this only says which art they
- * wear wherever they are drawn. For pictures, the demo website (no Supabase) also takes ?cardart=A (B, C, D, today),
- * kept for the rest of that visit. Phones and the live website always get CARD_ART.
+ * wear wherever they are drawn. For pictures, the demo website (no Supabase) also takes ?cardart=today (or B), kept
+ * for the rest of that visit. Phones and the live website always get CARD_ART.
  */
-export type CardArt = 'today' | 'A' | 'B' | 'C' | 'D';
+export type CardArt = 'today' | 'B';
 
-export const CARD_ART_LIST: readonly CardArt[] = ['today', 'A', 'B', 'C', 'D'];
+export const CARD_ART_LIST: readonly CardArt[] = ['B', 'today'];
 
-export const CARD_ART: CardArt = 'today';
+export const CARD_ART: CardArt = 'B';
 
 const KEY = 'courtside-cardart';
 

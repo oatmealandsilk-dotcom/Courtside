@@ -2,8 +2,8 @@ import { useId, useState } from 'react';
 import { Platform, type LayoutChangeEvent } from 'react-native';
 
 /*
- * Small helpers every direction's art may use. Shared by all of them: change nothing here while directions are being
- * drawn (copy a helper into your own art file and change the copy instead).
+ * Small helpers the cards' art uses: B, the art the cards wear, and today's, kept to go back to (cardArt). Shared by
+ * both: a change here changes both.
  */
 
 /** A face's own size, known once it is laid out (its drawings are made to it). */

@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SwipePressable } from '@/components/SwipePressable';
@@ -15,8 +15,9 @@ import { corner } from '@/theme/look';
 import { PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, type ThemeName } from '@/theme/ThemeProvider';
 import { artSet } from './art';
-import type { TierLook } from './art/types';
+import type { CardRoom, TierLook, WordBox } from './art/types';
 import { cardArt, type CardArt } from './cardArt';
+import type { CardDays } from './cardDays';
 import { CARD_NAMES, type CardTier } from './tiers';
 
 /** The card's corner: the Tennis profile banner's 16, at the app's roundness (theme/look ROUNDNESS), as the banner's. */
@@ -31,13 +32,19 @@ export const CARD_RADIUS = corner(16);
  * card's ribbon beside it), the rating in the card's heaviest figure with its system beside it, how they play (style,
  * the court's swatch and name), and the numbers along the bottom on hairlines (record, hours, days to the next
  * tournament). Nothing here changes from one art to another; the art (art/*.tsx, picked by cardArt) gives the card's
- * colours (`look`) and its picture (`Face`), drawn under the words.
+ * colours (`look`) and its picture (`Face`), drawn under the words, and what the picture says to a screen reader.
+ *
+ * The picture is drawn from the player's last 30 days (`days`: useCardDays, as the person looking may see them), and
+ * kept clear of the words: the card measures where its words are as they are laid out (on a narrow phone, with large
+ * text or a long line of how they play) and hands that to the art (`room`).
  *
  * Held until the cards come out (about 12 weeks after launch): today only the demo's gallery (CardGallery) draws it.
  */
-export function CollectibleCard({ user, tier, onPress, art, still = false }: {
+export function CollectibleCard({ user, tier, days, onPress, art, still = false }: {
   user: User;
   tier: CardTier;
+  /** The player's last 30 days, as the person looking at the card may see them (useCardDays). */
+  days: CardDays;
   /** The card as a link (to the Tennis profile), as the banner is. */
   onPress?: () => void;
   /** Which art: left out, the one the cards wear (cardArt). */
@@ -58,12 +65,15 @@ export function CollectibleCard({ user, tier, onPress, art, still = false }: {
   const next = upcoming(user)[0];
   const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
   const game = gameSaid(p);
-  const spoken = `${user.name}'s tennis profile, ${CARD_NAMES[tier]} card.${official ? '' : ` ${system} ${ratingText(p)}.`}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}`;
+  const [room, measure] = useWordRoom({ hero: !official, game: !!game, strip: items.length > 0 });
+  // What the picture says (art B: "12 days played in the last 30 days"), after the card's own words.
+  const picture = set.spoken?.(tier, days, user.joinedAt) ?? null;
+  const spoken = `${user.name}'s tennis profile, ${CARD_NAMES[tier]} card.${official ? '' : ` ${system} ${ratingText(p)}.`}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}${picture ? `. ${picture}` : ''}`;
   const frame = [styles.card, { borderRadius: CARD_RADIUS, backgroundColor: look.fill, borderColor: look.border, borderWidth: look.edge }];
   const body = (
     <>
-      <set.Face tier={tier} look={look} theme={theme} joinedAt={user.joinedAt} radius={CARD_RADIUS} still={still} />
-      <View style={styles.headRow}>
+      <set.Face tier={tier} look={look} theme={theme} joinedAt={user.joinedAt} radius={CARD_RADIUS} still={still} days={days} room={room} />
+      <View style={styles.headRow} onLayout={measure.head}>
         <Text style={[styles.title, { color: look.ink }]}>Tennis profile</Text>
         <View style={styles.headEnd}>
           {tier === 'welcome' ? <View style={[styles.ribbon, { backgroundColor: look.pillFill }]}><Text style={[styles.ribbonText, { color: look.pillInk }]}>WELCOME</Text></View> : null}
@@ -71,13 +81,13 @@ export function CollectibleCard({ user, tier, onPress, art, still = false }: {
         </View>
       </View>
       {official ? null : (
-        <View style={styles.heroRow}>
+        <View style={styles.heroRow} onLayout={measure.hero}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.figure, { color: look.figure }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.system, PROFILE_POLISH && styles.systemPolished, { color: look.eyebrow }]}>{system}</Text>
+          <Text maxFontSizeMultiplier={1.3} onLayout={measure.heroEnd} style={[styles.system, PROFILE_POLISH && styles.systemPolished, { color: look.eyebrow }]}>{system}</Text>
         </View>
       )}
-      <GameLine p={p} look={look} theme={theme} />
-      {items.length ? <Strip items={items} look={look} theme={theme} /> : null}
+      <GameLine p={p} look={look} theme={theme} onLayout={measure.game} onEnd={measure.gameEnd} />
+      {items.length ? <Strip items={items} look={look} theme={theme} onLayout={measure.strip} /> : null}
     </>
   );
   if (!onPress) return <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={frame}>{body}</View>;
@@ -86,6 +96,43 @@ export function CollectibleCard({ user, tier, onPress, art, still = false }: {
       {body}
     </SwipePressable>
   );
+}
+
+type WordPart = 'head' | 'hero' | 'heroEnd' | 'game' | 'gameEnd' | 'strip';
+
+/** Far enough to stand for "the rest of the card": a row as wide as the card, or everything under the numbers' hairline. */
+const FAR = 10000;
+
+/**
+ * Where the card's words are, as they are laid out (CardRoom), for the art to keep its picture clear of them: the head
+ * row, the rating to the end of its system, how they play to the end of its last word, and the numbers from their
+ * hairline down. Null until every part the card has drawn has been measured. Measuring draws nothing of its own.
+ */
+function useWordRoom(has: { hero: boolean; game: boolean; strip: boolean }): [CardRoom | null, Record<WordPart, (e: LayoutChangeEvent) => void>] {
+  const parts = useRef<Partial<Record<WordPart, WordBox>>>({});
+  const [measured, setMeasured] = useState(0);
+  const measure = useMemo(() => {
+    const of = (part: WordPart) => (e: LayoutChangeEvent) => {
+      const { x, y, width: w, height: h } = e.nativeEvent.layout;
+      const was = parts.current[part];
+      if (was && Math.abs(was.x - x) < 0.5 && Math.abs(was.y - y) < 0.5 && Math.abs(was.w - w) < 0.5 && Math.abs(was.h - h) < 0.5) return;
+      parts.current[part] = { x, y, w, h };
+      setMeasured((n) => n + 1);
+    };
+    return { head: of('head'), hero: of('hero'), heroEnd: of('heroEnd'), game: of('game'), gameEnd: of('gameEnd'), strip: of('strip') };
+  }, []);
+  const room = useMemo((): CardRoom | null => {
+    const { head, hero, heroEnd, game, gameEnd, strip } = parts.current;
+    if (!head || (has.hero && !(hero && heroEnd)) || (has.game && !(game && gameEnd)) || (has.strip && !strip)) return null;
+    const words: WordBox[] = [{ x: 0, y: head.y, w: FAR, h: head.h }];
+    // A row's own frame is as wide as the card; its words end where its last one does (that one's frame is the row's).
+    if (has.hero && hero && heroEnd) words.push({ x: hero.x, y: hero.y, w: heroEnd.x + heroEnd.w, h: hero.h });
+    if (has.game && game && gameEnd) words.push({ x: game.x, y: game.y, w: gameEnd.x + gameEnd.w, h: game.h });
+    if (has.strip && strip) words.push({ x: 0, y: strip.y, w: FAR, h: FAR });
+    return { words };
+    // `measured` moves on with every new measurement in `parts`.
+  }, [measured, has.hero, has.game, has.strip]);
+  return [room, measure];
 }
 
 /** A player's tournaments still to come, soonest first (PlayerCard's upcoming). */
@@ -104,19 +151,28 @@ function nextItem(t: User['profile']['tournaments'][number]): StripItem {
   return { key: 'next', figure: String(days), unit: days === 1 ? 'day' : 'days', label: name, spoken };
 }
 
-/** How they play: their style, then their court's swatch and name ("Aggressive baseliner · ■ Hard court"); only what they picked. */
-function GameLine({ p, look, theme }: { p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>; look: TierLook; theme: ThemeName }) {
+/**
+ * How they play: their style, then their court's swatch and name ("Aggressive baseliner · ■ Hard court"); only what
+ * they picked. `onLayout` is the row's frame, `onEnd` its last word's (where the line ends).
+ */
+function GameLine({ p, look, theme, onLayout, onEnd }: {
+  p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>;
+  look: TierLook;
+  theme: ThemeName;
+  onLayout?: (e: LayoutChangeEvent) => void;
+  onEnd?: (e: LayoutChangeEvent) => void;
+}) {
   const style = styleWord(p);
   const surface = surfaceOf(p);
   if (!style && !surface) return null;
   const word = [styles.small, { color: look.muted }];
   return (
-    <View style={styles.inline}>
-      {style ? <Text style={word}>{surface ? `${style} · ` : style}</Text> : null}
+    <View style={styles.inline} onLayout={onLayout}>
+      {style ? <Text style={word} onLayout={surface ? undefined : onEnd}>{surface ? `${style} · ` : style}</Text> : null}
       {surface ? (
         <>
           <Swatch surface={surface} look={look} theme={theme} />
-          <Text numberOfLines={1} style={[word, styles.shrink]}>{surfaceWord[surface]}</Text>
+          <Text numberOfLines={1} style={[word, styles.shrink]} onLayout={onEnd}>{surfaceWord[surface]}</Text>
         </>
       ) : null}
     </View>
@@ -134,13 +190,13 @@ function Swatch({ surface, look, theme }: { surface: SurfacePreference; look: Ti
  * baseline), labels small under them. With text set very large (past 1.3x) four no longer fit across, so they sit two
  * by two. With the profile polish, columns are equal (not when a tournament's name, which can run long, is among them).
  */
-function Strip({ items, look, theme }: { items: StripItem[]; look: TierLook; theme: ThemeName }) {
+function Strip({ items, look, theme, onLayout }: { items: StripItem[]; look: TierLook; theme: ThemeName; onLayout?: (e: LayoutChangeEvent) => void }) {
   const { fontScale } = useWindowDimensions();
   const size = 20;
   const grid = items.length >= 4 && fontScale > 1.3;
   const equal = PROFILE_POLISH && !grid && fontScale <= 1.15 && !items.some((i) => i.key === 'next');
   return (
-    <View style={[styles.strip, grid && styles.stripGrid, { borderTopColor: look.lines }]}>
+    <View style={[styles.strip, grid && styles.stripGrid, { borderTopColor: look.lines }]} onLayout={onLayout}>
       {items.map((item, i) => {
         const divided = grid ? i % 2 === 1 : i > 0;
         return (
