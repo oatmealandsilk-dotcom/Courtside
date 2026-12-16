@@ -20,7 +20,7 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { scrollMemory } from './scrollMemory';
-import { useTopFadeHeight } from '@/features/topBar/topFade';
+import { useFloatTop, useTopFadeHeight } from '@/features/topBar/topFade';
 import { COLLAPSE, clamp01, useSlimTop, useWebSettle, webNode } from '@/features/topBar/TopBar';
 
 const IOS = Platform.OS === 'ios';
@@ -193,12 +193,19 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   // The faded top (topFade, Screen's): the section runs up under it too, starting where today's top ended; it never moves.
   const fadeH = useTopFadeHeight();
   const roomTop = slimOn ? slimH : fadeH;
+  // The floating top (topFade '7', Screen's): the section on show tells it how far down it is, so the title goes up with
+  // it (a page that works this out itself, Discover, gives Screen its own and there is none here).
+  const floatTop = useFloatTop();
+  const floatOn = !!floatTop;
+  const noFloat = useSharedValue(0);
+  const fY = floatTop?.y ?? noFloat;
   // Where this section was at its last report while on show (-1: not on show since, or not yet reported).
   const pPrev = useSharedValue(-1);
   const isActive = useSharedValue(active);
   useState(() => {
     // The section on show as the page is built sets the top where it was left.
     if (slimTop && active) { slimTop.p.value = clamp01(initial.current / COLLAPSE); slimTop.y.value = initial.current; }
+    if (floatTop && active) floatTop.y.value = initial.current;
     return 0;
   });
 
@@ -211,6 +218,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     isActive.value = active;
     pPrev.value = -1;
     if (active && slimTop) slimTop.y.value = Math.max(0, scrollY.value - strip);
+    if (active && floatTop) floatTop.y.value = Math.max(0, scrollY.value - strip);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastY = useSharedValue(-1);
@@ -405,6 +413,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         }
       }
       if (offsetY) offsetY.value = y;
+      if (floatOn && isActive.value) fY.value = y - strip;
       // (The phone's own pull, REFRESH_LOOK 'new': pulled down past the top.)
       if (inStrip) { const inside = NATIVE_PULL ? y < -1 : strip > 0 && y < strip - 1; if (inStrip.value !== inside) inStrip.value = inside; }
       // A browser reports no lift of the finger: where the page is is kept as it scrolls.

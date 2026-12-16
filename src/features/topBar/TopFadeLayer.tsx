@@ -14,7 +14,8 @@ import { TOP_FADE_NOW, TOP_FADE_RECIPES, fadeY, type TopFadeVersion } from './to
 export function TopFade({ status, top }: { status: number; top: number }) {
   const theme = useTheme();
   const version: TopFadeVersion = TOP_FADE_NOW;
-  if (version === 'off' || top <= 0) return null;
+  // ('7', the floating top, is not a recipe: Screen draws it, with FloatFrost.)
+  if (version === 'off' || version === '7' || top <= 0) return null;
   const recipe = TOP_FADE_RECIPES[version];
   const bg = themes[theme.theme]?.bg ?? '#FFFFFE';
   const ys = recipe.stops.map((stop) => fadeY(stop.y, status, top));
