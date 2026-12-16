@@ -2,19 +2,24 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import type { SharedValue } from 'react-native-reanimated';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme';
 import { TOP_FADE_NOW, TOP_FADE_RECIPES, fadeY, type TopFadeVersion } from './topFade';
+import { TopFrost } from './TopFrost';
 
 /**
  * The faded top's ground (topFade): over the page, under the title and words. One gradient of the page's own colour
  * (Night and the city courts follow), and for '4' one blur under it. Never takes a touch; nothing in it animates.
  * `status` is the status bar's height, `top` where today's top ends (both from the very top of the phone).
+ *
+ * '9', the see-through top, is TopFrost's instead (./frost): it comes in as the page leaves its top (`cover`, 0 to 1).
  */
-export function TopFade({ status, top }: { status: number; top: number }) {
+export function TopFade({ status, top, cover }: { status: number; top: number; cover: SharedValue<number> }) {
   const theme = useTheme();
   const version: TopFadeVersion = TOP_FADE_NOW;
   if (version === 'off' || top <= 0) return null;
+  if (version === '9') return <TopFrost status={status} top={top} cover={cover} />;
   const recipe = TOP_FADE_RECIPES[version];
   const bg = themes[theme.theme]?.bg ?? '#FFFFFE';
   const ys = recipe.stops.map((stop) => fadeY(stop.y, status, top));

@@ -1,11 +1,12 @@
 import { useSimTrace } from '@/lib/simTrace';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { TOP_FROST, useTopFadeOn } from '@/features/topBar/topFade';
+import { FROST_COVER_OVER } from '@/features/topBar/frost';
 import { PRESS_DIM } from '@/theme/press';
 import { asTabRoute, useOnShowNow } from '@/features/navigation/tabFocus';
 import { SectionPager } from '@/components/SectionPager';
 import { PULL_GAP } from '@/lib/pullRefresh';
 import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
-import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -217,6 +218,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const playersRef = useRef<ScrollView | null>(null);
   const threadsRef = useRef<ScrollView | null>(null);
   const playersY = useSharedValue(0);
+  // The see-through top (topFade '9'): its frost comes in as the map's page leaves its top.
+  const frostCover = useDerivedValue(() => Math.max(0, Math.min(1, playersY.value / FROST_COVER_OVER)));
   const threadsY = useSharedValue(0);
   // Whether each section sits in its pull strip (a pull held open): no section swipe starts then.
   const playersStrip = useSharedValue(false);
@@ -1113,7 +1116,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   return (
     <Reanimated.View style={[styles.growHost, growStyle]}>
     <View ref={growRef} collapsable={false} style={styles.growHost}>
-    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} slimRowHold={!isGuest}
+    <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} topCover={topFade && DISCUSSIONS_IN_FEED && TOP_FROST ? frostCover : undefined} slimRowHold={!isGuest}
       title="Community"
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}

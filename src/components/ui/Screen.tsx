@@ -27,8 +27,9 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { TopFadeContext } from '@/features/topBar/topFade';
+import { TOP_FROST, TopFadeContext } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
+import { FROST_COVER_OVER } from '@/features/topBar/frost';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
 
@@ -179,6 +180,9 @@ interface Props {
    * With `slimTop`, for a page of sections: how much of the sheet that keeps the open top readable it needs (0 to 1, as
    * if the top were open), when the page works it out itself (Discover, following a swipe between sections). Left out:
    * from the section on show.
+   * With `fadeTop` and the see-through top (topFade '9'): how far the frost behind the top has come in (0 at the page's
+   * top, 1 once the page runs under it), for a page of sections, which works it out from the section on show (and,
+   * between two, along the swipe). Left out, a page that scrolls as a whole works it out from its own scroll.
    */
   topCover?: SharedValue<number>;
   /**
@@ -276,6 +280,10 @@ const ScreenBody = React.memo(function ScreenBody({
   // Where the page's content starts under it (the whole top, measured), the title's size, the round buttons' width.
   // The faded top (topFade): over the page, today's top exactly; the page's room under it is its height.
   const fade = fadeTop && isPhone && !bled && !slim;
+  // The see-through top (topFade '9'): its frost comes in as the page leaves its top. A page that scrolls as a whole
+  // works that out here, from where it starts (a page put back where it was left starts with it in), then as it scrolls.
+  const frost = fade && TOP_FROST;
+  const ownCover = useSharedValue(frost && scroll ? clamp01(initial.current / FROST_COVER_OVER) : 0);
   const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
@@ -528,6 +536,7 @@ const ScreenBody = React.memo(function ScreenBody({
       scrollY.value = y;
       if (offsetY) offsetY.value = y;
       if (slim && scroll) { slimY.value = y - strip; slimP.value = clamp01((y - strip) / COLLAPSE); }
+      if (frost && scroll) ownCover.value = clamp01((y - strip) / FROST_COVER_OVER);
       if (strip > 0) {
         gap.value = strip - y;
         // The line counts only under a finger: a fling or a bounce never ticks.
@@ -643,7 +652,7 @@ const ScreenBody = React.memo(function ScreenBody({
     try { await pullFetch(work); } finally { busy.current = false; setNativeSpinning(false); }
   }, []);
   const nativeControl = NATIVE_PULL && onRefresh
-    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : slim ? topH : undefined} />
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : slim ? topH : frost ? fadeH : undefined} />
     : undefined;
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
@@ -919,7 +928,10 @@ const ScreenBody = React.memo(function ScreenBody({
       {slimLayer}
       {fade ? (
         <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
-          <TopFade status={insets.top} top={fadeH} />
+          <TopFade status={insets.top} top={fadeH} cover={topCover ?? ownCover} />
+          {/* The see-through top takes a touch on itself, as the solid top does: what runs under it is seen, frosted,
+              but never tapped or dragged through it (its buttons and words, over this, are today's). */}
+          {frost ? <View style={[styles.frostHold, { height: fadeH }]} /> : null}
           <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
             {headerWrapper ? headerWrapper(header) : header}
             {fadeRow}
@@ -988,6 +1000,7 @@ const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   // The slim top (topBarLook 'slim'): over the page, from the very top of the phone.
   slimLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+  frostHold: { position: 'absolute', top: 0, left: 0, right: 0 },
   slimTitle: { alignSelf: 'flex-start' },
   slimRight: { position: 'absolute', right: spacing.lg, height: ROUND, flexDirection: 'row', alignItems: 'center', gap: ROUND_GAP },
   slimPillTap: { position: 'absolute', left: spacing.lg, height: ROUND, borderRadius: ROUND / 2 },

@@ -6,7 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { TOP_FROST, useTopFadeOn } from '@/features/topBar/topFade';
+import { FROST_COVER_OVER } from '@/features/topBar/frost';
 import { PaneScroller } from '@/components/ui/PaneScroller';
 import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
 import { DiscussionsSection } from '@/features/community/DiscussionsSection';
@@ -276,12 +277,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   const [wordH, setWordH] = useState(20);
   const widths = sections.map((v) => wordWidths[v] ?? 0);
   const ysAll = sections.map((v) => (v === 'posts' ? postsY : v === 'discussions' ? threadsY : actsY));
+  // (The see-through top, topFade '9': the same, for how far its frost has come in, over its own few points.)
+  const frost = fade && TOP_FROST;
+  const coverOver = slimTop ? 8 : FROST_COVER_OVER;
   const slimCover = useDerivedValue(() => {
     const at = Math.max(0, Math.min(ysAll.length - 1, lineBase.value + lineProgress.value));
     const i = Math.floor(at);
     const j = Math.min(ysAll.length - 1, i + 1);
     const f = at - i;
-    return clamp01(ysAll[i].value / 8) * (1 - f) + clamp01(ysAll[j].value / 8) * f;
+    return clamp01(ysAll[i].value / coverOver) * (1 - f) + clamp01(ysAll[j].value / coverOver) * f;
   });
   // A tap on the chosen section once the top is slim: back to its top (the pill as one button); any other, as today.
   const slimTap = (value: Section, slimmed: boolean) => {
@@ -350,7 +354,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       fadeRow={fade ? sectionsRow : undefined}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
-      topCover={slimTop ? slimCover : undefined}
+      topCover={slimTop || frost ? slimCover : undefined}
       right={
         // A guest on the website: one quiet way in, as on Community.
         isGuest && WEB_DISCOVER ? <GuestSignIn /> :
