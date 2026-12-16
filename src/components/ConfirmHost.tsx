@@ -253,7 +253,7 @@ export function ConfirmHost() {
     // A keyboard in a browser starts on Cancel, so a stray Enter never deletes anything.
     // A screen reader starts on the question, where a double tap does nothing.
     const t = setTimeout(() => {
-      if (Platform.OS === 'web') (cancelRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (Platform.OS === 'web') (cancelRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => clearTimeout(t);
@@ -292,7 +292,7 @@ export function ConfirmHost() {
     role: 'alertdialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': request.message ? MESSAGE_ID : undefined,
     tabIndex: -1 as const,
     onFocus: (e: { target: unknown; currentTarget: unknown }) => {
-      if (e.target === e.currentTarget) setTimeout(() => (cancelRef.current as unknown as HTMLElement | null)?.focus?.(), 0);
+      if (e.target === e.currentTarget) setTimeout(() => (cancelRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true }), 0);
     },
   } : {};
   // The session flows' own questions keep today's card (ConfirmOptions.look).

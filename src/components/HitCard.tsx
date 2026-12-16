@@ -332,7 +332,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
  */
 function CardTip({ tip, ready: asked, at, cardRef }: { tip: HitTip; ready: boolean; at?: string; cardRef: RefObject<View | null> }) {
   const ready = useShownAt(at) && asked;
-  const seen = useOnScreen(cardRef, ready && tipWaiting(tip));
+  // Seen once the card and the tip it will grow by both fit above the tab bar: I'm in (or "No one in yet") stays in sight under it.
+  const seen = useOnScreen(cardRef, ready && tipWaiting(tip), TIP_ROOM);
   // "We'll tell you when someone's in" answers the post just made, so it may follow another tip this visit.
   const shown = useTip(tip, ready && seen, tip === 'hit-posted');
   return (
@@ -350,6 +351,8 @@ function CardTip({ tip, ready: asked, at, cardRef }: { tip: HitTip; ready: boole
 }
 /** From the card's right edge to the middle of I'm in, less half the pointer. */
 const JOIN_POINTER = 38;
+/** About what the tip adds to the card while it shows (TipBubble inline: its bubble, the pointer and the room round them). */
+const TIP_ROOM = 72;
 
 /**
  * Who's in, in words, you first: "You’re in", "Sam is in", "You and Sam are

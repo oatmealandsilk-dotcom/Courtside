@@ -5,6 +5,7 @@ import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as haptics from '@/lib/haptics';
+import { webHitArea } from '@/lib/webHitArea';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import { NATIVE_PULL, REFRESH_NEW } from '@/features/topAlert/topAlertLook';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
@@ -712,7 +713,7 @@ const ScreenBody = React.memo(function ScreenBody({
               onPress={onBack}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}
+              style={({ pressed }) => [styles.back, BACK_HIT, pressed && { opacity: PRESS_DIM }]}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
@@ -980,6 +981,11 @@ function ScrollEdge({ y, top, style }: { y: SharedValue<number>; top: number; st
 
 /** Above a tab's title (Oct 25, owner: "a tiny tiny bit higher"): the slim top centres its row on the title's line from it. */
 const HEADER_TOP = spacing.xl - 6;
+/**
+ * On the website, where hitSlop does nothing: Go back takes a bigger tap area (about 40 by 44), nothing moving (webHitArea):
+ * 8 into the header's room on its left, 7 above and below, 6 toward the title (the header's gap there is 12).
+ */
+const BACK_HIT = webHitArea(7, 6, { left: 8, own: { top: spacing.xs, bottom: spacing.xs, right: spacing.xs } });
 /** The slim top's pill: the page's name at this size, this far in from the pill's ends. */
 const SLIM_NAME_SIZE = 16.5;
 const SLIM_NAME_PAD = 16;
@@ -1016,7 +1022,8 @@ const styleDefinitions = StyleSheet.create({
   titleCompact: { ...typography.title, color: colors.text },
   // A long name that would wrap at the usual size: a step down, the same tight tracking, held to its lines.
   titleCapped: { fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
-  back: { paddingRight: spacing.xs, paddingVertical: spacing.xs },
+  // Its own room set side by side, so the website's bigger tap area keeps it (BACK_HIT).
+  back: { paddingRight: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.xs },
   subtitle: { ...typography.small, color: colors.textMuted },
   padded: { paddingHorizontal: spacing.lg },
   withRail: { flexDirection: 'row', gap: spacing.xxl, alignItems: 'flex-start' },

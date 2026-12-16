@@ -208,6 +208,7 @@ export const MAP_PIN_CSS = `
 .cs-far .cs-lit .cs-hits{scale:1.19}
 .cs-pin{transition:transform .15s ease-out}
 .cs-pin:active{transform:scale(.94)}
+.cs-reach::before{content:"";position:absolute;top:-11px;right:-11px;bottom:-11px;left:-11px}
 .cs-disc{position:relative;flex:none}
 .cs-halo-wrap{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;pointer-events:none}
 .cs-open .cs-halo-wrap{opacity:1}
@@ -408,7 +409,11 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
   const fill = on ? tone : colors.bg;
   const glyph = on ? (closed ? colors.bg : tint === colors.court ? colors.brandInk : colors.bg) : closed ? colors.textMuted : tint;
   const edge = on ? `2px solid ${colors.bg}` : `1.5px solid ${tone}`;
-  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
+  // A quiet court (nothing on, not picked) is a 22 point square: an unseen ring 11 wide round it (cs-reach, its ::before, drawn
+  // nothing, moving nothing) takes a tap just off it too. Only these: quiet courts sit under every other pin and gather well
+  // before their rings could meet, while courts with something on may stand 4 apart (LIT_GAP), where a ring would take the next one's taps.
+  const reach = !on && !live && !glowOnly && !day;
+  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}${reach ? ' cs-reach' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
 }
 
 

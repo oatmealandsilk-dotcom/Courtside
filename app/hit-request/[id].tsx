@@ -43,11 +43,13 @@ function HitRequestPage() {
   // Round 1 #6, off until the owner says yes (features/inspo/seat): the hit laid out with its seats.
   const seatLook = useSeatLook();
   const found = hitRequests.find((h) => h.id === id);
+  // Your own hit that you just called off on this phone: gone from the lists, but said as called off at once, by you.
+  const mine = !found && id ? actions.calledOffHit(id) : undefined;
   // An alert can be about a hit posted since this phone last had the list (the app left open behind others): the list is
   // asked for once before saying the hit is over, and for no longer than ASK_MS.
   const [asked, setAsked] = useState<string | undefined>(undefined);
   const refreshHits = actions.refreshHits;
-  const asking = !found && !stillLoading && asked !== id;
+  const asking = !found && !mine && !stillLoading && asked !== id;
   useEffect(() => {
     if (!asking) return undefined;
     let on = true;
@@ -61,8 +63,9 @@ function HitRequestPage() {
   const note = !found ? notifications.find((n) => n.kind === 'hit-called-off' && n.targetId === id && n.userId === currentUserId) : undefined;
   const calledOff = found?.cancelled
     ? { by: found.authorId, words: `${hitWhen(found.startsAt)} · ${found.place.name}` }
+    : mine ? { by: mine.authorId, words: `${hitWhen(mine.startsAt)} · ${mine.place.name}` }
     : note ? { by: note.actorId, words: note.preview ? note.preview.charAt(0).toUpperCase() + note.preview.slice(1) : undefined } : null;
-  const chatId = found?.conversationId ?? messages.find((m) => m.event?.type === 'called-off' && m.event.hitId === id)?.conversationId;
+  const chatId = found?.conversationId ?? mine?.conversationId ?? messages.find((m) => m.event?.type === 'called-off' && m.event.hitId === id)?.conversationId;
   const chat = chatId && conversations.some((c) => c.id === chatId) ? chatId : undefined;
   const byName = calledOff ? (calledOff.by === currentUserId ? 'You' : users.find((u) => u.id === calledOff.by)?.name.split(' ')[0] ?? 'The poster') : '';
   return (

@@ -5,11 +5,20 @@ const DAY = 86_400_000;
 // From kept formatters (see inWords): every hit card says when, each time its list is drawn.
 const time = (d: Date) => inWords(d, CLOCK_TIME);
 
+/**
+ * Calendar days from `now`'s day to `d`'s: 0 today, 1 tomorrow, -1 yesterday. Counted midnight to midnight, so a day of
+ * 23 or 25 hours (the clocks going forward or back) never moves a hit to the wrong day ("Tomorrow" for tonight's 11:30pm).
+ */
+export function daysAhead(d: Date, now: Date): number {
+  const from = new Date(now); from.setHours(0, 0, 0, 0);
+  const to = new Date(d); to.setHours(0, 0, 0, 0);
+  return Math.round((to.getTime() - from.getTime()) / DAY);
+}
+
 /** "Today 6:30 PM", "Tomorrow 9:00 AM", "Sat 9:00 AM", or a date further out. */
 export function hitWhen(startsAt: string, now = new Date()): string {
   const d = new Date(startsAt);
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const days = Math.floor((d.getTime() - start.getTime()) / DAY);
+  const days = daysAhead(d, now);
   if (days === 0) return `Today ${time(d)}`;
   if (days === 1) return `Tomorrow ${time(d)}`;
   if (days > 1 && days < 7) return `${inWords(d, SHORT_WEEKDAY)} ${time(d)}`;
@@ -40,8 +49,7 @@ const shortTime = (d: Date) => {
 /** "Today 6pm", "Tomorrow 9am", "Sat 9am", or "Oct 9 9am" further out: for a map flag, a badge, a one-line row. */
 export function hitShort(startsAt: string, now = new Date()): string {
   const d = new Date(startsAt);
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const days = Math.floor((d.getTime() - start.getTime()) / DAY);
+  const days = daysAhead(d, now);
   if (days === 0) return `Today ${shortTime(d)}`;
   if (days === 1) return `Tomorrow ${shortTime(d)}`;
   if (days > 1 && days < 7) return `${inWords(d, SHORT_WEEKDAY)} ${shortTime(d)}`;

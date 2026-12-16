@@ -1,6 +1,6 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -142,13 +142,13 @@ export function ClipsSection({ view, quiet = false }: {
         sub={view.lastPost}
         link={view.lead ? { label: 'Watch all', a11y: `Watch all ${posts.length} ${word} from ${name}`, onPress: () => view.onOpenReel(view.lead!) } : null}
         before={quiet && postLink ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={postLink.a11y} hitSlop={10} onPress={postLink.onPress} style={({ pressed }) => [styles.plus, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={postLink.a11y} hitSlop={10} onPress={postLink.onPress} style={({ pressed }) => [styles.plus, PLUS_HIT, pressed && styles.pressed]}>
             <Ionicons name="add" size={22} color={colors.brand} />
           </Pressable>
         ) : null}
       />
       <View style={styles.grid} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
-        {tileW ? shown.map((p) => <GridTile key={p.id} post={p} author={byId.get(p.authorId)} width={tileW} height={tileH} onPress={() => view.onOpenReel(p)} />) : null}
+        {tileW ? shown.map((p, i) => <GridTile key={p.id} post={p} author={byId.get(p.authorId)} width={tileW} height={tileH} corners={tileCorners(i, shown.length)} onPress={() => view.onOpenReel(p)} />) : null}
       </View>
       {hidden > 0 ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`See all ${posts.length} ${word}`} onPress={() => setAll(true)} style={({ pressed }) => [styles.moreRow, pressed && styles.pressed]}>
@@ -169,8 +169,21 @@ export function ClipsSection({ view, quiet = false }: {
   );
 }
 
+/**
+ * The outer corners a part-filled last row leaves square (the block rounds only its own four): the last tile's right
+ * ones (its top one too, when it is the only row), and the bottom right of the tile above the gap it leaves, so 1 or 2
+ * posts end on a rounded corner as a full row does.
+ */
+function tileCorners(i: number, n: number): { tr?: boolean; br?: boolean } | undefined {
+  const inLast = n % 3;
+  if (!inLast) return undefined;
+  if (i === n - 1) return n <= 3 ? { tr: true, br: true } : { br: true };
+  if (n > 3 && i === n - inLast - 1) return { br: true };
+  return undefined;
+}
+
 /** One post in the grid. */
-function GridTile({ post, author, width, height, onPress }: { post: Post; author?: User; width: number; height: number; onPress: () => void }) {
+function GridTile({ post, author, width, height, corners, onPress }: { post: Post; author?: User; width: number; height: number; /** Its own rounded outer corners (tileCorners). */ corners?: { tr?: boolean; br?: boolean }; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const picture = post.thumbnailUrl ?? post.imageUrl;
   const clip = isClip(post);
@@ -183,7 +196,8 @@ function GridTile({ post, author, width, height, onPress }: { post: Post; author
     <View style={styles.tileFoot}>
       {author ? <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={18} style={onPicture ? styles.tileFaceOnPicture : undefined} /> : null}
       <Text style={[styles.tileName, onPicture && styles.onPicture]} numberOfLines={1}>{first}</Text>
-      <Text style={[styles.tileWhen, onPicture && styles.onPictureQuiet]}>{when}</Text>
+      {/* One line, never shortened: only the name gives way ("Marc…", never "Dec / 13"). */}
+      <Text style={[styles.tileWhen, onPicture && styles.onPictureQuiet]} numberOfLines={1}>{when}</Text>
     </View>
   );
   return (
@@ -191,7 +205,7 @@ function GridTile({ post, author, width, height, onPress }: { post: Post; author
       accessibilityRole="link"
       accessibilityLabel={`${kind} by ${who}, ${when}: ${post.body}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.tile, { width, height }, picture ? null : { backgroundColor: withAlpha(tint, 0.14) }, pressed && styles.tilePressed]}
+      style={({ pressed }) => [styles.tile, { width, height }, corners?.tr && styles.tileTopRight, corners?.br && styles.tileBottomRight, picture ? null : { backgroundColor: withAlpha(tint, 0.14) }, pressed && styles.tilePressed]}
     >
       {picture ? (
         <>
@@ -284,6 +298,11 @@ export function SaysSection({ courtId, name }: { courtId: string; name: string }
 }
 
 const sectionGap = { gap: spacing.md } as const;
+/**
+ * On the website, where hitSlop does nothing: Post's + takes a bigger tap area round the same middle, nothing moving
+ * (44 tall, 6 more on its left). None on its right, where Watch all sits 8 away.
+ */
+const PLUS_HIT = Platform.OS === 'web' ? { width: 36, paddingLeft: 6, marginLeft: -6, height: 44, marginVertical: -9 } : null;
 
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
@@ -292,6 +311,9 @@ const styleDefinitions = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, borderRadius: radius.lg, overflow: 'hidden' },
   blank: { backgroundColor: colors.surfaceAlt },
   tile: { overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // A part-filled last row's outer corners (tileCorners), as round as the block's own.
+  tileTopRight: { borderTopRightRadius: radius.lg },
+  tileBottomRight: { borderBottomRightRadius: radius.lg },
   tilePressed: { transform: [{ scale: PRESS_SHRINK }] },
   tileShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 64 },
   tileWords: { flex: 1, padding: 9, paddingTop: 10 },
@@ -299,7 +321,7 @@ const styleDefinitions = StyleSheet.create({
   tileFoot: { position: 'absolute', left: 7, right: 7, bottom: 7, flexDirection: 'row', alignItems: 'center', gap: 5 },
   tileFaceOnPicture: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 10 },
   tileName: { ...typography.smallStrong, fontSize: 12, color: colors.text, flexShrink: 1 },
-  tileWhen: { ...typography.small, fontSize: 12, color: colors.textMuted },
+  tileWhen: { ...typography.small, fontSize: 12, color: colors.textMuted, flexShrink: 0 },
   onPicture: { color: colors.onMedia },
   onPictureQuiet: { color: colors.onMedia, opacity: 0.85 },
   playBadge: { position: 'absolute', top: 7, right: 7, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.38)', alignItems: 'center', justifyContent: 'center' },
