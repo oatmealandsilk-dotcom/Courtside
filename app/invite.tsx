@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
@@ -156,12 +157,15 @@ export default function Invite() {
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={dismissed} peekFraction={0.9} contentHeight={loaded && contentH ? contentH : undefined} header={
       <View style={styles.headerRow}>
         <Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => setCloseSignal((n) => n + 1)}>
+        {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
           <Ionicons name="close" size={22} color={colors.textMuted} />
         </Pressable>
       </View>
     }>
-      <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+      {/* Not measured while it is still deciding which page to show: that empty body's height, kept, was what the sheet
+          first fitted once all was in, before the page itself was measured, so it dipped and grew again (sweep Dec 15). */}
+      <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { if (mode === 'deciding') return; const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {mode === 'affiliate' && affiliate && currentUser ? (
           <AffiliateDashboard
             stats={affiliate}

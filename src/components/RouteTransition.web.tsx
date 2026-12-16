@@ -83,5 +83,12 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     );
     return () => animation?.cancel();
   }, [key, pathname]);
-  return <div ref={content} style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>{children}</div>;
+  // A page slid in from the right sticks out past the screen's edge as it comes: clipped by the box round it, the website
+  // is never wider than the screen for that moment (it widened the page, so a phone's browser could slide sideways,
+  // sweep Dec 15). `clip`, not `hidden`: it makes no scroller, so nothing inside scrolls or sticks any differently.
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflowX: 'clip' }}>
+      <div ref={content} style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>{children}</div>
+    </div>
+  );
 }

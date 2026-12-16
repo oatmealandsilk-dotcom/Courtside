@@ -10,7 +10,7 @@ import { SectionPager } from '@/components/SectionPager';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { useSavedPosts } from '@/features/posts/useLoads';
+import { useLikedPosts, useSavedPosts, useUpvotedThreads } from '@/features/posts/useLoads';
 import { colors, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
 
@@ -22,9 +22,12 @@ const PEEK = 12;
 /** Everything you have done, newest first — the way Instagram's activity log works. */
 export default function Activity() {
   const styles = useThemedStyles(styleDefinitions);
-  const { posts, questions, users, currentUserId, saved } = useApp();
+  const { posts, questions, users, currentUserId, saved, blockedIds, actions } = useApp();
   // Everything bookmarked, however far back, as Saved asks for it: without it the number here was short until Saved had been opened.
   const loads = useSavedPosts();
+  // Every like and upvote, however far back, the same way: the counts and lists had only what this device held (sweep Dec 15).
+  const likedLoads = useLikedPosts();
+  const upvotedLoads = useUpvotedThreads();
   const [section, setSection] = useState<Section>('likes');
   const [opened, setOpened] = useState<ReadonlySet<Section>>(() => new Set(['likes']));
   useEffect(() => {
@@ -36,7 +39,10 @@ export default function Activity() {
     [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   const likedPosts = byDate(posts.filter((p) => p.likedBy.includes(me)));
-  const upvoted = byDate(questions.filter((q) => q.votedBy[me] === 1));
+  // The threads this device holds (their votes as they are now), then those only the full list found.
+  const held = new Set(questions.map((q) => q.id));
+  const found = actions.upvotedThreads().filter((q) => !held.has(q.id) && !blockedIds.includes(q.authorId));
+  const upvoted = byDate([...questions, ...found].filter((q) => q.votedBy[me] === 1));
   const savedPosts = byDate(posts.filter((p) => saved.postIds.includes(p.id) && !p.removed));
   const savedQuestions = byDate(questions.filter((q) => saved.questionIds.includes(q.id) && !q.removed));
 
@@ -45,7 +51,7 @@ export default function Activity() {
   const postRow = (post: (typeof posts)[number], icon: keyof typeof Ionicons.glyphMap) => {
     const who = author(post.authorId);
     return (
-      <Pressable key={post.id} accessibilityRole="link" onPress={() => openPost(post)} style={styles.row}>
+      <Pressable key={post.id} accessibilityRole="link" onPress={() => openPost(post)} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{post.body}</Text>
@@ -59,7 +65,7 @@ export default function Activity() {
   const questionRow = (question: (typeof questions)[number], icon: keyof typeof Ionicons.glyphMap) => {
     const who = author(question.authorId);
     return (
-      <Pressable key={question.id} accessibilityRole="link" onPress={() => router.push(`/question/${question.id}`)} style={styles.row}>
+      <Pressable key={question.id} accessibilityRole="link" onPress={() => router.push(`/question/${question.id}`)} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? question.id} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{question.title}</Text>
@@ -84,8 +90,11 @@ export default function Activity() {
       : [...savedPosts.map((p) => postRow(p, 'bookmark')), ...savedQuestions.map((q) => questionRow(q, 'bookmark'))];
     const rows = opened.has(which) ? all : all.slice(0, PEEK);
     const empty = empties[which];
-    if (!rows.length && which === 'saved' && loads.state === 'loading') return <View style={styles.wait}><CourtSpinner size={28} /></View>;
-    if (!rows.length && which === 'saved' && loads.state === 'failed') return <EmptyState icon="cloud-offline-outline" title="Couldn’t load your saved posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />;
+    // Never "none" of something still on its way, or that could not be read.
+    const asked = which === 'likes' ? likedLoads : which === 'upvotes' ? upvotedLoads : loads;
+    const failed = which === 'likes' ? 'Couldn’t load your likes' : which === 'upvotes' ? 'Couldn’t load your upvotes' : 'Couldn’t load your saved posts';
+    if (!rows.length && asked.state === 'loading') return <View style={styles.wait}><CourtSpinner size={28} /></View>;
+    if (!rows.length && asked.state === 'failed') return <EmptyState icon="cloud-offline-outline" title={failed} body="Check your connection and try again." action={{ label: 'Try again', onPress: asked.retry }} />;
     return <View>{rows.length ? rows : <EmptyState icon="time-outline" title={empty.title} body={empty.body} />}</View>;
   };
 
@@ -104,7 +113,8 @@ export default function Activity() {
           ]}
         />
       </View>
-      <SectionPager index={SECTIONS.indexOf(section)} panes={SECTIONS.map(pane)} depth={1} edgeBack slideOnTap bleed={spacing.lg} onIndex={(i) => setSection(SECTIONS[i])} />
+      {/* Each pane stays built once opened, so one swiped or tapped back to is there at once, never drawn again from the top. */}
+      <SectionPager index={SECTIONS.indexOf(section)} panes={SECTIONS.map(pane)} depth={1} edgeBack slideOnTap keepMounted bleed={spacing.lg} onIndex={(i) => setSection(SECTIONS[i])} />
     </Screen>
   );
 }
@@ -119,6 +129,8 @@ const styleDefinitions = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
+  // Under a finger, the tint Settings' rows take.
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   title: { ...typography.body, color: colors.text, lineHeight: 20 },
   meta: { ...typography.small, color: colors.textFaint },
 });

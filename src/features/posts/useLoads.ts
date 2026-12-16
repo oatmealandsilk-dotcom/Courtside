@@ -66,6 +66,18 @@ export function useSavedPosts(): Loads {
   return useLoads(currentUserId ? `${currentUserId}:saved` : null, () => actions.loadSavedPosts());
 }
 
+/** Every post you liked, however far back (Your activity → Likes): the store's loadLikedPosts. */
+export function useLikedPosts(): Loads {
+  const { currentUserId, actions } = useApp();
+  return useLoads(currentUserId ? `${currentUserId}:liked` : null, () => actions.loadLikedPosts());
+}
+
+/** Every thread you upvoted, however far back (Your activity → Upvotes): the store's loadUpvotedThreads, read back with upvotedThreads. */
+export function useUpvotedThreads(): Loads {
+  const { currentUserId, actions } = useApp();
+  return useLoads(currentUserId ? `${currentUserId}:upvoted` : null, () => actions.loadUpvotedThreads());
+}
+
 /** Who someone follows and who follows them: the store's loadFollowsOf, which asks afresh each time. */
 export function useFollowsOf(userId: ID | null | undefined): Loads {
   const { currentUserId, actions } = useApp();

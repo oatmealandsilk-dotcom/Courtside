@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { webHitArea } from '@/lib/webHitArea';
 import { pageScrollHeld, pageScrolledAt } from '@/features/navigation/scrollQuiet';
 import { remapFor, themes, useThemedStyles } from '@/theme/ThemeProvider';
 import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/theme/ThemeFade';
@@ -712,16 +713,21 @@ const ScreenBody = React.memo(function ScreenBody({
               onPress={onBack}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}
+              // A finger's width to hit, drawn where it was (a 26 × 30 arrow was all there was, sweep Dec 15):
+              // hitSlop on a phone, a padded box on the website, which ignores hitSlop.
+              hitSlop={10}
+              style={({ pressed }) => [BACK_HIT, pressed && { opacity: PRESS_DIM }]}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              {themeFade ? (
-                <View>
-                  <Ionicons name="chevron-back" size={22} color={colors.text} />
-                  <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} op={layer.op} color={themes[layer.theme].text} />)} />
-                </View>
-              ) : <Ionicons name="chevron-back" size={22} color={colors.text} />}
+              <View style={styles.back}>
+                {themeFade ? (
+                  <View>
+                    <Ionicons name="chevron-back" size={22} color={colors.text} />
+                    <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} op={layer.op} color={themes[layer.theme].text} />)} />
+                  </View>
+                ) : <Ionicons name="chevron-back" size={22} color={colors.text} />}
+              </View>
             </Pressable>
           ) : null}
           <View style={styles.headerText}>
@@ -983,6 +989,9 @@ const HEADER_TOP = spacing.xl - 6;
 /** The slim top's pill: the page's name at this size, this far in from the pill's ends. */
 const SLIM_NAME_SIZE = 16.5;
 const SLIM_NAME_PAD = 16;
+
+// The back arrow's box on the website, 44 × 44 round its 26 × 30 (see the header's back button).
+const BACK_HIT = webHitArea(7, 9);
 
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },

@@ -1487,6 +1487,15 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadPost: (postId: ID) => Promise<boolean>;
   /** Everything bookmarked, loaded when Saved is opened. Resolves true when it is all here, false when it, or some of it, could not be read (see loadPostsOf). */
   loadSavedPosts: () => Promise<boolean>;
+  /** Every post you liked, however far back, loaded when Your activity opens (as loadSavedPosts). Resolves true when they are all here. */
+  loadLikedPosts: () => Promise<boolean>;
+  /**
+   * Every thread you upvoted, however far back (the first load brings only the newest 300), loaded when Your activity
+   * opens and read back with upvotedThreads. Resolves true when they are all here.
+   */
+  loadUpvotedThreads: () => Promise<boolean>;
+  /** The threads loadUpvotedThreads found: kept apart from the threads list, as they come without their replies. */
+  upvotedThreads: () => Question[];
   /** Whether a chat is with someone you are blocked with, either way. */
   isChatBlocked: (conversationId: ID) => Promise<boolean>;
   /** Someone's followers and following, loaded when their list is opened. Resolves false when they could not be read or nobody is signed in yet. */
@@ -3719,6 +3728,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       wholeLoad.current = !data.userStateFailed && !data.chatsPartial && LOAD_LISTS.every((part) => data[part]) ? { me, at: Date.now() } : null;
       // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
       loadedSaved.current = null;
+      // Your activity's Likes and Upvotes too.
+      loadedLiked.current = null;
+      loadedUpvoted.current = null;
       // Your settings row came down (or there is none): what is on screen may be saved from now on,
       // and whatever here the server does not have yet is sent.
       if (!data.userStateFailed) landSettings(me, data.userState, settingsBase, new Set([...(data.questions ?? []), ...stateRef.current.questions].map((q) => q.id)));
@@ -3992,6 +4004,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Nor were their players' posts, saves and searches asked for as this one.
       for (const key of [...loadedProfiles.current.keys()]) if (!key.startsWith(`${state.currentUserId}:`)) loadedProfiles.current.delete(key);
       if (loadedSaved.current?.me !== state.currentUserId) loadedSaved.current = null;
+      if (loadedLiked.current?.me !== state.currentUserId) loadedLiked.current = null;
+      if (loadedUpvoted.current?.me !== state.currentUserId) loadedUpvoted.current = null;
       searchedTerms.current.clear();
     }
     doingFor.current = state.currentUserId;
@@ -4382,11 +4396,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!saved) throw new Error('That account is not saved on this device.');
     // Settings of this account still to send (a block that has not saved) go up while its login is the one in use.
     await lastSettingsSave(stateRef.current.currentUserId);
+    // This phone stops getting the account's alerts while its login can still take the phone's address off (as Log out
+    // does): kept, the alerts of the account left went on arriving for the one switched to (sweep Dec 15).
+    if (isSupabaseConfigured) await forgetPushToken();
     let session;
     try {
       // The renewed login is saved the moment it exists, so a dropped connection after it can't leave a spent one in the list.
       session = await remoteAuth.resumeAccount(saved.refreshToken, (renewed) => rememberAccount({ id: renewed.userId, email: renewed.email, refreshToken: renewed.refreshToken }).then((savedAccounts) => setState((prev) => ({ ...prev, savedAccounts }))));
     } catch (err) {
+      // Still the account you were: its alerts come back to this phone (as Log out everywhere's do when it fails), never
+      // with the phone's alerts question.
+      if (isSupabaseConfigured) void registerForPush({ ask: false });
       // Only a login that has really expired leaves the list; a dropped
       // connection leaves it there to try again (and you as you were).
       if ((err as { expired?: boolean } | null)?.expired) {
@@ -4452,6 +4472,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Courts: the ones you follow, and what you said about any (only those loaded on this device).
       followedCourts: (s.followedCourts ?? []).map((c) => ({ courtId: c.courtId, name: c.name, followedAt: c.followedAt })),
       courtReviews: Object.values(s.myCourtReviews),
+      // Your log, your hits and coach questions, the players you tagged, and who you blocked, muted and the words you
+      // hide: missing from the file before (sweep Dec 15). Only what this device has loaded, as the rest above: every
+      // comment and message ever sent, beyond the ones loaded here, needs a server function that gathers them (later).
+      sessions: s.sessions.filter((x) => x.userId === me),
+      hitRequests: s.hitRequests.filter((h) => h.authorId === me),
+      coachQuestions: s.coachQuestions.filter((q) => q.authorId === me),
+      sessionTags: s.sessionTags.filter((t) => t.taggerId === me),
+      blocked: s.blockedIds,
+      muted: s.mutedIds,
+      hiddenWords: s.hiddenWords,
     };
   }, []);
 
@@ -7437,6 +7467,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadedProfiles = useRef(new Map<string, Promise<boolean>>());
   const searchedTerms = useRef(new Set<string>());
   const loadedSaved = useRef<{ me: ID; ask: Promise<boolean> } | null>(null);
+  // The same for Your activity's Likes and Upvotes, and the upvoted threads found (never added to the threads list).
+  const loadedLiked = useRef<{ me: ID; ask: Promise<boolean> } | null>(null);
+  const loadedUpvoted = useRef<{ me: ID; ask: Promise<boolean> } | null>(null);
+  const upvotedKept = useRef<{ me: ID; threads: Question[] } | null>(null);
   // Reports, for admins. The database decides who may read and act on them.
   const loadReports = useCallback(async (): Promise<AdminReport[] | null> => (live(stateRef.current.currentUserId) ? remote.fetchReports().catch(() => null) : []), []);
   const countOpenReports = useCallback(async (): Promise<number | null> => (live(stateRef.current.currentUserId) ? remote.countOpenReports().catch(() => null) : 0), []);
@@ -7931,6 +7965,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loadedSaved.current = mine;
     void ask.then((ok) => { if (!ok && loadedSaved.current === mine) loadedSaved.current = null; });
     return ask;
+  }, []);
+  /**
+   * Your activity → Likes: every post you liked, however far back, not only those the feed holds (the newest page and
+   * what was scrolled to), which was all its count and list had (sweep Dec 15). As Saved does, above.
+   */
+  const loadLikedPosts = useCallback((): Promise<boolean> => {
+    const me = stateRef.current.currentUserId;
+    if (!me || !live(me)) return Promise.resolve(!isSupabaseConfigured);
+    if (loadedLiked.current?.me === me) return loadedLiked.current.ask;
+    const ask = (async () => {
+      const got = await remote.fetchLikedPosts(me).catch(() => null);
+      if (!got || stateRef.current.currentUserId !== me) return false;
+      setState((prev) => addPosts(prev, got));
+      return !got.partial;
+    })();
+    const mine = { me, ask };
+    loadedLiked.current = mine;
+    void ask.then((ok) => { if (!ok && loadedLiked.current === mine) loadedLiked.current = null; });
+    return ask;
+  }, []);
+  /**
+   * Your activity → Upvotes: every thread you upvoted, however far back (the first load brings the newest 300). Kept
+   * apart (upvotedThreads), never added to the threads list: they come without their replies, and Discussions would
+   * show them as unanswered. The page lists them beside the ones the app holds.
+   */
+  const loadUpvotedThreads = useCallback((): Promise<boolean> => {
+    const me = stateRef.current.currentUserId;
+    if (!me || !live(me)) return Promise.resolve(!isSupabaseConfigured);
+    if (loadedUpvoted.current?.me === me) return loadedUpvoted.current.ask;
+    const ask = (async () => {
+      const got = await remote.fetchUpvotedThreads(me).catch(() => null);
+      if (!got || stateRef.current.currentUserId !== me) return false;
+      upvotedKept.current = { me, threads: got };
+      return true;
+    })();
+    const mine = { me, ask };
+    loadedUpvoted.current = mine;
+    void ask.then((ok) => { if (!ok && loadedUpvoted.current === mine) loadedUpvoted.current = null; });
+    return ask;
+  }, []);
+  const upvotedThreads = useCallback((): Question[] => {
+    const kept = upvotedKept.current;
+    return kept && kept.me === stateRef.current.currentUserId ? kept.threads : [];
   }, []);
   // Signed in, the first load already brought the threads (the newest 300): nothing more to page in.
   const loadThreads = useCallback(async (): Promise<boolean | null> => false, []);
@@ -11224,6 +11301,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       searchPosts,
       loadPost,
       loadSavedPosts,
+      loadLikedPosts,
+      loadUpvotedThreads,
+      upvotedThreads,
       isChatBlocked,
       loadFollowsOf,
       loadReports,
@@ -11486,6 +11566,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       searchPosts,
       loadPost,
       loadSavedPosts,
+      loadLikedPosts,
+      loadUpvotedThreads,
+      upvotedThreads,
       isChatBlocked,
       loadFollowsOf,
       loadReports,
@@ -11782,6 +11865,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       // What came with the page is all a guest may see: nothing more to ask for, so never "couldn't load".
       loadPostsOf: async () => true, loadSavedPosts: async () => true, loadFollowsOf: async () => true,
+      loadLikedPosts: async () => true, loadUpvotedThreads: async () => true, upvotedThreads: () => [],
       loadPeople: async (ids: ID[]) => (!guestRef.current ? 'failed' : guestRef.current.users.some((u) => ids.includes(u.id)) ? 'found' : 'none'),
       recordView: () => undefined, noteFeedSignal: () => undefined, markStoryViewed: () => undefined,
       watchComments: () => () => undefined, catchUpNotifications: async () => undefined, markNotificationsRead: () => undefined,

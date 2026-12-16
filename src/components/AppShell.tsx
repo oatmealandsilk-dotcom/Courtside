@@ -32,6 +32,7 @@ import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useApp } from '@/store/AppContext';
 import { isPublicPath } from '@/features/share/publicPaths';
 import { guestAskFor } from '@/features/guest/guestPaths';
+import { guestCheckWait } from '@/features/guest/leaving';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
@@ -319,7 +320,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // (DISCUSSIONS_IN_FEED), Community's with either switched back.
   if (shown === paths.index || (DISCUSSIONS_IN_FEED && shown.startsWith('/question/'))) { selected.current = TAB_ORDER.indexOf(paths.index); placed.current = true; }
   else if (shown === paths.discuss || shown.startsWith('/question/')) { selected.current = TAB_ORDER.indexOf(paths.discuss); placed.current = true; }
-  else if (shown === paths.coaches || shown.startsWith('/coach/') || shown.startsWith('/coach-') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
+  // Not Apply to be a coach or Coach memory: reached from Settings (About, Account center) as well as from Coaching, they
+  // keep the tab they were opened from, as pages no tab owns do (lit Coaching on Profile's settings pages, sweep Dec 15).
+  else if (shown === paths.coaches || shown.startsWith('/coach/') || (shown.startsWith('/coach-') && shown !== '/coach-apply' && shown !== '/coach-memory') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
   else if (shown === paths.profile || ownTennisProfile || ['/settings', '/edit-profile', '/change-handle', '/your-sessions', '/your-days', '/goals', '/tournaments', '/workouts', '/weekly-recap'].includes(shown)) { selected.current = TAB_ORDER.indexOf(paths.profile); placed.current = true; }
   else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
   // Pages with their own bottom controls (a composer, an editor, a thread's
@@ -471,16 +474,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const landedAt = useRef<string | null>(null);
   if (landedAt.current === null && ready && authResolved) landedAt.current = pathname;
   useEffect(() => {
-    if (!isGuest) return;
-    const what = guestAskFor(pathname, pathname === landedAt.current);
-    if (!what) return;
-    const r = router as unknown as { canGoBack?: () => boolean };
-    // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
-    // thread or comment: an email to support naming only that post (found in review, Oct 17).
-    const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
-    if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
-    else router.replace(HOME);
-    openJoinSheet(what, report ? { report } : undefined);
+    if (!isGuest) return undefined;
+    const check = () => {
+      const what = guestAskFor(pathname, pathname === landedAt.current);
+      if (!what) return;
+      const r = router as unknown as { canGoBack?: () => boolean };
+      // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
+      // thread or comment: an email to support naming only that post (found in review, Oct 17).
+      const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
+      if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
+      else router.replace(HOME);
+      openJoinSheet(what, report ? { report } : undefined);
+    };
+    // A log out on purpose (Log out, Log out everywhere, Add an account, Delete account) sends you on itself: the page it
+    // was tapped on is left alone until that lands (features/guest/leaving), never asked "Join CourtSide to see this".
+    const wait = guestCheckWait(pathname);
+    if (wait > 0) {
+      const t = setTimeout(check, wait);
+      return () => clearTimeout(t);
+    }
+    check();
+    return undefined;
   }, [isGuest, pathname]);
   // A link that carried someone's handle or code (courtsidebase.com/?ref=… forwards here, Oct 17)
   // still credits them when this guest signs up, wherever it landed.

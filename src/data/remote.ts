@@ -3735,6 +3735,36 @@ export const remote = {
     return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)), partial };
   },
 
+  /**
+   * Every post you liked, however far back (Your activity → Likes), as fetchSavedPosts does for saves: the app holds
+   * only the newest page of posts and those scrolled to or opened, so the page counted only those (sweep Dec 15).
+   */
+  async fetchLikedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; partial: boolean } | null> {
+    const db = need();
+    const likes = await allRows<{ post_id: string }>((from, to) => db.from('post_likes').select('post_id, created_at').eq('user_id', me).order('created_at', { ascending: false }).range(from, to), 3000);
+    if (likes.error) { fail('liked posts')(likes.error); return null; }
+    const ids = likes.data.map((row) => row.post_id);
+    const rows: FullPostRow[] = [];
+    let partial = false;
+    // Asked for in handfuls, as saved posts are.
+    for (let at = 0; at < ids.length; at += 100) {
+      const { data, error } = await db.from('posts').select(POST_SELECT).in('id', ids.slice(at, at + 100));
+      if (error) { fail('liked posts')(error); partial = true; break; }
+      rows.push(...((data ?? []) as FullPostRow[]));
+    }
+    return { ...(await toPostsHeld(rows)), partial };
+  },
+
+  /**
+   * Every thread you upvoted, however far back (Your activity → Upvotes): the first load brings only the newest 300.
+   * Newest first, without their replies (each thread's own page loads those).
+   */
+  async fetchUpvotedThreads(me: ID): Promise<Question[] | null> {
+    const got = await allRows<QuestionRow>((from, to) => need().from('questions').select('*').contains('voted_by', { [me]: 1 }).order('created_at', { ascending: false }).range(from, to), 3000);
+    if (got.error) { fail('upvoted threads')(got.error); return null; }
+    return got.data.map((row) => toQuestion(row, []));
+  },
+
   /** One thread by its id, for a link to one older than the first load brought. */
   /** One thread; null when there is none (or not for you). Throws when the server could not be asked. */
   async fetchQuestion(questionId: ID): Promise<Question | null> {

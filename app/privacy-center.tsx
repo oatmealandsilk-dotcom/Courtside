@@ -8,6 +8,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Screen, Toggle } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import * as haptics from '@/lib/haptics';
+import { show as showToast } from '@/lib/toast';
 import { openLegal } from '@/lib/legal';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap, visibilityLabel } from '@/features/players/mapPrivacy';
 import { audienceValue } from '@/features/activity/autoLogSharing';
@@ -21,7 +23,7 @@ import { mapWords } from '@/features/players/mapPeople';
 // reload or a shared link of this page brought the policy up instead (sweep Dec 15, round 2).
 export default function PrivacyCentre() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, blockedIds, mutedIds, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
+  const { currentUser, users, blockedIds, mutedIds, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
   // City boards (migration 196), admins first, once the database has the switch. Your sessions count for your city
   // either way; off, nobody sees your name or clips there. A teen too (migration 197; owner, Oct 28: "Ok it shows
   // mutual"): a teen is named only to friends who follow each other with them, never to anyone else, and can say no.
@@ -29,6 +31,27 @@ export default function PrivacyCentre() {
   const showCityBoards = cityBoardOn(currentUser) && !!currentUser && cityBoardsVisible !== null;
   const boardCity = Object.values(cityBoards).find((e) => e.board?.me.cityName)?.board?.me.cityName ?? null;
   const receipts = currentUser?.readReceiptsEnabled !== false;
+  const boardsOn = cityBoardsVisible !== false;
+  // Counted as their pages list them: the players this device has loaded (a count of 3 opened a list of 2, sweep Dec 15).
+  const blockedCount = blockedIds.filter((id) => users.some((u) => u.id === id)).length;
+  const mutedCount = mutedIds.filter((id) => users.some((u) => u.id === id)).length;
+  // The whole row is the switch, as in Settings: a press anywhere along it flips it, and the switch drawn in it only
+  // shows it (tapping the words did nothing, sweep Dec 15).
+  const switchRow = (label: string, on: boolean, flip: (next: boolean) => void, children: React.ReactNode) => (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+      aria-checked={on}
+      onPress={() => flip(!on)}
+      style={({ pressed }) => [styles.row, styles.rowBorder, pressed && styles.rowPressed]}
+    >
+      {children}
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Toggle value={on} onChange={flip} accessibilityLabel={label} />
+      </View>
+    </Pressable>
+  );
   const link = (icon: keyof typeof Ionicons.glyphMap, label: string, value: string | undefined, onPress: () => void) => (
     <Pressable key={label} accessibilityRole="link" onPress={onPress} style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { backgroundColor: colors.surfaceAlt }]}>
       <Ionicons name={icon} size={19} color={colors.textMuted} />
@@ -50,24 +73,33 @@ export default function PrivacyCentre() {
           </View>
           <Toggle value={!!currentUser?.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
         </View>
-        <View style={[styles.row, styles.rowBorder]}>
-          <Ionicons name="checkmark-done-outline" size={19} color={colors.textMuted} />
-          <Text style={styles.rowLabel}>Read receipts</Text>
-          <Toggle value={receipts} onChange={actions.setReadReceiptsEnabled} accessibilityLabel="Read receipts" />
-        </View>
+        {switchRow('Read receipts', receipts, (next) => {
+          (next ? haptics.tap : haptics.untap)();
+          actions.setReadReceiptsEnabled(next);
+        }, (
+          <>
+            <Ionicons name="checkmark-done-outline" size={19} color={colors.textMuted} />
+            <Text style={styles.rowLabel}>Read receipts</Text>
+          </>
+        ))}
         {/* Oct 4: the same switch as in Settings (migration 89), shown once the database has it. */}
-        {contactsFindableLive ? (
-          <View style={[styles.row, styles.rowBorder]}>
+        {contactsFindableLive ? switchRow('Let people find me from their contacts', prefs.contactsFindable, (next) => actions.setPref('contactsFindable', next), (
+          <>
             <Ionicons name="person-add-outline" size={19} color={colors.textMuted} />
             <View style={{ flex: 1, gap: 1 }}>
               <Text style={styles.rowLabel}>Let people find me from their contacts</Text>
               <Text style={styles.rowDetail}>By your phone number or email</Text>
             </View>
-            <Toggle value={prefs.contactsFindable} onChange={(v) => actions.setPref('contactsFindable', v)} accessibilityLabel="Let people find me from their contacts" />
-          </View>
-        ) : null}
-        {showCityBoards ? (
-          <View style={[styles.row, styles.rowBorder]}>
+          </>
+        )) : null}
+        {showCityBoards ? switchRow('Show me on city boards', boardsOn, (next) => {
+          (next ? haptics.tap : haptics.untap)();
+          // Not saved: the switch goes back, and says why (as Read receipts does).
+          void actions.setCityBoardsVisible(next).then((ok) => {
+            if (!ok) showToast({ title: 'Couldn’t change city boards', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+          });
+        }, (
+          <>
             <Ionicons name="podium-outline" size={19} color={colors.textMuted} />
             <View style={{ flex: 1, gap: 1 }}>
               <Text style={styles.rowLabel}>Show me on city boards</Text>
@@ -77,13 +109,12 @@ export default function PrivacyCentre() {
                   : `Your sessions always count for ${boardCity ?? 'your city'}. Off: your name and clips stay off the boards.`}
               </Text>
             </View>
-            <Toggle value={cityBoardsVisible !== false} onChange={(v) => { void actions.setCityBoardsVisible(v); }} accessibilityLabel="Show me on city boards" />
-          </View>
-        ) : null}
+          </>
+        )) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
         {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
-        {link('close-circle-outline', 'Blocked', String(blockedIds.length || 'None'), () => router.push('/blocked'))}
-        {link('volume-mute-outline', 'Muted', String(mutedIds.length || 'None'), () => router.push('/muted'))}
+        {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
+        {link('volume-mute-outline', 'Muted', String(mutedCount || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}
         {/* Who sees the tennis your tracker logs for you (migration 193): "Not chosen" (only you) until chosen. */}
         {autoLogSharing !== undefined ? link('pulse-outline', 'Sessions that log themselves', audienceValue(autoLogSharing, currentUser), () => router.push('/auto-log-sharing')) : null}
@@ -116,6 +147,7 @@ const styleDefinitions = StyleSheet.create({
   card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 48 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   rowLabel: { ...typography.body, fontSize: 15, color: colors.text, flex: 1 },
   rowDetail: { ...typography.small, fontSize: 14, color: colors.textFaint },
   policy: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingTop: spacing.xl, paddingBottom: spacing.lg },

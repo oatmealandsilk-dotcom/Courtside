@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Screen } from '@/components/ui';
@@ -10,6 +10,7 @@ import { showPhone, toE164 } from '@/features/contacts/phoneNumber';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
+import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -21,6 +22,13 @@ import { corner } from '@/theme/look';
  * the number is yours; it is never shown on your profile.
  */
 export default function LinkPhone() {
+  // Texting codes is off (lib/phoneLinking), so Settings has no row here: an old link or a typed address goes to
+  // Settings rather than a page whose code never comes (sweep Dec 15).
+  if (!PHONE_LINKING) return <Redirect href="/settings" />;
+  return <LinkPhonePage />;
+}
+
+function LinkPhonePage() {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, prefs } = useApp();
   // "Let people find me from their contacts" off (migration 89): a linked number finds no one to you, so this never says it does.

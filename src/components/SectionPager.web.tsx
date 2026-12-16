@@ -124,7 +124,9 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
   const [beside, setBeside] = useState<number | null>(null);
   const besideFor = (direction: 1 | -1 | null) => {
     if (!keepMounted || direction === null) return;
-    const next = drawnRef.current + direction;
+    // A tapped tab's slide brings in the pane tapped, which may be two along (Likes to Saved): the one next door
+    // slid in instead, and the page then jumped to the tapped one (Your activity, sweep Dec 15). As renderPreview does.
+    const next = tapTarget.current ?? drawnRef.current + direction;
     if (next >= 0 && next <= last && built.current.has(next)) setBeside(next);
   };
   // In the page's row, every built pane under its own key, so it is never

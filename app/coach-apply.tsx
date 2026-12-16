@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -244,7 +245,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top + spacing.sm }]} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       <View style={styles.head}>
         <View style={styles.topRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10}>
+          {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
+          <Pressable accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
             <Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />
           </Pressable>
           <Text style={styles.kicker}>Apply to coach</Text>

@@ -48,7 +48,7 @@ export default function About() {
           { icon: 'document-text-outline', label: 'Terms of Use', open: () => openLegal('terms'), external: true },
           { icon: 'lock-closed-outline', label: 'Privacy Policy', open: () => openLegal('privacy'), external: true },
         ].map((row, index) => (
-          <Pressable key={row.label} accessibilityRole="link" onPress={row.open} style={[styles.row, index > 0 && styles.rowBorder]}>
+          <Pressable key={row.label} accessibilityRole="link" onPress={row.open} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
             <Ionicons name={row.icon as keyof typeof Ionicons.glyphMap} size={20} color={colors.text} />
             <Text style={styles.rowLabel}>{row.label}</Text>
             <Ionicons name={row.external ? 'open-outline' : 'chevron-forward'} size={16} color={colors.textFaint} />
@@ -72,7 +72,7 @@ export default function About() {
       <Text style={styles.sectionTitle}>Credits</Text>
       <View style={styles.card}>
         {MAP_CREDITS.map((c, index) => (
-          <Pressable key={c.url} accessibilityRole="link" onPress={() => { void Linking.openURL(c.url); }} style={[styles.row, index > 0 && styles.rowBorder]}>
+          <Pressable key={c.url} accessibilityRole="link" onPress={() => { void Linking.openURL(c.url); }} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
             <Ionicons name={index === 0 ? 'map-outline' : 'partly-sunny-outline'} size={20} color={colors.text} />
             <Text style={styles.rowLabel}>{c.label}</Text>
             <Ionicons name="open-outline" size={16} color={colors.textFaint} />
@@ -94,6 +94,8 @@ const styleDefinitions = StyleSheet.create({
   card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // Under a finger, the tint Settings' rows take.
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },
   item: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   itemBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },

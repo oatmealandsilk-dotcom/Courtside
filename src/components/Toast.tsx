@@ -264,8 +264,9 @@ export function Toast() {
   const icon = toast.icon ?? 'checkmark';
   const action = toast.action;
   const open = () => {
-    // A long note with nowhere to go is put away by a tap, once read.
-    if (!toast.href) { if (toast.long) hide('tap'); return; }
+    // A note with nowhere to go is put away by a tap, once read: a long one, and any with no button in it (a tap on
+    // "Unblocked" did nothing, sweep Dec 15). One with Undo stays for its button.
+    if (!toast.href) { if (toast.long || (!toast.action && !toast.secondary)) hide('tap'); return; }
     hide('tap');
     goTo(toast.href);
   };
