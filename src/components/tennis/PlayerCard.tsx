@@ -21,7 +21,8 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SCALES } from '@/features/players/ratingScales';
-import { colors, font, inkOn, lift } from '@/theme';
+import { colors, font, inkOn, lift, spacing } from '@/theme';
+import { WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
@@ -55,7 +56,7 @@ const played = new Set<string>();
  * Oct 5, owner: no level words under the rating ("Advanced junior / D3"),
  * and no ruler of ticks under it: the number and its system say it.
  */
-export function PlayerCard({ user, variant, onPress, setup, quiet = false, between }: {
+export function PlayerCard({ user, variant, onPress, setup, quiet = false, between, wash = false }: {
   user: User;
   variant: 'full' | 'banner' | 'setup';
   /** The banner's link. */
@@ -66,9 +67,12 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
   between?: Between;
   /** The setup card's draft (variant 'setup'): what has been answered so far. */
   setup?: SetupDraft;
+  /** Your own Profile tab, with the Tennis profile's look 'B' (makeover/tennisProfileLook): the plain section (quiet or
+   * mid3) on a soft edge-to-edge wash. Other players' pages and every other banner never get it. */
+  wash?: boolean;
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
-  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} />;
+  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={wash && variant === 'banner'} />;
 }
 
 /** The three banners in between today and quieter (features/profile/profileQuiet). */
@@ -80,7 +84,7 @@ type Between = 'mid1' | 'mid2' | 'mid3';
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress, quiet = false, between }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between }) {
+function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -121,6 +125,8 @@ function ShownCard({ user, variant, onPress, quiet = false, between }: { user: U
     const plain: CardLook = { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: colors.border }, pressed && styles.quietPressed]}>
+        {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
+        {wash ? <WashBand bleed={spacing.lg} /> : null}
         <View style={styles.headRow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: colors.text }]}>Tennis profile</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

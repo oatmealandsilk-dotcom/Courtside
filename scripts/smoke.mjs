@@ -86,6 +86,14 @@ if (!MONTH_PAGE) {
   process.exit(2);
 }
 const MONTH = MONTH_PAGE === 'everyone';
+// The Tennis profile makeover (TENNIS_PROFILE_LOOK in src/features/players/makeover/tennisProfileLook.ts; owner, Dec 16:
+// "Your play is best"): the demo shows the admins' look to everyone, so with 'B' your page is Your play, not the month.
+const TP_LOOK = /TENNIS_PROFILE_LOOK: TennisProfileLook = '(today|A|B|C)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/players/makeover/tennisProfileLook.ts'), 'utf8'))?.[1];
+if (!TP_LOOK || TP_LOOK === 'A' || TP_LOOK === 'C') {
+  console.error(`smoke: TENNIS_PROFILE_LOOK in src/features/players/makeover/tennisProfileLook.ts is ${TP_LOOK ?? 'unreadable'} (the steps know 'today' and 'B')`);
+  process.exit(2);
+}
+const PLAY = MONTH && TP_LOOK === 'B';
 // Clips on posts show their first frame and play by themselves (POST_VIDEOS in src/features/feed/postVideos.ts; Dec 14,
 // owner: "Videos on post should not display thumbnail they should display first frame and immediately play"): the step
 // that watches one runs only while it is on.
@@ -951,6 +959,12 @@ const profilePageColour = (page) => page.call(() => {
 /** From the profile to Your sessions, the way a player goes: the Tennis profile's card, then See all. */
 const toYourSessions = async (page) => {
   await page.tap({ label: /tennis profile\./ });
+  if (PLAY) {
+    await page.reveal({ label: 'See all your sessions' });
+    await page.tap({ label: 'See all your sessions' });
+    await page.tap({ label: 'Your sessions' });
+    return;
+  }
   if (MONTH) {
     await page.tap({ label: 'See all your days' });
     await page.tap({ label: 'Your sessions' });
@@ -2109,7 +2123,45 @@ const STEPS = [
     },
     expect: [{ text: 'Edit profile' }],
   },
-  ...(MONTH ? [{
+  ...(PLAY ? [{
+    // Dec 16 (owner: "Your play is best"): this week first, on its soft wash, in a sentence and a bar a day.
+    name: 'tennis-play',
+    title: 'Tennis profile: your play',
+    async run(page) {
+      await page.tap({ label: /tennis profile\./ });
+    },
+    expect: [{ text: 'This week' }, { label: /Today: / }, { text: 'Recent sessions' }, { label: 'Edit your tennis profile' }],
+  },
+  {
+    name: 'tennis-play-goals',
+    title: 'Tennis profile: a goal opens',
+    async run(page) {
+      // Your goals are on the page; one opens its sheet (mark done, change or remove), and closes.
+      await page.reveal({ label: /\. Mark done, change or remove$/ });
+      await page.tap({ label: /\. Mark done, change or remove$/ });
+    },
+    expect: [{ text: 'Mark done' }, { label: 'Close' }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Mark done' });
+    },
+  },
+  {
+    name: 'tennis-play-days',
+    title: 'Tennis profile: See all opens All your days',
+    async run(page) {
+      await page.reveal({ label: 'See all your sessions' });
+      await page.tap({ label: 'See all your sessions' });
+      await page.waitFor({ label: 'Your sessions' });
+    },
+    expect: [{ text: 'All your days' }, { label: 'Your sessions' }],
+    after: async (page) => {
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Edit your tennis profile' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Edit profile' });
+    },
+  }] : MONTH ? [{
     // Dec 14 (owner: A, "Your month"): the Tennis profile is the last four weeks as a calendar, opened on the last day
     // with something on it, then a line of totals and a plain row for each thing else.
     name: 'tennis-month',

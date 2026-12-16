@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { useApp } from '@/store/AppContext';
 
 /**
  * The Tennis profile makeover (Dec 16, owner: "The tennis profile page needs a huge makover", then "Should be
@@ -18,9 +19,17 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *
  * Only your own page changes; someone else's Tennis profile stays as it is. The demo website (no Supabase) picks one
  * with ?tplook=today|A|B|C for comparison pictures. To ship a pick: set TENNIS_PROFILE_LOOK. Undo: back to 'today'.
+ *
+ * Dec 16, owner, of the pictures: "Your play is best. Add a little bit of the gradient though for the card. Also on here
+ * [the Profile tab's Tennis profile] this needs a tiny bit of gradient too. But it does not need to be a card it can
+ * just be like edge to edge of the screen". So 'B', its This week card on a soft wash, and the Profile tab's Tennis
+ * profile section on a band of the same wash from edge to edge (components/tennis/makeover/SoftWash).
+ * TENNIS_PROFILE_FOR says who gets it: 'admins' to try it, then 'everyone'. The demo website (no Supabase) shows it to
+ * everyone. Undo: TENNIS_PROFILE_LOOK back to 'today' (the wash on the Profile tab goes with it), then an update.
  */
 export type TennisProfileLook = 'today' | 'A' | 'B' | 'C';
-export const TENNIS_PROFILE_LOOK: TennisProfileLook = 'today';
+export const TENNIS_PROFILE_LOOK: TennisProfileLook = 'B';
+export const TENNIS_PROFILE_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-tplook';
 const WORDS: Record<string, TennisProfileLook> = { today: 'today', a: 'A', b: 'B', c: 'C' };
@@ -40,9 +49,22 @@ function demoAsk(): TennisProfileLook | null {
 
 const DEMO_ASK = demoAsk();
 
+/** The look for an account: everyone's once TENNIS_PROFILE_FOR is 'everyone', admins' until then; the demo's for all. */
+export function tennisLookFor(isAdmin: boolean): TennisProfileLook {
+  if (DEMO_ASK) return DEMO_ASK;
+  if (!isSupabaseConfigured || (TENNIS_PROFILE_FOR as string) === 'everyone' || isAdmin) return TENNIS_PROFILE_LOOK;
+  return 'today';
+}
+
 /** Which Tennis profile look your own page gets. */
 export function useTennisProfileLook(): TennisProfileLook {
-  return DEMO_ASK ?? TENNIS_PROFILE_LOOK;
+  const { currentUser } = useApp();
+  return tennisLookFor(!!currentUser?.isAdmin);
+}
+
+/** Whether the Profile tab's Tennis profile section sits on its edge-to-edge wash (with look 'B'). */
+export function useTennisProfileWash(): boolean {
+  return useTennisProfileLook() === 'B';
 }
 
 /** The demo website only: ?tpempty=1 draws the page for a player who has just joined, to see every empty part. */

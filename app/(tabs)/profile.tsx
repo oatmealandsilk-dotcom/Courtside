@@ -62,12 +62,14 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { OfficialCheck } from '@/components/OfficialCheck';
-import { useProfileLook } from '@/features/profile/profileQuiet';
+import { PROFILE_QUIET_FOR, useProfileLook } from '@/features/profile/profileQuiet';
+import { TENNIS_PROFILE_FOR, tennisLookFor, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
+import { WashBand } from '@/components/tennis/makeover/SoftWash';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -132,6 +134,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const smallTags = between === 'mid1' || between === 'mid3';
  // mid3 sets Coach studio / Saved as quieter's rows on hairlines; mid1 and mid2 keep the box, with no lift.
  const plainRows = quiet || between === 'mid3';
+ // The Tennis profile's look 'B' (makeover/tennisProfileLook, owner Dec 16): the plain section on a soft wash, edge to edge.
+ const tennisWash = useTennisProfileWash() && (quiet || between === 'mid3');
  // The floating top (topFade '7', on a phone): the same three in round glass, where the slim top has them.
  const floatTop = useFloatTopOn();
  const slimTop = (topBarSlim && isPhone) || floatTop;
@@ -301,7 +305,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" onPress={share} full size="sm" style={tallButton}/></View></View>
    </View>
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
-   <PlayerCard user={user} variant="banner" quiet={quiet} between={between} onPress={() => router.push('/profile-details')} />
+   <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
    {plainRows ? <View style={styles.quietLinks}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
@@ -513,6 +517,9 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
   const styles = useThemedStyles(styleDefinitions);
   const profileLook = useProfileLook();
   const quiet = profileLook === 'on' || profileLook === 'mid3';
+  // The Tennis profile's wash (look 'B'), drawn while loading as it will be once loaded. There is no account yet to ask
+  // "admin?": while both are admins-only, a quiet look here already means this phone's account is an admin.
+  const skeletonWash = quiet && tennisLookFor((TENNIS_PROFILE_FOR as string) === 'everyone' || (PROFILE_QUIET_FOR as string) === 'admins') === 'B';
   // The Light tint and Soft card looks (profileQuiet mid1 / mid2): the blank is drawn as the loaded banner is, a card
   // with a hairline edge and no wash (on the page's own colour for the Soft card), and Saved's box the same as the
   // loaded one's, so nothing swaps from the old filled box when the account arrives (sweep Dec 15, round 2).
@@ -545,6 +552,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    {quiet ? <>
      {/* The quieter Profile's section and rows, blank: the same places on the page, no box. */}
      <View style={styles.bannerBlankQuiet}>
+       {skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
        <Blank w={120} h={17} />
        <View style={styles.bannerBlankHero}><Blank w={64} h={30} /></View>
        <Blank w={140} h={14} />
