@@ -157,6 +157,7 @@ import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
 import { mapWords } from '@/features/players/mapPeople';
+import { hashtagsIn } from '@/features/feed/tags';
 
 /** The crash note's step once a post has landed (see addPost). */
 const POST_LANDED_STEP = 'post saved, Home moving it to the top';
@@ -2212,6 +2213,13 @@ const live = (...ids: (ID | null | undefined)[]) => isSupabaseConfigured && ids.
 /** Where the app learns how the teen rules apply to `other` (see AgeSource). */
 const ageSource = (s: Pick<AppState, 'currentUserId' | 'agesOnProfiles'>, other: ID | null | undefined): AgeSource =>
   !live(s.currentUserId, other) ? 'fixtures' : s.agesOnProfiles === false ? 'server' : 'ages';
+
+/**
+ * The people a post may tag: anyone the age rule keeps from you (sessionTags' localRefusal, the lock every picker
+ * shows) is left off, except those it already tagged (`had`). The server does the same as the post is saved (migration 228).
+ */
+const taggable = (s: AppState, ids: ID[], had: ID[] = []): ID[] => ids.filter((id) => had.includes(id)
+  || !localRefusal({ me: s.currentUserId, who: s.users.find((u) => u.id === id), follows: s.followEdges, source: ageSource(s, id), told: s.openness }));
 
 /** How long what the server said about someone (migration 64) stands before it is asked again on their next showing: their follows change. */
 const OPENNESS_KEPT = 10 * 60_000;
@@ -6304,6 +6312,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (already) return already;
       haptics.commit();
       const now = stateRef.current;
+      const tagged = input.taggedUserIds?.length ? taggable(now, input.taggedUserIds) : undefined;
       const post: Post = {
         id: nextId('p'),
         authorId: me,
@@ -6311,6 +6320,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         likedBy: [],
         commentIds: [],
         ...input,
+        taggedUserIds: tagged?.length ? tagged : undefined,
         // Two to ten photos, cover first, or none at all (a list of one is just the cover).
         imageUrls: input.videoUrl ? undefined : carouselFor(input.imageUrl, input.imageUrls),
         // Who accepted a tag on the session shows straight away; the server works it out again and keeps its own (migration 62).
@@ -6431,8 +6441,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const post = stateRef.current.posts.find((p) => p.id === postId);
     if (!post || post.authorId !== me) return;
     haptics.commit();
+    // Someone newly tagged whom the age rule keeps from you is left off (the people it already tagged stay).
+    patch = { ...patch, taggedUserIds: taggable(stateRef.current, patch.taggedUserIds, post.taggedUserIds ?? []) };
     const editedAt = new Date().toISOString();
-    const tags = Array.from(new Set((patch.body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase())));
+    const tags = hashtagsIn(patch.body);
     const location = patch.location?.trim() || undefined;
     // A court belongs with its name: no location, no court.
     const court = location ? patch.court : null;
@@ -6505,7 +6517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Saved with nothing changed: left as it is, never marked "Edited".
     if (was && was.title === patch.title && (was.body ?? '') === patch.body) return;
     haptics.commit();
-    const tags = Array.from(new Set((patch.body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase())));
+    const tags = hashtagsIn(patch.body);
     setState((prev) => ({
       ...prev,
       questions: prev.questions.map((q) => (q.id === questionId && q.authorId === me ? { ...q, title: patch.title, body: patch.body, tags, editedAt: new Date().toISOString() } : q)),

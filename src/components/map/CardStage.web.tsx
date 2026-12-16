@@ -5,6 +5,7 @@ import { Easing, makeMutable, withTiming, type SharedValue } from 'react-native-
 import { sheetFling } from '@/components/map/sheetFling';
 import { CardGlide, glides } from '@/components/map/glide';
 import { CrownLead, layerZ, takesOver, useStageLayers, type Crown, type StageKind, type StageLayer } from '@/components/map/stageLayers';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /*
  * The browser's twin of CardStage (see there for the choreography): the
@@ -32,7 +33,8 @@ const RISE_MS = 380;
 const SINK = 'cubic-bezier(.4,0,1,1)';
 const SINK_MS = 230;
 
-const still = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Reduce Motion: the app's one switch (lib/useReducedMotion), which since Oct 5 says no everywhere. */
+const still = () => reduceMotionNow();
 
 /** Where an element is right now, mid-animation or not, so a new animation starts from there rather than jumping. */
 function current(el: HTMLElement) {

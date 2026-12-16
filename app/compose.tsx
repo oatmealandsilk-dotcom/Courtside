@@ -32,6 +32,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { openPlacePicker } from '@/features/places/picker';
 import { PreparingRing } from '@/components/PreparingRing';
 import { TagPlayers } from '@/components/TagPlayers';
+import { hashtagsIn } from '@/features/feed/tags';
 import { AttachSessionStats } from '@/components/AttachSessionStats';
 import { numbersOf, pickCaption, statsOf, type SessionPick } from '@/features/activity/recent';
 import { openSessionPicker } from '@/features/activity/sessionPicker';
@@ -1175,7 +1176,7 @@ function Compose() {
         trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
         // With the session's stats on it, the post's title is the session's and the caption its description (postTitle).
         body: stats ? titledBody(pickCaption(opened), body, pickCaption(opened)) : body.trim(),
-        tags: Array.from(new Set((body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(tag=>tag.slice(1).toLowerCase()))),
+        tags: hashtagsIn(body),
         taggedUserIds: postTags,
         location: (adult && location.trim()) || undefined,
         court: adult && location.trim() && court && !groupPost ? court : undefined,
@@ -1214,7 +1215,7 @@ function Compose() {
       // The cover's moment is the editor's own bookmark, not part of the post.
       trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
       body: body.trim(),
-      tags: Array.from(new Set((body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(tag=>tag.slice(1).toLowerCase()))),
+      tags: hashtagsIn(body),
       taggedUserIds: postTags,
       location: (adult && location.trim()) || undefined,
       court: adult && location.trim() && court && !groupPost ? court : undefined,
@@ -1296,7 +1297,7 @@ function Compose() {
         orientation,
         trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
         body: logBody,
-        tags: Array.from(new Set((logBody.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase()))),
+        tags: hashtagsIn(logBody),
         taggedUserIds: postTags,
         location: (adult && location.trim()) || undefined,
         court: adult && location.trim() && court ? court : undefined,

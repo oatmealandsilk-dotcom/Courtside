@@ -33,12 +33,6 @@ const CSS = `
 .cs-or-face{display:flex}
 .cs-or-pop .cs-or-face{animation:cs-or-pop .55s ease-out}
 @keyframes cs-or-pop{0%{transform:scale(1)}30%{transform:scale(1.08)}62%{transform:scale(.99)}100%{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){
-.cs-or-halo{animation:none;transform:scale(1.3);opacity:.2}
-.cs-or-sm .cs-or-halo{animation:none;transform:scale(1.2)}
-.cs-or-pop .cs-or-face{animation:none}
-.cs-or-ring circle,.cs-or-on .cs-or-ring circle{stroke-dashoffset:0;transition:opacity .26s ease}
-}
 `;
 
 if (typeof document !== 'undefined' && !document.getElementById('cs-open-ring-css')) {

@@ -1,5 +1,5 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from 'react-native';
+import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
@@ -41,6 +41,7 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion';
 import { webHitArea } from '@/lib/webHitArea';
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
+import { warmOpenOutside } from '@/features/share/openOutside';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { TaggedLine } from '@/components/TaggedLine';
@@ -48,7 +49,6 @@ import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { sessionPeople } from '@/features/activity/sessionTags';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { shareLabel, sharePost } from '@/features/share/sharePost';
-import { warmOpenOutside } from '@/features/share/openOutside';
 import * as haptics from '@/lib/haptics';
 import { FEW_FOLLOWS, SPACE_EVERY, WEEK_LEAST, WEEK_MORE_TIMES } from '@/features/community/headingTweaks';
 import { weekStart } from '@/features/records/records';
@@ -441,7 +441,7 @@ function GalleryHead({ post, author, ago, handle = false, edited = false, menu =
         </View>
       </Pressable>
       {menu ? (
-        <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={styles.headMore} accessibilityRole="button" accessibilityLabel="More options">
+        <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.headMore, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
           <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
         </Pressable>
       ) : null}
@@ -494,6 +494,18 @@ const ACT_HIT = actHit();
 /** The bookmark, pushed to the right by its marginLeft 'auto'. */
 const SAVE_HIT = actHit(true);
 
+/** Held, an icon dims (theme/press): comment, share, save and •••. The heart keeps its own bounce instead. */
+const DIMMED = { opacity: PRESS_DIM };
+/** A person's posts page: the heart and its count each reach 8 past their outer side and meet halfway across the 5 between them. */
+const HEART_SLOP = { left: 8, right: 2.5 };
+const COUNT_SLOP = { left: 2.5, right: 8 };
+/** The same reach on the website, which ignores hitSlop: padding taken back by equal margins, so nothing moves (LikeButton's countHit). */
+const webReach = (slop: { left: number; right: number }): ViewStyle | null => (Platform.OS === 'web'
+  ? { paddingLeft: slop.left, marginLeft: -slop.left, paddingRight: slop.right, marginRight: -slop.right }
+  : null);
+const HEART_WEB = webReach(HEART_SLOP);
+const COUNT_WEB = webReach(COUNT_SLOP);
+
 /** Like and comment with their counts on the left, save and ••• on the right; nothing else. */
 function GalleryActions({ post, me, like, pop, children, page = false, menu = true }: { post: Post; me: string | null; /** The card's heart (useAhead, in GalleryCard): the photo's double tap fills it too. */ like: CardLike; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
   /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean;
@@ -505,6 +517,15 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
   const savedPostIds = useSavedPostIds();
   // Drawn from the tap itself, the app's own redraw following behind (useAhead).
   const { liked, likes, onLike } = like;
+  // A tap that likes pops the heart, as the reel's heart does (a reward keeps its own bounce, theme/press); taking a
+  // like back only empties it, and signed out (or a preview's card) nothing is liked. Added to the photo's double-tap
+  // count, so either one pops it.
+  const [tapPop, setTapPop] = useState(0);
+  const tapLike = () => {
+    if (!liked && me) setTapPop((n) => n + 1);
+    onLike();
+  };
+  const heartPop = (pop ?? 0) + tapPop;
   const n = post.commentIds.length;
   const save = useAhead(`s:${post.id}`, savedPostIds.includes(post.id));
   const saved = save.shown;
@@ -513,40 +534,40 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
       {page ? (
         // A tap likes; holding the heart, or a tap on the number, opens who liked it (the old post page's way).
         <View style={styles.act}>
-          <Pressable onPress={onLike} onLongPress={() => { haptics.commit(); openLikes(post); }} hitSlop={{ left: 8, right: 4 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike. Hold to see who liked it' : 'Like. Hold to see who liked it'} accessibilityState={{ selected: liked }}>
-            <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
+          <Pressable onPress={tapLike} onLongPress={() => { haptics.commit(); openLikes(post); }} hitSlop={HEART_SLOP} style={[styles.actPart, HEART_WEB]} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike. Hold to see who liked it' : 'Like. Hold to see who liked it'} accessibilityState={{ selected: liked }}>
+            <Heart liked={liked} pop={heartPop} size={22} ink={colors.text} />
           </Pressable>
           {likes ? (
-            <Pressable onPress={() => openLikes(post)} hitSlop={{ left: 4, right: 8 }} style={styles.actPart} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
+            <Pressable onPress={() => openLikes(post)} hitSlop={COUNT_SLOP} style={[styles.actPart, COUNT_WEB]} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text>
             </Pressable>
           ) : null}
         </View>
       ) : (
         // Liked or not is in its words (a browser drops accessibilityState), as the reel's and the posts page's heart say it.
-        <Pressable onPress={onLike} hitSlop={{ left: 8, right: 8 }} style={[styles.act, ACT_HIT]} accessibilityRole="button" accessibilityLabel={`${liked ? 'Unlike' : 'Like'}${likes ? `, ${likes}` : ''}`} accessibilityState={{ selected: liked }}>
-          <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
+        <Pressable onPress={tapLike} hitSlop={{ left: 8, right: 8 }} style={[styles.act, ACT_HIT]} accessibilityRole="button" accessibilityLabel={`${liked ? 'Unlike' : 'Like'}${likes ? `, ${likes}` : ''}`} accessibilityState={{ selected: liked }}>
+          <Heart liked={liked} pop={heartPop} size={22} ink={colors.text} />
           {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text> : null}
         </Pressable>
       )}
       {/* Icons dim a little while held (theme/press), as every other icon button does. */}
-      <Pressable onPress={() => openComments(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel={n ? `Comments, ${n}` : 'Comments'}>
+      <Pressable onPress={() => openComments(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={n ? `Comments, ${n}` : 'Comments'}>
         <Ionicons name="chatbubble-outline" size={20} color={colors.text} />
         {n ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(n)}</Text> : null}
       </Pressable>
       {/* Nobody else can open something taken down, so there is nothing to send (the old post page's rule). */}
       {page && !post.removed ? (
-        <Pressable onPress={() => sharePost(post, me)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={shareLabel(post, me)}>
+        <Pressable onPress={() => sharePost(post, me)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={shareLabel(post, me)}>
           <Ionicons name="arrow-redo-outline" size={21} color={colors.text} />
           {post.shares ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(post.shares)}</Text> : null}
         </Pressable>
       ) : null}
       {children}
-      <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
+      <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
         <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
       </Pressable>
       {menu ? (
-        <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel="More options">
+        <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
           <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
         </Pressable>
       ) : null}
@@ -2470,12 +2491,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // (5B: what the reader has had on screen keeps its row should its week fold later.)
     for (const key of now) rowsSeen.current.add(key);
     for (const key of onScreen.current) if (!now.includes(key)) endView(key);
-    // A post coming on screen: whether it may leave as a picture is asked now (openOutside), as the old feed asked, so its
-    // ••• menu opens already knowing, its Image button there from the first frame or not at all (sweep Dec 15).
+    // A card coming on screen: whether its post may leave the app as a picture is asked now (one question, kept ten
+    // minutes), so its ••• menu opens with the Image tile already there rather than a wheel (features/share/openOutside).
     for (const key of now) {
       if (onScreen.current.includes(key)) continue;
       const r = rowsRef.current.find((x) => x.key === key);
-      if (r?.kind === 'post') warmOpenOutside(r.post, meRef.current);
+      if (r && (r.kind === 'post' || r.kind === 'own')) warmOpenOutside(r.post, meRef.current);
     }
     onScreen.current = now;
     if (lookingRef.current) now.forEach(startView);

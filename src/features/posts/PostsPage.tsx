@@ -1,11 +1,12 @@
-import React, { useMemo, useRef, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import type { Post } from '@/data/types';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Screen } from '@/components/ui';
 import { useGalleryInPage, type FeedSlot, type GalleryEmpty, type GalleryPaging } from '@/features/activity/feedLooks/ActivitiesList';
 import { useSaysPosts } from '@/features/navigation/postInFront';
+import { useSidePanel } from '@/features/feed/sidePanel';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -96,6 +97,17 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
     sim: 'pclip',
   });
   const nothing = ready && !shown.length && !paging?.more;
+  // Comments docked on the right of a computer screen (DragSheet's side panel): the column gives up the panel's width on
+  // its right, so the post stays whole beside the comments instead of under them (Home's way, with the same ease).
+  const sidePanel = useSidePanel();
+  const column = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = column.current as unknown as HTMLElement | null;
+    if (!node?.style) return;
+    node.style.transition = 'padding-right 300ms cubic-bezier(.22,.61,.36,1)';
+    node.style.paddingRight = sidePanel ? `${sidePanel}px` : '';
+  }, [sidePanel, ready, nothing]);
   return (
     <Screen title={title} compactTitle titleLines={1} onBack={() => goBack()} scroll={false} padded={false} scrollsInside>
       {!ready ? (
@@ -103,7 +115,9 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
       ) : nothing && emptyPage ? (
         emptyPage
       ) : (
-        <PostsList feed={feed} startKey={start} />
+        <View ref={column} style={styles.column}>
+          <PostsList feed={feed} startKey={start} />
+        </View>
       )}
       {feed.viewerNode}
     </Screen>
@@ -115,4 +129,5 @@ const EMPTY: GalleryEmpty = { icon: 'images-outline', title: 'No posts yet' };
 
 const styles = StyleSheet.create({
   wait: { paddingVertical: 60, alignItems: 'center' },
+  column: { flex: 1 },
 });

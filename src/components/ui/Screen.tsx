@@ -46,6 +46,17 @@ const WEB_PLAIN_PULL = REFRESH_NEW && Platform.OS === 'web';
 const DISC_AFTER_MS = 600;
 // Roughly how far a page coasts after letting go, per point-per-millisecond of speed, at the normal slowing.
 const COAST = 499;
+/** The back chevron's reach past its 22pt face and padding, about 50 square for a finger (it was 30 by 26). */
+const BACK_SLOP = { top: 10, bottom: 10, left: 12, right: 12 };
+/** The same reach on the website, which ignores hitSlop: padding taken back by equal margins, so the chevron draws where it did. */
+const BACK_WEB: ViewStyle | null = Platform.OS === 'web'
+  ? {
+    paddingTop: spacing.xs + BACK_SLOP.top, marginTop: -BACK_SLOP.top,
+    paddingBottom: spacing.xs + BACK_SLOP.bottom, marginBottom: -BACK_SLOP.bottom,
+    paddingLeft: BACK_SLOP.left, marginLeft: -BACK_SLOP.left,
+    paddingRight: spacing.xs + BACK_SLOP.right, marginRight: -BACK_SLOP.right,
+  }
+  : null;
 
 /**
  * Browsers decide per touch whether a gesture is theirs to scroll with, by
@@ -729,7 +740,8 @@ const ScreenBody = React.memo(function ScreenBody({
               onPress={onBack}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}
+              style={({ pressed }) => [styles.back, BACK_WEB, pressed && { opacity: PRESS_DIM }]}
+              hitSlop={BACK_SLOP}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
@@ -1033,7 +1045,7 @@ const styleDefinitions = StyleSheet.create({
   titleCompact: { ...typography.title, color: colors.text },
   // A long name that would wrap at the usual size: a step down, the same tight tracking, held to its lines.
   titleCapped: { fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
-  back: { paddingRight: spacing.xs, paddingVertical: spacing.xs },
+  back: { paddingRight: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.xs },
   subtitle: { ...typography.small, color: colors.textMuted },
   padded: { paddingHorizontal: spacing.lg },
   withRail: { flexDirection: 'row', gap: spacing.xxl, alignItems: 'flex-start' },

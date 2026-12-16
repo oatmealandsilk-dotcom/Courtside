@@ -190,19 +190,22 @@ export default function PostMenu() {
   const closing = useRef(false);
   // Deleted from here: by the time the sheet goes, the post has left the app, so it is noted as it happens.
   const deleted = useRef(false);
+  // Blocked from here: their posts leave the app at once, as a report's do, so the pages that only showed them go too.
+  const blockedHere = useRef(false);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     // Moves on the tap itself with the dim fading alongside, on every sheet's close.
     setLeaving(true);
-    // Reported from the author's own feed of posts (a post's page): that feed would
-    // only move on to their next post, so it closes too, back to where you came from.
+    // Reported or blocked from the author's own feed of posts (a post's page): that feed would
+    // only move on to their next post, or say "No posts yet", so it closes too, back to where you came from.
     const routes = navigation.getState()?.routes ?? [];
     const under = routes[routes.length - 2];
-    const leaveTheirFeed = reportedNow && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
-    // The post's own page (from a notification or a link), and the post just deleted or reported: nothing is left
-    // on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    const itsPage = !isHit && (deleted.current || reportedNow) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
+    const takenAway = reportedNow || blockedHere.current;
+    const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
+    // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
+    // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
+    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
     const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
     Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
@@ -420,7 +423,7 @@ export default function PostMenu() {
     // Unblocking is one tap; blocking asks first and says what it does.
     dangerRows.push({ key: 'block', icon: 'ban-outline', label: blocked ? `Unblock @${author.handle}` : `Block @${author.handle}`, danger: !blocked, onPress: () => {
       if (blocked) { actions.toggleBlock(author.id); close(); return; }
-      ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }));
+      ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }));
     } });
   }
   // Admins only (the database refuses anyone else): push a post to the very bottom of everyone's feeds,
@@ -483,7 +486,7 @@ export default function PostMenu() {
       <PlainActions style={styles.plainActions}>
         {done.retry ? <TextAction label="Try again" onPress={() => { const again = done.retry; setDone(null); again?.(); }} /> : null}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <TextAction tone="danger" label={`Block @${author.handle}`} accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }))} />
+          <TextAction tone="danger" label={`Block @${author.handle}`} accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} />
         ) : null}
         <InkButton label="Done" onPress={close} />
       </PlainActions>
@@ -513,7 +516,7 @@ export default function PostMenu() {
         ) : null}
         {/* Instagram's next step after a report: block them too (asked first, as blocking always is). */}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
             <Text style={[styles.secondaryText, styles.blockText]} numberOfLines={1}>Block @{author.handle}</Text>
           </Pressable>
         ) : null}
