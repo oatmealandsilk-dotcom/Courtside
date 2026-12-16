@@ -9,13 +9,13 @@ import { Screen, Toggle } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { openLegal } from '@/lib/legal';
-import { askWhoSeesYou, canChooseVisibility, onTeenMap, visibilityLabel } from '@/features/players/mapPrivacy';
+import { SHOW_ME, askWhoSeesYou, canChooseVisibility, onTeenMap, saidYes, showMeLine, visibilityLabel } from '@/features/players/mapPrivacy';
 import { audienceValue } from '@/features/activity/autoLogSharing';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
-import { mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 
 // At /privacy-center, never /privacy: on the website /privacy is the policy's own page (public/privacy.html), so a
 // reload or a shared link of this page brought the policy up instead (sweep Dec 15, round 2).
@@ -29,6 +29,10 @@ export default function PrivacyCentre() {
   const showCityBoards = cityBoardOn(currentUser) && !!currentUser && cityBoardsVisible !== null;
   const boardCity = Object.values(cityBoards).find((e) => e.board?.me.cityName)?.board?.me.cityName ?? null;
   const receipts = currentUser?.readReceiptsEnabled !== false;
+  // People on the map (mapPeople, Dec 15): "Show me on the map" first, one tap either way, in place of the row that
+  // opened "Who can see you on the map?". Off takes you off every friend's map at once (the server).
+  const choosing = canChooseVisibility(mapLive, currentUser, teenMap);
+  const showMe = mapPeopleOn && choosing;
   const link = (icon: keyof typeof Ionicons.glyphMap, label: string, value: string | undefined, onPress: () => void) => (
     <Pressable key={label} accessibilityRole="link" onPress={onPress} style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { backgroundColor: colors.surfaceAlt }]}>
       <Ionicons name={icon} size={19} color={colors.textMuted} />
@@ -42,7 +46,17 @@ export default function PrivacyCentre() {
     <Screen title="Privacy" compactTitle onBack={() => goBack()}>
       <Text style={styles.sectionTitle}>Your controls</Text>
       <View style={styles.card}>
-        <View style={styles.row}>
+        {showMe ? (
+          <View style={styles.row}>
+            <Ionicons name={saidYes(mapVisibility) ? 'location-outline' : 'eye-off-outline'} size={19} color={colors.textMuted} />
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>{SHOW_ME}</Text>
+              <Text style={styles.rowDetail}>{showMeLine(onTeenMap(currentUser, teenMap))}</Text>
+            </View>
+            <Toggle value={saidYes(mapVisibility)} onChange={(on) => { void actions.setMapVisibility(on ? 'mutuals' : 'none'); }} accessibilityLabel={SHOW_ME} />
+          </View>
+        ) : null}
+        <View style={[styles.row, showMe && styles.rowBorder]}>
           <Ionicons name="lock-closed-outline" size={19} color={colors.textMuted} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={styles.rowLabel}>Private account</Text>
@@ -81,7 +95,7 @@ export default function PrivacyCentre() {
           </View>
         ) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
-        {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
+        {choosing && !showMe ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
         {link('close-circle-outline', 'Blocked', String(blockedIds.length || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedIds.length || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}
@@ -96,7 +110,7 @@ export default function PrivacyCentre() {
           <Ionicons name="people-outline" size={19} color={colors.textMuted} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-            <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+            <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('Show me on the map off', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
           </View>
         </View>
       </View>

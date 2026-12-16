@@ -92,7 +92,10 @@ module.exports = {
         // Purpose-string changes like these reach phones only with the next App Store build.
         NSCameraUsageDescription: 'CourtSide uses the camera to take photos and videos you post and photos you send in chats.',
         NSPhotoLibraryUsageDescription: 'CourtSide uses your photo library to choose clips and photos to post or send in chats.',
-        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
+        // Location (Dec 15, people back on the map from build 32: mapPeople): read only while the app is open, never in
+        // the background (the app has no background location at all). Friends see where you are only once you turn on
+        // Show me on the map, and then only each time you share it (Up to hit, I'm playing here), until it ends.
+        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. If you turn on Show me on the map, friends who follow you back see where you are each time you share it, until it ends or you turn it off.',
         // Saving a chat photo to your camera roll from the share sheet (from build 11).
         NSPhotoLibraryAddUsageDescription: 'CourtSide saves the photos and videos you choose to your library.',
       },
@@ -197,9 +200,9 @@ module.exports = {
       // given (they stay in the app even though CourtSide never asks for them), so each gets honest words instead.
       // None can be left out: the add-on's own code still mentions them. Next App Store build (Oct 5).
       ['expo-location', {
-        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
-        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
-        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
+        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. If you turn on Show me on the map, friends who follow you back see where you are each time you share it, until it ends or you turn it off.',
+        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. If you turn on Show me on the map, friends who follow you back see where you are each time you share it, until it ends or you turn it off. It never tracks you in the background.',
+        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. If you turn on Show me on the map, friends who follow you back see where you are each time you share it, until it ends or you turn it off. It never tracks you in the background.',
         motionUsagePermission: 'CourtSide does not use motion data.',
       }],
       // Android draws the status-bar alert icon in white from the picture's shape alone, so

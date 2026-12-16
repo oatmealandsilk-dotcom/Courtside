@@ -6,7 +6,6 @@ import type { MapVisibility, User } from '@/data/types';
 import { checkInZoomOn } from '@/features/players/checkInZoom';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import { saidYes } from '@/features/players/mapPrivacy';
-import { UTH_TIP_FOR_EVERYONE } from '@/features/players/upToHitTip';
 
 /*
  * A second ask, later, for someone who said no to the map (Oct 28, owner: "For people that chose no one, it should
@@ -25,19 +24,19 @@ import { UTH_TIP_FOR_EVERYONE } from '@/features/players/upToHitTip';
  *    in the tutorial or over another tip (useTip). Gone for good after 3 "Not now"s, or once they say Friends.
  *  - Kept per account on this device.
  *
- * Admins first: for everyone by setting NO_ONE_REASK_FOR_EVERYONE (or UTH_TIP_FOR_EVERYONE) to true.
+ * Admins first: for everyone by setting NO_ONE_REASK_FOR_EVERYONE to true.
  * Silent for everyone, admins too, while nobody is shown on any map (below).
  */
 export const NO_ONE_REASK_FOR_EVERYONE = false;
 
 /**
  * Whether the re-ask may show for this person at all (the pill it hangs from is theirs too).
- * Never while mapPeople is 'off' (Apple 5.1.2(i)): its words promise friends on a map that shows no one. Until Dec 14 only
- * the zoom being admins' kept it from everyone else (the tip was already theirs). It comes back by itself with mapPeople
- * 'on', its days of use counted from then.
+ * Never while mapPeople is 'off' (Apple 5.1.2(i)): its words promise friends on a map that shows no one. With people back
+ * on the map (Dec 15) it is admins' only again, as it was before the zoom went to everyone on Dec 14: asking again
+ * someone who said no waits on the owner's yes (NO_ONE_REASK_FOR_EVERYONE), so App Review never meets it unasked.
  */
 export const noOneReaskOn = (me: User | null | undefined): boolean =>
-  mapPeopleOn && checkInZoomOn(me) && (NO_ONE_REASK_FOR_EVERYONE || UTH_TIP_FOR_EVERYONE || !!me?.isAdmin);
+  mapPeopleOn && checkInZoomOn(me) && (NO_ONE_REASK_FOR_EVERYONE || !!me?.isAdmin);
 
 const DAY_MS = 86_400_000;
 /** Days of use (since saying no) before the first ask. */

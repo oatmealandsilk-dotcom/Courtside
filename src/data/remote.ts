@@ -36,6 +36,7 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
 import { asHitMiles } from '@/features/players/openToHit';
+import { MAP_SHARE_V, mapPeopleOn } from '@/features/players/mapPeople';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
@@ -875,6 +876,16 @@ const toCoach = (r: CoachRow, services: CoachServiceRow[], me: ID): Coach => ({
 });
 /** One pin from map_players (migration 63; `mutual` since 98; `until`, your own check-in's end, since 189). */
 interface MapPlayerRow { user_id: ID; lat: number; lng: number; place: MapPlace | string; court_id: string | null; court_name: string | null; city: string | null; seen_at: string | null; open_until: string | null; mutual?: boolean | null; until?: string | null; here_until?: string | null }
+/** map_players' and map_people's rows (the same shape) in the app's. (How far each person up for a hit would like to go,
+ * migration 120, is asked afterwards by the app, so the pins never wait for it: fetchOpenToHitMiles.) */
+const toMapRows = (data: unknown): LastSeen[] => ((data ?? []) as MapPlayerRow[]).map((r) => ({
+  userId: r.user_id, lat: r.lat, lng: r.lng, city: r.city ?? undefined, seenAt: r.seen_at ?? undefined,
+  place: r.place === 'court' || r.place === 'exact' ? r.place : 'approx',
+  courtId: r.court_id ?? undefined, courtName: r.court_name ?? undefined, openUntil: r.open_until ?? undefined,
+  ...(r.mutual ? { mutual: true } : {}),
+  ...(r.until ? { until: r.until } : {}),
+  ...(r.here_until ? { hereUntil: r.here_until } : {}),
+}));
 interface NotificationRow { id: string; user_id: string; actor_id: string; kind: string; target_id: string; target_kind: string; preview: string | null; read: boolean; created_at: string }
 interface UserStateRow { muted_ids: string[]; blocked_ids: string[]; saved_question_ids: string[]; payment_methods: PaymentMethod[]; default_payment_id: string | null; show_activity: boolean; push_likes: boolean; push_coach: boolean; push_messages?: boolean | null; push_activity?: boolean | null; push_map_friends?: boolean | null; push_map_hits?: boolean | null; push_map_players?: boolean | null; push_courts?: boolean | null; contacts_findable?: boolean | null; push_recap?: boolean | null; push_joined?: boolean | null; push_streak?: boolean | null; push_hit_nudges?: boolean | null; push_partner_streak?: boolean | null; push_catch_up?: boolean | null; auto_log?: boolean | null; auto_log_audience?: string | null; push_questions?: boolean | null; city_boards?: boolean | null; private_profile?: { constraints?: PlayerProfile['constraints']; tournaments?: unknown } | null; map_visibility?: string | null;
   /** Your own age group, readable only by you (migration 64). Absent before it. */
@@ -885,6 +896,8 @@ interface UserStateRow { muted_ids: string[]; blocked_ids: string[]; saved_quest
   age_skipped_at?: string | null;
   /** When you (not a known adult) answered who can see you on the map, and your private ring (migration 78). Absent before it. */
   map_answered_at?: string | null; open_to_hit_until?: string | null;
+  /** Which version of "Show me on the map" your answer was given to, and when you last said yes (migration 240). Absent before it. */
+  map_share_v?: number | null; map_share_at?: string | null;
   /** How far you'd like to go for a hit (migration 120): 5, 10 or 25; null for any. Absent before it. */
   open_to_hit_miles?: number | null }
 
@@ -949,7 +962,7 @@ const toUserState = (r: UserStateRow): UserState => ({
   cityBoards: typeof r.city_boards === 'boolean' ? r.city_boards : undefined,
   constraints: Array.isArray(r.private_profile?.constraints) ? r.private_profile!.constraints : undefined,
   // The key is there only once migration 63 has run; null means never chosen.
-  mapVisibility: 'map_visibility' in r ? asVisibility(r.map_visibility) : undefined,
+  mapVisibility: 'map_visibility' in r ? sharingAnswer(r) : undefined,
   // The key is there only once migration 193 has run; null means never chosen.
   autoLogSharing: 'auto_log_audience' in r ? asAudience(r.auto_log_audience) : undefined,
   // The key is there only once migration 78 has run. Under 16s too (migration 119): the same rule as 16 and 17 year olds.
@@ -958,6 +971,17 @@ const toUserState = (r: UserStateRow): UserState => ({
   ...(ageFromBirthDate(r.birth_date) !== undefined ? { ageYears: ageFromBirthDate(r.birth_date) } : {}),
 });
 const asVisibility = (v: unknown): MapVisibility | null => (v === 'nearby' || v === 'mutuals' || v === 'none' ? v : null);
+/**
+ * Your answer to who sees you on the map, as this build reads it. With people on the map (mapPeople), a yes counts only
+ * when it was given to this version's "Show me on the map" (migration 240's map_share_v, written only by
+ * set_map_sharing): a yes from before, to older words, reads as never asked, so the question comes again and nobody is
+ * shown on the strength of it (the server holds the same rule for what it sends). A no is a no in every version.
+ */
+function sharingAnswer(r: UserStateRow): MapVisibility | null {
+  const v = asVisibility(r.map_visibility);
+  if (!mapPeopleOn || (v !== 'mutuals' && v !== 'nearby')) return v;
+  return r.map_share_v === MAP_SHARE_V ? v : null;
+}
 const asAudience = (v: unknown): AutoLogAudience | null => (v === 'mutuals' || v === 'public' || v === 'private' ? v : null);
 
 interface CoachApplicationRow {
@@ -4471,18 +4495,20 @@ export const remote = {
    */
   async fetchMapPlayers(view?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null): Promise<LastSeen[] | null | 'missing'> {
     const area = view ? { min_lat: view.minLat, min_lng: view.minLng, max_lat: view.maxLat, max_lng: view.maxLng } : {};
+    // People on the map (mapPeople): map_people (migration 240), the same rows, with only friends who said yes to this
+    // version's "Show me on the map" and shared since. A server without it yet sends nobody else: your own pin alone,
+    // from map_players, so a yes from before never puts anyone on this map.
+    if (mapPeopleOn) {
+      const got = await need().rpc('map_people', area);
+      if (!got.error) return toMapRows(got.data);
+      if (!missingFunction(got.error)) { fail('map people')(got.error); return null; }
+      const { data, error } = await need().rpc('map_players', area);
+      if (error) { if (missingFunction(error)) return 'missing'; fail('map players')(error); return null; }
+      return toMapRows(data).filter((r) => !r.mutual);
+    }
     const { data, error } = await need().rpc('map_players', area);
     if (error) { if (missingFunction(error)) return 'missing'; fail('map players')(error); return null; }
-    // (How far each person up for a hit would like to go, migration 120, is asked
-    // afterwards by the app, so the pins never wait for it: fetchOpenToHitMiles.)
-    return ((data ?? []) as MapPlayerRow[]).map((r) => ({
-      userId: r.user_id, lat: r.lat, lng: r.lng, city: r.city ?? undefined, seenAt: r.seen_at ?? undefined,
-      place: r.place === 'court' || r.place === 'exact' ? r.place : 'approx',
-      courtId: r.court_id ?? undefined, courtName: r.court_name ?? undefined, openUntil: r.open_until ?? undefined,
-      ...(r.mutual ? { mutual: true } : {}),
-      ...(r.until ? { until: r.until } : {}),
-      ...(r.here_until ? { hereUntil: r.here_until } : {}),
-    }));
+    return toMapRows(data);
   },
   /**
    * How far each of these people would like to go for a hit (migration 120),
@@ -4537,6 +4563,14 @@ export const remote = {
   },
   /** "Who can see you on the map?" (migration 63). Resolves false when it could not be saved. */
   async setMapVisibility(v: MapVisibility): Promise<boolean> {
+    // People on the map (mapPeople): "Show me on the map" (migration 240), the only yes the map counts. Off takes you off
+    // every friend's map at once on the server, and whatever else it covers there (set_map_sharing). A server without it
+    // yet keeps you off: nothing is saved, and the switch stays off.
+    if (mapPeopleOn) {
+      const { error } = await need().rpc('set_map_sharing', { p_on: v !== 'none' });
+      if (error) { fail('map sharing')(error); return false; }
+      return true;
+    }
     const { error } = await need().rpc('set_map_visibility', { v });
     if (error) { fail('map visibility')(error); return false; }
     return true;

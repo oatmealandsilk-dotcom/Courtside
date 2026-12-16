@@ -66,7 +66,7 @@ import { LIST_PAD_BOTTOM, TRAY_FACE, TRAY_GAP, TRAY_ITEM_W, TRAY_PAD, listHeadro
 import { OpenRing } from '@/components/map/OpenRing';
 import { mix } from '@/components/map/look';
 import { notKnownAdult } from '@/features/players/age';
-import { askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
+import { SHOW_ME, askWhoSeesYou, dismissHideTip, saidYes, useHideTip, useHideTipText, visibilityLabel, type NearbyLock, type TipSpot } from '@/features/players/mapPrivacy';
 import type { CheckInControl } from '@/features/players/useLocationToggle';
 import { NARROW_MS as PILL_NARROW_MS, UpToHitPill, UpToHitRound, WIDEN as PILL_WIDEN } from '@/components/map/UpToHit';
 import { LABEL_MIDDLE, MAP_OLD_MIDDLE } from '@/features/community/headingTweaks';
@@ -79,7 +79,7 @@ import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords, nameOnMap } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -1373,6 +1373,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
  */
 export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose, seenBy, onSeenBy }: { me: User; open: boolean; /** Not known to be an adult, with the map's teen rule on (migration 78): only friends who follow you back see you. */ teen?: boolean; onToggle: (on: boolean) => void; onProfile: () => void; onClose: () => void; /** Who can see you on the map (migration 63), with a way to change it; absent before it. */ seenBy?: MapVisibility | null; onSeenBy?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { actions } = useApp();
   const pull = useDragToClose(onClose);
   const reduce = useReducedMotion();
   const lit = useSharedValue(open ? 1 : 0);
@@ -1430,7 +1431,15 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
         <Toggle value={open} onChange={onToggle} haptic tint={colors.open} accessibilityLabel="Open to hit today" />
       </Animated.View>
-      {onSeenBy ? (
+      {/* People on the map (mapPeople, Dec 15): "Show me on the map" right here, one tap either way (off takes you off every
+          friend's map at once, on the server), the same switch as first in Settings → Privacy. */}
+      {onSeenBy && mapPeopleOn ? (
+        <View style={styles.seenRow}>
+          <Ionicons name={saidYes(seenBy) ? 'eye-outline' : 'eye-off-outline'} size={17} color={colors.textMuted} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seenLabel}>{SHOW_ME}</Text>
+          <Toggle value={saidYes(seenBy)} onChange={(on) => { void actions.setMapVisibility(on ? 'mutuals' : 'none'); }} accessibilityLabel={SHOW_ME} />
+        </View>
+      ) : onSeenBy ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Who can see you: ${visibilityLabel(seenBy, teen)}. Change`} onPress={onSeenBy} style={({ pressed }) => [styles.seenRow, pressed && styles.listPressed]}>
           <Ionicons name={seenBy === 'none' || (teen && seenBy == null) ? 'eye-off-outline' : 'eye-outline'} size={17} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seenLabel}>Who can see you</Text>
@@ -1513,7 +1522,8 @@ function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles: number }) {
 function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: PlayedDay; author?: User; mine: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
-  // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
+  // Over the map, whose clip it is goes unsaid unless the map may name them (the card passes `author` only then,
+  // nameOnMap); "You" for your own. The clip itself says it.
   const who = mine ? 'You' : author && mapPeopleOn ? shownName(author) : '';
   const when = relativeTime(post.createdAt);
   return (
@@ -1547,7 +1557,7 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
 export function CourtSheet({ court, miles, ringed = false, played, onClose }: { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one. */ played?: PlayedDay; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowH } = useWindowDimensions();
-  const { currentUserId, users, actions, courtFacts, courtExtras } = useApp();
+  const { currentUserId, users, actions, courtFacts, courtExtras, lastSeen } = useApp();
   // Only a court OpenStreetMap knows can carry facts, follows and tags; a place sent without one
   // (a hit's place, a court from a chat) has nothing to load and nothing to add to.
   const mapCourt = isMapCourtId(court.id);
@@ -1578,9 +1588,10 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
   const onlyOnTop = !!onTop && here.length === 1 && !more;
   // Open hits here, the same ones the court's page lists: one beside the clips, two without them.
   const allHits = useCourtHits(place);
-  // As Community's boxes (COURT_CARD_HIT_BOXES): every one of them, in a row that swipes. Not with people on the map off
-  // (mapPeople): the boxes are HitCards, with the poster's face and name, so the plain rows instead.
-  const boxes = COURT_CARD_HIT_BOXES && mapPeopleOn;
+  // As Community's boxes (COURT_CARD_HIT_BOXES): every one of them, in a row that swipes. Only while the map may name
+  // every poster (nameOnMap: people on the map, and each one yours or on your map right now, OFF_COVERS_OPEN_HITS):
+  // the boxes are HitCards, with the poster's face and name, so the plain rows otherwise.
+  const boxes = COURT_CARD_HIT_BOXES && mapPeopleOn && allHits.every((h) => nameOnMap('hit', h.authorId, currentUserId, lastSeen));
   const hits = boxes ? allHits : allHits.slice(0, strip.length ? 1 : 2);
   // With the boxes' row showing, a sideways swipe moves the row, never the card (useDragToClose).
   const pull = useDragToClose(onClose, boxes && hits.length > 1);
@@ -1588,8 +1599,8 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
     const left = Math.max(0, h.spots - joinedCount(h));
-    // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
-    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
+    // A hit over the map says whose it is only when the map may name them (nameOnMap); else its time only ("You" for your own).
+    const who = h.authorId === currentUserId ? 'You' : nameOnMap('hit', h.authorId, currentUserId, lastSeen) ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
     return [hitShort(h.startsAt), FORMAT_LABEL[h.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
@@ -1637,7 +1648,7 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
         </Pressable>
       </View>
       <GHScrollView style={{ maxHeight: middleMax, flexGrow: 0 }} contentContainerStyle={styles.courtMiddle} showsVerticalScrollIndicator={false} bounces={false}>
-      {onTop ? <PlayedClip post={onTop.post} day={onTop.day} author={usersById.get(onTop.post.authorId)} mine={onTop.post.authorId === currentUserId} onOpen={() => openCourtReel(place, onTop.post.id)} /> : null}
+      {onTop ? <PlayedClip post={onTop.post} day={onTop.day} author={nameOnMap('clip', onTop.post.authorId, currentUserId, lastSeen) ? usersById.get(onTop.post.authorId) : undefined} mine={onTop.post.authorId === currentUserId} onOpen={() => openCourtReel(place, onTop.post.id)} /> : null}
       {showTags ? (
         <View style={styles.courtTags}>
           <AccessTag access={access} bookUrl={bookUrl} />
@@ -1824,6 +1835,7 @@ function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
 /** An open hit, picked on the map: its card, the same one Find Players shows, with how far it is. */
 export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: number; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { currentUserId, lastSeen } = useApp();
   const pull = useDragToClose(onClose);
   return (
     <GestureDetector gesture={pull.gesture}>
@@ -1835,7 +1847,7 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
           <Ionicons name="close" size={18} color={colors.textMuted} />
         </Pressable>
       </View>
-      {mapPeopleOn ? <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View> : <AnonymousHitRow hit={hit} miles={miles} />}
+      {nameOnMap('hit', hit.authorId, currentUserId, lastSeen) ? <View style={styles.hitSheetCard}><HitCard hit={hit} miles={miles} /></View> : <AnonymousHitRow hit={hit} miles={miles} />}
     </Animated.View>
     </GestureDetector>
   );
@@ -1850,6 +1862,7 @@ export function HitSheet({ hit, miles, onClose }: { hit: HitRequest; miles?: num
  */
 export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In order, each with how far it is (none for a place only typed). */ hits: ListedHit[]; /** How many of them are near you. */ near: number; cityName: string; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { currentUserId, lastSeen } = useApp();
   const pull = useDragToClose(onClose, true);
   const { width: windowW } = useWindowDimensions();
   const [rowW, setRowW] = useState(0);
@@ -1885,7 +1898,7 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
         >
           {list.map(({ hit, miles }) => (
             <View key={hit.id} style={[{ width: cardW }, Platform.OS === 'web' ? styles.hitBoxSnapWeb : null]}>
-              {mapPeopleOn ? <HitCard hit={hit} miles={miles} fill /> : <MapHitCard hit={hit} miles={miles} />}
+              {nameOnMap('hit', hit.authorId, currentUserId, lastSeen) ? <HitCard hit={hit} miles={miles} fill /> : <MapHitCard hit={hit} miles={miles} />}
             </View>
           ))}
         </ScrollView>

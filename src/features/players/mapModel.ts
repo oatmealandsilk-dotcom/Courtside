@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
@@ -59,6 +60,9 @@ export const COURTS_MIN_ZOOM = 10;
 
 /** Inside this many miles someone counts as in your town. */
 export const IN_TOWN_MILES = 30;
+/** How often a map left open asks again who is on it (people on the map only): a friend who stops sharing is gone within this. */
+export const PEOPLE_AGAIN_MS = 30_000;
+
 /** The Open hits chip's cards while it is off: none worked out. */
 const NO_LISTED: { near: number; rows: ListedHit[] } = { near: 0, rows: [] };
 
@@ -381,6 +385,21 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
           : homeView), [focus, hitLat, hitLng, spotLat, spotLng, focusPlace, homeView]);
   // Each opening fetches where people were last seen round you, so the map is never a day old.
   useEffect(() => { void actions.loadLastSeen(); }, [actions.loadLastSeen]);
+  // People on the map (mapPeople, Dec 15): a map left open asks again every PEOPLE_AGAIN_MS while the app is in front
+  // and the map in sight, so a friend who turns "Show me on the map" off, or taps Turn off, is gone from it within that
+  // time (the server dropped them at once), never only at the next opening.
+  const seenNowRef = useRef(opts?.seen);
+  seenNowRef.current = opts?.seen;
+  useEffect(() => {
+    if (!mapPeopleOn) return undefined;
+    const t = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const inSight = seenNowRef.current;
+      if (inSight && !inSight()) return;
+      void actions.loadLastSeen().catch(() => false);
+    }, PEOPLE_AGAIN_MS);
+    return () => clearInterval(t);
+  }, [actions.loadLastSeen]);
   // The full map also asks for who is in view as it comes to rest (migration
   // 63 answers for one part of the map at a time): the view and half of it
   // again all round, at most 2° each way, and only once the view has left

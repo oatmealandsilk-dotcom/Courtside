@@ -279,7 +279,9 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
  * phone's usual text size, and wraps by itself as a sentence does when larger.
  */
 function askTitle(upToHit: boolean): string {
-  return upToHit || !mapPeopleOn ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
+  // People on the map (mapPeople): the yes puts you on friends' maps, so the question says so, from Up to hit too.
+  if (mapPeopleOn) return 'Let friends see where you are?';
+  return upToHit ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
 }
 
 /**
@@ -310,9 +312,11 @@ function endsWords(now: Date = new Date()): string {
  * and that no one else does.
  */
 function askLine(upToHit: boolean, teen: boolean, noBirthday: boolean): string {
-  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see your rough area. Ends by itself.`;
-  if (upToHit) return `Only friends who follow you back, only when you tap. Ends by itself ${endsWords()}.`;
-  return 'Only friends who follow you back, only when you share. Ends by itself.';
+  // People on the map (mapPeople): the yes stays until you turn it off, so where that is comes last.
+  const off = mapPeopleOn ? ' Turn it off any time in Privacy.' : '';
+  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see your rough area. Ends by itself.${off}`;
+  if (upToHit) return `Only friends who follow you back, only when you tap. Ends by itself ${endsWords()}.${off}`;
+  return `Only friends who follow you back, only when you share. Ends by itself.${off}`;
 }
 
 /**

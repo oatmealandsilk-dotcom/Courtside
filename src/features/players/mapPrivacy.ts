@@ -32,9 +32,22 @@ import { mapWords } from '@/features/players/mapPeople';
  * (app/map-visibility, Dec 15, fix 6: short lines, every promise kept).
  */
 export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: string }[] = [
-  { value: 'mutuals', label: 'Friends · people you both follow', line: mapWords('They see your pin on the map, only when you tap Up to hit.', 'They see you in Open to hit, only when you tap Up to hit.') },
-  { value: 'none', label: 'No one', line: mapWords('You never show on the map.', 'No one sees when you’re up to hit.') },
+  { value: 'mutuals', label: 'Friends · people you both follow', line: mapWords('They see your spot on the map, only when you tap to share.', 'They see you in Open to hit, only when you tap Up to hit.') },
+  { value: 'none', label: 'No one', line: mapWords('You never show on any map.', 'No one sees when you’re up to hit.') },
 ];
+
+/**
+ * "Show me on the map" (people on the map, Dec 15): the one switch, first in Settings → Privacy and on your own card
+ * on the map, one tap either way. On is the yes above (Friends), off is No one: off takes you off every friend's map at
+ * once (the server, migration 240's set_map_sharing), with your "I'm playing here" at a court and the alerts friends
+ * had about where you are.
+ */
+export const SHOW_ME = 'Show me on the map';
+
+/** What the switch does, said under it: who sees you, only when you share, and what off does. */
+export const showMeLine = (teen: boolean): string => (teen
+  ? 'Only friends who follow you back see your rough area, only when you tap to share. Off: you’re on no map.'
+  : 'Friends who follow you back see your spot, only when you tap to share. Off: you’re on no map.');
 
 /**
  * The yes on the first ask, "Let friends see you're up to hit?" ("Let friends

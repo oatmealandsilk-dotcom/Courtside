@@ -155,7 +155,7 @@ import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
-import { mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 import { shownName } from '@/features/people/shownName';
 
 /** The crash note's step once a post has landed (see addPost). */
@@ -4939,7 +4939,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (got === 'missing') mapLive = false;
       else { if (got) mapLive = true; rows = got; }
     }
-    if (mapLive === false) rows = await remote.fetchLastSeen();
+    // (With people on the map, never anyone else from the old table: only a yes to this version's question counts.)
+    if (mapLive === false) rows = await remote.fetchLastSeen().then((r) => (r && mapPeopleOn ? r.filter((x) => x.userId === me) : r));
     if (stateRef.current.currentUserId !== me || spotGen.current !== gen || (view && seq !== viewSeq.current)) return false;
     // Live, and the settings row said nothing (an account with no settings saved yet): never chosen.
     if (mapLive !== stateRef.current.mapLive || (mapLive && stateRef.current.mapVisibility === undefined && stateRef.current.remoteLoaded)) {
@@ -4958,6 +4959,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     // The old table answers for everywhere at once: it replaces both.
     if (mapLive === false) { seenAround.current = loaded; seenInView.current = {}; }
+    // Since migration 189 the server ignores the box: every answer is everyone you may see. With people on the map it
+    // replaces both, so a friend who turned sharing off (or tapped Turn off) is gone from the map with the next load
+    // (the map asks again while it stays open: mapModel), never kept from an older answer.
+    else if (mapPeopleOn) { seenAround.current = loaded; seenInView.current = {}; }
     else if (view) seenInView.current = loaded;
     else seenAround.current = loaded;
     const merged = { ...seenAround.current, ...seenInView.current };
@@ -4990,16 +4995,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         liveSession: prev.liveSession?.checkedIn ? { ...prev.liveSession, checkedIn: false } : prev.liveSession,
       }));
     };
+    // "Show me on the map" turned off (people on the map): said so, the moment the server has taken you off.
+    const offNote = () => {
+      if (mapPeopleOn && v === 'none' && (was === 'mutuals' || was === 'nearby')) showToast({ title: 'You’re off the map', body: 'Friends no longer see where you are. Turn it back on any time.', icon: 'eye-off-outline' });
+    };
     if (!live(me)) {
       // The demo keeps it in the browser, the way the server keeps it with the account.
       try { if (Platform.OS === 'web') localStorage.setItem(DEMO_VISIBILITY_KEY, v); } catch {}
       leaveCourts();
+      offNote();
       return true;
     }
     const ok = await remote.setMapVisibility(v);
     if (!ok && stateRef.current.currentUserId === me) setState((prev) => ({ ...prev, mapVisibility: was }));
     if (ok) {
       leaveCourts();
+      offNote();
       // Nothing is sent from here (migration 189): a spot goes up only with Check in.
       // 'none' took any check-in away on the server; your own row's look is fetched again.
       void loadLastSeen();
