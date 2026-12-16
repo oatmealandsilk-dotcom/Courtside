@@ -19,6 +19,7 @@ import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
+import { withWebReach } from '@/components/WebHitSlop';
 
 const SPECIALTIES: { value: CoachSpecialty; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'serve', label: 'Serve', icon: 'arrow-up-circle-outline' },
@@ -401,7 +402,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
-                      <Text style={styles.reviewEdit}>Edit</Text>
+                      {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
                     </Pressable>
                   </View>
                   {section.rows.map(([k, v]) => (

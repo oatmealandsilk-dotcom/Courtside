@@ -1379,7 +1379,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
 
   /* A coach's page */
   addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => void;
-  addCoachReview: (coachId: ID, rating: number, body: string) => void;
+  /** Resolves true once it is saved (at once in the demo), false when it did not post (a toast says why). */
+  addCoachReview: (coachId: ID, rating: number, body: string) => Promise<boolean>;
   /**
    * Books a coach's service. On a real account the player pays through
    * Stripe first: paid, cancelled, pending (Stripe has not said yet), closed
@@ -7303,9 +7304,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
               finishUpload(question.id, false, e.message);
               const saved = { ...question, videoUrl: undefined, mediaLabel: undefined };
               setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === question.id ? saved : q)) }));
-              const done = saveQuestion(saved);
-              showToast({ title: 'Your clip did not upload', body: `The question is up without it. ${e.message}`, icon: 'alert-circle-outline', href: popUp.coachQuestionPosted(question.id) });
-              return done;
+              // Said once the question is up, never before: one that didn't post says only that, with Ask again (saveQuestion).
+              return saveQuestion(saved).then((r) => {
+                if (r !== 'blocked' && r !== 'failed') showToast({ title: 'Your clip did not upload', body: 'The question is up without it.', icon: 'alert-circle-outline', href: popUp.coachQuestionPosted(question.id) });
+                return r;
+              });
             })
             // Saved, refused, deleted meanwhile or kept for "Ask again": the phone's note of its words goes.
             .finally(() => releaseCoachQuestion(question.id));
@@ -7391,7 +7394,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (replyId: ID) => {
       const me = requireUser();
       const on = stateRef.current.coachReplies.find((r) => r.id === replyId);
-      if (!on) return;
+      // Not your own: a coach marking his own answer helpful raised his count and could make it the one the Coaching tab
+      // quotes (the server refuses it too).
+      if (!on || on.coachUserId === me) return;
       const key = `helpful:${replyId}`;
       const was = intended(key, on.helpfulBy.includes(me));
       const marking = !was;
@@ -9647,12 +9652,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** One review per player per coach; the coach's average moves with it. */
-  const addCoachReview = useCallback((coachId: ID, rating: number, body: string) => {
+  const addCoachReview = useCallback(async (coachId: ID, rating: number, body: string): Promise<boolean> => {
     const prev = stateRef.current;
     const me = prev.currentUserId;
     const coach = prev.coaches.find((c) => c.id === coachId);
-    if (!me || !coach || coach.userId === me) return;
-    if (prev.coachReviews.some((r) => r.coachId === coachId && r.authorId === me)) return;
+    if (!me || !coach || coach.userId === me) return false;
+    if (prev.coachReviews.some((r) => r.coachId === coachId && r.authorId === me)) return false;
     haptics.commit();
     const stars = Math.max(1, Math.min(5, Math.round(rating)));
     const review: CoachReview = { id: nextId('rev'), coachId, authorId: me, rating: stars, body: body.trim(), createdAt: new Date().toISOString() };
@@ -9664,15 +9669,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       coachReviews: [review, ...p.coachReviews],
       coaches: p.coaches.map((c) => (c.id === coachId ? { ...c, ratingCount: count, ratingAvg: Math.round((total / count) * 10) / 10 } : c)),
     }));
-    if (live(me, coachId)) {
-      remote.insertCoachReview(review).catch((e: Error) => {
-        setState((p) => ({
-          ...p,
-          coachReviews: p.coachReviews.filter((r) => r.id !== review.id),
-          coaches: p.coaches.map((c) => (c.id === coachId ? { ...c, ratingAvg: before.avg, ratingCount: before.count } : c)),
-        }));
-        showToast({ title: 'That review did not post', body: e.message, icon: 'alert-circle-outline' });
-      });
+    if (!live(me, coachId)) return true;
+    try {
+      await remote.insertCoachReview(review);
+      return true;
+    } catch (e) {
+      setState((p) => ({
+        ...p,
+        coachReviews: p.coachReviews.filter((r) => r.id !== review.id),
+        coaches: p.coaches.map((c) => (c.id === coachId ? { ...c, ratingAvg: before.avg, ratingCount: before.count } : c)),
+      }));
+      // Why, in plain words (insertCoachReview says them).
+      showToast({ title: 'That review did not post', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      return false;
     }
   }, []);
 
@@ -10436,8 +10445,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const question = stateRef.current.coachQuestions.find((q) => q.id === questionId);
     if (!question || question.authorId !== me) return;
     haptics.commit();
-    setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === questionId ? { ...q, resolved: !q.resolved } : q)) }));
-    if (live(me, questionId)) void doing.current.follow(`resolve:${questionId}`, remote.setCoachQuestionResolved({ ...question, resolved: !question.resolved }));
+    const resolved = !question.resolved;
+    setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === questionId ? { ...q, resolved } : q)) }));
+    if (!live(me, questionId)) return;
+    void doing.current.follow(`resolve:${questionId}`, remote.setCoachQuestionResolved({ ...question, resolved }).catch(() => false)).then((saved) => {
+      if (saved) return;
+      // Not saved: back as it was (unless tapped again since), and said, as a delete that didn't go through is.
+      setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === questionId && q.resolved === resolved ? { ...q, resolved: !resolved } : q)) }));
+      showToast({ title: 'That didn’t save. Try again.', icon: 'alert-circle-outline' });
+    });
   }, [requireUser]);
   /**
    * Your own public coach question, gone for everyone along with the coaches'
@@ -11940,7 +11956,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addPost: gate('post', ''), addStory: gate('post', ''), addQuestion: gate('ask a question', ''),
       askCoach: gate('ask a coach', ''), submitCoachingRequest: gate('ask a coach', ''),
       bookCoach: (() => { ask('book a coach'); return later({ outcome: 'cancelled' as const }); }),
-      addCoachReview: gate('review coaches', undefined), toggleReplyHelpful: gate('vote', undefined),
+      addCoachReview: gate('review coaches', later(false)), toggleReplyHelpful: gate('vote', undefined),
       replyToCoachQuestion: (() => { ask('reply'); return later(undefined); }),
       submitTip: (() => { ask('share a tip'); return Promise.reject(new Error('Make a free account to share a tip.')); }),
       // Report: signing in, or (for someone who won't) an email to support naming only what it was about.

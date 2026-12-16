@@ -1,17 +1,18 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Bone } from '@/components/Skeleton';
+import { Bone, Breathing } from '@/components/Skeleton';
 import { spacing } from '@/theme';
 import type { Shape } from './shape';
 
 /**
  * The tab while your data is still on its way (a first open, a reload in a browser): the places of the coaches, the
  * box, the AI coach and the questions, kept at their own sizes, so nothing moves when they fill in. Which of them
- * there are is what this account had last time (./shape).
+ * there are is what this account had last time (./shape). Breathing, as every other page's grey outlines do (Dec 15 sweep).
  */
 export function Places({ first, top, faces, ai }: Shape) {
   return (
+    <Breathing>
     <View accessibilityLabel="Loading" accessibilityRole="progressbar">
       {top ? <View style={styles.link}><Bone w={96} h={12} /><Bone w={150} h={10} /></View> : null}
       {faces ? <View style={[styles.faces, top && styles.facesBelow]}>
@@ -34,6 +35,7 @@ export function Places({ first, top, faces, ai }: Shape) {
         </View>
       ))}
     </View>
+    </Breathing>
   );
 }
 

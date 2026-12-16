@@ -3,6 +3,7 @@ import { usePathname, useGlobalSearchParams } from 'expo-router';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
+import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
@@ -87,6 +88,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     if (wentBack) trailing.pop();
     else trailing.push(key);
     if (trailing.length > 30) trailing.shift();
+    // Read on every change of page, so a swipe's landing is never left over for a later tap.
+    const swiped = takeSwipeLanding();
     const [beforePath, , beforeFrom] = before.split(':');
     const tabToTab = TABS.has(pathname) && TABS.has(beforePath);
     const auth = (AUTH.has(pathname) && !from) || (AUTH.has(beforePath) && !beforeFrom);
@@ -101,6 +104,9 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // Back to Community from another tab: its page never left (the map stays built, Oct 19), so it is
     // simply there, with no fade up from 0.65 in front of what is already drawn (Oct 21).
     if (tabToTab && pathname === '/discuss') return giveTaps;
+    // Swiped to: the page has already slid into place, and a fade on top played after it had landed (Dec 15 sweep).
+    // A tap on the bar still fades.
+    if (tabToTab && swiped) return giveTaps;
     const slide = tabToTab || auth ? 0 : wentBack ? -24 : 36;
     // Like the phone (Oct 20 sweep: "pages fade in from blank and sign-in fades more slowly than
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,

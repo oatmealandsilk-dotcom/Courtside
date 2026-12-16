@@ -1,11 +1,12 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { useResponsive } from '@/lib/useResponsive';
 import { STAGE_EASING } from '@/features/feed/commentStage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -87,6 +88,16 @@ export function Toast() {
   const shownAt = useRef(0);
   // Which toast has come to rest (its id), and takes taps from then on (LANDS_MS).
   const [landed, setLanded] = useState<number | null>(null);
+  // How wide the toasts' lane is. Wider than the banner's widest (a computer's window, an iPad), the banner sits in the
+  // middle of it rather than at its left edge, where on a computer it covered a page's back arrow (Dec 15 sweep). A
+  // phone's lane is narrower, and the banner still reaches a little past it on each side, as it always has. Every toast's
+  // lane says its width (a browser watches only the view that first said so, so the open-to-hit note says it too). Until
+  // it has (the first toast's first frames), the layout says: a phone's is the window less its margins; one with a
+  // sidebar (a computer, an iPad) is always wider than the banner.
+  const [lane, setLane] = useState(0);
+  const measureLane = (e: LayoutChangeEvent) => setLane(Math.round(e.nativeEvent.layout.width));
+  const { isPhone, width: windowWidth } = useResponsive();
+  const bannerCentred = (lane || (isPhone ? windowWidth - 2 * spacing.lg : Infinity)) + 2 * spacing.sm > BANNER_MAX;
   const settle = (how: ToastClosed) => {
     const was = live.current;
     live.current = null;
@@ -247,7 +258,7 @@ export function Toast() {
     const place = { top: insets.top + PILL_TOP };
     const note = (
       <GestureDetector gesture={flick}>
-        <Animated.View pointerEvents={taps} style={[styles.wrap, place, slide]}>
+        <Animated.View pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, place, slide]}>
           <HitNote toast={toast} hide={hide} />
         </Animated.View>
       </GestureDetector>
@@ -275,9 +286,9 @@ export function Toast() {
   const look = lookOf(toast);
   const card = (
     <GestureDetector gesture={flick}>
-      <Animated.View pointerEvents={taps} style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
+      <Animated.View pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
         {/* One per toast (key), so each is laid out afresh and says its height (measured) before it comes in. */}
-        {look === 'banner' ? <Banner key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} />
+        {look === 'banner' ? <Banner key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} centred={bannerCentred} />
           : look === 'line' ? <Line key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} /> : (
         <View style={styles.shadow}>
           <Glass behind radius={22} style={[styles.card, styles.solid]}>
@@ -338,6 +349,9 @@ function lookOf(toast: ToastMessage): ToastLook {
 
 type LookProps = { toast: ToastMessage; open: () => void; hide: (how?: ToastClosed) => void; onHeight: (height: number) => void };
 
+/** The banner's widest. */
+const BANNER_MAX = 440;
+
 /**
  * Look A ('banner'): drawn as the iPhone draws a notification. A wide rounded
  * rectangle, not a capsule; the note's own mark in a soft brand-tinted disc
@@ -348,10 +362,10 @@ type LookProps = { toast: ToastMessage; open: () => void; hide: (how?: ToastClos
  * up as it is tall). The page's own solid surface with a hairline edge and a
  * small neutral shadow: no glass, no glow.
  */
-function Banner({ toast, open, hide, onHeight }: LookProps) {
+function Banner({ toast, open, hide, onHeight, centred = false }: LookProps & { centred?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <View style={styles.bannerShadow} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
+    <View style={[styles.bannerShadow, centred && styles.bannerCentred]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
       <View style={styles.banner}>
         <Pressable
           accessibilityRole={toast.href ? 'link' : 'text'}
@@ -635,7 +649,9 @@ const styleDefinitions = StyleSheet.create({
   holdTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 2, borderRadius: 1, overflow: 'hidden' },
   holdRun: { flex: 1, backgroundColor: colors.brand, opacity: 0.55 },
   // Look A, the iPhone banner: as wide as the phone's own (8 from each edge), its corner not a capsule's.
-  bannerShadow: { alignSelf: 'stretch', marginHorizontal: -spacing.sm, maxWidth: 440, borderRadius: 16, ...buttonShape.curve, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  // In a lane wider than the banner: its widest, in the lane's middle.
+  bannerCentred: { alignSelf: 'center', width: BANNER_MAX, maxWidth: '100%', marginHorizontal: 0 },
+  bannerShadow: { alignSelf: 'stretch', marginHorizontal: -spacing.sm, maxWidth: BANNER_MAX, borderRadius: 16, ...buttonShape.curve, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   banner: { flexDirection: 'row', alignItems: 'center', minHeight: 56, borderRadius: 16, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   bannerInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingLeft: 14, paddingRight: 16 },
   // The note's mark, in a soft brand-tinted disc the size of the phone's own app icon on a notification.

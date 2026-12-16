@@ -2,9 +2,14 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { goBack } from '@/lib/goBack';
+// The app's own answer (always no, like every other page), not the animation library's: with the phone's Reduce Motion on,
+// this page rises as it does for everyone instead of fading in (Dec 15 sweep).
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useResponsive } from '@/lib/useResponsive';
+import { barBackWith } from '@/features/navigation/barBack';
 import { useFormKeyboard } from '@/lib/keyboardScroll';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -13,7 +18,7 @@ import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
-import { hintOf } from '@/features/coaching/coachesFirst/askBox';
+import { grownFrom, hintOf } from '@/features/coaching/coachesFirst/askBox';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -44,6 +49,12 @@ function closesKeys(header: React.ReactNode) {
   return <View accessible={false} onStartShouldSetResponder={() => Keyboard.isVisible()} onResponderRelease={() => Keyboard.dismiss()}>{header}</View>;
 }
 
+/** Back to where it was opened from; opened by a link or a reload, with nothing to go back to, to the Coaching tab (Dec 15 sweep: it went to the Feed). */
+const leave = () => goBack('/coaches');
+
+/** In a browser, the form starts to show this long into the growth (about when the phone's does, at 45% grown), and the box's words stay until then. */
+const FORM_IN_MS = 90;
+
 /**
  * A free, public question to every coach on CourtSide. Written like a
  * message, not filled in like a form: one line for what is wrong, room
@@ -62,9 +73,10 @@ export default function AskCoach() {
   // look; `clip`: its camera was tapped, so your videos come up as soon as the page is open.
   const { from, box, clip: camera } = useLocalSearchParams<{ from?: string; box?: string; clip?: string }>();
   const hint = hintOf(box);
-  const origin = typeof from === 'string' ? from.split(',').map(Number) : null;
-  const hero = !!origin && origin.length === 4 && origin.every((n) => Number.isFinite(n) && n >= 0) && origin[2] > 0 && origin[3] > 0;
+  const origin = grownFrom(from);
+  const hero = !!origin;
   const web = Platform.OS === 'web';
+  const { isPhone } = useResponsive();
   // A question that didn't post comes back already typed (its toast's "Ask again"), and so does one left half-written.
   const [unsent] = useState(() => peekUnsentCoachQuestion(currentUserId));
   // Cleared only once shown here, and only this account's (another account's stays for its writer).
@@ -79,11 +91,12 @@ export default function AskCoach() {
   // On a phone the line being typed stays above the keys, as on every other form (a browser does this by itself).
   const keyboard = useFormKeyboard();
   const grow = useSharedValue(hero ? 0 : 1);
-  // Opened any other way on a phone (a coach's page, "Ask again", the box
-  // half scrolled away), it rises from the bottom like a sheet and drops
-  // back down on close, as a browser already does. The screen has no stock
-  // animation (see the root layout), so without this it cut in and out.
-  const slide = !hero && !web;
+  // Opened any other way (a coach's page, "Ask again", the box half
+  // scrolled away), it rises from the bottom like a sheet and drops back
+  // down on close. The screen has no stock animation (see the root layout),
+  // so without this it cut in and out; a browser did too, until it rose as
+  // the phone does (Dec 15 sweep).
+  const slide = !hero;
   const { height: screenH } = useWindowDimensions();
   // Reduce Motion: no slide. The page stays put and a plain fill of the page colour
   // fades off it (and back over it on close). Only that fill's opacity moves, never
@@ -148,8 +161,10 @@ export default function AskCoach() {
     if (card) card.style.transformOrigin = '0 0';
     const opts = (ms: number, delay = 0) => ({ duration: ms, delay, easing: backwards ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.2,.8,.2,1)', fill: 'both' as const });
     const run = card?.animate(backwards ? [big, small] : [small, big], opts(backwards ? 300 : 420));
-    const form = el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : 190));
-    const words = el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : 0));
+    // Opening, the form starts to show early in the growth and the box's words stay until it does, so the page never
+    // stands blank between the two (Dec 15 sweep: it waited 190 ms, after the words had gone).
+    const form = el(contentRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 140 : 240, backwards ? 0 : FORM_IN_MS));
+    const words = el(ghostRef)?.animate(backwards ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts(140, backwards ? 160 : FORM_IN_MS));
     const away = { transform: `translateY(${drop.current}px)` }, here = { transform: 'translateY(0px)' };
     const path = drop.current ? el(ghostRef)?.animate(backwards ? [away, here] : [here, away], opts(backwards ? 300 : 420)) : undefined;
     const veiled = el(veilRef)?.animate(backwards ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opts(backwards ? 300 : 420));
@@ -209,21 +224,24 @@ export default function AskCoach() {
     // Once: a second tap while it goes would go back a page further.
     if (closing.current) return;
     closing.current = true;
+    // In a browser the phone's bar starts back as the page starts to go, so the two move together (Dec 15 sweep: it
+    // slid up only once the Coaching tab had settled).
+    if (web) barBackWith('/ask-coach');
     if (slide) {
       Keyboard.dismiss();
-      const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(goBack)(); };
+      const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(leave)(); };
       if (still) cover.value = withTiming(1, { duration: 160, easing: Easing.bezier(0.4, 0, 1, 1), reduceMotion: ReduceMotion.Never }, back);
       else rise.value = withTiming(0, { duration: 260, easing: Easing.bezier(0.4, 0, 0.6, 1) }, back);
       return;
     }
-    if (!hero) { goBack(); return; }
+    if (!hero) { leave(); return; }
     // Whichever box has the cursor, the keys go down as the page shrinks away.
     Keyboard.dismiss();
     if (web && startRect) {
-      root.current?.measureInWindow((_rx, _ry, rw, rh) => playWeb(startRect, rw, rh, true, () => goBack()));
+      root.current?.measureInWindow((_rx, _ry, rw, rh) => playWeb(startRect, rw, rh, true, leave));
       return;
     }
-    grow.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.6, 1) }, (done) => { if (done) runOnJS(goBack)(); });
+    grow.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.6, 1) }, (done) => { if (done) runOnJS(leave)(); });
   };
   // Android's Back closes it the same way, shrinking back into the box it grew from.
   useAndroidBack(() => { close(); return true; });
@@ -286,6 +304,11 @@ export default function AskCoach() {
   };
   // Only coaches players can find count (a coach also holds their own page before it is listed).
   const watching = coaches.some((c) => c.listed !== false);
+  const topics = SPECIALTIES.map((item) => (
+    <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} style={[styles.topic, specialty === item.value && styles.topicOn]}>
+      <Text style={[styles.topicText, specialty === item.value && styles.topicTextOn]}>{item.label}</Text>
+    </Pressable>
+  ));
 
   return (
     <View ref={root} onLayout={onRootLayout} style={StyleSheet.absoluteFill}>
@@ -305,14 +328,14 @@ export default function AskCoach() {
         <Text style={styles.lead}>{watching ? 'Free and public. You get an alert when a coach answers.' : 'Free and public. Your question stays up until a coach answers.'}</Text>
 
         {/* What it is about: one scrolling row, no heading — the words say it.
-            It hands taps on to the topics, so one tap picks one even with the keyboard up. */}
-        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topics} style={styles.topicsWrap}>
-          {SPECIALTIES.map((item) => (
-            <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} style={[styles.topic, specialty === item.value && styles.topicOn]}>
-              <Text style={[styles.topicText, specialty === item.value && styles.topicTextOn]}>{item.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+            It hands taps on to the topics, so one tap picks one even with the keyboard up.
+            In a wide browser window they wrap onto a second row instead, every one in sight: a mouse cannot
+            scroll a sideways row (Dec 15 sweep: Juniors ran past the column's edge). */}
+        {web && !isPhone ? <View style={[styles.topics, styles.topicsWrapped]}>{topics}</View> : (
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topics} style={styles.topicsWrap}>
+            {topics}
+          </ScrollView>
+        )}
 
         {/* The question, large, then the detail beneath a hairline: written, not filled in. */}
         <View style={styles.sheet}>
@@ -416,6 +439,7 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   topicsWrap: { flexGrow: 0 },
   topics: { flexDirection: 'row', gap: 6, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  topicsWrapped: { flexWrap: 'wrap' },
   topic: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   topicOn: { backgroundColor: colors.text, borderColor: colors.text },
   topicText: { ...typography.smallStrong, color: colors.text },

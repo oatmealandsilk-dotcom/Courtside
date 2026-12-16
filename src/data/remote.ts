@@ -2113,11 +2113,14 @@ export const remote = {
     // 'blocked' for its words; 'failed' for anything else (no connection, a rule that said no), so the app takes it back rather than show a question no coach will ever see.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
   },
-  /** "This answered it" / "Reopen": just that, so the question keeps its date (see updateQuestion). */
-  async setCoachQuestionResolved(q: CoachQuestion) {
+  /**
+   * "This answered it" / "Reopen": just that, so the question keeps its date (see updateQuestion). False when it did not
+   * save: an error, or no row to change (the question is gone, deleted from another phone), which is never written back in.
+   */
+  async setCoachQuestionResolved(q: CoachQuestion): Promise<boolean> {
     const { data, error } = await need().from('coach_questions').update({ resolved: q.resolved }).eq('id', q.id).select('id');
-    if (error) { fail('coach question save')(error); return; }
-    if (!(data ?? []).length) await remote.upsertCoachQuestion(q);
+    if (error) { fail('coach question save')(error); return false; }
+    return (data ?? []).length > 0;
   },
   /**
    * Deletes your own public coach question; the coaches' answers go with it
@@ -2968,7 +2971,8 @@ export const remote = {
   },
   async insertCoachReview(review: CoachReview) {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.message);
+    // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.');
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });

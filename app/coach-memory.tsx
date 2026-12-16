@@ -20,11 +20,11 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 export default function CoachMemoryRoute() {
   const on = useAiCoachOn();
   if (on === undefined) {
-    return <Screen title="Coach memory" compactTitle onBack={() => goBack()}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
+    return <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
   }
   if (!on) {
     return (
-      <Screen title="Coach memory" compactTitle onBack={() => goBack()}>
+      <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')}>
         <EmptyState spot={46} icon="sparkles-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
       </Screen>
     );
@@ -80,7 +80,7 @@ function CoachMemoryScreen() {
   // settings page ends with its account action, not floating under the note.
   if (noBoxes(46) && memory !== undefined && (failed || empty)) {
     return (
-      <Screen title="Coach memory" compactTitle onBack={() => goBack()} fill>
+      <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')} fill>
         <Text style={[styles.lead, styles.plainLead]}>
           The coach keeps short notes so it does not start from zero each time: what you are working on, what it told you, and whether you said it helped. Only you can see this here; the coach is powered by Anthropic, which receives what it needs to answer you.
         </Text>
@@ -100,7 +100,7 @@ function CoachMemoryScreen() {
   }
 
   return (
-    <Screen title="Coach memory" compactTitle onBack={() => goBack()}>
+    <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')}>
       <Text style={styles.lead}>
         The coach keeps short notes so it does not start from zero each time: what you are working on, what it told you, and whether you said it helped. Only you can see this here; the coach is powered by Anthropic, which receives what it needs to answer you.
       </Text>

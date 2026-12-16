@@ -27,6 +27,7 @@ import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/
 import { corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PlainPage } from '@/components/plain/Plain';
+import { withWebReach } from '@/components/WebHitSlop';
 
 // New services are live lessons only: the one kind Apple lets the app take card payments for (see PAID_KINDS).
 // A service of another kind made before Oct 5 can still be opened and edited as it is.
@@ -186,7 +187,7 @@ export default function CoachStudio() {
   if (!coach) {
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
-      <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} onRefresh={refresh} fill={noBoxes(45) && !loading}>
+      <Screen title="Coach studio" compactTitle onBack={() => goBack('/coaches')} scrollRef={scrollRef} onRefresh={refresh} fill={noBoxes(45) && !loading}>
         {loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : noBoxes(45) ? (
           // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
@@ -304,14 +305,14 @@ export default function CoachStudio() {
       <Button label={busy === 'service' ? 'Saving…' : 'Save service'} onPress={saveDraft} disabled={!draftOk} loading={busy === 'service'} full />
       {errorFor('service')}
       <View style={styles.editorFoot}>
-        <Pressable accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}><Text style={styles.quiet}>Cancel</Text></Pressable>
-        {editing ? <Pressable accessibilityRole="button" onPress={removeDraft} hitSlop={8}><Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text></Pressable> : null}
+        <Pressable accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}>{withWebReach(<Text style={styles.quiet}>Cancel</Text>, 8)}</Pressable>
+        {editing ? <Pressable accessibilityRole="button" onPress={removeDraft} hitSlop={8}>{withWebReach(<Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text>, 8)}</Pressable> : null}
       </View>
     </Animated.View>
   ) : null;
 
   return (
-    <Screen title="Coach studio" compactTitle onBack={() => goBack()} scrollRef={scrollRef} onRefresh={refresh}>
+    <Screen title="Coach studio" compactTitle onBack={() => goBack('/coaches')} scrollRef={scrollRef} onRefresh={refresh}>
       {/* The pill slides to the tab tapped (Oct 22 sweep), as Profile's and Community's do, in the one calm look the switches share. */}
       <SegmentedControl
         slide
@@ -335,8 +336,10 @@ export default function CoachStudio() {
               <Text style={styles.meta}>{doneCount} of 4 done</Text>
             </View>
             <Pressable accessibilityRole="link" accessibilityLabel="See your page as players see it" hitSlop={6} onPress={() => router.push(`/coach/${coach.id}`)} style={({ pressed }) => [styles.preview, pressed && styles.pressed]}>
+              {withWebReach(<>
               <Ionicons name="eye-outline" size={16} color={colors.text} />
               <Text style={styles.previewText}>See your page</Text>
+              </>, 6)}
             </Pressable>
           </View>
           <View style={styles.progress}>
