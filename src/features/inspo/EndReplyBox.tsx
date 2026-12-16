@@ -6,7 +6,9 @@ import { Avatar } from '@/components/ui';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { AttachButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
+import { cancelReply } from '@/lib/confirm';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
+import { Fold } from '@/components/ui/Fold';
 import { colors, spacing, typography, TextScale } from '@/theme';
 import { corner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
@@ -23,7 +25,7 @@ type Me = { name: string; seed: string; uri?: string };
  *
  * `me` is null for a guest: then there is no face, and a tap calls `onGuest` (the page's ask to join) instead of typing.
  */
-export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, setMedia, onSend, onGuest, afterReply }: {
+export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, setMedia, onSend, onGuest, afterReply, shown = true }: {
   me: Me | null;
   placeholder: string;
   label: string;
@@ -35,6 +37,11 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
   onGuest: () => void;
   /** Straight after a reply (not the empty note or Hidden replies): the hairline sits just under its buttons, as drawn. */
   afterReply: boolean;
+  /**
+   * False while the box under the question is open (it holds the words then): this one folds away, and back when
+   * that one closes, rather than going and coming in a single frame (sweep Dec 15).
+   */
+  shown?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -53,7 +60,10 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
   };
 
   return (
-    <View ref={box} collapsable={false} style={[styles.strip, afterReply && styles.tucked]}>
+    // The strip is drawn over the room around it (see `strip`): the fold gives that room back as it opens, so at rest it
+    // sits exactly where it did, and nothing of it is cut off while it moves.
+    <Fold open={shown} gap={spacing.md} room={{ top: afterReply ? TUCK : 0, bottom: END_ROOM }} style={styles.edge}>
+    <View ref={box} collapsable={false} style={styles.strip}>
       {open ? <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} /> : null}
       <View style={[styles.row, open && styles.rowOpen]}>
         {me ? <Avatar name={me.name} seed={me.seed} uri={me.uri} size={32} style={open ? styles.faceOpen : undefined} /> : null}
@@ -92,32 +102,37 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
               <View style={styles.photo}><Ionicons name="image-outline" size={20} color={colors.textMuted} /></View>
             </Pressable>
           )}
-          {open ? (
+          {/* Cancel and Send unfold under the field as it opens, and fold away as it closes (they popped in: sweep Dec 15). */}
+          <Fold open={open} gap={spacing.sm}>
             <View style={styles.actions}>
-              <Pressable accessibilityRole="button" onPress={() => { setDraft(''); setMedia(null); input.current?.blur(); }} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setDraft(''); setMedia(null); input.current?.blur(); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={send} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
                 <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
               </Pressable>
             </View>
-          ) : null}
+          </Fold>
         </View>
       </View>
     </View>
+    </Fold>
   );
 }
 
 const FIELD = 40;
+// The page keeps 48 of room after its last line; the box takes most of it, so at the thread's end it sits just over the
+// tab bar, as drawn.
+const END_ROOM = spacing.xxxl - spacing.md;
+// A reply ends with 16 of its own room under its buttons, and the page's 12 between parts: the hairline sits 6 under
+// the buttons instead, as drawn.
+const TUCK = 16 + spacing.md - 6;
 
 const styleDefinitions = StyleSheet.create({
-  // Edge to edge under the page's side padding, with the hairline across the whole width, as drawn.
-  // The page keeps 48 of room after its last line; the box takes most of it, so at the thread's end it sits just
-  // over the tab bar, as drawn.
-  strip: { gap: spacing.sm, marginBottom: -(spacing.xxxl - spacing.md), marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  // A reply ends with 16 of its own room under its buttons, and the page's 12 between parts: the hairline sits 6 under
-  // the buttons instead, as drawn.
-  tucked: { marginTop: -(16 + spacing.md - 6) },
+  // Edge to edge under the page's side padding, with the hairline across the whole width, as drawn (the fold round it
+  // takes the page's side padding; END_ROOM under it and TUCK over it are its fold's room).
+  edge: { marginHorizontal: -spacing.lg },
+  strip: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowOpen: { alignItems: 'flex-start' },
   // Open, the face stays level with the field's first line.

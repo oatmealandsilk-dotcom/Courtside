@@ -102,6 +102,8 @@ function useScreenReader(): boolean {
 
 /** How long the ready moment stays before the sheet takes you to the group. */
 const READY_MS = 3500;
+/** How long after a step change the bottom button lets taps go (the second half of a double tap). */
+const STEP_SETTLE_MS = 400;
 
 export default function GroupForm() {
   const styles = useThemedStyles(styleDefinitions);
@@ -195,7 +197,10 @@ export default function GroupForm() {
   const enter = useSharedValue(1);
   const shownOnce = useRef(false);
   const direction = useSharedValue(1);
+  // When the step last changed: the bottom button lets taps go for a moment after (see pressPrimary).
+  const stepChangedAt = useRef(0);
   const go = (next: Step) => {
+    stepChangedAt.current = Date.now();
     direction.value = next >= step ? 1 : -1;
     setError(null);
     if (next !== 0) Keyboard.dismiss();
@@ -344,6 +349,13 @@ export default function GroupForm() {
   else if (step === 1) primary = { label: createdId ? 'Next' : 'Create group', busyLabel: createdId ? 'Saving…' : 'Creating…', disabled: !nameOk, waiting: nameWaiting, onPress: () => { void commit().then((ok) => { if (ok) go(2); }); } };
   else if (step === 2) primary = { label: picked.length ? `Send ${picked.length} ${picked.length === 1 ? 'invite' : 'invites'}` : 'Done', busyLabel: 'Sending…', disabled: false, onPress: () => { void sendInvites(); } };
   else primary = { label: `Go to ${clean}`, disabled: false, onPress: dismiss };
+  // The next step's button sits where the last one was, so the second half of a quick double tap on Next landed on
+  // Create group and made the group at once, past "who can join" (sweep Dec 15). For a moment after each step change
+  // the button lets taps go; nothing on screen changes.
+  const pressPrimary = () => {
+    if (!primary || Date.now() - stepChangedAt.current < STEP_SETTLE_MS) return;
+    primary.onPress();
+  };
 
   const canBack = !isEdit && !gate && (step === 1 || step === 2) && !busy;
   const heading = gate ? (isEdit ? 'Edit group' : 'Start a group') : isEdit ? 'Edit group' : step < 3 ? TITLES[step as 0 | 1 | 2].title : '';
@@ -504,7 +516,7 @@ export default function GroupForm() {
               label={primary.label}
               busyLabel={primary.busyLabel}
               waiting={primary.waiting}
-              onPress={primary.onPress}
+              onPress={pressPrimary}
               disabled={primary.disabled}
               busy={busy}
             />

@@ -161,8 +161,11 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
     return listView.topic === 'all' || q.topic === listView.topic ? q : undefined;
   }, [pinnedQuestion, questions, blockedIds, mutedIds, listView]);
   // A long list is drawn in slices: the first screenfuls at once, the rest on request.
-  // The pinned thread is drawn once, on top, not again in its place in the list.
-  const slice = visible.slice(0, shownCount).filter((q) => q.id !== pinned?.id);
+  // The pinned thread is drawn once, on top, not again in its place in the list. The slice and "Show more threads" go by
+  // the list without it: counted in, there was always one more than drawn, so the button never went and never asked the
+  // server for a visitor's older threads (sweep Dec 15).
+  const rest = useMemo(() => (pinned ? visible.filter((q) => q.id !== pinned.id) : visible), [visible, pinned]);
+  const slice = rest.slice(0, shownCount);
   // A guest's Discussions (guest mode, Oct 17; found in review: one page of 30, and the topics only
   // filtered those) come a page at a time from the server: a topic's own newest threads when it is
   // picked, and older ones as they scroll to the end. Signed in, every thread is already here.
@@ -185,7 +188,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   const guestWaiting = isGuest && (!guestLoaded || guestMore[topic] === undefined) && !guestFailed[topic];
   const serverHasMore = isGuest && !!guestMore[topic];
   const showMore = () => {
-    if (visible.length > slice.length) { setShownCount((n) => n + 25); return; }
+    if (rest.length > slice.length) { setShownCount((n) => n + 25); return; }
     if (!serverHasMore) return;
     const asked = topic;
     void actions.loadThreads(asked, true).then((more) => {
@@ -322,7 +325,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
             />
           ))}
           {/* The count sits once, above the list; the end of the list is just its end. */}
-          {visible.length > slice.length || serverHasMore ? (
+          {rest.length > slice.length || serverHasMore ? (
             <Pressable ref={listEnd} accessibilityRole="button" onPress={showMore} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>Show more threads</Text>
             </Pressable>

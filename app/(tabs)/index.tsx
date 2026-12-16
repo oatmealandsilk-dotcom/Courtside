@@ -938,7 +938,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     if (!g || groupAsking.current) return;
     groupAsking.current = true;
     void latest.current.actions.loadFeedGroupPosts(g, before)
-      .then((next) => { groupNext.current = next; })
+      // A page that didn't come (offline, say) is not the end: the place it started from stays, to ask again.
+      .then((next) => { if (next !== 'failed') groupNext.current = next; })
       .finally(() => { groupAsking.current = false; });
   }, [scope?.groupId]);
   useEffect(() => { if (scope?.groupId) askGroupPage(); }, [scope?.groupId, askGroupPage]);

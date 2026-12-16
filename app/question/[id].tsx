@@ -20,7 +20,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useWin
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { goBack } from '@/lib/goBack';
-import { afterMenu, confirmAfterMenu, confirmReport } from '@/lib/confirm';
+import { afterMenu, cancelReply, confirmAfterMenu, confirmReport } from '@/lib/confirm';
 import { RisingSheet } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -33,6 +33,7 @@ import { topicMeta, topicTint } from '@/components/QuestionCard';
 import { openTopic } from '@/features/community/openTopic';
 import { Avatar, Card, Chip, EmptyState, Screen } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
+import { WebHitLayer } from '@/components/WebHitLayer';
 import { JumpProvider, useJumpTo } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
@@ -60,6 +61,8 @@ import { EndReplyBox } from '@/features/inspo/EndReplyBox';
 
 /** How long after the page has slid in its view is counted (taps that answer sooner only). */
 const VIEW_AFTER_MS = 400;
+/** A #tag (a 16pt word) to 44pt tall; sideways as before. */
+const TAG_SLOP = { top: 14, bottom: 14, left: 8, right: 8 } as const;
 /**
  * The back arrow: back to the page underneath. Opened first (a link, an alert: nothing to go back to), to Discussions on
  * the iPhone with Discover (DISCOVER), where a thread lives, as swipe-back and Report do; on the website, the Feed takes
@@ -355,7 +358,8 @@ function QuestionDetail() {
         {question.poll ? <PollView question={question} /> : null}
         <View style={styles.tagRow}>
           {question.tags.map((tag) => (LESS_AI_DISCUSS ? (
-            <Pressable key={tag} accessibilityRole="link" accessibilityLabel={`#${tag}`} hitSlop={8} onPress={() => router.push({pathname:"/search",params:{q:`#${tag}`}})} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+            <Pressable key={tag} accessibilityRole="link" accessibilityLabel={`#${tag}`} hitSlop={TAG_SLOP} onPress={() => router.push({pathname:"/search",params:{q:`#${tag}`}})} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+              <WebHitLayer slop={TAG_SLOP} />
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>#{tag}</Text>
             </Pressable>
           ) : (
@@ -379,7 +383,8 @@ function QuestionDetail() {
         <View style={styles.voteRow}>
           <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} />
           {/* The same Reply button a reply has; it opens the line to type on right here. None on a removed thread. */}
-          {removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Reply to this thread" onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+          {removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Reply to this thread" hitSlop={buttonShape.smallSlop} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+            <WebHitLayer slop={buttonShape.smallSlop} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.replyLabel}>Reply</Text>
           </Pressable>}
@@ -397,7 +402,7 @@ function QuestionDetail() {
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
-              <Pressable accessibilityRole="button" onPress={() => { setReplying(false); setDraft(''); setMedia(null); }} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(!!draft.trim() || !!media, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={() => submit()} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
                 <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
               </Pressable>
@@ -444,9 +449,10 @@ function QuestionDetail() {
         ) : null}
 
         {/* The reply box at the end of the thread (inspo/replybox), once every reply is drawn; while the box under the
-            question is open, that one holds the words. None on a thread taken down. */}
-        {endBox && restBuilt && !removed && !replying ? (
+            question is open, that one holds the words (this one folds away meanwhile). None on a thread taken down. */}
+        {endBox && restBuilt && !removed ? (
           <EndReplyBox
+            shown={!replying}
             me={isGuest || !currentUser ? null : { name: currentUser.name, seed: currentUser.avatarSeed, uri: currentUser.avatarUrl }}
             placeholder={asker && asker.id !== currentUserId ? `Reply to ${asker.name}` : 'Add your reply… (@ to tag)'}
             label={asker && asker.id !== currentUserId ? `Reply to ${asker.name}` : 'Add your reply'}

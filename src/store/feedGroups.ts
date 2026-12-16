@@ -101,9 +101,10 @@ export interface FeedGroupsActions {
    * A page of a group's feed (everything its members post, and what was
    * shared to it only), newest first, into the app's posts; older ones with
    * `before`. Where the next page starts, or null when there is no more (or
-   * it could not be read, or in the demo, whose posts are all loaded).
+   * in the demo, whose posts are all loaded), or 'failed' when it could not
+   * be read (offline, say), which is not the end of the feed.
    */
-  loadFeedGroupPosts: (id: ID, before?: string) => Promise<string | null>;
+  loadFeedGroupPosts: (id: ID, before?: string) => Promise<string | null | 'failed'>;
   /** Your invites to groups, and who you invited (migration 181). Also read with loadFeedGroups. */
   loadFeedGroupInvites: () => Promise<void>;
   /**
@@ -412,11 +413,12 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     }
   }, [live, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadFeedGroupPosts = useCallback(async (id: ID, before?: string) => {
+  const loadFeedGroupPosts = useCallback(async (id: ID, before?: string): Promise<string | null | 'failed'> => {
     const you = me();
     if (!you || !live(you, id)) return null;
     const got = await remote.fetchFeedGroupPosts(id, before).catch(() => null);
-    if (!got || stateRef.current.currentUserId !== you) return null;
+    if (stateRef.current.currentUserId !== you) return null;
+    if (!got) return 'failed';
     setState((prev) => {
       const havePost = new Set(prev.posts.map((p) => p.id));
       const haveComment = new Set(prev.comments.map((c) => c.id));

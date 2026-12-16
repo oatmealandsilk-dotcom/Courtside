@@ -11,6 +11,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAhead } from '@/lib/useAhead';
+import { useIsGuest } from '@/features/guest/guestStatus';
 import { CountUp } from '@/components/session/CountUp';
 
 /** How long a number counts and a bar grows: the sessions' numbers' 700ms. */
@@ -19,6 +20,8 @@ const COUNT_MS = 700;
 const STAGGER_MS = 45;
 /** How long the results stay up after you take your vote back, so the bars and numbers can fall to 0 first. */
 const CLOSE_MS = COUNT_MS + 3 * STAGGER_MS;
+/** A second tap on the same option sooner than this is the second half of a double tap, not a take-back. */
+const DOUBLE_TAP_MS = 400;
 
 /**
  * A thread's poll. Before you vote: the options as plain rows to tap. After:
@@ -60,9 +63,16 @@ export function PollView({ question, compact = false }: { question: Question; co
   // The first look at a poll you had already voted on is still; only a tap moves it.
   const settled = useRef(false);
   useEffect(() => { settled.current = true; }, []);
+  // A website visitor's tap asks them to join (the app's vote action does that), as every other action does.
+  const isGuest = useIsGuest();
+  // The last tap that voted, and when: a second tap on the same option a moment later (a double tap) would take the
+  // vote straight back, so it is let go; a later tap still takes it back (owner, Oct 20).
+  const lastTap = useRef<{ option: number; at: number } | null>(null);
   if (!poll) return null;
   const total = poll.counts.reduce((a, b) => a + b, 0);
-  const results = voted || closing;
+  // Taking your vote back: the percentages stay up from the tap itself (closing starts a moment later, once drawn),
+  // so they count down to 0 with the bars instead of all showing 0 at once.
+  const results = voted || closing || wasVoted.current;
   return (
     <View style={styles.wrap}>
       {poll.options.map((option, i) => {
@@ -73,8 +83,15 @@ export function PollView({ question, compact = false }: { question: Question; co
             key={i}
             accessibilityRole="button"
             accessibilityLabel={voted ? `${option}, ${share} percent${mine ? ', your vote' : ''}` : `Vote for ${option}`}
-            disabled={!currentUserId}
-            onPress={(e) => { e.stopPropagation?.(); send((was) => (was === i ? undefined : i), () => actions.votePoll(question.id, i)); }}
+            disabled={!currentUserId && !isGuest}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              const now = Date.now();
+              const last = lastTap.current;
+              if (last && last.option === i && now - last.at < DOUBLE_TAP_MS) return;
+              lastTap.current = { option: i, at: now };
+              send((was) => (was === i ? undefined : i), () => actions.votePoll(question.id, i));
+            }}
             style={({ pressed }) => [styles.option, compact && styles.optionCompact, pressed && { opacity: PRESS_DIM }]}
           >
             <Bar share={voted ? share : 0} mine={mine} index={i} />
