@@ -20,6 +20,7 @@ import { buttonShape, colors, font, pageIsDark, spacing, typography } from '@/th
 import type { CourtView } from './view';
 import { InkButton } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { webHitArea } from '@/lib/webHitArea';
 
 /*
  * The pieces a court's page (the place card, PlaceCard) is built from: one
@@ -39,6 +40,12 @@ export type IconName = keyof typeof Ionicons.glyphMap;
  * link ("Watch all", "New hit", "Add what you know") or one small control
  * of its own (King of the Court's (i)).
  */
+/**
+ * On the website, where hitSlop does nothing: a section's link ("Watch all") takes a bigger tap area, nothing moving
+ * (webHitArea). None on its left, where Post's + may sit 8 away.
+ */
+const LINK_HIT = webHitArea(9, 8, { left: 0, own: { top: 2, bottom: 2 } });
+
 export function SectionHead({ title, count, sub, link, accessory, before }: {
   title: string;
   count?: string | null;
@@ -59,7 +66,7 @@ export function SectionHead({ title, count, sub, link, accessory, before }: {
         </View>
         {before ?? null}
         {link ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={link.a11y} hitSlop={10} onPress={link.onPress} style={({ pressed }) => [styles.headLink, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={link.a11y} hitSlop={10} onPress={link.onPress} style={({ pressed }) => [styles.headLink, LINK_HIT, pressed && styles.pressed]}>
             <Text style={styles.headLinkText}>{link.label}</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.brand} />
           </Pressable>
@@ -295,7 +302,8 @@ const styleDefinitions = StyleSheet.create({
   headTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   title: { ...typography.heading, color: colors.text, flexShrink: 1 },
   count: { ...typography.bodyStrong, color: colors.textFaint, fontVariant: ['tabular-nums'] },
-  headLink: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 2 },
+  // Its room above and below set side by side, so the website's bigger tap area keeps it (LINK_HIT).
+  headLink: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 2, paddingBottom: 2 },
   headLinkText: { ...typography.smallStrong, fontSize: 14, color: colors.brand },
   sub: { ...typography.small, color: colors.textMuted, lineHeight: 18, flexShrink: 1 },
   // A list row: label left, value right, hairlines between.

@@ -25,6 +25,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { webHitArea } from '@/lib/webHitArea';
 
 /**
  * Editing something of yours after it is up: a post's caption, who is in it
@@ -177,7 +178,8 @@ export default function EditPost() {
       header={
         <View style={styles.headerRow}>
           <Text style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => setCloseSignal((n) => n + 1)}>
+          {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => setCloseSignal((n) => n + 1)} style={webHitArea(11)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </Pressable>
         </View>

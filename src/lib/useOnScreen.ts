@@ -11,9 +11,12 @@ const BOTTOM = 90;
  * clear of the header and the tab bar it counts as seen, for good, and the
  * asking stops. For a tip that belongs to something far down a page, so it
  * waits for that thing to be seen instead of showing (and using up the
- * visit's one tip) while it is still off screen.
+ * visit's one tip) while it is still off screen. `room`: what the thing
+ * grows by once seen (a tip in the page's flow, over it): it counts only once
+ * that much more is clear above the tab bar too, so what the tip points at is
+ * never pushed under the bar.
  */
-export function useOnScreen(ref: RefObject<View | null>, active: boolean): boolean {
+export function useOnScreen(ref: RefObject<View | null>, active: boolean, room = 0): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     if (!active || seen) return undefined;
@@ -27,12 +30,12 @@ export function useOnScreen(ref: RefObject<View | null>, active: boolean): boole
         const win = Dimensions.get('window');
         // Across as well as down: a thing on a section off to the side (one a swipe away) is not in view.
         if (x < -1 || x + w > win.width + 1) return;
-        if (foot > TOP && foot < win.height - BOTTOM) setSeen(true);
+        if (foot > TOP && foot + room < win.height - BOTTOM) setSeen(true);
       });
     };
     check();
     const timer = setInterval(check, 400);
     return () => { on = false; clearInterval(timer); };
-  }, [active, seen, ref]);
+  }, [active, seen, ref, room]);
   return seen;
 }

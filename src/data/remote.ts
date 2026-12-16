@@ -1694,6 +1694,19 @@ const fail = (what: string) => (error: unknown) => {
   console.warn(`[remote] ${what} failed`, error);
 };
 
+/* --------------------------------------------------------- not reached */
+
+const NOT_REACHED = 'Could not reach CourtSide. Check your connection and try again.';
+/**
+ * The error to show for a database ask that failed (sweep Dec 15): one that never reached the server (no answer at
+ * all, status 0: offline, or the connection dropped) says so in words that say what to do, never as the browser's or
+ * the phone's own ("TypeError: Failed to fetch", "TypeError: Load failed"). The server's own answers stay as they came.
+ */
+function reachedOr(error: { message: string }, status?: number): Error {
+  const unreached = status === 0 || /^(TypeError|FetchError|AbortError)\b|Failed to fetch|Load failed|Network request failed/i.test(error.message);
+  return new Error(unreached ? NOT_REACHED : error.message);
+}
+
 /* ----------------------------------------------------------- hidden words */
 
 export { BLOCKED_WORDS_NOTE };
@@ -1712,7 +1725,7 @@ export function onWordsRefused(fn: () => void): () => void {
 /** A save refused for its words, so the app takes back what it showed. */
 const refusedFor = (error: unknown) => (isBlockedWords(error) ? ('blocked' as const) : undefined);
 /** The most #tags a post files, and people it tags (posts_tags_count). */
-const TAGS_MAX = 20;
+export const TAGS_MAX = 20;
 /** Whether a row is there (read as you, so only one you may see). Errors count as there: nothing is put back wrongly. */
 async function rowThere(table: 'stories' | 'comments' | 'story_comments', id: ID): Promise<boolean> {
   try {
@@ -2023,11 +2036,16 @@ export const remote = {
 
   /* ------------------------ discussions and coaching ------------------------ */
 
-  /** The words of a thread you wrote; the tally is the server's and is left alone. */
-  async insertPoll(questionId: ID, options: string[]) {
+  /**
+   * The words of a thread you wrote; the tally is the server's and is left alone. 'blocked': refused for its words
+   * (migration 117); 'failed': not saved for any other reason (offline, say). Already there (a try whose answer was lost
+   * on the way back, sent again): saved, since a thread has one poll (its primary key).
+   */
+  async insertPoll(questionId: ID, options: string[]): Promise<'blocked' | 'failed' | undefined> {
     const { error } = await need().from('polls').insert({ question_id: questionId, options });
-    if (error) fail('poll')(error);
-    return refusedFor(error);
+    if (!error || error.code === '23505') return undefined;
+    fail('poll')(error);
+    return refusedFor(error) ?? 'failed';
   },
   /** Your pick. Resolves false when it did not go through, as the other votes do. */
   votePoll(questionId: ID, option: number) {
@@ -2095,11 +2113,14 @@ export const remote = {
     // 'blocked' for its words; 'failed' for anything else (no connection, a rule that said no), so the app takes it back rather than show a question no coach will ever see.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
   },
-  /** "This answered it" / "Reopen": just that, so the question keeps its date (see updateQuestion). */
-  async setCoachQuestionResolved(q: CoachQuestion) {
+  /**
+   * "This answered it" / "Reopen": just that, so the question keeps its date (see updateQuestion). False when it did not
+   * save: an error, or no row to change (the question is gone, deleted from another phone), which is never written back in.
+   */
+  async setCoachQuestionResolved(q: CoachQuestion): Promise<boolean> {
     const { data, error } = await need().from('coach_questions').update({ resolved: q.resolved }).eq('id', q.id).select('id');
-    if (error) { fail('coach question save')(error); return; }
-    if (!(data ?? []).length) await remote.upsertCoachQuestion(q);
+    if (error) { fail('coach question save')(error); return false; }
+    return (data ?? []).length > 0;
   },
   /**
    * Deletes your own public coach question; the coaches' answers go with it
@@ -2843,8 +2864,8 @@ export const remote = {
   async setHealthConnection(me: ID, provider: IntegrationProvider, connected: boolean, extra?: { readsWorkouts?: boolean; readsAllWorkouts?: boolean }) {
     const db = need();
     if (!connected) {
-      const { error } = await db.from('health_connections').delete().match({ user_id: me, provider });
-      if (error) throw new Error(error.message);
+      const { error, status } = await db.from('health_connections').delete().match({ user_id: me, provider });
+      if (error) throw reachedOr(error, status);
       return;
     }
     const cols: Record<string, boolean> = {};
@@ -2854,17 +2875,17 @@ export const remote = {
     // Turning tennis sessions on or off is not a sync, so it leaves "Synced …" as it was
     // (every caller has just made or already has the row).
     const row: Record<string, unknown> = tennis ? { user_id: me, provider } : { user_id: me, provider, last_synced_at: new Date().toISOString() };
-    let { error } = await db.from('health_connections').upsert({ ...row, ...cols });
+    let { error, status } = await db.from('health_connections').upsert({ ...row, ...cols });
     // A database before migration 107 (or 58) has no such column: the rest is still saved.
     if (error && 'reads_all_workouts' in cols && /reads_all_workouts/.test(error.message)) {
       delete cols.reads_all_workouts;
-      ({ error } = await db.from('health_connections').upsert({ ...row, ...cols }));
+      ({ error, status } = await db.from('health_connections').upsert({ ...row, ...cols }));
     }
     if (error && 'reads_workouts' in cols && /reads_workouts/.test(error.message)) {
       delete cols.reads_workouts;
-      ({ error } = await db.from('health_connections').upsert({ ...row, ...cols }));
+      ({ error, status } = await db.from('health_connections').upsert({ ...row, ...cols }));
     }
-    if (error) throw new Error(error.message);
+    if (error) throw reachedOr(error, status);
   },
 
   /**
@@ -2959,7 +2980,8 @@ export const remote = {
   },
   async insertCoachReview(review: CoachReview) {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.message);
+    // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.');
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
@@ -3000,13 +3022,13 @@ export const remote = {
 
   /** Changes this account's handle. Throws with the database's own plain-English reason when it cannot. */
   async changeHandle(handle: string): Promise<string> {
-    const { data, error } = await need().rpc('change_handle', { p_handle: handle });
+    const { data, error, status } = await need().rpc('change_handle', { p_handle: handle });
     if (error) {
       if (/change_handle|function .* does not exist|schema cache/i.test(error.message)) {
         throw new Error('Changing usernames is not open yet. Try again soon.');
       }
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
-      throw new Error(error.message);
+      throw reachedOr(error, status);
     }
     return String(data);
   },
@@ -3742,6 +3764,36 @@ export const remote = {
     // Newest save first, and one an admin removed is no longer saved for anyone.
     const live = new Set(rows.filter((row) => !row.removed_at).map((row) => row.id));
     return { ...(await toPostsHeld(rows)), ids: ids.filter((id) => live.has(id)), partial };
+  },
+
+  /**
+   * Every post you liked, however far back (Your activity → Likes), as fetchSavedPosts does for saves: the app holds
+   * only the newest page of posts and those scrolled to or opened, so the page counted only those (sweep Dec 15).
+   */
+  async fetchLikedPosts(me: ID): Promise<{ posts: Post[]; comments: Comment[]; partial: boolean } | null> {
+    const db = need();
+    const likes = await allRows<{ post_id: string }>((from, to) => db.from('post_likes').select('post_id, created_at').eq('user_id', me).order('created_at', { ascending: false }).range(from, to), 3000);
+    if (likes.error) { fail('liked posts')(likes.error); return null; }
+    const ids = likes.data.map((row) => row.post_id);
+    const rows: FullPostRow[] = [];
+    let partial = false;
+    // Asked for in handfuls, as saved posts are.
+    for (let at = 0; at < ids.length; at += 100) {
+      const { data, error } = await db.from('posts').select(POST_SELECT).in('id', ids.slice(at, at + 100));
+      if (error) { fail('liked posts')(error); partial = true; break; }
+      rows.push(...((data ?? []) as FullPostRow[]));
+    }
+    return { ...(await toPostsHeld(rows)), partial };
+  },
+
+  /**
+   * Every thread you upvoted, however far back (Your activity → Upvotes): the first load brings only the newest 300.
+   * Newest first, without their replies (each thread's own page loads those).
+   */
+  async fetchUpvotedThreads(me: ID): Promise<Question[] | null> {
+    const got = await allRows<QuestionRow>((from, to) => need().from('questions').select('*').contains('voted_by', { [me]: 1 }).order('created_at', { ascending: false }).range(from, to), 3000);
+    if (got.error) { fail('upvoted threads')(got.error); return null; }
+    return got.data.map((row) => toQuestion(row, []));
   },
 
   /** One thread by its id, for a link to one older than the first load brought. */

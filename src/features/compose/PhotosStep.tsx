@@ -101,7 +101,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
         </Pressable>
         <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>New post</Text>
         <View style={[styles.barSide, styles.barRight]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Next" onPress={onNext} style={({ pressed }) => [styles.next, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Next" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={onNext} style={({ pressed }) => [styles.next, pressed && { opacity: PRESS_DIM }]}>
             <Text style={styles.nextText} maxFontSizeMultiplier={TextScale.CARD}>Next</Text>
           </Pressable>
         </View>

@@ -32,6 +32,7 @@ import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useApp } from '@/store/AppContext';
 import { isPublicPath } from '@/features/share/publicPaths';
 import { guestAskFor } from '@/features/guest/guestPaths';
+import { guestCheckWait } from '@/features/guest/leaving';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
@@ -60,6 +61,8 @@ import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTimi
 import { useCreateMenuState } from '@/features/compose/createMenu';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useGrowUnderWay } from '@/features/players/mapGrow';
+import { barBackWith, useBarBackWith } from '@/features/navigation/barBack';
+import { grownFrom } from '@/features/coaching/coachesFirst/askBox';
 import { ZoomLayer } from '@/components/map/ZoomLayer';
 import { v7Bar } from '@/features/players/zoomV7';
 import { SimDriverHost } from '@/components/SimDriverHost';
@@ -156,6 +159,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
+      // Already taken by something over the page (a full-screen photo's own arrows and Escape: ChatPhotoViews).
+      if (e.defaultPrevented) return;
       // The tour has the keyboard while it is up.
       if (isTourOpen()) return;
       const t = e.target as HTMLElement | null;
@@ -319,7 +324,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // (DISCUSSIONS_IN_FEED), Community's with either switched back.
   if (shown === paths.index || (DISCUSSIONS_IN_FEED && shown.startsWith('/question/'))) { selected.current = TAB_ORDER.indexOf(paths.index); placed.current = true; }
   else if (shown === paths.discuss || shown.startsWith('/question/')) { selected.current = TAB_ORDER.indexOf(paths.discuss); placed.current = true; }
-  else if (shown === paths.coaches || shown.startsWith('/coach/') || shown.startsWith('/coach-') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
+  // Not Apply to be a coach or Coach memory: reached from Settings (About, Account center) as well as from Coaching, they
+  // keep the tab they were opened from, as pages no tab owns do (lit Coaching on Profile's settings pages, sweep Dec 15).
+  else if (shown === paths.coaches || shown.startsWith('/coach/') || (shown.startsWith('/coach-') && shown !== '/coach-apply' && shown !== '/coach-memory') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
   else if (shown === paths.profile || ownTennisProfile || ['/settings', '/edit-profile', '/change-handle', '/your-sessions', '/your-days', '/goals', '/tournaments', '/workouts', '/weekly-recap'].includes(shown)) { selected.current = TAB_ORDER.indexOf(paths.profile); placed.current = true; }
   else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
   // Pages with their own bottom controls (a composer, an editor, a thread's
@@ -338,7 +345,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!phoneOnlyHide) barOver.current = pathname;
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
-  const { reset, kind: routeKind, id: routeId, stage: routeStage } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string }>();
+  const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
   const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
@@ -386,7 +393,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The check-in zoom's grow (mapGrow): the Community page pushes in toward the full map from the frame you are found, a
   // moment before the full map is the page (on the phone it opens over the push-in part way): the bar goes as it starts.
   const growing = useGrowUnderWay();
-  const showNav = barWanted && (!(isPhone && (phoneOnlyHide || growing)) || barOnStage || createBoxUp);
+  // In a browser, a page leaving with its own move brings the bar back as it starts (barBack: Ask a coach).
+  const barBack = useBarBackWith();
+  const leavingWithBar = Platform.OS === 'web' && barBack === pathname;
+  useEffect(() => { if (barBack && barBack !== pathname) barBackWith(null); }, [barBack, pathname]);
+  const showNav = barWanted && (!(isPhone && ((phoneOnlyHide && !leavingWithBar) || growing)) || barOnStage || createBoxUp);
+  // In a browser, Ask a coach opened from anywhere but the Coaching tab's box rises from the bottom over the bar's place,
+  // like a sheet: the bar goes at once as it starts, never sliding away over it (Dec 15 sweep).
+  const risesOverBar = SHEETS.has(pathname) || (Platform.OS === 'web' && pathname === '/ask-coach' && !grownFrom(routeFrom));
   useEffect(() => { if (Platform.OS === 'web' && navLayer.current) navLayer.current.inert = barOnStage || !showNav; }, [barOnStage, showNav]);
   // And when a page does take the phone's bar away, it no longer pops: it
   // slips down a little and fades (about a fifth of a second), and comes back
@@ -431,9 +445,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     awayTo.current = 1;
     if (!barWanted) { barGone(); barAway.value = 1; return; }
     // A sheet rising from the bottom covers the bar's place itself: the bar goes at once, never fading over it.
-    if (SHEETS.has(pathname)) { barGone(); barAway.value = 1; return; }
+    if (risesOverBar) { barGone(); barAway.value = 1; return; }
     barAway.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(barGone)(); });
-  }, [showNav, barWanted, barAway, pathname, barGone]);
+  }, [showNav, barWanted, barAway, pathname, barGone, risesOverBar]);
   // Showing, but the slide back never reported that it finished: in place anyway.
   useEffect(() => {
     if (!showNav || barSteady) return undefined;
@@ -471,16 +485,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const landedAt = useRef<string | null>(null);
   if (landedAt.current === null && ready && authResolved) landedAt.current = pathname;
   useEffect(() => {
-    if (!isGuest) return;
-    const what = guestAskFor(pathname, pathname === landedAt.current);
-    if (!what) return;
-    const r = router as unknown as { canGoBack?: () => boolean };
-    // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
-    // thread or comment: an email to support naming only that post (found in review, Oct 17).
-    const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
-    if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
-    else router.replace(HOME);
-    openJoinSheet(what, report ? { report } : undefined);
+    if (!isGuest) return undefined;
+    const check = () => {
+      const what = guestAskFor(pathname, pathname === landedAt.current);
+      if (!what) return;
+      const r = router as unknown as { canGoBack?: () => boolean };
+      // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
+      // thread or comment: an email to support naming only that post (found in review, Oct 17).
+      const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
+      if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
+      else router.replace(HOME);
+      openJoinSheet(what, report ? { report } : undefined);
+    };
+    // A log out on purpose (Log out, Log out everywhere, Add an account, Delete account) sends you on itself: the page it
+    // was tapped on is left alone until that lands (features/guest/leaving), never asked "Join CourtSide to see this".
+    const wait = guestCheckWait(pathname);
+    if (wait > 0) {
+      const t = setTimeout(check, wait);
+      return () => clearTimeout(t);
+    }
+    check();
+    return undefined;
   }, [isGuest, pathname]);
   // A link that carried someone's handle or code (courtsidebase.com/?ref=… forwards here, Oct 17)
   // still credits them when this guest signs up, wherever it landed.

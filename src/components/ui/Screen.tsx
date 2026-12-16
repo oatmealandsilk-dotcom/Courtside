@@ -23,11 +23,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Wash } from '@/components/Wash';
 import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
-import { useBarInset } from '@/features/navigation/barInset';
+import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
+import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, isFloatVersion, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
 import { FloatFrost } from '@/features/topBar/FloatTop';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
@@ -46,9 +46,47 @@ const WEB_PLAIN_PULL = REFRESH_NEW && Platform.OS === 'web';
 /** How long after a page is built its pull disc is (see discIn): past a page's slide in. */
 const DISC_AFTER_MS = 600;
 /** The floating top (topFade '7'): the title fades between these points of scroll as it goes in under the clock. */
-const FLOAT_TITLE_FADE = [8, 50] as const;
+const FLOAT_TITLE_FADE_BANDS = [8, 50] as const;
+/**
+ * '7b' (the even frost): gone sooner, by 30 points, so the title has faded out before the frost's colour over it is even
+ * half strong, and long before it could reach the blur behind the clock (no grey smear of a half-faded, blurred title).
+ */
+const FLOAT_TITLE_FADE_EVEN = [4, 30] as const;
+const FLOAT_TITLE_FADE = TOP_FADE_NOW === '7b' ? FLOAT_TITLE_FADE_EVEN : FLOAT_TITLE_FADE_BANDS;
 // Roughly how far a page coasts after letting go, per point-per-millisecond of speed, at the normal slowing.
 const COAST = 499;
+/** The back chevron's reach past its 22pt face and padding, about 50 square for a finger (it was 30 by 26). */
+const BACK_SLOP = { top: 10, bottom: 10, left: 12, right: 12 };
+/** The same reach on the website, which ignores hitSlop: padding taken back by equal margins, so the chevron draws where it did. */
+const BACK_WEB: ViewStyle | null = Platform.OS === 'web'
+  ? {
+    paddingTop: spacing.xs + BACK_SLOP.top, marginTop: -BACK_SLOP.top,
+    paddingBottom: spacing.xs + BACK_SLOP.bottom, marginBottom: -BACK_SLOP.bottom,
+    paddingLeft: BACK_SLOP.left, marginLeft: -BACK_SLOP.left,
+    paddingRight: spacing.xs + BACK_SLOP.right, marginRight: -BACK_SLOP.right,
+  }
+  : null;
+
+/**
+ * The header's back arrow goes back once per double tap: a second press this soon after any page's arrow was pressed
+ * (this page's while it leaves, or the one it uncovers, under the same finger) is the same tap again (Dec 15 sweep: a
+ * double tap went back two pages in a browser). Only the arrow: code that goes back on purpose is never held. Past a
+ * phone's own double-tap window (300 ms), short of two backs made one after the other on purpose: the auto-tester's come
+ * about 410 ms apart at their quickest.
+ */
+const BACK_TWICE_MS = 350;
+
+/** A browser's tab title: one line, never broken mid-word (see titleSqueeze). */
+const TITLE_ONE_LINE = { whiteSpace: 'nowrap' } as object;
+/** The smallest a browser draws a tab's title to fit: about the size of the bar's own names. */
+const TITLE_SQUEEZE_MIN = 0.35;
+let backPressedAt = 0;
+const backOnce = (onBack: () => void) => () => {
+  const now = Date.now();
+  if (now - backPressedAt < BACK_TWICE_MS) return;
+  backPressedAt = now;
+  onBack();
+};
 
 /**
  * Browsers decide per touch whether a gesture is theirs to scroll with, by
@@ -264,6 +302,8 @@ const ScreenBody = React.memo(function ScreenBody({
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The floating tab bar covers this much of the bottom; a page's last line stays above it.
   const barInset = useBarInset();
+  // On a computer the live session's bar floats at the page's foot (LiveBar): its room, kept as the tab bar's is on a phone.
+  const liveRoom = useLiveBarSpace();
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   // While a sideways page swipe is under way, this scroller stands down.
@@ -293,7 +333,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // The floating top (topFade '7', Dec 15): a faded top whose title is part of the page and scrolls away with it, the
   // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
   // The page's room under the top (fadeH) and its start are exactly the faded top's.
-  const float = fade && TOP_FADE_NOW === '7';
+  const float = fade && isFloatVersion(TOP_FADE_NOW);
   const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
@@ -324,10 +364,42 @@ const ScreenBody = React.memo(function ScreenBody({
   const [viewH, setViewH] = useState(0);
   // A long title (titleLines), as last measured at the usual size: which title, how wide its line, and whether it wrapped there.
   const [titleFit, setTitleFit] = useState<{ title: string; w: number; wraps: boolean } | null>(null);
+  // In a browser, a tab's title (one line: no way back, no lines asked for) keeps to that line and is drawn smaller to
+  // fit the room beside its buttons, as the iPhone's shrinks to fit at a large text size (Dec 15 sweep: zoomed to 150%,
+  // a browser broke "Coachi/ng" and "Comm/unity" mid-word). Drawn smaller, not set smaller, so the header keeps its
+  // height and nothing around it moves. At the usual size it fits, and is drawn exactly as before.
+  const webOneLine = Platform.OS === 'web' && !!title && !titleLines && !onBack;
+  const titleEl = useRef<Text>(null);
+  const [titleSqueeze, setTitleSqueeze] = useState(1);
+  useLayoutEffect(() => {
+    const el = webOneLine ? (titleEl.current as unknown as HTMLElement | null) : null;
+    if (!el || typeof ResizeObserver === 'undefined') { setTitleSqueeze(1); return undefined; }
+    let live = true;
+    const fit = () => {
+      if (!live) return;
+      // The words' own width on their one line, against the width the row leaves them (a scale changes neither).
+      const room = el.clientWidth, words = el.scrollWidth;
+      setTitleSqueeze(room > 0 && words > room + 1 ? Math.max(TITLE_SQUEEZE_MIN, room / words) : 1);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    // The title's own font can arrive after the first measure, and change the words' width.
+    void document.fonts?.ready.then(fit);
+    return () => { live = false; watch.disconnect(); };
+  }, [webOneLine, title]);
   const titleSmall = !!titleLines && !!titleFit && titleFit.wraps && titleFit.title === title;
   // What is drawn now, for the layout callback (a browser can hand it a callback from an earlier draw).
   const titleNow = useRef({ title, small: titleSmall, fit: titleFit });
   titleNow.current = { title, small: titleSmall, fit: titleFit };
+  // A tab's one-line title on the website, as last measured at its usual size: a row too narrow for the word there
+  // ("Community" beside Sign up and Log in on a 320-342 px phone broke as "Commun / ity") takes the compact size, as
+  // under 260 px, and stays at it for this title at this width. A phone shrinks the line itself (oneLine).
+  const [webTight, setWebTight] = useState<{ title: string; w: number } | null>(null);
+  const titleTight = Platform.OS === 'web' && !titleLines && !onBack && !!webTight && webTight.title === title;
+  // What is drawn now, for its layout callback (as titleNow): the title, whether it is stepped down, its usual size.
+  const tightNow = useRef({ title, tight: titleTight ? webTight : null, size: 30, narrow: false });
+  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 };
   // Whether the keyboard is up. An iPhone says so as the keys start to move;
   // Android only once they have, since its "will" events never fire. Two
   // kinds of page listen. One with a pull strip on an iPhone: with the keys
@@ -381,7 +453,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // A tablet or an unfolded foldable on Android takes the wide layout, still
   // edge to edge, so it keeps clear of the navigation bar; a computer has none.
   const wideNative = !isPhone && Platform.OS !== 'web';
-  const barRoom = !isPhone ? (wideNative ? insets.bottom : 0) : bar ? barInset : insets.bottom;
+  const barRoom = !isPhone ? Math.max(wideNative ? insets.bottom : 0, liveRoom) : bar ? barInset : insets.bottom;
   let room = barRoom;
   if (!scroll && isPhone && IOS && keysCover) room = Math.max(keysCover.truly, barRoom) - keysCover.avoided;
   if (!scroll && scrollsInside) room = 0;
@@ -705,10 +777,12 @@ const ScreenBody = React.memo(function ScreenBody({
     : onBack ? { maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE);
   const titleText = (
     <Text
+      ref={titleEl}
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
-      style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null,
-        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null]}
+      style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
+        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null,
+        webOneLine ? TITLE_ONE_LINE : null, titleSqueeze < 1 ? { transform: [{ scale: titleSqueeze }], transformOrigin: 'left center' } : null]}
       // A tab's short fixed title (no way back): one line that shrinks a little rather than breaking a
       // word ("Communit / y") at a large phone text size. A pushed page's title (a way back, often from
       // data) wraps at word boundaries as before, capped; a page that asks for lines (titleLines) keeps them.
@@ -723,6 +797,15 @@ const ScreenBody = React.memo(function ScreenBody({
         const wraps = e.nativeEvent.layout.height > size * 1.8;
         const t = now.title;
         setTitleFit((prev) => (prev && prev.title === t && prev.w === w && prev.wraps === wraps ? prev : { title: t, w, wraps }));
+      } : Platform.OS === 'web' && !onBack ? (e) => {
+        const now = tightNow.current;
+        if (!now.title) return;
+        const w = Math.round(e.nativeEvent.layout.width);
+        // Stepped down: only a new width (a turned phone, a wider window) measures it again.
+        if (now.tight) { if (w !== now.tight.w) setWebTight(null); return; }
+        // (Under 260 it is stepped down already, above.)
+        if (now.narrow) return;
+        if (e.nativeEvent.layout.height > now.size * 1.8) { const t = now.title; setWebTight({ title: t, w }); }
       } : undefined}
     >{title}</Text>
   );
@@ -733,10 +816,11 @@ const ScreenBody = React.memo(function ScreenBody({
         <View style={[styles.header, !isPhone && styles.headerWide, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
           {onBack ? (
             <Pressable
-              onPress={onBack}
+              onPress={backOnce(onBack)}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}
+              style={({ pressed }) => [styles.back, BACK_WEB, pressed && { opacity: PRESS_DIM }]}
+              hitSlop={BACK_SLOP}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
@@ -761,7 +845,7 @@ const ScreenBody = React.memo(function ScreenBody({
                       key={layer.key}
                       op={layer.op}
                       testID="theme-fade-title"
-                      style={compactTitle || !isPhone ? sheet.titleCompact : sheet.title}
+                      style={compactTitle || !isPhone || titleTight ? sheet.titleCompact : sheet.title}
                       extra={titleSmall ? sheet.titleCapped : undefined}
                       text={title}
                       numberOfLines={titleProps.numberOfLines}
@@ -782,7 +866,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // ---- The slim top (topBarLook 'slim'), over the page. ----
   // A page's name shrinks into its pill; a page with a row of its own (Discover) lets the title go with the page.
   const named = !topBelow;
-  const titleSize = (compactTitle ? styles.titleCompact : styles.title).fontSize ?? 30;
+  const titleSize = (compactTitle || titleTight ? styles.titleCompact : styles.title).fontSize ?? 30;
   const titleScale = SLIM_NAME_SIZE / titleSize;
   const titleW = titleBox?.w ?? 0;
   const pillW = Math.round(titleW * titleScale + 2 * SLIM_NAME_PAD);
@@ -1078,7 +1162,8 @@ const styleDefinitions = StyleSheet.create({
   titleCompact: { ...typography.title, color: colors.text },
   // A long name that would wrap at the usual size: a step down, the same tight tracking, held to its lines.
   titleCapped: { fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
-  back: { paddingRight: spacing.xs, paddingVertical: spacing.xs },
+  // Its own room set side by side, so the website's bigger tap area keeps it (BACK_WEB).
+  back: { paddingRight: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.xs },
   subtitle: { ...typography.small, color: colors.textMuted },
   padded: { paddingHorizontal: spacing.lg },
   withRail: { flexDirection: 'row', gap: spacing.xxl, alignItems: 'flex-start' },

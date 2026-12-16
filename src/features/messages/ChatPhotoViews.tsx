@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Svg, { Circle } from 'react-native-svg';
-import Reanimated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/components/ZoomableMedia';
@@ -269,6 +269,10 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   onIndexRef.current = onIndex;
   useEffect(() => { onIndexRef.current?.(index); }, [index]);
   const zooms = useRef<(ZoomableMediaHandle | null)[]>([]);
+  // The bars over the photo (close, who, caption): they leave with it as it closes, fading with the backdrop
+  // (ZoomableMedia), rather than staying on top while it flies home. Opening is unchanged (their own fade in).
+  const chrome = useSharedValue(1);
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: chrome.value }));
   const row = useRef<ScrollView>(null);
   // A move asked for by the strip or the arrow keys: the pages it passes on the way are not "the one showing".
   const heading = useRef<number | null>(null);
@@ -303,13 +307,18 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   useEffect(() => () => { if (headingTimer.current) clearTimeout(headingTimer.current); }, []);
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
+    // Heard first (capture) and kept to itself: the app's own arrows step between its tabs (AppShell), and with the
+    // viewer up they moved the page under it to the next tab as well (sweep Dec 15).
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      e.stopPropagation();
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') goTo(at.current + 1);
-      else if (e.key === 'ArrowLeft') goTo(at.current - 1);
+      else goTo(at.current - 1);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [onClose, photos.length, W]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!photo) return null;
   const homeOf = (i: number): HomeRect | undefined => homeRects[i];
@@ -343,12 +352,13 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
           {photos.map((p, i) => (
             // By place: the same page stays put, so the opening growth plays once, for the tapped photo only.
             <View key={i} style={{ width: W, height: H }}>
-              <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={onClose}>
+              <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={onClose} chrome={chrome}>
                 <ChatPhotoImage photo={p} fit="contain" />
               </ZoomableMedia>
             </View>
           ))}
         </Pager>
+        <Reanimated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, chromeStyle]}>
         <Reanimated.View entering={FadeIn.delay(120).duration(180)} pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + 8 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={close} style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}>
             <Ionicons name="close" size={22} color="white" />
@@ -377,6 +387,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
             ) : null}
           </Reanimated.View>
         ) : null}
+        </Reanimated.View>
       </GestureHandlerRootView>
     </SwipeArea></Modal>
   );

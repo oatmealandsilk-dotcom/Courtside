@@ -1,4 +1,5 @@
 import type { HitAudience, HitRequest, ID } from '@/data/types';
+import { daysAhead } from './format';
 
 /*
  * "Who sees it first" (migration 76), the app's side. The database decides
@@ -56,8 +57,8 @@ export function hitReaches(hit: HitRequest, me: ID | null, now = Date.now()): bo
 function opensWhen(at: string, now = new Date()): string {
   const d = new Date(at);
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const days = Math.floor((d.getTime() - start.getTime()) / 86_400_000);
+  // Calendar days, so a day the clocks change on never says "tomorrow" for tonight.
+  const days = daysAhead(d, now);
   if (days <= 0) return `at ${time}`;
   if (days === 1) return `tomorrow at ${time}`;
   return `${d.toLocaleDateString([], { weekday: 'short' })} at ${time}`;

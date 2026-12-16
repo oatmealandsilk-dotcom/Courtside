@@ -1,10 +1,11 @@
 import React, { useRef } from 'react';
-import { Animated, Platform, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Platform, Pressable, type Insets, type StyleProp, type ViewStyle } from 'react-native';
 
 import { pressV2On } from '@/features/navigation/pressV2';
 import { useSwipePressLook } from '@/features/navigation/swipePress';
 import { TAP_TIMING, tapMark } from '@/features/navigation/tapTiming';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { withWebReach } from '@/components/WebHitSlop';
 
 interface Props {
   children: React.ReactNode;
@@ -28,7 +29,12 @@ interface Props {
    */
   dim?: boolean;
   style?: StyleProp<ViewStyle>;
-  hitSlop?: number;
+  hitSlop?: number | Insets;
+  /**
+   * The touch area's own box, round what is drawn (`style`): for the website, which ignores hitSlop, padding with an
+   * equal negative margin (lib/webHitArea), so the area grows and nothing moves.
+   */
+  areaStyle?: StyleProp<ViewStyle>;
   accessibilityRole?: 'button' | 'link';
   accessibilityLabel?: string;
   accessibilityState?: { selected?: boolean; disabled?: boolean };
@@ -58,6 +64,7 @@ export function Tappable({
   dim = false,
   style,
   hitSlop,
+  areaStyle,
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
@@ -101,6 +108,7 @@ export function Tappable({
       onPressMove={press.pressMove}
       disabled={disabled}
       hitSlop={hitSlop}
+      style={areaStyle}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, disabled }}
@@ -110,7 +118,9 @@ export function Tappable({
       onHoverIn={() => Platform.OS === 'web' && !disabled && spring(hoverTo)}
       onHoverOut={() => Platform.OS === 'web' && !disabled && spring(1)}
     >
-      <Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>
+      {/* The website's reach for hitSlop (WebHitSlop), unless the caller sized the touch area itself (areaStyle): both
+          together reached twice as far (the chat's camera). */}
+      {withWebReach(<Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>, areaStyle ? null : hitSlop)}
     </Pressable>
   );
 }

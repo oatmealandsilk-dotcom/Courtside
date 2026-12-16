@@ -1,9 +1,9 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import Reanimated, { Easing, FadeInDown, FadeOutDown, interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import Reanimated, { FadeInDown, FadeOutDown, interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LiveDot } from '@/components/LiveDot';
@@ -18,10 +18,15 @@ import { NEW_BAR } from '@/features/navigation/tabBarLook';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark } from '@/theme';
+import { EASE_OUT } from '@/theme/motion';
 
-/** The bar's own height, and the gap between it and the tab bar under it. */
+/** The bar's own height, the gap between it and the tab bar under it, and on a computer how far it floats off the page's foot. */
 const BAR_H = 56;
 const GAP = 8;
+const DESK_BOTTOM = 20;
+/** How it comes and goes. Made once, not on each tick of its clock. */
+const BAR_IN = FadeInDown.duration(280).easing(EASE_OUT);
+const BAR_OUT = FadeOutDown.duration(200);
 
 /**
  * The live session's mini bar (Oct 6), Strava's and Apple Music's: while a
@@ -39,10 +44,20 @@ export function LiveBar({ phone }: { phone: boolean }) {
   const state = s ? liveState(s) : 'finished';
   const now = useLiveNow(!!s && state === 'running');
   useEffect(() => {
-    if (!phone || !s) return undefined;
-    setLiveBarSpace(BAR_H + GAP);
+    if (!s) return undefined;
+    // Its room: over the tab bar on a phone; on a computer at the page's foot, which Screen keeps clear for it.
+    setLiveBarSpace(phone ? BAR_H + GAP : BAR_H + DESK_BOTTOM);
     return () => setLiveBarSpace(0);
   }, [phone, !!s]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tap on the bar opens its own page, which the bar is not on: it goes at once, without fading down under the page
+  // rising (drawn once without its way out first, then the page opens). Its way out is back if it is still here.
+  const [opening, setOpening] = useState(false);
+  useLayoutEffect(() => {
+    if (!opening) return undefined;
+    router.push('/live-session');
+    const back = setTimeout(() => setOpening(false), 800);
+    return () => clearTimeout(back);
+  }, [opening]);
   // Over today's bar's place, or over Apple's own bar where that stands higher (an iPhone SE: phoneBar's barClearTop).
   const bar = usePhoneBar();
   const apple = bar === 'apple';
@@ -57,19 +72,21 @@ export function LiveBar({ phone }: { phone: boolean }) {
   // Finish (Log it, once finished) opens the "Log it" composer; under five minutes it asks first (finishLive).
   const finish = () => finishLive(s, actions);
 
+  // Its coming and going on the outer view, the tuck on the inner one: one view moved by both drew the two moves over each other.
   return (
     <Reanimated.View
       pointerEvents="box-none"
-      entering={FadeInDown.duration(280).easing(Easing.out(Easing.cubic))}
-      exiting={FadeOutDown.duration(200)}
-      style={[phone ? [styles.phone, { bottom: barClearTop(bar, insets.bottom) + GAP }] : styles.desk, tuck]}
+      entering={BAR_IN}
+      exiting={opening ? undefined : BAR_OUT}
+      style={phone ? [styles.phone, { bottom: barClearTop(bar, insets.bottom) + GAP }] : styles.desk}
     >
+      <Reanimated.View pointerEvents="box-none" style={[phone ? null : styles.deskRow, tuck]}>
       <View style={[styles.bar, pageIsDark() ? styles.liftDark : styles.lift]}>
         <BrandWash radius={BAR_H / 2} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${state === 'finished' ? 'Session finished' : state === 'paused' ? 'Session paused' : 'Live session'}, ${spokenClock(ms)}, ${line}. Open it`}
-          onPress={() => router.push('/live-session')}
+          onPress={() => setOpening(true)}
           style={({ pressed }) => [styles.body, pressed && styles.pressed]}
         >
           <View style={styles.dot}>
@@ -95,19 +112,23 @@ export function LiveBar({ phone }: { phone: boolean }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={state === 'finished' ? 'Log this session' : 'Finish session'}
+          // The bar's whole height, and its edge on the right: a 38-point button.
+          hitSlop={{ top: 9, bottom: 9, left: 4, right: 8 }}
           onPress={finish}
           style={({ pressed }) => [styles.finish, pressed && styles.pressed]}
         >
           <Text style={styles.finishText}>{state === 'finished' ? 'Log it' : 'Finish'}</Text>
         </Pressable>
       </View>
+      </Reanimated.View>
     </Reanimated.View>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
   phone: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 14, zIndex: 29 },
-  desk: { position: 'absolute', left: 0, right: 0, bottom: 20, alignItems: 'center', paddingHorizontal: 16, zIndex: 29 },
+  desk: { position: 'absolute', left: 0, right: 0, bottom: DESK_BOTTOM, alignItems: 'center', paddingHorizontal: 16, zIndex: 29 },
+  deskRow: { width: '100%', alignItems: 'center' },
   bar: { width: '100%', maxWidth: 440, height: BAR_H, borderRadius: BAR_H / 2, backgroundColor: colors.brand, flexDirection: 'row', alignItems: 'center', paddingRight: 8, overflow: 'hidden' },
   // The tab bar's own soft shadow, so the two read as one dock.
   lift: { boxShadow: '0px 8px 22px rgba(0, 0, 0, 0.16)' },

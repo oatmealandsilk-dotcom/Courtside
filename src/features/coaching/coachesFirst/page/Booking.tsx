@@ -15,6 +15,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Head } from '../Parts';
+import { withWebReach } from '@/components/WebHitSlop';
 
 /**
  * Paid lessons, shown only where they already show today: to admins until they are released (usePaidBooking), and to a
@@ -112,7 +113,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
                 </Pressable>
                 {video ? (
                   <Pressable accessibilityRole="button" accessibilityLabel="Remove video" hitSlop={11} onPress={() => setVideo(null)} style={({ pressed }) => pressed && styles.pressed}>
-                    <Ionicons name="close" size={22} color={colors.textMuted} />
+                    {withWebReach(<Ionicons name="close" size={22} color={colors.textMuted} />, 11)}
                   </Pressable>
                 ) : null}
               </View>

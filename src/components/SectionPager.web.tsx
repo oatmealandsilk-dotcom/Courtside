@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
 import { SwipeSurface } from '@/components/SwipeSurface';
+import { LandingPane } from '@/components/ui/landingPane';
 import { PAGE_GUTTER } from '@/features/navigation/gestureClaim';
 import { listenForSlides } from '@/features/navigation/pageSlide';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -103,6 +104,17 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
   };
   // Before paint, so a flip never shows the old pane for a frame.
   useLayoutEffect(() => { seek.current(); }, [slideOnTap, index, reduced]);
+  // A pane that lands from a slide was on show already as its preview: for the redraw it lands in, its EmptyState
+  // comes as it was, with no second fade in (LandingPane). A pane drawn with no slide before it still fades in.
+  const slid = useRef(false);
+  const landing = useRef(false);
+  const lastDrawn = useRef(drawn);
+  if (lastDrawn.current !== drawn) {
+    lastDrawn.current = drawn;
+    landing.current = slid.current;
+    slid.current = false;
+  }
+  useLayoutEffect(() => { landing.current = false; });
   // Each pane a page of its own, clipped to itself, with the margin inside.
   const page = (pane: React.ReactNode) => <View style={{ flex: fill ? 1 : undefined, paddingHorizontal: bleed, overflow: 'hidden' }}>{pane}</View>;
   // keepMounted: every pane is built from the start (hidden while another is
@@ -124,7 +136,9 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
   const [beside, setBeside] = useState<number | null>(null);
   const besideFor = (direction: 1 | -1 | null) => {
     if (!keepMounted || direction === null) return;
-    const next = drawnRef.current + direction;
+    // A tapped tab's slide brings in the pane tapped, which may be two along (Likes to Saved): the one next door
+    // slid in instead, and the page then jumped to the tapped one (Your activity, sweep Dec 15). As renderPreview does.
+    const next = tapTarget.current ?? drawnRef.current + direction;
     if (next >= 0 && next <= last && built.current.has(next)) setBeside(next);
   };
   // In the page's row, every built pane under its own key, so it is never
@@ -201,6 +215,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
       onCommit={besideFor}
       onRest={() => {
         moving.current = false;
+        slid.current = false;
         if (keepMounted) setBeside(null);
         // A slide the surface gave up part way (the layout lost its swipe) never landed.
         if (tapTarget.current !== null) { tapTarget.current = null; setTapSliding(false); }
@@ -210,6 +225,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
         nextFrame.current = requestAnimationFrame(() => seek.current());
       }}
       onSwipe={(direction) => {
+        slid.current = true;
         setLandings((n) => n + 1);
         const tapped = tapTarget.current;
         if (tapped !== null) {
@@ -236,7 +252,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
         return keepMounted && built.current.has(next) ? <View /> : page(panes[next]);
       }}
     >
-      {keepMounted && fill ? filledPanes() : keepMounted ? keptPanes() : page(panes[drawn])}
+      {keepMounted && fill ? filledPanes() : keepMounted ? keptPanes() : <LandingPane.Provider value={landing}>{page(panes[drawn])}</LandingPane.Provider>}
     </SwipeSurface>
     </View>
   );

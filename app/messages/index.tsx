@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import * as haptics from '@/lib/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -28,6 +28,7 @@ import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import type { Conversation, Message, Post, User } from '@/data/types';
 import { colors, spacing, typography, font } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { webHitArea } from '@/lib/webHitArea';
 import { learned } from '@/features/tips/tips';
 import { useArrived } from '@/lib/useArrived';
 import { TextScale } from '@/theme/textScale';
@@ -48,6 +49,8 @@ const ROW_IN = FadeIn.duration(200);
 const ROW_IN_SWITCH = FadeIn.duration(180).delay(140);
 // Quick, so a leaving chat is gone before the one gliding up reaches its spot.
 const ROW_OUT = FadeOut.duration(110);
+/** The new-message button's touch area on the website, the size its hitSlop gives it on a phone. */
+const NEW_MESSAGE_AREA = webHitArea(11);
 
 interface Thread {
   conversation: Conversation;
@@ -315,8 +318,9 @@ function InboxBody() {
           onPress={() => router.push('/messages/new')}
           accessibilityRole="button"
           accessibilityLabel="Start a new message"
-          hitSlop={8}
-          style={({ pressed }) => pressed && { opacity: PRESS_DIM }}
+          // A 44-point touch area round the 23-point icon, with nothing moving (the website's from padding).
+          hitSlop={11}
+          style={({ pressed }) => [NEW_MESSAGE_AREA, pressed && { opacity: PRESS_DIM }]}
         >
           <Ionicons name="create-outline" size={23} color={colors.text} />
         </Pressable>
@@ -367,7 +371,7 @@ function InboxBody() {
                     accessibilityRole="button"
                     accessibilityLabel={muted ? `Unmute ${name}` : `Mute ${name}`}
                     onPress={() => { setOpenRow(null); toggleMute(); }}
-                    style={[styles.action, styles.actionQuiet]}
+                    style={({ pressed }) => [styles.action, styles.actionQuiet, pressed && { opacity: PRESS_DIM }]}
                   >
                     <Ionicons name={muted ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={colors.text} />
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{muted ? 'Unmute' : 'Mute'}</Text>
@@ -377,7 +381,7 @@ function InboxBody() {
                   accessibilityRole="button"
                   accessibilityLabel={`Delete chat with ${name}`}
                   onPress={() => { setOpenRow(null); askDelete(conversation); }}
-                  style={[styles.action, styles.actionDanger]}
+                  style={({ pressed }) => [styles.action, styles.actionDanger, pressed && { opacity: PRESS_DIM }]}
                 >
                   {/* Dark on the two dark courts, where white on their lighter red fell short. */}
                   <Ionicons name="trash-outline" size={21} color={colors.onDanger} />
@@ -551,12 +555,14 @@ const styleDefinitions = StyleSheet.create({
   rowBottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   // The name and its streak's flame, the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 },
-  name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
+  // Each line held to today's plain height (a 16-point line is 19 on an iPhone, 18 on the website; a 14-point one 17),
+  // so a name or preview with an emoji (a taller font) never makes its row taller (Dec 15 sweep).
+  name: { ...typography.body, ...font('500'), fontSize: 16, lineHeight: Platform.select({ web: 18, default: 19 }), color: colors.text, flexShrink: 1 },
   unreadName: { ...font('700') },
   when: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   time: { ...typography.small, color: colors.textFaint, flexShrink: 0 },
   unreadTime: { color: colors.brand, ...font('600') },
-  preview: { ...typography.small, fontSize: 14, color: colors.textMuted, flex: 1 },
+  preview: { ...typography.small, fontSize: 14, lineHeight: 17, color: colors.textMuted, flex: 1 },
   typingPreview: { color: colors.brand, fontStyle: 'italic' },
   notSent: { color: colors.danger },
   unreadPreview: { color: colors.text, ...font('500') },
@@ -568,9 +574,9 @@ const styleDefinitions = StyleSheet.create({
   quietName: { ...font('400') },
   quietLine: { flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   // As long as its words, giving way to the time (not stretched to the row, or the time would sit at the far end).
-  quietPreview: { ...typography.small, fontSize: 14, color: colors.textMuted, flexShrink: 1, minWidth: 0 },
+  quietPreview: { ...typography.small, fontSize: 14, lineHeight: 17, color: colors.textMuted, flexShrink: 1, minWidth: 0 },
   quietUnreadPreview: { color: colors.text, ...font('600') },
-  quietTime: { ...typography.small, fontSize: 14, color: colors.textMuted, flexShrink: 0 },
+  quietTime: { ...typography.small, fontSize: 14, lineHeight: 17, color: colors.textMuted, flexShrink: 0 },
   quietSide: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   // Under a row slid to the left: Mute, then Delete.
   action: { width: 78, alignItems: 'center', justifyContent: 'center', gap: 3 },

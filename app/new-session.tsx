@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { DragSheet } from '@/components/DragSheet';
@@ -50,10 +50,14 @@ export default function NewSession() {
   const [closeSignal, setCloseSignal] = useState(0);
   // How tall the contents are, so the sheet opens just that tall (as Start a session does), never with an empty half.
   const [contentH, setContentH] = useState(0);
-  // On a small phone the sheet scrolls: a soft fade at its foot says there is more, until the end is reached.
+  // On a small phone the sheet scrolls: a soft fade at its foot says there is more, until the end is reached. The
+  // list's height is taken once the sheet has risen (and after that only when it really changes): read while the
+  // sheet rose and fitted itself, it redrew the sheet on the way up and flashed the fade on and off.
   const [viewH, setViewH] = useState(0);
+  const listH = useRef(0);
+  const [risen, setRisen] = useState(false);
   const [scrolled, setScrolled] = useState(0);
-  const more = viewH > 0 && contentH > viewH + scrolled + 4;
+  const more = risen && viewH > 0 && contentH > viewH + scrolled + 4;
   // A tennis session from today waiting while today has no tick yet is the strip's missing tick, so the list says so.
   const today = localDay(new Date());
   const tickWaiting = !week.some((d) => d.today && d.minutes > 0) && waiting.some((x) => isTennisActivity(x) && activityDay(x) === today);
@@ -68,7 +72,7 @@ export default function NewSession() {
   // height (sheetHandOver). One sheet whose contents change, no dip in between.
   const [handOver, setHandOver] = useState(0);
   const go = (to: () => void) => { next.current = to; setHandOver((n) => n + 1); };
-  const dismissed = () => (next.current ? next.current() : router.back());
+  const dismissed = () => (next.current ? next.current() : goBack());
 
   return (
     <DragSheet
@@ -77,6 +81,7 @@ export default function NewSession() {
       contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       handOverSignal={handOver}
+      onSettled={() => { setRisen(true); setViewH(listH.current); }}
       onDismissed={dismissed}
       header={<SheetTitle title="Session" onClose={() => setCloseSignal((n) => n + 1)} />}
     >
@@ -86,7 +91,7 @@ export default function NewSession() {
         contentContainerStyle={[formBody, styles.body]}
         showsVerticalScrollIndicator={false}
         onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}
-        onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))}
+        onLayout={(e) => { const h = Math.floor(e.nativeEvent.layout.height); listH.current = h; if (risen && h !== viewH) setViewH(h); }}
         onScroll={(e) => setScrolled(Math.ceil(e.nativeEvent.contentOffset.y))}
         scrollEventThrottle={32}
       >

@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -97,6 +97,11 @@ export default function ChatDetails() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const nameBox = useRef<TextInput>(null);
+  // How wide the group's name is drawn (or its example, while it has none), measured unseen in the box's own type:
+  // the box is only as wide as its words, so the pencil sits just after them (Dec 15 sweep).
+  const [nameW, setNameW] = useState<number | null>(null);
+  // How wide the name's row may be (the page's width there), measured with it: a name too long for it is cut short.
+  const [rowW, setRowW] = useState<number | null>(null);
   // Opening the add-people page: ask the server again whether the locked
   // people in the list follow you now, so the locks shown are today's.
   useEffect(() => {
@@ -272,6 +277,11 @@ export default function ChatDetails() {
 
   const people = othersIn(conversation, users, currentUserId);
   const name = groupName(conversation, users, currentUserId);
+  // What the name box shows while the group has no name of its own: its people's names.
+  const nameExample = groupName({ ...conversation, title: undefined }, users, currentUserId);
+  // A name too long for its row: the box keeps to its own place, short of the pencil, and the name stops there (in a
+  // browser with "…"), rather than running on under the pencil (the room either side of a shorter name reaches under it).
+  const nameCut = nameW !== null && rowW !== null && Math.max(44, nameW + 4) > rowW - 2 * (PENCIL_W + spacing.xs);
   const iAmAdmin = isGroupAdmin(conversation, currentUserId);
   const memberCount = conversation.participantIds.length;
   const room = GROUP_CAP - memberCount;
@@ -497,15 +507,27 @@ export default function ChatDetails() {
             onChangeText={(v) => { typedTitle.current = true; setTitle(v.slice(0, 60)); }}
             onBlur={saveTitle}
             onSubmitEditing={saveTitle}
-            placeholder={groupName({ ...conversation, title: undefined }, users, currentUserId)}
+            placeholder={nameExample}
             placeholderTextColor={colors.textFaint}
-            style={styles.title}
+            style={[styles.title, styles.titleTall, nameW !== null && (nameCut ? cutName(nameW) : fitName(nameW))]}
             accessibilityLabel="Group name"
             returnKeyType="done"
           />
           <Pressable accessibilityRole="button" accessibilityLabel="Rename the group" hitSlop={10} onPress={() => nameBox.current?.focus()} style={styles.pencil}>
             <Ionicons name="pencil" size={15} color={colors.textFaint} />
           </Pressable>
+        </View>
+        {/* The name's width, measured where nobody sees it or reads it (see nameW). */}
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.nameMeasure}
+          onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); setRowW((was) => (was === w ? was : w)); }}>
+          <Text
+            maxFontSizeMultiplier={TextScale.TITLE}
+            numberOfLines={1}
+            onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setNameW((was) => (was === w ? was : w)); }}
+            style={styles.nameMeasureText}
+          >
+            {title || nameExample}
+          </Text>
         </View>
       </View>
 
@@ -605,12 +627,29 @@ export default function ChatDetails() {
   );
 }
 
+/** Room the name box keeps past its words on each side, taken back by its margins: a letter typed never runs past its edge before the words are measured again. */
+const NAME_ROOM = 12;
+/** The name box as wide as its words (`w`, measured), a little over, and never under a 44-point tap. */
+const fitName = (w: number) => ({ width: Math.max(44, w + 4) + NAME_ROOM * 2, minWidth: 0, marginHorizontal: -NAME_ROOM });
+/** The pencil's place, and the empty one matching it on the name's other side. */
+const PENCIL_W = 18;
+/**
+ * A name too long for its row: no room past its edges, so the box (shrunk to the row) ends short of the pencil and the
+ * name stops at its edge, never under the pencil; a browser's box is told to end it in "…".
+ */
+const cutName = (w: number) => ({ width: Math.max(44, w + 4), minWidth: 0, ...(Platform.OS === 'web' ? { textOverflow: 'ellipsis' } : null) }) as object;
+
 const styleDefinitions = StyleSheet.create({
   top: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.lg },
   title: { ...typography.title, color: colors.text, textAlign: 'center', minWidth: 200, flexShrink: 1, paddingVertical: 4, outlineStyle: 'none' } as object,
+  // A 44-point-tall tap area, its extra height taken back by its margins, so nothing moves.
+  titleTall: { paddingVertical: 9, marginVertical: -5 },
   // A long name narrows rather than pushing the pencil off the screen.
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%' },
-  pencil: { width: 18, alignItems: 'center' },
+  // Where the name is measured: out of the flow, unseen, as wide as it likes.
+  nameMeasure: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', opacity: 0 },
+  nameMeasureText: { ...typography.title, flexShrink: 0 },
+  pencil: { width: PENCIL_W, alignItems: 'center' },
   // The picker leaves room under its link; this tucks the second link up beside it.
   removePhoto: { marginTop: -spacing.md, paddingBottom: spacing.xs },
   removePhotoText: { ...typography.smallStrong, color: colors.textMuted },

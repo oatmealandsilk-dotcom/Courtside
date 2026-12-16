@@ -16,7 +16,7 @@ import { corner } from '@/theme/look';
 export default function CoachInbox() {
   const { actions } = useApp();
   return (
-    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack()} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
+    <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack('/coaches')} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
       <QuestionsPanel />
     </Screen>
   );

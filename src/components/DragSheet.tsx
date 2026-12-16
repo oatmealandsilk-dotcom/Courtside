@@ -432,11 +432,18 @@ function PlainSheet({
     translateY.value = withSpring(0, SPRING, landed);
     backdropOpacity.value = withTiming(1, { duration: 240, easing: EASE });
   };
+  // The dim for the sheet's top at `y`: full at its resting height or above it, none once it is gone. (1 − y/fullHeight
+  // put a short sheet's dim part way down the moment a finger touched it, and left it there when it sprang back.)
+  const dimAt = (y: number) => {
+    'worklet';
+    const rest = Math.min(restY.value, fullHeight - 1);
+    return 1 - Math.min(1, Math.max(0, (y - rest) / (fullHeight - rest)));
+  };
   const returnTo = (origin: number) => {
     if (closing.value) return;
     touched.current = true;
     translateY.value = withSpring(origin, SPRING, landed);
-    backdropOpacity.value = withTiming(1 - origin / fullHeight, { duration: 220, easing: EASE });
+    backdropOpacity.value = withTiming(dimAt(origin), { duration: 220, easing: EASE });
   };
   // A close the person started (a drag down, a tap outside): the page may say not yet.
   const latestBefore = useRef(beforeClose);
@@ -522,7 +529,7 @@ function PlainSheet({
       if (closing.value) return;
       const next = Math.max(0, Math.min(fullHeight, startY.value + e.translationY));
       translateY.value = next;
-      backdropOpacity.value = 1 - next / fullHeight;
+      backdropOpacity.value = dimAt(next);
     })
     .onEnd((e) => {
       'worklet';

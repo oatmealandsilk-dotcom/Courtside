@@ -98,12 +98,14 @@ export default function FindGroups() {
     if (ask === asked.current) setRows(got);
   };
   useEffect(() => {
-    if (off) return;
+    // Not signed in yet (a cold open of the app straight to this sheet): still loading, asked once you are. Asked before,
+    // it came back empty-handed and said "Groups didn't load" (sweep Dec 15).
+    if (off || !currentUserId) return;
     // (Counted now, not when it goes out: an older search's answer is already late.)
     asked.current += 1;
     const t = setTimeout(() => { void look(); }, search ? 250 : 0);
     return () => clearTimeout(t);
-  }, [search, off]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search, off, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Your groups, or the list, could not be read (no signal): asked for again.
   const [retrying, setRetrying] = useState(false);
   const retry = () => {
@@ -169,10 +171,13 @@ export default function FindGroups() {
       <React.Fragment key={g.id}>
         {i > 0 ? <View style={styles.hair} /> : null}
         <View style={styles.row}>
+          {/* A tap opens the group's page (it did nothing: sweep Dec 15); holding it still reports it. */}
           <Pressable
+            accessibilityRole="link"
             accessibilityHint="Hold to report"
             accessibilityActions={[{ name: 'longpress', label: 'Report group' }]}
             onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') report(); }}
+            onPress={() => go(`/g/${g.id}`)}
             onLongPress={report}
             delayLongPress={400}
             style={({ pressed }) => [styles.group, pressed && styles.pressed]}

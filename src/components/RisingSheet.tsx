@@ -46,6 +46,10 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   const [up, setUp] = useState(false);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  // What it showed while up, shown as it drops away (sweep Dec 15): what a tapped row changes (its own words, the rows
+  // a menu opens on again) no longer changes the sheet, or glides its height, on its way out.
+  const lastShown = useRef(children);
+  if (visible) lastShown.current = children;
   // (A close that landed just as it was opened again leaves it up.)
   const gone = useCallback(() => { if (visibleRef.current) return; setMounted(false); setUp(false); }, []);
   const rise = useSharedValue(0);
@@ -88,7 +92,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
           onLayout={(e) => { height.value = e.nativeEvent.layout.height; }}
           style={[styles.sheet, sheetStyle, sheetMotion, atRest && (reduce ? FADE_AT_REST : SHEET_AT_REST)]}
         >
-          <HeightGlide duration={220}>{children}</HeightGlide>
+          <HeightGlide duration={220}>{visible ? children : lastShown.current}</HeightGlide>
         </Animated.View>
       </View>
     </SwipeArea></Modal>

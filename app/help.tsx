@@ -97,7 +97,7 @@ export default function Help() {
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
                 onPress={() => setOpen(expanded ? null : index)}
-                style={styles.row}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               >
                 <Text style={styles.question}>{topic.title}</Text>
                 <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={colors.textFaint} />
@@ -115,7 +115,7 @@ export default function Help() {
           { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy-center') },
           { icon: 'information-circle-outline' as const, label: 'About CourtSide', role: 'link' as const, open: () => router.push('/about') },
         ].map((link, index) => (
-          <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={[styles.row, index > 0 && styles.rowBorder]}>
+          <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
             <Ionicons name={link.icon} size={19} color={colors.text} />
             <Text style={styles.question}>{link.label}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
@@ -132,6 +132,8 @@ const styleDefinitions = StyleSheet.create({
   links: { marginTop: spacing.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // Under a finger, the tint Settings' rows take.
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   question: { ...typography.body, color: colors.text, flex: 1 },
   answer: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
 });

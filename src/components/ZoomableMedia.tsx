@@ -1,10 +1,12 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 const SNAP = { duration: 320, easing: Easing.out(Easing.cubic) };
 const TRAVEL = { duration: 280, easing: Easing.out(Easing.cubic) };
+/** The backdrop's fade as the picture leaves off an edge or drops away. */
+const FADE_OUT = { duration: 220, easing: Easing.out(Easing.quad) };
 
 /** Where the picture lives on the page, in window points, so full screen can grow out of it and shrink back into it. */
 export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number }
@@ -22,6 +24,11 @@ export interface ZoomableMediaProps {
    * swipe moves between. Down leaves sideways swipes to the row.
    */
   dismissOn?: 'sideways' | 'down';
+  /**
+   * The viewer's own bars over the picture (close, who, caption), 1 shown: taken to 0 alongside the backdrop as it
+   * closes, so they leave with the picture rather than staying on top while it goes. Opening leaves them alone.
+   */
+  chrome?: SharedValue<number>;
 }
 
 /**
@@ -31,7 +38,7 @@ export interface ZoomableMediaProps {
  * picture's home on the page, it grows out of that spot on opening and, on
  * closing, travels back into it with its rounded corners, rather than fading.
  */
-export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, home, grow = true, dismissOn = 'sideways' }, ref) {
+export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, home, grow = true, dismissOn = 'sideways', chrome }, ref) {
   const down = dismissOn === 'down';
   // Read once: a page that opened full screen never grows again when its row re-draws.
   const [growIn] = useState(!!home && grow);
@@ -66,6 +73,7 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
     panX.value = withTiming(0, TRAVEL);
     panY.value = withTiming(0, TRAVEL);
     backdrop.value = withTiming(0, TRAVEL);
+    if (chrome) chrome.value = withTiming(0, TRAVEL);
     settle.value = withTiming(1, TRAVEL, (finished) => { if (finished && onDismiss) runOnJS(onDismiss)(); });
   };
   const slideOff = (dir: number, dy: number) => {
@@ -73,14 +81,16 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
     leaving.value = true;
     panX.value = withTiming(dir * width.value * 1.1, { duration: 240, easing: Easing.out(Easing.cubic) });
     panY.value = withTiming(dy * 1.3, { duration: 240, easing: Easing.out(Easing.cubic) });
-    backdrop.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) }, (finished) => { if (finished && onDismiss) runOnJS(onDismiss)(); });
+    if (chrome) chrome.value = withTiming(0, FADE_OUT);
+    backdrop.value = withTiming(0, FADE_OUT, (finished) => { if (finished && onDismiss) runOnJS(onDismiss)(); });
   };
   // Down and out of sight, for a picture with no home on the page to go back to.
   const dropAway = (dy: number) => {
     'worklet';
     leaving.value = true;
     panY.value = withTiming(Math.sign(dy || 1) * height.value * 1.05, { duration: 240, easing: Easing.out(Easing.cubic) });
-    backdrop.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) }, (finished) => { if (finished && onDismiss) runOnJS(onDismiss)(); });
+    if (chrome) chrome.value = withTiming(0, FADE_OUT);
+    backdrop.value = withTiming(0, FADE_OUT, (finished) => { if (finished && onDismiss) runOnJS(onDismiss)(); });
   };
   useImperativeHandle(ref, () => ({
     close: () => { if (home) goHome(); else if (down) dropAway(1); else slideOff(1, 0); },

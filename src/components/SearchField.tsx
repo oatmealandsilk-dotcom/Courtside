@@ -7,6 +7,10 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, typography } from '@/theme';
 import { inputCorner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
+import { webHitArea } from '@/lib/webHitArea';
+
+/** On the website, where hitSlop does nothing: the (x) is 10 wider on each side (38 by the box's 46), drawn where it was, inside the box's own room for it (40 at its right). */
+const CLEAR_HIT = webHitArea(0, 10);
 
 interface Props {
   value: string;
@@ -80,7 +84,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
           accessibilityLabel="Clear search"
           hitSlop={12}
           onPress={() => { onChangeText(''); onClear?.(); }}
-          style={styles.clear}
+          style={[styles.clear, CLEAR_HIT]}
         >
           <Ionicons name="close-circle" size={18} color={colors.textFaint} />
         </Pressable>

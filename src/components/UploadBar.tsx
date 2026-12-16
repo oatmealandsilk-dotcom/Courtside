@@ -144,7 +144,9 @@ export function UploadBar() {
   const watch = waiting ? <Waiting key={waiting} onChange={setUp} onOpen={bringBack} /> : null;
   if (!shown || (job && awayKey === away)) return <>{watch}</>;
   const pct = Math.round(displayed * 100);
-  const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : `Posting… ${pct}%`;
+  // The percent is drawn once, on the right; a screen reader still hears it with the words.
+  const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : 'Posting…';
+  const spoken = shown.state === 'uploading' ? `Posting… ${pct}%` : title;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
   const trimOffer = shown.state === 'failed' && offersTrim(shown.reason);
   // A post that failed on its way, still held as it was shared (the store's retryPost).
@@ -155,7 +157,7 @@ export function UploadBar() {
     {watch}
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
-      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? SEE_IT[shown.what ?? 'post'] : title} disabled={shown.state !== 'done'} onPress={() => goTo(popUp.strip(shown))} style={styles.card}>
+      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? SEE_IT[shown.what ?? 'post'] : spoken} disabled={shown.state !== 'done'} onPress={() => goTo(popUp.strip(shown))} style={styles.card}>
         <View style={styles.row}>
           {shown.thumb ? <Image accessibilityIgnoresInvertColors source={{ uri: shown.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.thumbBlank]}><Ionicons name="cloud-upload-outline" size={18} color={colors.brand} /></View>}
           <View style={{ flex: 1 }}>

@@ -26,8 +26,8 @@ import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 
 export const HIT_INVITE_MAX = 20;
 
-/** An answer's name, as the row and the menu say it. */
-const nameOf = (v: HitAudience) => AUDIENCES.find((o) => o.value === v)!.title;
+/** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is their followers, and says so (the stored answer stays 'everyone'). */
+const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Followers' : AUDIENCES.find((o) => o.value === v)!.title);
 /** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only their followers and says so. */
 const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
 
@@ -46,10 +46,10 @@ export function AudienceMenu({ visible, onClose, value, onChange, forFriends = f
         {AUDIENCES.map((o, i) => {
           const on = o.value === value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${o.title}. ${lineOf(o.value, forFriends)}`}
+            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${nameOf(o.value, forFriends)}. ${lineOf(o.value, forFriends)}`}
               onPress={() => { onClose(); if (!on) { haptics.tap(); onChange(o.value); } }}
               style={({ pressed }) => [styles.menuRow, i > 0 && styles.rule, pressed && styles.pressedRow]}>
-              <Text style={[styles.menuName, on && styles.menuNameOn]}>{o.title}</Text>
+              <Text style={[styles.menuName, on && styles.menuNameOn]}>{nameOf(o.value, forFriends)}</Text>
               {on ? <Ionicons name="checkmark" size={18} color={colors.brand} /> : null}
             </Pressable>
           );
@@ -63,11 +63,11 @@ export function AudienceMenu({ visible, onClose, value, onChange, forFriends = f
 export function AudienceSettingRow({ value, onOpen, forFriends = false }: { value: HitAudience; onOpen: () => void; forFriends?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Who sees it: ${nameOf(value)}. ${lineOf(value, forFriends)}`} accessibilityHint="Opens the choices"
+    <Pressable accessibilityRole="button" accessibilityLabel={`Who sees it: ${nameOf(value, forFriends)}. ${lineOf(value, forFriends)}`} accessibilityHint="Opens the choices"
       onPress={() => { haptics.untap(); onOpen(); }} style={({ pressed }) => [styles.settingRow, pressed && styles.pressed]}>
       <Text style={styles.settingTitle}>Who sees it</Text>
       <View style={styles.settingValue}>
-        <Text style={styles.settingValueText} numberOfLines={1}>{nameOf(value)}</Text>
+        <Text style={styles.settingValueText} numberOfLines={1}>{nameOf(value, forFriends)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
     </Pressable>

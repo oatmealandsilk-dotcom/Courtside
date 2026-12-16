@@ -8,10 +8,12 @@ import { domainOf, openLink, splitLinks } from '@/lib/links';
 import { colors, font } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
+import { HASHTAG } from '@/features/feed/tags';
 
-const MENTION = /(@[a-z0-9_.]{2,30})/gi;
-/** Mentions and, when asked for, #hashtags: what a reel's caption lights up. */
-const MENTION_OR_TAG = /(@[a-z0-9_.]{2,30}|#[a-z0-9_]{1,40})/gi;
+// A handle is letters, digits and "_" only (never a dot), so "with @samhits." lights up @samhits.
+const MENTION = /(@[a-z0-9_]{2,30})/gi;
+/** Mentions and, when asked for, #hashtags (the rule posts save them by, accents too): what a reel's caption lights up. */
+const MENTION_OR_TAG = new RegExp(`(@[a-z0-9_]{2,30}|${HASHTAG.source})`, 'giu');
 
 /** How links in the words look and answer: given, addresses light up and open on a tap. */
 export interface LinkLook {

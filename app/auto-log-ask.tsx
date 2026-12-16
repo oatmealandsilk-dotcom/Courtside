@@ -85,7 +85,7 @@ export default function AutoLogAsk() {
     const up = setTimeout(() => { sizes.current.settled = true; checkOverflow(); }, POP_IN.duration + 120);
     // A screen reader starts on the question; a keyboard on Keep private, so a stray Enter never shares anything.
     const focus = setTimeout(() => {
-      if (Platform.OS === 'web') (keepRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (Platform.OS === 'web') (keepRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => { clearTimeout(up); clearTimeout(focus); };
@@ -145,7 +145,7 @@ export default function AutoLogAsk() {
     };
     const onFocus = (e: FocusEvent) => {
       const box = boxRef.current as unknown as HTMLElement | null;
-      if (box && e.target instanceof Node && !box.contains(e.target)) (keepRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (box && e.target instanceof Node && !box.contains(e.target)) (keepRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);

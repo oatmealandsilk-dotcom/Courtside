@@ -46,7 +46,8 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
   // change rather than dropping in and shoving everything below it (Oct 22).
   if (!record || !line) return <Collapse open={false} unclip>{null}</Collapse>;
   const last = record.last;
-  const lastWords = last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)} · ${dayWords(last.day)}` : null;
+  // The dot held to the score and the day with no-break spaces (sweep Dec 15): a line never starts or ends on "·".
+  const lastWords = last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)}\u00A0·\u00A0${dayWords(last.day)}` : null;
   // Only someone you may message, as "Ask to hit" on the map (an adult, or a teen who follows you):
   // otherwise the form would open with nobody to invite (Oct 5, review).
   const canAsk = actions.canMessage(userId);

@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -182,7 +182,7 @@ export default function HiddenWordsPage() {
               // Only the × takes a word off: a tap on the word itself does nothing, so scrolling past never loses one.
               <View key={word} style={styles.word}>
                 <Text style={styles.wordText} numberOfLines={1}>{word}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={({ pressed }) => [styles.wordX, pressed && { opacity: PRESS_DIM }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={({ pressed }) => [styles.wordX, WORD_X_HIT, pressed && { opacity: PRESS_DIM }]}>
                   <Ionicons name="close" size={14} color={colors.textMuted} />
                 </Pressable>
               </View>
@@ -199,6 +199,12 @@ export default function HiddenWordsPage() {
     </Screen>
   );
 }
+
+// The ×'s hitSlop as its box on the website, which ignores hitSlop (22 × 22 was all there was to hit, sweep Dec 15):
+// the box grows by the same room and a negative margin takes it back, so nothing moves.
+const WORD_X_HIT = Platform.OS === 'web'
+  ? { width: 22 + 8 + 10, height: 22 + 12 + 12, paddingLeft: 8, paddingRight: 10, paddingVertical: 12, marginLeft: -8, marginRight: -10, marginVertical: -12 }
+  : null;
 
 const styleDefinitions = StyleSheet.create({
   // The Privacy page's look: short labels, flat grouped lists with a hairline edge.

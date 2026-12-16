@@ -100,6 +100,9 @@ export function SegmentedControl<T extends string>({
         onPress={() => onChange(segment.value)}
         accessibilityRole={radio ? 'radio' : 'tab'}
         accessibilityState={radio ? { checked: active } : { selected: active }}
+        // The website reads only the aria form (react-native-web drops accessibilityState).
+        aria-checked={radio ? active : undefined}
+        aria-selected={radio ? undefined : active}
         onLayout={gliding && i < 2 ? (e) => {
           const { x: left, width, height } = e.nativeEvent.layout;
           // The first segment gives the size; the second, the step from one to the next. Only the

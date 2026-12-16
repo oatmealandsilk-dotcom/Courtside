@@ -274,6 +274,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     const me = stateRef.current.currentUserId;
     if (!me || !isMapCourtId(courtId)) return 'This place isn’t on the map yet.';
     const was = stateRef.current.courtNow[courtId];
+    // Your courts' own line for it as it was, so an answer that didn't save puts that back too (not a blank).
+    const wasFollowed = stateRef.current.followedCourts?.find((c) => c.courtId === courtId);
     const stamp = new Date().toISOString();
     const put = (row: CourtRightNow | undefined) => setState((prev) => ({
       ...prev,
@@ -298,7 +300,21 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       return { atCourt };
     }
     const got = await remote.reportCourtStatus(courtId, status, sent);
-    if (typeof got === 'string') { put(was); return got; }
+    if (typeof got === 'string') {
+      // Not saved: everything exactly as it was, so the card never keeps an answer that isn't there ("Free · just now"),
+      // and none at all where there was none before.
+      setState((prev) => {
+        const courtNow = { ...prev.courtNow };
+        if (was) courtNow[courtId] = was;
+        else delete courtNow[courtId];
+        return {
+          ...prev,
+          courtNow,
+          followedCourts: prev.followedCourts?.map((c) => (c.courtId === courtId && wasFollowed ? { ...c, status: wasFollowed.status, statusAt: wasFollowed.statusAt } : c)) ?? null,
+        };
+      });
+      return got;
+    }
     if (got.atCourt) put(lit(said));
     // Taking yours back, or an answer from elsewhere replacing yours from the court, can change what lights it: ask again.
     else if (!status || base.litStatus) void loadCourtInfo([courtId]);

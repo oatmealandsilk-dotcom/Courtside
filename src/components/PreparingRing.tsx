@@ -5,6 +5,7 @@ import Animated, { Easing, ZoomIn, useAnimatedProps, useAnimatedStyle, useShared
 import Svg, { Circle } from 'react-native-svg';
 
 import { colors, spacing, typography } from '@/theme';
+import { EASE_OUT_BACK } from '@/theme/motion';
 
 const ACircle = Animated.createAnimatedComponent(Circle);
 const STROKE = 3;
@@ -31,7 +32,7 @@ export function PreparingRing({ label, note, done = false, size = 68 }: { label?
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   const ringProps = useAnimatedProps(() => ({ strokeDashoffset: LAP * (1 - arc.value) }), [LAP]);
   return (
-    <Animated.View entering={ZoomIn.duration(220).easing(Easing.out(Easing.back(1.4)))} style={styles.box} accessibilityRole="progressbar" accessibilityLabel={label ?? 'Getting it ready'}>
+    <Animated.View entering={ZoomIn.duration(220).easing(EASE_OUT_BACK)} style={styles.box} accessibilityRole="progressbar" accessibilityLabel={label ?? 'Getting it ready'}>
       <Animated.View style={spin}>
         <Svg width={SIZE} height={SIZE}>
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={colors.border} strokeWidth={STROKE} fill="none" />

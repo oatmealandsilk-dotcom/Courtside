@@ -33,6 +33,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, pageIsDark, radius, typography } from '@/theme';
 import { InkButton } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { PRESS_DIM } from '@/theme/press';
 
 /**
  * The first-run tutorial: the screen dims a little, a small card explains one
@@ -1143,12 +1144,12 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                     handed over to the dim mid-press, so a finger that moves a little still skips. */}
                 {/* Back one tip, for one read too fast (Oct 4, owner). */}
                 {run.step > 0 ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Previous tip" onPress={tryBack} style={styles.skip}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Previous tip" onPress={tryBack} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
                     <Text selectable={false} style={styles.skipText}>Back</Text>
                   </Pressable>
                 ) : null}
                 {shownLast ? null : (
-                  <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={skip} style={styles.skip}>
+                  <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={skip} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
                     <Text selectable={false} style={styles.skipText}>Skip</Text>
                   </Pressable>
                 )}
@@ -1157,7 +1158,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                     // No boxes: the last tip's button in ink, small, not a green pill.
                     noBoxes(43) ? <InkButton small label={LAST_BUTTON} onPress={() => act.current.next()} /> : <Button label={LAST_BUTTON} onPress={() => act.current.next()} style={styles.pill} />
                   ) : (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Next tip" onPress={() => act.current.next()} style={styles.next}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Next tip" onPress={() => act.current.next()} style={({ pressed }) => [styles.next, pressed && styles.pressed]}>
                       <Text selectable={false} style={styles.nextText}>Next</Text>
                     </Pressable>
                   )}
@@ -1313,6 +1314,8 @@ const styleDefinitions = StyleSheet.create({
   // Quieter than Next, with the same 44-point reach that takes no room.
   skip: { paddingVertical: 14, marginVertical: -14, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
+  // Next, Skip and Back dim a little while held, as the app's other word buttons do.
+  pressed: { opacity: PRESS_DIM },
   measurer: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   measureOne: { position: 'absolute', left: 0, right: 0, top: 0, gap: FOOT_GAP },
 });

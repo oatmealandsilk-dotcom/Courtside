@@ -102,7 +102,7 @@ if (!TOP_FADE) {
   console.error('smoke: cannot read TOP_FADE in src/features/topBar/topFade.ts');
   process.exit(2);
 }
-const FLOAT_TOP = TOP_FADE === '7';
+const FLOAT_TOP = TOP_FADE === '7' || TOP_FADE === '7b';
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -573,7 +573,8 @@ const PAGE_HELPERS = String.raw`
         const r = visible(el);
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80) });
+        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') });
       }
       return found[spec.index || 0] || covered;
     },
@@ -749,7 +750,8 @@ class Page {
         at = null;
       }
       if (!still) return at;
-      const settled = at && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
+      // Still, and on a page that takes taps: one just opened takes none while it slides in (RouteTransition.web).
+      const settled = at && !at.arriving && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
       before = at;
       return settled ? at : null;
     }, timeout, () => `${describe(spec)}${coveredBy ? ` (it is there, but under "${coveredBy}")` : ''}`);
@@ -1266,7 +1268,7 @@ const STEPS = [
     },
     // The tester is an Android phone: the strip says the iPhone app is there and Android is coming,
     // with no "Get the app" button (that is for iPhones and iPads only, Oct 22 sweep item 50).
-    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Sign up' }, { label: 'Log in' }] : [])],
+    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Sign up' }, { label: 'Log in' }] : [])],
     // Sign up beside Log in (sweep Dec 15, owner: "All of these are good") opens the form on Create your account.
     after: async (page) => {
       if (!NEW_FEED) return;
@@ -1912,7 +1914,14 @@ const STEPS = [
       await page.waitFor({ label: 'Activities' }, 20000);
       const section = await page.eval(`document.querySelector('[role="tab"][aria-selected="true"][aria-label="Activities"]') ? 'Activities' : [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((e) => e.getAttribute('aria-label')).join(', ')`);
       if (section !== 'Activities') throw new Error(`a swipe from Community landed on the Feed's ${section || 'nothing'}, not its first section, Activities`);
+      // Where the finger goes down for the swipe back (the flick starts 110 px left of the photo's middle), written down
+      // first, so a swipe that never turns the page says what it began on.
+      const june = await page.waitForStill({ label: /^June's photo/ });
+      const startedOn = await page.eval(`(() => { const x = ${june.x - 110}, y = ${june.y}; const el = document.elementFromPoint(x, y); if (!el) return 'nothing'; const named = el.closest('[aria-label]'); const surface = el.closest('[data-swipe-surface="true"]'); const ignored = el.closest('input,textarea,select,video,#topic-filter-strip,#who-to-follow,#stories-rail,#courts-near-strip,[data-swipe-ignore="true"]'); return (named ? named.getAttribute('aria-label').slice(0, 60) : el.tagName) + ' at ' + Math.round(x) + ',' + Math.round(y) + (ignored ? ', inside a strip the page swipe ignores (' + ignored.tagName + ')' : '') + (surface ? '' : ', outside every swipe surface'); })()`);
       await page.flick({ label: /^June's photo/ }, 1);
+      let onPath = '?';
+      await page.waitUntil(async () => (onPath = await page.eval('location.pathname')) === '/discuss', 20000,
+        () => `the swipe back from the Feed to Community to turn the page (still on ${onPath}; the finger went down on ${startedOn})`);
       await page.waitForStill(ON_COMMUNITY, 20000);
       await communityIsOnePage(page);
       const kept = await page.eval(`!!document.querySelector('canvas.maplibregl-canvas[data-smoke-swiped]')?.checkVisibility()`);
@@ -2375,7 +2384,7 @@ const STEPS = [
     name: 'session-sheet',
     title: 'Create → Session: the Session sheet',
     async run(page) {
-      await page.tap({ label: 'Create a post' });
+      await page.tap({ label: 'Create' });
       await page.tap({ label: /^Session\. Start one now/ });
     },
     expect: [{ label: /^This week: / }, { label: /^Start a session/ }, { label: /^Log it: / }, { label: 'Log one yourself' }],
@@ -2386,7 +2395,7 @@ const STEPS = [
       await page.tap({ label: 'Close' });
       await page.gone({ label: 'Log one yourself' });
       await page.waitFor({ label: 'Community' });
-      await page.tap({ label: 'Create a post' });
+      await page.tap({ label: 'Create' });
       await page.tap({ label: /^Session\. Start one now/ });
       await page.tap({ label: /^Log it: / });
       // (By its label: the improved New post page, features/compose/newPostPage, says only "Post", in its top corner.)
@@ -2543,7 +2552,7 @@ const STEPS = [
       try {
         const photo = path.join(folder, 'photo.png');
         await page.screenshot(photo);
-        await page.tap({ label: 'Create a post' });
+        await page.tap({ label: 'Create' });
         await page.tap({ text: 'Choose from your photos and videos.' });
         await page.chooseFiles([photo], () => page.tap({ label: 'Choose from library' }));
         await page.tap({ text: 'Next' });
@@ -2769,6 +2778,10 @@ const STEPS = [
 // ---------------------------------------------------------------------------
 
 async function checkScreen(page) {
+  // A page just opened takes no taps while it slides in (RouteTransition.web's data-arriving), so the probe below hits
+  // nothing on it either and read a page still landing as blank: it waits for the landing first, as a tap does. One that
+  // never lands is judged as it is.
+  await page.waitUntil(() => page.call(() => !document.querySelector('[data-arriving]')), 3000, 'the page to land').catch(() => {});
   const health = await page.health();
   if (health.crashed) throw new Error(`the screen shows "${health.crashed}" (${health.path})`);
   if (!health.mounted || health.distinct < 5) throw new Error(`the screen is blank (${health.path}; ${health.distinct} things on screen)`);

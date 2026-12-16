@@ -3,7 +3,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -39,6 +39,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 import { useAiTodayLook } from '@/features/inspo/aitoday';
 import { AiToday, todayRows } from '@/features/inspo/CoachToday';
+import { withWebReach } from '@/components/WebHitSlop';
 
 /** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
 const PLAIN = noBoxes(37);
@@ -145,11 +146,11 @@ export default function AiCoachRoute() {
   const { currentUser } = useApp();
   const [later, setLater] = useState(false);
   if (on === undefined || (on && consent.agreed === undefined)) {
-    return <Screen title="AI coach" compactTitle onBack={() => goBack()}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
+    return <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
   }
   if (!on) {
     return (
-      <Screen title="AI coach" compactTitle onBack={() => goBack()}>
+      <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
         <EmptyState icon="sparkles-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
       </Screen>
     );
@@ -163,7 +164,7 @@ export default function AiCoachRoute() {
   const p = currentUser?.profile;
   if (p && !later && p.goals.length === 0 && p.sessionsPerWeek === undefined) {
     return (
-      <Screen title="AI coach" compactTitle onBack={() => goBack()}>
+      <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
         <View style={introStyles.card}>
           {LESS_AI ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
           <Text style={introStyles.title}>Two quick questions first</Text>
@@ -171,7 +172,7 @@ export default function AiCoachRoute() {
           <Pressable accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={({ pressed }) => [introStyles.go, pressed && { opacity: PRESS_DIM }]}>
             <Text style={introStyles.goText}>Start</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}><Text style={introStyles.later}>Skip for now</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Skip for now</Text>, 8)}</Pressable>
         </View>
       </Screen>
     );
@@ -202,7 +203,7 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
     'If Apple Health is connected: your recent sleep and heart rate variability',
   ];
   return (
-    <Screen title="AI coach" compactTitle onBack={() => goBack()}>
+    <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
       <View style={PLAIN ? introStyles.plainCard : introStyles.card}>
         {LESS_AI || PLAIN ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
         <Text style={[introStyles.title, PLAIN && introStyles.plainTitle]}>Before you use the AI coach</Text>
@@ -216,18 +217,18 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
           ))}
         </View>
         <Text style={[introStyles.body, PLAIN && introStyles.plainBody, PLAIN && introStyles.plainList]}>Numbers from WHOOP are never sent. Anthropic does not use it to train its AI. You can stop any time from Settings → Account center → Coach memory.</Text>
-        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}><Text style={introStyles.link}>Read the privacy policy</Text></Pressable>
+        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}>{withWebReach(<Text style={introStyles.link}>Read the privacy policy</Text>, 8)}</Pressable>
         {failed ? <Text style={[introStyles.error, PLAIN && introStyles.plainError]}>That didn’t save. Check your connection and try again.</Text> : null}
         {PLAIN ? (
           <PlainActions align="start" style={introStyles.plainActions}>
             <InkButton label={busy ? 'Saving…' : 'Agree'} disabled={busy} onPress={() => { void agree(); }} />
-            <TextAction label="Not now" tone="muted" onPress={() => goBack()} />
+            <TextAction label="Not now" tone="muted" onPress={() => goBack('/coaches')} />
           </PlainActions>
         ) : <>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => { void agree(); }} style={({ pressed }) => [introStyles.go, (pressed || busy) && { opacity: 0.85 }]}>
           <Text style={introStyles.goText}>{busy ? 'Saving…' : 'Agree'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => goBack()} hitSlop={8}><Text style={introStyles.later}>Not now</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => goBack('/coaches')} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Not now</Text>, 8)}</Pressable>
         </>}
       </View>
     </Screen>
@@ -293,17 +294,6 @@ function Train() {
   const pageScroll = useRef<ScrollView | null>(null);
   const weekStrip = useRef<View>(null);
   const [dayJump, setDayJump] = useState(params.day !== undefined && /^[0-6]$/.test(params.day) ? 1 : 0);
-  useEffect(() => {
-    if (!dayJump) return undefined;
-    const settle = setTimeout(() => {
-      const scroller = pageScroll.current as (ScrollView & { getInnerViewRef?: () => unknown }) | null;
-      const inner = scroller?.getInnerViewRef?.();
-      const strip = weekStrip.current;
-      if (!scroller || !inner || !strip) return;
-      strip.measureLayout(inner as never, (_x, y) => scroller.scrollTo({ y: Math.max(0, y - spacing.md), animated: true }), () => undefined);
-    }, DAY_JUMP_SETTLE_MS);
-    return () => clearTimeout(settle);
-  }, [dayJump]);
 
   // WHOOP's numbers stay out of everything the coach is told or writes from (WHOOP's terms bar AI use):
   // the summary, and the stand-in week that goes into each question when the coach's own week is not in.
@@ -346,6 +336,28 @@ function Train() {
     return () => { on = false; asked.current = ''; };
   }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
+  // The jump to the day (dayJump, above), once the page is there to scroll: opened cold from a link (?day=), the page
+  // first draws its loading wheel, with no scroller, and the one try came and went before the week was in (Dec 15 sweep).
+  const pageReady = !!currentUser && !!plan;
+  useEffect(() => {
+    if (!dayJump || !pageReady) return undefined;
+    const settle = setTimeout(() => {
+      const scroller = pageScroll.current as (ScrollView & { getInnerViewRef?: () => unknown; getScrollableNode?: () => unknown }) | null;
+      const inner = scroller?.getInnerViewRef?.();
+      const strip = weekStrip.current;
+      const to = (y: number) => scroller?.scrollTo({ y: Math.max(0, y - spacing.md), animated: true });
+      // A browser that cannot measure it that way: the strip's own place on the page (its id), measured in the browser.
+      const fallback = () => {
+        if (Platform.OS !== 'web') return;
+        const el = document.getElementById('week-strip');
+        const box = scroller?.getScrollableNode?.() as HTMLElement | null | undefined;
+        if (el && box) to(el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop);
+      };
+      if (!scroller || !inner || !strip) { fallback(); return; }
+      strip.measureLayout(inner as never, (_x, y) => to(y), fallback);
+    }, DAY_JUMP_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [dayJump, pageReady]);
 
   // Morning reminders: set again from the plan on screen each time it is
   // opened, so they always match the week you last saw.
@@ -373,7 +385,7 @@ function Train() {
     .map((c) => ({ id: c.id, name: users.find((u) => u.id === c.userId)?.name ?? 'Coach', specialties: c.specialties, fromCents: paidBooking ? Math.min(...c.services.map((s) => s.priceCents)) : 0 }));
 
   if (!currentUser || !plan) {
-    return <Screen title="AI coach" compactTitle onBack={() => goBack()}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
+    return <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}><View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View></Screen>;
   }
 
   const ask = async (text: string) => {
@@ -411,7 +423,7 @@ function Train() {
   const onCourtDays = plan.days.filter((d) => !d.restDay).length;
 
   return (
-    <Screen title="AI coach" compactTitle onBack={() => goBack()} scrollRef={pageScroll}>
+    <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')} scrollRef={pageScroll}>
       <SegmentedControl slide calm segments={[{ value: 'ask', label: 'Ask' }, { value: 'plan', label: 'This week' }]} value={section} onChange={setSection} />
 
       {/* Ask and This week side by side, slid between (Oct 20 sweep, as Profile's sections do). */}
@@ -427,7 +439,7 @@ function Train() {
               ) : null}
               {LESS_AI_ROUND2 ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
-                  <Text style={styles.tryText} numberOfLines={1}>Try “{trySuggestion}”</Text>
+                  {withWebReach(<Text style={styles.tryText} numberOfLines={1}>Try “{trySuggestion}”</Text>, 8)}
                 </Pressable>
               ) : <View style={styles.chips}>
                 {['What should I work on today?', 'How can I improve my serve?', 'Help me plan a lighter session'].map((text) => (
@@ -458,7 +470,7 @@ function Train() {
                     afterReport(actions.reportUser('ai-coach', `ai-reply:${m.body.slice(0, 180)}`));
                   })}
                 >
-                  <Text style={styles.reportText}>Report</Text>
+                  {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
                 </Pressable>
               ) : null}
             </Reanimated.View>
@@ -481,7 +493,7 @@ function Train() {
             <Text style={styles.fine}>{remaining !== undefined && remaining < 20 ? `${remaining} ${remaining === 1 ? 'question' : 'questions'} left today · ` : ''}General training information, not medical advice.</Text>
             {live ? (
               <Pressable accessibilityRole="link" onPress={() => router.push('/coach-memory')} hitSlop={8}>
-                <Text style={styles.link}>What it remembers</Text>
+                {withWebReach(<Text style={styles.link}>What it remembers</Text>, 8)}
               </Pressable>
             ) : null}
           </View>
@@ -510,7 +522,7 @@ function Train() {
                   afterReport(actions.reportUser('ai-coach', `ai-plan:${plan.headline.slice(0, 180)}`));
                 })}
               >
-                <Text style={styles.reportText}>Report</Text>
+                {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
               </Pressable>
             ) : null}
             <View style={styles.tileRow}>
@@ -554,7 +566,8 @@ function Train() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: open }}
                     accessibilityLabel={`${day.label}: ${day.restDay ? 'rest' : main?.title}`}
-                    onPress={() => setOpenDay(open ? null : day.dayIndex)}
+                    // Opening a day scrolls its session into view, as the Today card's does (Dec 15 sweep: it opened under the bar).
+                    onPress={() => { setOpenDay(open ? null : day.dayIndex); if (!open) setDayJump((n) => n + 1); }}
                     style={({ pressed }) => [styles.dayCol, open && styles.dayColOpen, day.restDay && styles.dayColRest, pressed && { opacity: PRESS_DIM }]}
                   >
                     <Text style={[styles.dayColLabel, open && { color: colors.brand }]}>{day.label.slice(0, 3)}</Text>

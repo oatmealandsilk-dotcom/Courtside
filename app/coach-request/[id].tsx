@@ -9,13 +9,15 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { TipComposer } from '@/components/TipComposer';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, openOrReturn } from '@/lib/goBack';
+import { askToReview } from '@/features/coaching/coachesFirst/page/reviewAsk';
 import { money, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, KIND_LABEL, statusLabel } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
+import { withWebReach } from '@/components/WebHitSlop';
 
 /**
  * One booking, seen by both sides. The player sees their question, where it
@@ -129,7 +131,7 @@ export default function Booking() {
             onSubmit={(text) => actions.answerBooking(request.id, text)}
           />
           <Pressable accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
-            <Text style={styles.quietText}>Cannot take this one? Decline and refund</Text>
+            {withWebReach(<Text style={styles.quietText}>Cannot take this one? Decline and refund</Text>, 6)}
           </Pressable>
         </View>
       ) : request.status === 'awaiting-payment' ? (
@@ -144,16 +146,25 @@ export default function Booking() {
       )}
       {asSupport ? (
         <Pressable accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
-          <Text style={styles.quietText}>Admin: refund this booking</Text>
+          {withWebReach(<Text style={styles.quietText}>Admin: refund this booking</Text>, 6)}
         </Pressable>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {/* Once you have reviewed this coach there is nothing left to do on their page. */}
       {!asCoach && request.status === 'answered' && coach && !coachReviews.some((r) => r.coachId === coach.id && r.authorId === currentUserId) ? (
-        <Button label={`Review ${otherFirst}`} variant="secondary" onPress={() => router.push(`/coach/${coach.id}`)} full />
+        <Button label={`Review ${otherFirst}`} variant="secondary" onPress={() => reviewCoach(coach.id)} full />
       ) : null}
     </Screen>
   );
+}
+
+/**
+ * To the coach's page, at his stars: back to it when it is the page under this booking, as it usually is, rather than a
+ * second copy of it opened at its top (Dec 15 sweep).
+ */
+function reviewCoach(coachId: string) {
+  askToReview(coachId);
+  openOrReturn(`/coach/${coachId}`, (r) => r.name === 'coach/[id]' && (r.params as { id?: string } | undefined)?.id === coachId);
 }
 
 const styleDefinitions = StyleSheet.create({

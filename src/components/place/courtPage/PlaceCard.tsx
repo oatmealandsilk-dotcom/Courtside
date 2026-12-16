@@ -419,7 +419,8 @@ const styleDefinitions = StyleSheet.create({
   heroMap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
   heroTopFade: { position: 'absolute', left: 0, right: 0, top: 0 },
   mapChip: { position: 'absolute', right: spacing.lg, borderRadius: radius.pill, boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.14)' },
-  mapChipPressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
+  // A shrink only: no fading on anything that holds Liquid Glass (on an iPhone it can turn see-through and stay so).
+  mapChipPressed: { transform: [{ scale: 0.97 }] },
   mapChipGlass: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   mapChipText: { ...typography.smallStrong, color: colors.text },
   osm: { left: 10 },
@@ -486,7 +487,7 @@ const styleDefinitions = StyleSheet.create({
   barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  backPressed: { opacity: 0.7, transform: [{ scale: 0.95 }] },
+  backPressed: { transform: [{ scale: 0.95 }] },
   backGlass: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.12)' },
   // On a dark court the map's tiles are dark too: a lighter frost and a firmer edge keep the button found.
   backGlassDark: { borderWidth: 1, borderColor: colors.borderStrong, boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.45)' },

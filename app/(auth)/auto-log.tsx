@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Redirect, router } from 'expo-router';
-import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
@@ -26,7 +27,7 @@ import { corner } from '@/theme/look';
 // The iPhone has no Activities page with Discover in the Feed's place: its watch card is on Profile (sweep, Nov 30).
 import { DISCOVER } from '@/features/community/communityMapLook';
 
-const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(Easing.out(Easing.cubic));
+const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 /** When the sample card's count starts, from the page's first frame: once its entry (enter(1), 160 + 420ms) has settled. */
 const COUNT_AFTER = 80 + 80 + 420;
 

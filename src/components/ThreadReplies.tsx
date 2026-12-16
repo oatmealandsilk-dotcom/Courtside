@@ -4,7 +4,7 @@ import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import React, { useEffect, useRef, useState } from 'react';
-import { confirm, confirmDelete, confirmReport } from '@/lib/confirm';
+import { cancelReply, confirm, confirmDelete, confirmReport } from '@/lib/confirm';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { afterReport } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
@@ -31,6 +31,11 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { WebHitLayer } from '@/components/WebHitLayer';
+import { openPlayer } from '@/features/navigation/openPlayer';
+
+/** A reply's Reply (36pt tall) to 44pt: up and down only, its neighbours in the row sit close beside it. */
+const REPLY_SLOP = { top: 4, bottom: 4 } as const;
 
 export function ThreadReplies({questionId, preview = false}:{questionId:string; preview?:boolean}) {
   const {questions,answers,currentUserId,actions}=useApp();
@@ -125,7 +130,12 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
       <Pressable accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
         accessibilityState={collapsed ? { expanded: false } : undefined}
         onPress={collapsed ? expand : undefined} onLongPress={hold} style={styles.answerHead}>
-        <Avatar name={responder?.name ?? '?'} seed={responder?.avatarSeed ?? answer.authorId} uri={responder?.avatarUrl} size={30}/>
+        {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
+            a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
+        <Pressable accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
+          disabled={collapsed || !responder} onPress={() => { if (responder) openPlayer(responder.id, currentUserId); }} onLongPress={hold}>
+          <Avatar name={responder?.name ?? '?'} seed={responder?.avatarSeed ?? answer.authorId} uri={responder?.avatarUrl} size={30}/>
+        </Pressable>
         <PlayerName userId={responder?.id} style={styles.answerName}>{responder?.name ?? 'Unknown'}</PlayerName><OfficialCheck userId={responder?.id} size={12} style={styles.flame} />
         <StreakFlame days={streak} size="small" style={styles.flame} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
@@ -148,7 +158,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         {!preview && <View style={styles.replyActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Pressable>
           <VoteControls item={answer} userId={currentUserId} onVote={direction => actions.voteAnswer(answer.id, direction)}/>
-          {answer.removed || closed ? null : <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+          {answer.removed || closed ? null : <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+            <WebHitLayer slop={REPLY_SLOP} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>Reply</Text>
           </Pressable>}
         </View>}
@@ -164,7 +175,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
-              <Pressable accessibilityRole="button" onPress={() => { setReplying(false); setDraft(''); setMedia(null); }} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={post} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}><Ionicons name="arrow-up" size={18} color={colors.brandInk} /></Pressable>
             </View>
           </View>

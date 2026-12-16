@@ -2,7 +2,8 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Animated, { Easing, FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useLeave } from '@/components/LeaveCurtain';
@@ -57,7 +58,7 @@ import { mapWords } from '@/features/players/mapPeople';
 /** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
 const PLAIN = noBoxes(22);
 
-const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(Easing.out(Easing.cubic));
+const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 
 /** How long the page waits to hear who plays near you before settling on its list. */
 const LOOK_MS = 2500;

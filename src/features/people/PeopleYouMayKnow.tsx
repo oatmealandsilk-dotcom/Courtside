@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Reanimated, { Easing, FadeOut, LayoutAnimationConfig, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Reanimated, { Easing, LayoutAnimationConfig, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -14,6 +14,7 @@ import { colors, lift, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { webHitArea } from '@/lib/webHitArea';
 import { mapWords } from '@/features/players/mapPeople';
 import { shownName } from '@/features/people/shownName';
 
@@ -54,18 +55,22 @@ import { shownName } from '@/features/people/shownName';
 const LINGER_MS = 1100;
 /** At most this many cards in the row. */
 const MOST = 12;
-/** A card fading out when it leaves after a Follow; the others simply close up. No layout transition: on an
- *  iPhone it left cards overlapping as the row loaded (Oct 28, owner: "this is like loading weird"), and on the web it
- *  read a section swipe as the cards moving. */
-const LEAVE = FadeOut.duration(160);
-/** The x: the card narrows away (fading) and the cards after it close up, this long, on the app's settle curve. */
+/** The x, and a card leaving after a Follow: the card narrows away (fading) and the cards after it close up, this long,
+ *  on the app's settle curve. A card's own place does it (CardSlot), never a fade laid over the next card, and no layout
+ *  transition: on an iPhone that left cards overlapping as the row loaded (Oct 28, owner: "this is like loading weird"),
+ *  and on the web it read a section swipe as the cards moving. */
 const HIDE_MS = 260;
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
+// On the website, where hitSlop does nothing, the small buttons take a bigger tap area with nothing moving.
+/** Not now: 12 above and below (the cards start 12 under it), 10 either side. */
+const NOT_NOW_HIT = webHitArea(12, 10);
+/** A card's x: its box grown round the same middle (38 square, in the card's corner), the x itself where it was. */
+const HIDE_HIT = Platform.OS === 'web' ? { top: 0, right: 0, width: 38, height: 38 } : null;
 
 /** A reason that says something you did together, or who you know in common (a follow back's second line). Not a town. */
 const together = (reason: string) => !/^Plays in /.test(reason) && reason !== 'Suggested for you' && reason !== 'Knows you';
 
-export interface PymkCard { user: User; followsYou: boolean; line: string; second: string | null }
+export interface PymkCard { user: User; followsYou: boolean; line: string; second: string | null; /** Followed, and done saying Following: on its way out of the row. */ going?: boolean }
 
 /** The row's people and what it can do, or null when it is not shown (flag off, resting, nobody to show). */
 export function usePeopleYouMayKnow() {
@@ -76,6 +81,10 @@ export function usePeopleYouMayKnow() {
   const [kept, setKept] = useState<ID[]>([]);
   // Gone from the row in this open (followed here; hidden ones are in `memory`).
   const [gone, setGone] = useState<ID[]>([]);
+  // Followed here and done saying Following: narrowing out of the row as the x sends a card, then gone (`left`).
+  const [sliding, setSliding] = useState<ReadonlySet<ID>>(() => new Set());
+  const slidingRef = useRef(sliding);
+  slidingRef.current = sliding;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -102,11 +111,11 @@ export function usePeopleYouMayKnow() {
       if (gone.includes(user.id) || memory.hidden[user.id]) continue;
       if (!keptSet.has(user.id) && (followingIds.includes(user.id) || asked.has(user.id))) continue;
       const followsYou = followsMe.has(user.id);
-      out.push({ user, followsYou, line: followsYou ? 'Follows you' : reason, second: followsYou && together(reason) ? reason : null });
+      out.push({ user, followsYou, line: followsYou ? 'Follows you' : reason, second: followsYou && together(reason) ? reason : null, ...(sliding.has(user.id) ? { going: true } : {}) });
     }
     // Follow backs first, each list in the suggestions' own order.
     return [...out.filter((c) => c.followsYou), ...out.filter((c) => !c.followsYou)].slice(0, MOST);
-  }, [on, memory, currentUserId, followEdges, followRequests, followingIds, suggested, kept, gone]);
+  }, [on, memory, currentUserId, followEdges, followRequests, followingIds, suggested, kept, gone, sliding]);
 
   // The people on the row now, and those followed and still saying Following (for the timer below, which outlives a draw).
   const cardsRef = useRef(cards);
@@ -122,11 +131,19 @@ export function usePeopleYouMayKnow() {
       // The last one on the row (every other one gone or about to go): the whole row folds shut as Not now's does,
       // rather than leaving the list in one frame with everything under it jumping up (Nov 30, owner: "There should
       // not be a space under the activity thing").
-      const others = cardsRef.current.filter((c) => c.user.id !== id && !lingering.current.has(c.user.id)).length;
+      const others = cardsRef.current.filter((c) => c.user.id !== id && !lingering.current.has(c.user.id) && !slidingRef.current.has(c.user.id)).length;
       if (!others && !still && !closingRef.current) setClosing({ hide: null, left: id });
+      // Others stay: it leaves the way the x sends a card (its place narrowing away, the cards after it closing up),
+      // so it never fades over the card taking its place.
+      else if (!still && !closingRef.current) setSliding((was) => new Set(was).add(id));
       else setGone((g) => [...g, id]);
     }, LINGER_MS));
   }, [kept, actions, still]);
+  // A followed card has narrowed away (CardSlot): now it goes.
+  const left = useCallback((id: ID) => {
+    setGone((g) => (g.includes(id) ? g : [...g, id]));
+    setSliding((was) => { if (!was.has(id)) return was; const next = new Set(was); next.delete(id); return next; });
+  }, []);
 
   const close = useCallback(() => {
     notNow();
@@ -147,12 +164,12 @@ export function usePeopleYouMayKnow() {
   }, [hide]);
 
   if (!on || !memory || closed || !cards.length || (resting && !closing)) return null;
-  return { cards, follow, hide: hideOne, close, leaving: !!closing, gone: shut };
+  return { cards, follow, hide: hideOne, close, left, leaving: !!closing, gone: shut };
 }
 
 export type PymkModel = NonNullable<ReturnType<typeof usePeopleYouMayKnow>>;
 
-export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkModel, 'cards' | 'follow' | 'hide' | 'close'>;
+export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkModel, 'cards' | 'follow' | 'hide' | 'close' | 'left'>;
   /** The follow block of the activity under the iPhone's Community map (HOME_LOOK 'map-feed'): Not now on the title's line, one line under it, and the
    *  cards sized so the third shows only its edge (never a word cut in half). */
   inFeed?: boolean }) {
@@ -160,15 +177,16 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
   const styles = useThemedStyles(styleDefinitions);
   const { followingIds, followRequests, currentUserId } = useApp();
   const { width: screenW } = useWindowDimensions();
-  const { cards, follow, hide, close } = model;
+  const { cards, follow, hide, close, left } = model;
   const still = useReducedMotion();
   // In the feed: two cards in full, then THIRD_EDGE of the third (its edge, no words), whatever the phone's width.
   const cardW = inFeed ? Math.max(CARD, Math.floor((screenW - spacing.lg - 2 * spacing.sm - THIRD_EDGE) / 2)) : CARD;
   // The x tapped: that card narrowing away (then hidden for good); on the last card the row itself folds shut (the hook).
   const [narrowing, setNarrowing] = useState<ReadonlySet<ID>>(() => new Set());
   const tapHide = (id: ID) => {
-    if (narrowing.has(id)) return;
-    const last = cards.length - narrowing.size <= 1;
+    if (narrowing.has(id) || cards.some((c) => c.going && c.user.id === id)) return;
+    // The last one staying (every other one narrowing away, or followed and on its way out).
+    const last = cards.filter((c) => !c.going && !narrowing.has(c.user.id)).length <= 1;
     if (still || last) { hide(id, last); return; }
     setNarrowing((was) => new Set(was).add(id));
   };
@@ -177,14 +195,14 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
     setNarrowing((was) => { const next = new Set(was); next.delete(id); return next; });
   }, [hide]);
   const notNow = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides People you may know for a few days" hitSlop={10} onPress={close} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides People you may know for a few days" hitSlop={10} onPress={close} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.notNow, inFeed && styles.notNowTop]}>Not now</Text>
     </Pressable>
   );
   return (
-    // The row going as a whole (Not now) takes its cards with it at once: their own fade out is for one card leaving
-    // after a Follow. Left to run, it kept the removed row alive over the list for a moment, the old cards fading on top
-    // of whatever had already taken their place (simulator, Nov 30).
+    // The row going as a whole (Not now) takes its cards with it at once, never an exit fade of their own: one left to
+    // run kept the removed row alive over the list for a moment, the old cards fading on top of whatever had already
+    // taken their place (simulator, Nov 30).
     <LayoutAnimationConfig skipExiting>
     <View style={styles.wrap}>
       {inFeed ? (
@@ -206,12 +224,12 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
       )}
       {/* The row runs to the screen's edges, so a card half in view says "there is more this way". */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.strip}>
-        {cards.map(({ user, followsYou, line, second }) => {
+        {cards.map(({ user, followsYou, line, second, going }) => {
           const following = followingIds.includes(user.id);
           const requested = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
           const label = following ? 'Following' : requested ? 'Requested' : followsYou ? 'Follow back' : 'Follow';
           return (
-            <CardSlot key={user.id} width={inFeed ? cardW : CARD} going={narrowing.has(user.id)} onGone={() => narrowed(user.id)}>
+            <CardSlot key={user.id} width={inFeed ? cardW : CARD} going={!!going || narrowing.has(user.id)} onGone={() => (going ? left(user.id) : narrowed(user.id))}>
             <View style={[styles.card, styles.cardInSlot, inFeed && { width: cardW }]}>
               <Pressable accessibilityRole="link" accessibilityLabel={[shownName(user), line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
                 <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={68} ring={user.isCoach} />
@@ -229,7 +247,7 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
                 onPress={() => { if (!following && !requested) follow(user.id); }}
               />
               {/* After the face, so a screen reader meets the person first. */}
-              <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => tapHide(user.id)} style={({ pressed }) => [styles.hide, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => tapHide(user.id)} style={({ pressed }) => [styles.hide, HIDE_HIT, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.textFaint} />
               </Pressable>
             </View>
@@ -243,9 +261,9 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
 }
 
 /**
- * One card's place in the row. As it is, the card itself (and, after a Follow, its fade out as before). `going` (the x):
- * it narrows to nothing over HIDE_MS as the card fades, taking the gap after it too, so the cards after it slide left
- * into its place as one (none jumps), then `onGone`.
+ * One card's place in the row. As it is, the card itself. `going` (the x, or a Follow done saying Following): it narrows
+ * to nothing over HIDE_MS as the card fades, taking the gap after it too, so the cards after it slide left into its place
+ * as one (none jumps, none drawn over another), then `onGone`.
  */
 function CardSlot({ width, going, onGone, children }: { width: number; going: boolean; onGone: () => void; children: React.ReactNode }) {
   const p = useSharedValue(1);
@@ -258,7 +276,7 @@ function CardSlot({ width, going, onGone, children }: { width: number; going: bo
   }, [going, p, done]);
   const narrow = useAnimatedStyle(() => (p.value >= 1 ? { opacity: 1 } : { width: width * p.value, marginRight: -GAP * (1 - p.value), opacity: p.value }), [width]);
   return (
-    <Reanimated.View exiting={going ? undefined : LEAVE} style={[going && { overflow: 'hidden' }, narrow]}>
+    <Reanimated.View style={[going && { overflow: 'hidden' }, narrow]}>
       {children}
     </Reanimated.View>
   );

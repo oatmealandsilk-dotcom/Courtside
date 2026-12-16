@@ -12,6 +12,7 @@ import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { leaveGently } from '@/components/SignOutCurtain';
+import { leaveOnPurpose } from '@/features/guest/leaving';
 import { confirm } from '@/lib/confirm';
 
 /**
@@ -24,6 +25,8 @@ export default function Accounts() {
   const [busy, setBusy] = useState<string | null>(null);
   const { leave, curtain } = useLeave();
   const [error, setError] = useState('');
+  // The account row under a finger, tinted whole as Settings' rows are (its × to the right is a button of its own).
+  const [pressing, setPressing] = useState<string | null>(null);
 
   const pick = async (id: string) => {
     if (id === currentUserId || busy) return;
@@ -47,11 +50,13 @@ export default function Accounts() {
         {savedAccounts.map((account, index) => {
           const current = account.id === currentUserId;
           return (
-            <View key={account.id} style={[styles.row, index > 0 && styles.rowBorder]}>
+            <View key={account.id} style={[styles.row, index > 0 && styles.rowBorder, pressing === account.id && styles.rowPressed]}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={current ? `${account.name}, logged in` : `Switch to ${account.name}`}
                 onPress={() => pick(account.id)}
+                onPressIn={() => setPressing(account.id)}
+                onPressOut={() => setPressing((was) => (was === account.id ? null : was))}
                 disabled={current || !!busy}
                 style={styles.who}
               >
@@ -71,7 +76,7 @@ export default function Accounts() {
           );
         })}
         {/* Adding means signing in as someone else: this login is kept in the list, but has to step aside first. */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Add an account" onPress={() => leaveGently(() => { actions.signOut({ keepLogin: true }); router.replace('/sign-in?add=1'); })} style={[styles.row, savedAccounts.length > 0 && styles.rowBorder]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add an account" onPress={() => leaveGently(() => { leaveOnPurpose('/sign-in?add=1'); actions.signOut({ keepLogin: true }); router.replace('/sign-in?add=1'); })} style={({ pressed }) => [styles.row, savedAccounts.length > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
           <View style={styles.plus}><Ionicons name="add" size={22} color={colors.brand} /></View>
           <Text style={[styles.name, { flex: 1 }]}>Add account</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
@@ -91,6 +96,7 @@ const styleDefinitions = StyleSheet.create({
   card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 60 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textFaint },

@@ -8,6 +8,7 @@ import { Collapse } from '@/components/ui/Collapse';
 import { Box, Row, SectionHead } from '@/components/tennis/ProfileParts';
 import type { ID, PartnerStreak } from '@/data/types';
 import * as haptics from '@/lib/haptics';
+import { useArrived } from '@/lib/useArrived';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -120,12 +121,15 @@ function useCelebration(p: PartnerStreak | undefined, ref: RefObject<View | null
   const milestone = p?.celebrate ?? null;
   const key = userId && milestone ? `${userId}:${milestone}` : null;
   const onScreen = useSeenOnScreen(ref, !!key && told !== key);
+  // And only once its page has finished sliding in (sweep Dec 15): seen half way in as the page slid, it played (and
+  // was used up) while the page was still moving.
+  const arrived = useArrived();
   useEffect(() => {
-    if (!userId || !milestone || !key || !onScreen || told === key) return;
+    if (!userId || !milestone || !key || !arrived || !onScreen || told === key) return;
     setTold(key);
     setShowing(milestone);
     actions.seenPartnerStreak(userId, milestone);
-  }, [userId, milestone, key, onScreen, told, actions]);
+  }, [userId, milestone, key, arrived, onScreen, told, actions]);
   // The buzz on its own clock, so the redraw from setTold above can't cancel it (found in review).
   useEffect(() => {
     if (showing == null) return undefined;
@@ -258,7 +262,8 @@ function StreakRow({ p, first }: { p: PartnerStreak; first: boolean }) {
         first={first}
         lead={party ? <Flame size={40} celebrate /> : <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} />}
         title={
-          <Text style={styles.rowTitle} numberOfLines={1}>
+          // Two lines at most (sweep Dec 15): a long name, or a bigger Text Size, cut "12-week streak with Alexand…" short.
+          <Text style={styles.rowTitle} numberOfLines={2}>
             {/* One flame a streak (item 10): on a milestone the lead is the flame, so the title goes without its own. */}
             {LESS_AI_ROUND2 && party ? null : <Text style={styles.rowFlame}>🔥 </Text>}{`${p.weeks}-week streak with ${name}`}
           </Text>
