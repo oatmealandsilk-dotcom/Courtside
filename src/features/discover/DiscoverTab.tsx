@@ -6,7 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { TOP_SHRINK, useTopFadeOn } from '@/features/topBar/topFade';
+import { useShrinkWordStyle } from '@/features/topBar/ShrinkTop';
 import { PaneScroller } from '@/components/ui/PaneScroller';
 import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
 import { DiscussionsSection } from '@/features/community/DiscussionsSection';
@@ -59,7 +60,10 @@ const PHONE_SECTIONS: readonly Section[] = ['posts', 'discussions'];
 const WEB_SECTIONS: readonly Section[] = ['activities', 'posts', 'discussions'];
 const WORDS: Record<Section, string> = { activities: 'Activities', posts: 'Posts', discussions: 'Discussions' };
 
-/** One word of the row, its colour following the line: on at its own place, off a place either side. */
+/**
+ * One word of the row, its colour following the line: on at its own place, off a place either side. In the slim line
+ * (topFade '8') it also goes a size smaller as the top shrinks (ShrinkTop's useShrinkWordStyle; nothing otherwise).
+ */
 function SectionWord({ value, index, count, base, progress, style }: { value: Section; index: number; count: number; base: SharedValue<number>; progress: SharedValue<number>; style: object }) {
   const textOn = colors.text;
   const textOff = colors.textMuted;
@@ -67,7 +71,8 @@ function SectionWord({ value, index, count, base, progress, style }: { value: Se
     const at = Math.max(0, Math.min(count - 1, base.value + progress.value));
     return { color: interpolateColor(at, [index - 1, index, index + 1], [textOff, textOn, textOff]) };
   });
-  return <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[style, word]}>{WORDS[value]}</Reanimated.Text>;
+  const shrinking = useShrinkWordStyle();
+  return <Reanimated.Text {...oneLine(TextScale.TITLE, 0.75)} style={[style, word, shrinking]}>{WORDS[value]}</Reanimated.Text>;
 }
 
 /** The slim top's pill (topBarLook 'slim'): its inside edge round each word, the room round the words, a chosen word's oval. */
@@ -270,8 +275,10 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // further down (each section's own place, along the line's way).
   const topBarSlim = useTopBarSlim();
   const slimTop = topBarSlim && isPhone;
-  // The faded top (topFade): the row goes into the top, over the posts, which run up under it.
+  // The faded top (topFade): the row goes into the top, over the posts, which run up under it. (The slim line, topFade
+  // '8', takes it the same way, and shrinks it with the top: Screen's topSections tell it where each section is.)
   const fade = useTopFadeOn() && isPhone && !slimTop;
+  const lineAt = useDerivedValue(() => lineBase.value + lineProgress.value);
   const [wordWidths, setWordWidths] = useState<Record<string, number>>({});
   const [wordH, setWordH] = useState(20);
   const widths = sections.map((v) => wordWidths[v] ?? 0);
@@ -348,6 +355,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       slimTop={topBarSlim}
       fadeTop={fade}
       fadeRow={fade ? sectionsRow : undefined}
+      fadeRowPad={fade && TOP_SHRINK ? ROW_PAD : undefined}
+      topSections={fade && TOP_SHRINK ? { ys: ysAll, at: lineAt } : undefined}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
       topCover={slimTop ? slimCover : undefined}
@@ -386,6 +395,9 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   );
 }
 
+/** The room in a word's cell above and below the word (styles.section): what the slim line keeps or gives up. */
+const ROW_PAD = { top: 6, bottom: 16 };
+
 const styleDefinitions = StyleSheet.create({
   // The row: Community's "Find Players | Discussions" exactly (app/(tabs)/discuss.tsx), in the page's side margins.
   sectionsColumn: { alignSelf: 'center', width: '100%', paddingHorizontal: spacing.lg },
@@ -393,7 +405,7 @@ const styleDefinitions = StyleSheet.create({
   // (The faded top: no grey line under the row; the green line stays.)
   sectionsFaded: { borderBottomWidth: 0 },
   sectionWord: { ...typography.bodyStrong, fontSize: 16 },
-  section: { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 16 },
+  section: { flex: 1, alignItems: 'center', paddingTop: ROW_PAD.top, paddingBottom: ROW_PAD.bottom },
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   standIn: { flex: 1 },
   // The slim top (topBarLook 'slim'): the chosen word's oval in the pill, the short green line under it at the top, and

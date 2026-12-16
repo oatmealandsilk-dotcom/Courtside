@@ -190,6 +190,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const sP = slimTop?.p ?? noP;
   const sY = slimTop?.y ?? noY;
   const slimOn = !!slimTop;
+  // Points of scroll for the top's whole change (the slim line, topFade '8', says exactly how much its top shrinks).
+  const span = Math.max(1, slimTop?.span ?? COLLAPSE);
   // The faded top (topFade, Screen's): the section runs up under it too, starting where today's top ended; it never moves.
   const fadeH = useTopFadeHeight();
   const roomTop = slimOn ? slimH : fadeH;
@@ -198,7 +200,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const isActive = useSharedValue(active);
   useState(() => {
     // The section on show as the page is built sets the top where it was left.
-    if (slimTop && active) { slimTop.p.value = clamp01(initial.current / COLLAPSE); slimTop.y.value = initial.current; }
+    if (slimTop && active) { slimTop.p.value = clamp01(initial.current / span); slimTop.y.value = initial.current; }
     return 0;
   });
 
@@ -212,6 +214,14 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     pPrev.value = -1;
     if (active && slimTop) slimTop.y.value = Math.max(0, scrollY.value - strip);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The top's change measured anew (the slim line's height known, a larger text size): the section on show puts the top
+  // where its place says, never leaving it part way for a page that is past the change.
+  const spanWas = useRef(span);
+  useEffect(() => {
+    if (spanWas.current === span) return;
+    spanWas.current = span;
+    if (activeRef.current && slimTop) slimTop.p.value = clamp01((scrollY.value - strip) / span);
+  }, [span]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastY = useSharedValue(-1);
   const scrollY = useSharedValue(initial.current + strip);
@@ -243,26 +253,26 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const alignNow = useCallback(() => {
     if (!slimTop || activeRef.current) return;
     const net = scrollY.value - strip;
-    if (net > COLLAPSE + 0.5) return;
-    const want = strip + slimTop.p.value * COLLAPSE;
+    if (net > span + 0.5) return;
+    const want = strip + slimTop.p.value * span;
     if (Math.abs(scrollY.value - want) < 0.5) return;
     hush(want);
     scroller.current?.scrollTo({ y: want, animated: false });
-  }, [slimTop, strip, scrollY, hush]);
+  }, [slimTop, strip, scrollY, hush, span]);
   useAnimatedReaction(() => sP.value, (v, was) => {
     if (!slimOn || v === was || isActive.value || dragging.value) return;
     if (WEB) { runOnJS(alignNow)(); return; }
     const net = scrollY.value - strip;
-    if (net > COLLAPSE + 0.5) return;
-    const want = strip + v * COLLAPSE;
+    if (net > span + 0.5) return;
+    const want = strip + v * span;
     if (Math.abs(scrollY.value - want) < 0.5) return;
     quietTo.value = want;
     quietSince.value = Date.now();
     scrollTo(list, 0, want, false);
-  }, [slimOn, strip, alignNow]);
+  }, [slimOn, strip, alignNow, span]);
   // A browser's section let go part way through the change glides on to the nearer end (a phone snaps).
   const webEl = useRef<HTMLElement | null>(null);
-  useWebSettle(() => webEl.current, slimOn, strip);
+  useWebSettle(() => webEl.current, slimOn, strip, span);
 
   const webPull = useCallback((node: ScrollView | null) => {
     if (!WEB || !node) return;
@@ -422,8 +432,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
         const net = y - strip;
         sY.value = net;
         const was = pPrev.value > -0.5 ? pPrev.value : before - strip;
-        const reach = clamp01(net / COLLAPSE);
-        if (net > was) sP.value = Math.min(reach, sP.value + (net - was) / COLLAPSE);
+        const reach = clamp01(net / span);
+        if (net > was) sP.value = Math.min(reach, sP.value + (net - was) / span);
         else sP.value = Math.min(sP.value, reach);
         pPrev.value = net;
       }
@@ -581,7 +591,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     // The auto-tester finds each section's scroller by this (scripts/smoke.mjs, community-swipe-still).
     testID: `pane-${memoryKey}`,
     // (The slim top: room enough under it for its whole change, even in a short section.)
-    contentContainerStyle: [styles.content, verticalOnlyTouch, slimOn && viewH > 0 ? { minHeight: viewH + strip + COLLAPSE } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
+    contentContainerStyle: [styles.content, verticalOnlyTouch, slimOn && viewH > 0 ? { minHeight: viewH + strip + span } : strip > 0 && viewH > 0 ? { minHeight: viewH + strip } : null],
     // (Under the slim top the section runs up to the top of the phone: its height as a page is what is under the top.)
     onLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== viewH) setViewH(h); if (h > 0) onViewHeight?.(h - roomTop); },
     scrollEnabled: !swiping,
@@ -594,7 +604,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     showsVerticalScrollIndicator: false,
     scrollEventThrottle: 16,
     // (The slim top: a section let go part way through its change goes on to the nearer end.)
-    snapToOffsets: slimOn && !keysUp ? [strip, strip + COLLAPSE] : strip > 0 && !keysUp ? [strip] : undefined,
+    snapToOffsets: slimOn && !keysUp ? [strip, strip + span] : strip > 0 && !keysUp ? [strip] : undefined,
     snapToStart: false,
     snapToEnd: false,
     contentOffset: { x: 0, y: strip + initial.current },

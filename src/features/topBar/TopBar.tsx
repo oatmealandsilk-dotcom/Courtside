@@ -61,6 +61,11 @@ export interface SlimTop {
   height: number;
   p: SharedValue<number>;
   y: SharedValue<number>;
+  /**
+   * Points of scroll for the whole change (COLLAPSE when left out). The slim line (topFade '8', ShrinkTop) gives exactly
+   * how much shorter its top gets, so the page's first row stays right under the top all the way through the change.
+   */
+  span?: number;
 }
 export const SlimTopContext = createContext<SlimTop | null>(null);
 export function useSlimTop(): SlimTop | null {
@@ -88,7 +93,7 @@ export function webNode(node: unknown): HTMLElement | null {
  * In a browser (which has no snap points here): a page left part way through the slim top's change, with no finger on
  * it, glides on to the nearer end, as a phone's snap points do. `strip`: the pull strip above the page's top.
  */
-export function useWebSettle(element: () => HTMLElement | null, on: boolean, strip: number) {
+export function useWebSettle(element: () => HTMLElement | null, on: boolean, strip: number, span: number = COLLAPSE) {
   const get = useRef(element);
   get.current = element;
   useEffect(() => {
@@ -99,7 +104,7 @@ export function useWebSettle(element: () => HTMLElement | null, on: boolean, str
     const check = () => {
       if (down || !el) return;
       const net = el.scrollTop - strip;
-      if (net > 0.5 && net < COLLAPSE - 0.5) el.scrollTo({ top: strip + (net < COLLAPSE / 2 ? 0 : COLLAPSE), behavior: 'smooth' });
+      if (net > 0.5 && net < span - 0.5) el.scrollTo({ top: strip + (net < span / 2 ? 0 : span), behavior: 'smooth' });
     };
     const moved = () => { clearTimeout(timer); timer = setTimeout(check, 160); };
     const press = () => { down = true; clearTimeout(timer); };
@@ -125,7 +130,7 @@ export function useWebSettle(element: () => HTMLElement | null, on: boolean, str
       el.removeEventListener('touchend', lift);
       el.removeEventListener('touchcancel', lift);
     };
-  }, [on, strip]);
+  }, [on, strip, span]);
 }
 
 /** A round glass button's place: 44 across, the glass behind and the button over it (never inside it). */

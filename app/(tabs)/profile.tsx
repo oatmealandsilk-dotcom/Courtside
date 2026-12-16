@@ -32,7 +32,7 @@ import { openGridTile } from '@/features/posts/openTile';
 import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
-import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
+import { ROUND, ROUND_GAP, TopRoundIcon, useSlimTop } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
@@ -384,17 +384,19 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   // Where the ☰ is, known before the tap (Oct 24, owner: "might be too slow"), so the card is up in the
   // tap's own frame; measured again as it opens, in case the page moved.
   const spot = useRef<{ top: number; right: number } | null>(null);
+  // A top that shrinks as the page scrolls (topFade '8'): the ☰ is only where it was measured while the top is open.
+  const topChange = useSlimTop()?.p;
   const measure = (then?: (p: { top: number; right: number }) => void) => anchor.current?.measureInWindow((x, y, w, h) => {
     if (!w && !h) return;
     const p = { top: y + h + 6, right: Math.max(8, width - (x + w)) };
     // Kept only from a measure taken on screen: while Profile waits beside the page on show (the tabs
     // side by side), the button reads as off to the side.
-    if (x >= 0 && x + w <= width + 1) spot.current = p;
+    if (x >= 0 && x + w <= width + 1 && !(topChange && topChange.value > 0.01)) spot.current = p;
     then?.(p);
   });
   const open = () => {
     haptics.tap();
-    if (spot.current) { setAt(spot.current); setUp(true); measure((p) => setAt((was) => (was && (was.top !== p.top || was.right !== p.right) ? p : was))); return; }
+    if (spot.current && !(topChange && topChange.value > 0.01)) { setAt(spot.current); setUp(true); measure((p) => setAt((was) => (was && (was.top !== p.top || was.right !== p.right) ? p : was))); return; }
     measure((p) => { setAt(p); setUp(true); });
   };
   const close = () => setAt(null);
