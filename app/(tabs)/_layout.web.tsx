@@ -25,6 +25,7 @@ import { colors } from '@/theme';
 import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { askDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
 import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -141,7 +142,7 @@ function TabsLayoutBody() {
     const at = run.base + Math.abs(fraction) * ((fraction > 0 ? run.next : run.prev) - run.base);
     if (!lensSettling.current) { lensFollow(at); return; }
     lensSettling.current = false;
-    lensSettle(at, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300);
+    lensSettle(at, reduceMotionNow() ? 0 : 300);
   };
   const lensRest = () => {
     lensRun.current = null;

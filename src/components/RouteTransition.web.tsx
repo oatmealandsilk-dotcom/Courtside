@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { usePathname, useGlobalSearchParams } from 'expo-router';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
@@ -61,7 +62,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     if (wentBack) trailing.pop();
     else trailing.push(key);
     if (trailing.length > 30) trailing.shift();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+    if (reduceMotionNow()) return;
     if (!wentBack && key.endsWith(':grow')) return;
     const [beforePath, , beforeFrom] = before.split(':');
     if (SHEETS.has(pathname) || SHEETS.has(beforePath)) return;

@@ -8,6 +8,7 @@ import { setSidePanel } from '@/features/feed/sidePanel';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { CLOSE_MS, OPEN_MS_WEB, SIDE_MIN_WINDOW, SNAP_MS_WEB, currentY, getStage, glideSamples, onFrame, place as stagePlace, setFull, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
 import { corner } from '@/theme/look';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 const EASE = 'cubic-bezier(.22,.61,.36,1)';
 /** Apple's own sheet curve: a fast start that glides to rest, the web's stand-in for the phone's spring. */
@@ -589,8 +590,8 @@ function Sheet({
   );
 }
 
-/** Reduce Motion, read when a stage opens: fades in place of travel. */
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Reduce Motion, read when a stage opens: fades in place of travel. The app's one switch (lib/useReducedMotion), which since Oct 5 says no everywhere. */
+const reducedMotion = () => reduceMotionNow();
 
 /**
  * The comments stage in a phone's browser, the twin of the phone's

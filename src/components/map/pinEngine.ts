@@ -84,8 +84,8 @@ import { CLOSE_ZOOM_NAMES, FAR_ZOOM, JUST_OPEN_CLASS, OPEN_CLASS, POP_MS } from 
  *    scales up from 0.6 and fades in (0.34 s), up to 30 ms apart, the last
  *    one done inside 0.6 s. Only once per opening, and only once the map has drawn (and any
  *    sheet over it has gone): panning and later loads just fade in.
- *  - Reduce Motion ("cs-still" on the page, or the system's setting): no
- *    gliding and no scaling, only fades.
+ *  - Reduce Motion ("cs-still" on the page, from the app's one switch,
+ *    lib/useReducedMotion): no gliding and no scaling, only fades.
  *  - The still card ('quiet'): no pin is a button of its own; the card is.
  */
 
@@ -285,8 +285,6 @@ return function(map,ml,o){
   // The last landing asked for on purpose (CanvasMarker.land), so each one lands your pin once.
   var landTok=0;
   function still(){try{return document.body.classList.contains('cs-still')}catch(e){return false}}
-  // The system's Reduce Motion, which the pins' own CSS already follows (markers.ts): your pin's landing then is the plain fade.
-  function lessMotion(){try{return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}catch(e){return false}}
   // Levels come every half step of zoom (lvl counts half steps: 23 is zoom 11.5), so a pin is never gathered for more than a little way past the point it needs.
   function levelNow(){return Math.max(ZMIN*2,Math.min(ZMAX*2,Math.floor((map.getZoom()+GZ)*2+1e-6)))}
   // Where a spot is on the screen, in the push-in's own pixels (GS times the map's), so room, glides and culling are
@@ -680,9 +678,9 @@ return function(map,ml,o){
     // Your Up to hit, turned on or off since the last drawing (not in the map's first moments, not with Reduce Motion).
     var upNow=!!(items.me&&items.me.up),tok=(items.me&&items.me.land)||0,arrive=false,depart=false,meMade=false;
     if(meUp===null)born=now();
-    else if(upNow!==meUp&&!st&&!lessMotion()&&now()-born>SETTLE_MS){arrive=upNow;depart=!upNow}
+    else if(upNow!==meUp&&!st&&now()-born>SETTLE_MS){arrive=upNow;depart=!upNow}
     // Landed on purpose (the check-in zoom has come down on you): it lands, even in the map's first moments.
-    if(upNow&&tok&&tok!==landTok&&!st&&!lessMotion())arrive=true;
+    if(upNow&&tok&&tok!==landTok&&!st)arrive=true;
     if(tok)landTok=tok;
     meUp=upNow;
     // The view, and a margin of half of it all round: only pins in there are made.

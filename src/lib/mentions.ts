@@ -7,7 +7,8 @@
  */
 export function activeMention(text: string, caret: number): { start: number; query: string } | null {
   const upTo = text.slice(0, Math.max(0, Math.min(caret, text.length)));
-  const match = /(^|[\s(])@([a-z0-9_.]*)$/i.exec(upTo);
+  // Handle characters only: a handle never has a dot in it, so "@sam." has finished being typed.
+  const match = /(^|[\s(])@([a-z0-9_]*)$/i.exec(upTo);
   if (!match) return null;
   const start = upTo.length - match[2].length - 1;
   return { start, query: match[2] };

@@ -18,6 +18,7 @@ import { TopBandContext } from '@/features/feed/topBand';
 import { noteClipLoad } from '@/lib/netSpeed';
 import { markFirstClipPlaying, useFirstClipPlayed } from '@/features/feed/firstPlay';
 import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** How long a clip on screen may wait on its cover before the loading disc shows (the phone's ClipPlayback: 2.2 s since Oct 28). */
 const SPIN_AFTER_MS = 2200;
@@ -373,7 +374,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
 
 /** The play badge's and the 2× pill's look, shown or not: a quick zoom and fade (160 ms in, 120 ms out); with Reduce Motion on, the fade alone. */
 function pop(on: boolean): React.CSSProperties {
-  const still = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+  const still = reduceMotionNow();
   if (still) return { opacity: on ? 1 : 0, transition: on ? 'opacity 160ms ease-out' : 'opacity 120ms ease-in' };
   return {
     opacity: on ? 1 : 0,

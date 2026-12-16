@@ -94,7 +94,7 @@ function bez(x1,y1,x2,y2){
     return f(t,y1,y2)}}
 // Up from 0 to 1 and back to 0 over the move, flat at both ends (so nothing jolts as it starts or lands), highest at 'top'.
 function hump(t,top){if(t<=0||t>=1)return 0;var u=t<top?0.5*t/top:0.5+0.5*(t-top)/(1-top),s=Math.sin(Math.PI*u);return s*s}
-function less(){try{return document.body.classList.contains('cs-still')||!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}catch(e){return false}}
+function less(){try{return document.body.classList.contains('cs-still')}catch(e){return false}}
 function now(){return window.performance&&performance.now?performance.now():Date.now()}
 // The streets on the way down and where it lands, asked for at once (the map's own tiles, the same addresses the map
 // asks for, kept by the phone for years): by the time the camera is there they are in, rather than drawing in under it.

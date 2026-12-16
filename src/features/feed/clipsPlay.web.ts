@@ -6,15 +6,14 @@ import { POST_VIDEOS_ON } from './postVideos';
 /*
  * Whether clips in a list of posts play by themselves in this browser (postVideos; the phone's answer is clipsPlay.ts).
  * Yes, for guests too, unless:
- *  - Reduce Motion is on in the computer's or the phone's settings (or the app's own motion is toned down);
+ *  - the app's own motion is toned down (lib/useReducedMotion, its one switch, which since Oct 5 says no everywhere:
+ *    a computer's or phone's Reduce Motion setting no longer stops them);
  *  - the browser has been asked to save data;
  *  - it will not start even a silent clip by itself (an iPhone in Low Power Mode, a browser set to block autoplay):
  *    known only by trying (notePlayRefused). Tried once more after the next tap anywhere (some browsers only wait for
  *    one), and again when the page comes back to the front (Low Power Mode may be off by then).
  * Then each clip shows its first frame with the play mark, and a tap plays it full screen.
  */
-const CALM = '(prefers-reduced-motion: reduce)';
-const calm = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(CALM) : null;
 type Link = { saveData?: boolean; addEventListener?: (type: 'change', fn: () => void) => void };
 const link = typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: Link }).connection : undefined;
 
@@ -23,7 +22,6 @@ let refused = false;
 let triedAgain = false;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((fn) => fn());
-calm?.addEventListener?.('change', tell);
 link?.addEventListener?.('change', tell);
 
 const allow = () => { if (!refused) return; refused = false; tell(); };
@@ -40,7 +38,7 @@ export function notePlayRefused() {
 }
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const read = () => POST_VIDEOS_ON && !refused && !calm?.matches && !link?.saveData;
+const read = () => POST_VIDEOS_ON && !refused && !link?.saveData;
 const never = () => false;
 
 export function useClipsPlay(): boolean {

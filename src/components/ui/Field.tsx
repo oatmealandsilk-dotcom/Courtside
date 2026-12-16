@@ -130,6 +130,16 @@ export function Field({
   const own = useRef<TextInput>(null);
   const reveal = useRevealOnFocus();
   const box = () => ((inputRef && typeof inputRef === 'object' && inputRef.current) || own.current) as unknown as Parameters<typeof reveal>[0];
+  // A compact box of several lines (the comment box) in a browser: its textarea keeps the one row it opens with, so it is
+  // sized to what is typed, between its 44 and 120 (past that it scrolls inside), as an iPhone's grows by itself.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !compact || !multiline) return;
+    const node = box() as unknown as HTMLTextAreaElement | null;
+    if (!node?.style) return;
+    node.style.height = 'auto';
+    // Its border too: the height is measured border to border, the words' height without it.
+    node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+  }, [value, compact, multiline]); // eslint-disable-line react-hooks/exhaustive-deps
   const mention = mentions ? activeMention(value, caret) : null;
   const candidates = mention ? candidatesFor(mention.query) : [];
   // When the @ list opens under the box, the box and the list together are

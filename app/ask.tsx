@@ -16,6 +16,7 @@ import { useApp } from '@/store/AppContext';
 import type { QuestionTopic } from '@/data/types';
 import { colors, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { hashtagsIn } from '@/features/feed/tags';
 
 const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
 
@@ -65,7 +66,7 @@ export default function Ask() {
         title: title.trim(),
         body: body.trim(),
         topic,
-        tags: Array.from(new Set((body.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((tag) => tag.slice(1).toLowerCase()))),
+        tags: hashtagsIn(body),
         poll: poll ?? undefined,
       });
       setPosted(id);

@@ -3,8 +3,12 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import { webHitArea } from '@/lib/webHitArea';
 
 import { colors, typography } from '@/theme';
+
+/** "Add location" is one 16pt line of small words: this much more above and below makes it 44 to tap. */
+const ADD_SLOP = { top: 14, bottom: 14, left: 8, right: 8 };
 
 /**
  * Where a post was, kept small: a link at the right end of the caption's
@@ -15,7 +19,8 @@ export function LocationLink({ value, onPress, onClear, court = false }: { value
   const styles = useThemedStyles(styleDefinitions);
   if (!value) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Add location" hitSlop={8} onPress={onPress} style={styles.link}>
+      // 44 tall to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop).
+      <Pressable accessibilityRole="button" accessibilityLabel="Add location" hitSlop={ADD_SLOP} onPress={onPress} style={[styles.link, webHitArea(ADD_SLOP.top, ADD_SLOP.left)]}>
         <Ionicons name="location-outline" size={14} color={colors.brand} />
         <Text style={styles.linkText}>Add location</Text>
       </Pressable>

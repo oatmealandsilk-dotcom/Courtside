@@ -13,6 +13,7 @@ import { useTopRowHint } from '@/lib/topRowHint';
 import { AT_REST, NO_DRAG, dragFrom, followRow, offPage, settleRow, showRow, type RowDrag } from '@/features/feed/topRowScroll';
 import { PageKeyContext, PageLeavingContext, makePageLeaving } from '@/features/feed/pageLeaving';
 import { endFollow, followHeld, followPage } from '@/features/feed/swipeFollow';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 export interface VerticalPagerHandle { scrollToTop: () => void }
 
@@ -222,7 +223,8 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
     const to = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
     // Where it will rest is decided here (a finger let go, a jump made in code): the clip being left stops now.
     if (el.clientHeight) headFor(Math.round(to / el.clientHeight), userMoved.current);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.scrollTop = to; el.style.scrollSnapType = 'y mandatory'; commit(el); return; }
+    // (Reduce Motion: the app's own answer, lib/useReducedMotion, since Oct 5 the same motion for everyone; not the browser's.)
+    if (reduceMotionNow()) { el.scrollTop = to; el.style.scrollSnapType = 'y mandatory'; commit(el); return; }
     const started = performance.now();
     const desktop = isDesktopBrowser();
     const duration = desktop ? 350 : 290;

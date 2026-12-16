@@ -3,6 +3,7 @@ import { withTiming, type SharedValue } from 'react-native-reanimated';
 import { useResponsive } from '@/lib/useResponsive';
 import { SwipeArea, dropPressLooks } from '@/features/navigation/swipePress';
 import { isPageSwipeLocked } from '@/features/navigation/swipeLock';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 export interface SwipeSurfaceProps {
   children: React.ReactNode;
@@ -132,7 +133,8 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
 
   const settle = (commit: boolean, next: 1 | -1) => {
     const width = surface.current?.clientWidth ?? 1;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+    const reduced = reduceMotionNow();
     settling.current = true;
     if (commit) latest.current.onCommit?.(next);
     else latest.current.onDragTo?.(null);

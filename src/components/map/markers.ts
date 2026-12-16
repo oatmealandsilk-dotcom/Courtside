@@ -125,7 +125,6 @@ export const LIT_CSS = `
 .cs-lit-run.cs-lit-3 .cs-lit-ground{animation-duration:1.7s}
 @keyframes cs-lit-ground{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.9);opacity:0}}
 .cs-still .cs-lit-run [class*="cs-lit-"]{animation:none!important}
-@media (prefers-reduced-motion:reduce){.cs-lit-run [class*="cs-lit-"]{animation:none!important}}
 `;
 
 /**
@@ -137,7 +136,6 @@ const TODAY_CSS = `
 .cs-today-glow{animation:cs-today 7s ease-in-out infinite alternate}
 @keyframes cs-today{0%{opacity:.5}100%{opacity:1}}
 .cs-still .cs-today-glow{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-today-glow{animation:none}}
 `;
 /** How much smaller a court played on today is drawn zoomed out (below FAR_ZOOM): as a lit one, where a quiet court goes to .72. */
 export const PLAYED_FAR = 0.84;
@@ -150,7 +148,6 @@ const PLAYED_CSS = `
 .cs-played .cs-today-glow{animation-name:cs-played}
 @keyframes cs-played{0%{opacity:.68}100%{opacity:1}}
 .cs-still .cs-played .cs-today-glow{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-played .cs-today-glow{animation:none}}
 .cs-far .cs-court.cs-played{transform:scale(${PLAYED_FAR})}
 .cs-far .cs-court.cs-played:active{transform:scale(.79)}
 .cs-far .cs-court.cs-played .cs-hits{scale:1.19;translate:-1px -1px}
@@ -180,9 +177,9 @@ const PLAYED_CSS = `
  * gives the face one small pop (JUST_OPEN_CLASS, put on for a moment by
  * the pin engine): a pin that appears already open, or is redrawn, never pops.
  * Off, it all eases back; the ring's ends go square as it unwinds, so it
- * never leaves a round dot behind. With Reduce Motion on (the system's
- * setting, or "cs-still" on the map, which the phone sets from its own),
- * only fades: the ring appears whole, the halo stays still.
+ * never leaves a round dot behind. With Reduce Motion on ("cs-still" on the
+ * map, set from the app's one switch, lib/useReducedMotion, which since
+ * Oct 5 says no everywhere), only fades: the ring appears whole, the halo stays still.
  *
  * "cs-nn" on a player's pin: their name makes way for a face or a name
  * beside it (pinEngine's names()), fading out, and back as you zoom in.
@@ -241,7 +238,6 @@ export const MAP_PIN_CSS = `
 .cs-quiet .cs-in{animation:cs-drop .26s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-drop{0%{opacity:0;translate:0 -4px}100%{opacity:1;translate:0 0}}
 .cs-still .cs-quiet .cs-in{animation-name:cs-fade-in}
-@media (prefers-reduced-motion:reduce){.cs-quiet .cs-in{animation-name:cs-fade-in}}
 .cs-short .cs-ago{display:none}
 .cs-hitdot{display:none;position:absolute;left:-1px;top:-1px;width:11px;height:11px;border-radius:999px;border:2px solid;box-sizing:border-box;z-index:2;pointer-events:none}
 .cs-hit .cs-hitdot{display:block}
@@ -257,7 +253,6 @@ export const MAP_PIN_CSS = `
 @keyframes cs-grow{0%{opacity:.4;scale:.74}100%{opacity:1;scale:1}}
 .cs-still .cs-pf{transition:none;animation-name:cs-fade-in}
 .cs-still .cs-spring{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-pf{transition:none;animation-name:cs-fade-in}.cs-move.cs-spring{animation:none;transition:translate .4s cubic-bezier(.2,.8,.2,1),transform .15s ease-out}}
 ${LIT_CSS}${PLAYED_TODAY_GLOW ? TODAY_CSS : ''}${PLAYED_TODAY_GLOW && playedLook() !== 'today' ? PLAYED_CSS : ''}`;
 
 /**
