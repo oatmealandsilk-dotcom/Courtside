@@ -172,7 +172,7 @@ function WebLayers({ status, end, local, height }: { status: number; end: number
  *  - The title faded out only as it went into those bands, so half of it was blurred into a grey smear.
  *  - Eleven blurs, each sampling the moving page behind it, cost every frame of a scroll (the "choppy").
  * So here: one blur only, from above the phone to just over the status bar's foot, and over it one smooth fall of the
- * page's own colour: nearly solid behind the clock (always readable, and the blur's edge, under 90% of the page's
+ * page's own colour: nearly solid behind the clock (always readable, and the blur's edge, under 96% of the page's
  * colour, is never seen), then down to nothing just under the round buttons, its last points flat so the edge melts.
  * Under the round buttons the page shows through that fall, clear and fading, never blurred in strips. Nothing in it
  * ever changes as the page scrolls (the blur's strength, the colours): the whole frost only moves, as '7''s did.
@@ -180,12 +180,14 @@ function WebLayers({ status, end, local, height }: { status: number; end: number
  */
 /** The fall of the page's colour from the status bar's foot to where it is gone (0 to 1 there), smootherstep, flat at both ends. */
 const EVEN_FALL = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((t) => [t, 1 - t * t * t * (t * (t * 6 - 15) + 10)] as const);
-/** How strong the page's colour is high behind the clock, just over the status bar's foot, and at it. */
-const EVEN_HIGH = 0.95;
-const EVEN_BLUR_EDGE = 0.9;
-const EVEN_AT_STATUS = 0.84;
-/** Where the blur ends, and the colour is EVEN_BLUR_EDGE: this far over the status bar's foot. */
-const EVEN_BLUR_ABOVE = 8;
+/**
+ * How strong the page's colour is behind the clock (down to where the blur ends), and at the status bar's foot. At 90%
+ * over the blur's edge, a dark line crossing it still showed where it started (Dec 16 pictures); at 96% it does not.
+ */
+const EVEN_HIGH = 0.96;
+const EVEN_AT_STATUS = 0.86;
+/** Where the blur ends, and the colour is still EVEN_HIGH: this far over the status bar's foot. */
+const EVEN_BLUR_ABOVE = 14;
 /** An iPhone's blur strength (expo-blur intensity), and a browser's (px): one even frost behind the clock. */
 const EVEN_INTENSITY = 45;
 const EVEN_WEB_PX = 10;
@@ -206,8 +208,7 @@ function EvenFrost({ status, lineBottom, titleTop, y }: { status: number; lineBo
   const blurBottom = status - EVEN_BLUR_ABOVE;
   const stops: [number, number][] = [
     [-ABOVE, EVEN_HIGH],
-    [status - 20, EVEN_HIGH],
-    [blurBottom, EVEN_BLUR_EDGE],
+    [blurBottom, EVEN_HIGH],
     ...EVEN_FALL.map(([t, k]) => [status + t * (end - status), EVEN_AT_STATUS * k] as [number, number]),
   ];
   const gradient = (
