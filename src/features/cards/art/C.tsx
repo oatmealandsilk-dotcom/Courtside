@@ -1,183 +1,172 @@
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, Line, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 
-import { BrandMark } from '@/components/BrandMark';
-import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
+import { cardLook, type CardLook } from '@/components/session/SessionCard';
 import { mixHex } from '@/features/activity/zones';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, withAlpha } from '@/theme';
 import type { ThemeName } from '@/theme/ThemeProvider';
 import type { CardTier } from '../tiers';
-import { ellipse, seeded, useBox, useSvgId } from './kit';
+import { seeded, useBox, useSvgId } from './kit';
 import type { CardArtSet, CardFaceProps, TierLook } from './types';
 
 /*
- * DIRECTION C: one of the four new directions for the cards' picture (Dec 15, owner: "Cards should have a slight
- * remake in design give me some options, mainly the picture is the issue the format isn't bad"). It starts as an exact
- * copy of today's art (art/today.tsx); whoever draws direction C changes this file only, and says the idea in `idea`
- * below and in this note. The format (CollectibleCard) is the same for every direction and is not touched.
- */
-
-/*
- * TODAY: the profile cards' art as drawn on Oct 6 (feat/card-earning, bf0f4be6: PlayerCard's TierFace and tierLook,
- * the palettes' pastel, foil and welcome colours, theme's cardFaces), moved here unchanged but for three things a
- * picture must not differ in: the corner follows the card's own (the app's roundness), each oval glow is drawn as an
- * oval in a browser too (as on a phone), and `still` holds every movement on its resting frame for pictures.
+ * DIRECTION C, "Finishes" (Dec 15, owner: "Cards should have a slight remake in design give me some options, mainly
+ * the picture is the issue the format isn't bad"). The picture is no longer a drawing laid on the card (no flame, no
+ * court in lines, no glows in the corners): each card is a material, the way a premium card is, and the material gets
+ * more precious as the card does. The format (CollectibleCard) is untouched: the same words, sizes and places.
  *
- * The ladder, climbed by days played in a month:
- * - `base`: everyone's start. No card at all: the page's own ground, its own words, a hairline edge.
- * - `pastel` (Level 1): the court's shirt taken light, half a court in faint lines.
- * - `full` (Level 2): the court's full-colour shirt card, the one everyone wore before cards (on CourtSide, the green
- *   box with cream words).
- * - `foil` (Level 3): foil in the court's own metal (CourtSide's gold, Melbourne's chrome, Paris's copper...), a
- *   metal edge and numbers, a soft shine sweeping across now and then.
+ * One family: every card is lit the same way (from the top left), has an edge that says what it is made of, and
+ * wears the CourtSide mark in the same place (the empty top right), pressed into it in that card's own finish.
+ * - `base`: the page itself, as today; the mark only blind-pressed into it, so it reads as a card waiting to be finished.
+ * - `pastel` (4 days): matte enamel in the court's colours taken light; the mark raised in the same enamel.
+ * - `full` (8 days): gloss enamel in the court's full colour (the box everyone knows); the mark pressed into it.
+ * - `foil` (16 days): deep lacquer in the court's darkest colour, with the court's metal (gold, Night's green,
+ *   Melbourne's chrome, Paris's copper, London's lilac, New York's gold on navy) on the edge, the stamped mark, the
+ *   numbers and the rules.
  * The specials, the same on every court:
- * - `welcome`: for finishing the tutorial: the brand's cream and green, the mark pressed into it, a Welcome ribbon
- *   (the card's own, CollectibleCard) and the month they joined.
- * - `streak`: a 30-day streak: fire, orange to deep red, a flickering flame.
- * - `platinum`: the rarest, 20 days in a month: brushed silver-white metal, bands of light, a soft sheen. No rainbow.
+ * - `welcome`: cream cotton paper, a printer's double rule, the mark and its ring raised like a seal, the month they
+ *   joined set in small capitals.
+ * - `streak`: fired enamel, ember red over a sunray cut, a gold wire edge, the mark outlined in gold wire.
+ * - `platinum`: solid brushed platinum (silver-white, no rainbow): a fine grain, broad bands of light, a polished
+ *   chamfer and the mark engraved and polished.
+ * Movement: one soft sheen crosses the metal cards (Foil, Streak, Platinum) once, as the card appears; nothing loops.
+ * `still` leaves it out.
  *
- * Every colour a face draws comes from here (COURTS, WELCOME, STREAK, PLATINUM) or from its props, never from the
- * live `colors`: the gallery draws Night inside a ThemeScope, and a face that draws itself again (after it is laid
- * out) would read the app's own colours there. `look` may read `colors` (the page's inks for Base): the card works it
- * out once, while its court is drawn, and keeps it.
+ * Every colour a face draws comes from here or from its props (look), never from the live `colors` (the gallery draws
+ * the other courts inside a ThemeScope). `look` may read `colors`: Base takes the page's inks and ground from it.
  */
 
-/** A court's own colours for the cards that follow the court: Pastel and Foil. */
-interface CourtArt {
-  /** Pastel: the court's shirt taken light, its two corner colours as pastels, every word in the shirt's deep tone (5:1 or more on the fill and both corners). */
-  pastelFill: string; pastelGlowTop: string; pastelGlowBottom: string; pastelInk: string; pastelMuted: string;
-  /**
-   * Foil: the court's deepest colour with a lift of light top right (glow), its metal for the numbers, edge and lines
-   * (gold), the edge's turns (edge), the shine, and the words (ink, muted: small words 4.7:1 or more, under the shine too).
-   */
-  foilFill: string; foilGlow: string; foilGold: string; foilEdge: string; foilShine: string; foilInk: string; foilMuted: string;
-}
+// ---------------------------------------------------------------------------------------------------- colours
 
-const CLUB_GOLD = { foilFill: '#1F3B27', foilGlow: '#294B31', foilGold: '#E8C76F', foilEdge: '#9C7631', foilShine: '#FFF4D2', foilInk: '#F3EAD2', foilMuted: '#E0D2AE' };
+interface Metal { hi: string; light: string; mid: string; dark: string; deep: string }
 
-const COURTS: Record<ThemeName, CourtArt> = {
-  // CourtSide: cream, sage and peach, deep green words. Foil: club green, gold.
-  default: { pastelFill: '#F4EEDC', pastelGlowTop: '#CDE0C0', pastelGlowBottom: '#F1CFAC', pastelInk: '#2B5034', pastelMuted: '#4A5642', ...CLUB_GOLD },
-  // Clean: the brand green taken light, deep green words. Foil: club green, gold.
-  clean: { pastelFill: '#E3EFE4', pastelGlowTop: '#CBE3CF', pastelGlowBottom: '#EAF1DC', pastelInk: '#1E4A2D', pastelMuted: '#355840', ...CLUB_GOLD },
-  // Night: mint, pale green and pale gold corners, deep forest words. Foil: luminous green on near-black.
-  night: {
-    pastelFill: '#DCECDF', pastelGlowTop: '#BFDDC6', pastelGlowBottom: '#EEDCA8', pastelInk: '#163A25', pastelMuted: '#2E4D38',
-    foilFill: '#0A110D', foilGlow: '#13241A', foilGold: '#8FE3A8', foilEdge: '#3E8A57', foilShine: '#E2FFE9', foilInk: '#E6F4EA', foilMuted: '#BAD7C3',
-  },
-  // Melbourne: the blue lighter still, sky and aqua corners, navy words. Foil: chrome, a silver-blue, on deep navy-blue.
-  ao: {
-    pastelFill: '#D5E8F7', pastelGlowTop: '#B5D8F3', pastelGlowBottom: '#B8ECE5', pastelInk: '#0E2F4F', pastelMuted: '#23476B',
-    foilFill: '#0E2F4F', foilGlow: '#163F65', foilGold: '#CFE1F3', foilEdge: '#6F8FAE', foilShine: '#F2F8FF', foilInk: '#EDF4FB', foilMuted: '#C4D5E6',
-  },
-  // Paris: clay taken to a soft peach, clay and apricot corners, burnt brick words. Foil: copper, a rose gold, on deep clay.
-  'roland-garros': {
-    pastelFill: '#F6DCCB', pastelGlowTop: '#EFBFA6', pastelGlowBottom: '#F5D7A4', pastelInk: '#6A2611', pastelMuted: '#74361F',
-    foilFill: '#4E1A0C', foilGlow: '#6A2914', foilGold: '#F0B595', foilEdge: '#A35A3A', foilShine: '#FFE8DA', foilInk: '#FAE9DE', foilMuted: '#ECCBB7',
-  },
-  // London: pale grass, a fresher green top right, the club's purple as a pale lilac bottom left, deep green words.
-  // Foil: lilac, a silver-purple, on deep aubergine.
-  wimbledon: {
-    pastelFill: '#E0EDDA', pastelGlowTop: '#C9E3C0', pastelGlowBottom: '#D9D0EA', pastelInk: '#1F4424', pastelMuted: '#3A5A3C',
-    foilFill: '#2C1736', foilGlow: '#3D2450', foilGold: '#D9C8F2', foilEdge: '#8A72B0', foilShine: '#F6F0FF', foilInk: '#F3ECF9', foilMuted: '#D5C8E5',
-  },
-  // New York: the navy taken to an ice blue, a paler blue top right, the shirt's yellow as butter bottom left, deep navy
-  // words. Foil: deep New York navy, gold.
-  'us-open': {
-    pastelFill: '#DCE3F0', pastelGlowTop: '#BFCDE6', pastelGlowBottom: '#F5E5A0', pastelInk: '#172A4B', pastelMuted: '#2E4166',
-    foilFill: '#13233F', foilGlow: '#1C3A63', foilGold: '#E8C76F', foilEdge: '#9C7631', foilShine: '#FFF4D2', foilInk: '#F3EAD2', foilMuted: '#E0D2AE',
-  },
+const GOLD: Metal = { hi: '#FFF4D6', light: '#EED190', mid: '#CFA85A', dark: '#93702F', deep: '#5E461B' };
+const NIGHT_GREEN: Metal = { hi: '#CDF3D9', light: '#82CC9B', mid: '#4A9668', dark: '#204F34', deep: '#10291B' };
+const CHROME: Metal = { hi: '#FFFFFF', light: '#E2EBF4', mid: '#AFC2D4', dark: '#6E869E', deep: '#3F546B' };
+const COPPER: Metal = { hi: '#FFE9DB', light: '#F3BC9C', mid: '#CC8461', dark: '#8F4B2E', deep: '#5B2A17' };
+const LILAC: Metal = { hi: '#FCF8FF', light: '#DFCFF5', mid: '#B7A0DA', dark: '#7F67A6', deep: '#4F3D6E' };
+
+/** Pastel: matte enamel, the court's colours taken light; words in the court's deep tone (6:1 or more). */
+const PASTEL: Record<ThemeName, { fill: string; ink: string; muted: string }> = {
+  default: { fill: '#E6EBDA', ink: '#2B5034', muted: '#4A5642' },
+  clean: { fill: '#E3EFE4', ink: '#1E4A2D', muted: '#355840' },
+  night: { fill: '#DCECDF', ink: '#163A25', muted: '#2E4D38' },
+  ao: { fill: '#D5E8F7', ink: '#0E2F4F', muted: '#23476B' },
+  'roland-garros': { fill: '#F6DCCB', ink: '#6A2611', muted: '#74361F' },
+  wimbledon: { fill: '#E0EDDA', ink: '#1F4424', muted: '#3A5A3C' },
+  'us-open': { fill: '#DCE3F0', ink: '#172A4B', muted: '#2E4166' },
 };
 
-/** The Welcome to CourtSide card: the brand's own cream and green on every court (words 6:1 or more on the fill and both corners). */
-const WELCOME = { fill: '#F6F1E3', glow: '#DCE7D0', warm: '#F2E5C8', ink: '#2F5A39', muted: '#4C5643', shine: '#FFFDF7' };
+/** Foil: lacquer in the court's darkest colour (lit top left, deepest bottom right) and the court's metal. */
+interface FoilArt { top: string; fill: string; deep: string; metal: Metal; figure: string; ink: string; muted: string }
 
-/** Fire: orange top left to deep red bottom right, a heat glow and a flame top right. Small words 4.7:1, big numbers 4.9:1 on every colour of it. */
+const CLUB_FOIL = { top: '#22442C', fill: '#1A3623', deep: '#112619', metal: GOLD, figure: '#E5C377', ink: '#F5EEDB', muted: '#DCD0B2' };
+
+const FOIL: Record<ThemeName, FoilArt> = {
+  default: CLUB_FOIL,
+  clean: CLUB_FOIL,
+  night: { top: '#131D17', fill: '#0B120E', deep: '#060907', metal: NIGHT_GREEN, figure: '#9BE6B3', ink: '#E8F4EC', muted: '#B4D2BE' },
+  ao: { top: '#16395B', fill: '#0F2E4C', deep: '#0A2038', metal: CHROME, figure: '#D6E5F3', ink: '#EEF4FB', muted: '#BED0E2' },
+  'roland-garros': { top: '#5A2010', fill: '#4A190C', deep: '#330E06', metal: COPPER, figure: '#F3BE9F', ink: '#FBEBE1', muted: '#E9C8B5' },
+  wimbledon: { top: '#361F43', fill: '#2B1735', deep: '#1C0E24', metal: LILAC, figure: '#DECDF4', ink: '#F4EEFA', muted: '#D3C6E4' },
+  'us-open': { top: '#1B3052', fill: '#13233F', deep: '#0C172B', metal: GOLD, figure: '#E5C377', ink: '#F5EEDB', muted: '#D8D2C0' },
+};
+
+/** Welcome: cream cotton paper and the brand's green ink (6.5:1 or more). */
+const WELCOME = { top: '#FAF6EC', fill: '#F6F1E4', deep: '#F0E9D8', ink: '#2F5A39', muted: '#4C5643' };
+
+/** Streak: fired enamel, ember red, lit top left; the words warm white (5:1 or more), the gold wire and stamp. */
 const STREAK = {
-  fill: '#A42A12', from: '#B9450E', to: '#7E1513', heat: '#E2681A', ink: '#FFF8EE', muted: '#FFEEDD', figure: '#FFF4D6',
-  flameCore: '#FFE9A8', flameMid: '#FFB347', flameOuter: '#FF7A2A', edge: '#FFB25C', ember: '#FFC46B',
+  top: '#A3360F', fill: '#902A11', deep: '#6E1710', ray: '#FFB98A', cut: '#3D0804', cell: '#7E1D10',
+  ink: '#FFF7EC', figure: '#FFF3E0', muted: '#FFE9D6', stamp: '#FFDDA0',
+  gold: { hi: '#FFF2CC', light: '#F6D48E', mid: '#D9AE5E', dark: '#9A7130', deep: '#664716' } as Metal,
 };
 
-/** Brushed silver-white metal, bands of light as on a polished bar, a fine grain, a soft sheen now and then. No rainbow. Small words 5.7:1, numbers 10.4:1. */
+/** Platinum: silver-white metal, bands of light, graphite words (5.4:1 or more on the darkest band). */
 const PLATINUM = {
-  fill: '#E7E9ED', light: '#F8F9FB', mid: '#D8DBE0', dark: '#C3C7CE', ink: '#1E2228', muted: '#3F454E', figure: '#16191F',
-  grain: '#8F959E', edgeLight: '#FFFFFF', edgeDark: '#9097A1', shine: '#FFFFFF',
+  hi: '#F9FAFB', band: '#ECEEF1', low: '#DADEE3', deep: '#D0D5DB', grain: '#5B6370', chamferLit: '#FFFFFF', chamferDark: '#8A929C',
+  polishDark: '#6F7782', polishMid: '#AEB5BE', ink: '#1C2026', figure: '#15181D', muted: '#3E444C', stamp: '#4B525C',
 };
 
-/** The Pastel card's colours: the court's shirt taken light, every word in its deep tone, small marks in that ink. */
-function pastelLook(c: CourtArt): CardLook {
-  const ink = c.pastelInk;
-  return {
-    dark: false, wash: 'shirt', filled: true, fill: c.pastelFill, border: 'transparent', rim: withAlpha(ink, 0.12),
-    figure: ink, ink, eyebrow: ink, muted: c.pastelMuted, faint: c.pastelMuted, pillFill: ink, pillInk: c.pastelFill,
-    lines: withAlpha(ink, 0.16), zones: [0.22, 0.36, 0.52, 0.74, 1].map((a) => withAlpha(ink, a)),
+// ---------------------------------------------------------------------------------------------------- the words' colours
+
+/** A #RRGGBB colour's relative luminance (0 black, 1 white). */
+function luminance(hex: string) {
+  const h = hex.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return 1;
+  const lin = (i: number) => {
+    const u = parseInt(h.slice(i, i + 2), 16) / 255;
+    return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4;
   };
+  return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
 }
 
-/** A special card's words, from its fixed colours: the same on every court. */
-function specialLook(court: CardLook, face: { fill: string; ink: string; muted: string; figure: string }, lines: string): CardLook {
+function words(court: CardLook, p: {
+  fill: string; ink: string; figure: string; eyebrow: string; muted: string; lines: string; filled: boolean;
+  pillFill?: string; pillInk?: string; border?: string; edge?: number; tint?: string;
+}): TierLook {
   return {
-    ...court, dark: false, filled: true, fill: face.fill, border: 'transparent', rim: null,
-    figure: face.figure, ink: face.ink, eyebrow: face.figure, muted: face.muted, faint: face.muted,
-    pillFill: face.ink, pillInk: face.fill, lines,
+    ...court, dark: false, wash: 'none', rim: null, fill: p.fill, ink: p.ink, figure: p.figure, eyebrow: p.eyebrow, muted: p.muted,
+    faint: p.muted, lines: p.lines, filled: p.filled, pillFill: p.pillFill ?? p.ink, pillInk: p.pillInk ?? p.fill,
+    border: p.border ?? 'transparent', edge: p.edge ?? 0, ...(p.tint ? { tint: p.tint } : {}),
   };
 }
 
 function look(tier: CardTier, theme: ThemeName): TierLook {
   const court = cardLook(theme);
-  const c = COURTS[theme] ?? COURTS.default;
   switch (tier) {
-    case 'full': {
-      // On CourtSide, Level 2 is the full green box with cream words (Oct 6): the cream shirt card sat too close to
-      // Pastel to read as a step up. On a dark page the box keeps the page's 1-point edge.
-      const full = theme === 'default' ? cardLook('clean') : court;
-      return { ...full, edge: full.dark ? 1 : 0 };
-    }
-    case 'pastel':
-      return { ...pastelLook(c), edge: 0 };
-    case 'streak':
-      return { ...specialLook(court, STREAK, withAlpha(STREAK.ink, 0.36)), edge: 0 };
-    case 'platinum':
-      return { ...specialLook(court, PLATINUM, withAlpha(PLATINUM.ink, 0.22)), edge: 0 };
-    case 'welcome':
-      return {
-        ...court, dark: false, filled: false, fill: WELCOME.fill, border: withAlpha(WELCOME.ink, 0.34), rim: null,
-        figure: WELCOME.ink, ink: WELCOME.ink, eyebrow: WELCOME.ink, muted: WELCOME.muted, faint: WELCOME.muted,
-        pillFill: WELCOME.ink, pillInk: WELCOME.fill, lines: withAlpha(WELCOME.ink, 0.2), edge: 1,
-      };
     case 'base':
-      // The page's own ground and words; its only edge a hairline in the page's line colour.
-      return {
-        ...court, dark: false, filled: false, fill: 'transparent', border: colors.border, rim: null,
-        figure: colors.text, ink: colors.text, eyebrow: colors.textMuted, muted: colors.textMuted, faint: colors.textFaint,
-        pillFill: colors.brand, pillInk: colors.brandInk, lines: colors.border, edge: StyleSheet.hairlineWidth,
-      };
-    case 'foil':
+      // The page's own ground and words, its edge a hairline in the page's line colour (today's Base). `tint` carries
+      // the page's ground to the face, for the mark pressed into it.
+      return words(court, {
+        fill: 'transparent', ink: colors.text, figure: colors.text, eyebrow: colors.textMuted, muted: colors.textMuted, lines: colors.border,
+        filled: false, pillFill: colors.brand, pillInk: colors.brandInk, border: colors.border, edge: StyleSheet.hairlineWidth, tint: colors.bg,
+      });
+    case 'pastel': {
+      const p = PASTEL[theme] ?? PASTEL.default;
+      return words(court, { fill: p.fill, ink: p.ink, figure: p.ink, eyebrow: p.ink, muted: p.muted, lines: withAlpha(p.ink, 0.16), filled: true });
+    }
+    case 'full': {
+      // The court's own full-colour box (on CourtSide, the green box with cream words, as today). The quiet words go
+      // nearly to full ink on the green boxes: the corner glow is gone, but CourtSide's mid green still needs them strong.
+      const box = theme === 'default' ? cardLook('clean') : court;
+      const brand = theme === 'default' || theme === 'clean';
+      return words(court, {
+        // Night's box is all but the page's black; its enamel is fired a bottle green, so it still reads as colour.
+        fill: theme === 'night' ? '#183424' : box.fill, ink: box.ink, figure: box.figure, eyebrow: brand ? box.ink : box.eyebrow,
+        muted: brand ? withAlpha(box.ink, theme === 'default' ? 0.94 : 0.84) : box.muted,
+        lines: withAlpha(box.ink, 0.22), filled: box.filled,
+      });
+    }
+    case 'foil': {
+      const f = FOIL[theme] ?? FOIL.default;
+      return words(court, { fill: f.fill, ink: f.ink, figure: f.figure, eyebrow: f.figure, muted: f.muted, lines: withAlpha(f.metal.mid, 0.42), filled: true });
+    }
+    case 'welcome':
+      return words(court, {
+        fill: WELCOME.fill, ink: WELCOME.ink, figure: WELCOME.ink, eyebrow: WELCOME.ink, muted: WELCOME.muted, lines: withAlpha(WELCOME.ink, 0.2),
+        filled: false, pillFill: WELCOME.ink, pillInk: WELCOME.fill, border: withAlpha(WELCOME.ink, 0.34), edge: 1,
+      });
+    case 'streak':
+      return words(court, { fill: STREAK.fill, ink: STREAK.ink, figure: STREAK.figure, eyebrow: STREAK.stamp, muted: STREAK.muted, lines: withAlpha(STREAK.gold.light, 0.42), filled: true });
+    case 'platinum':
     default:
-      return {
-        ...court, dark: false, filled: true, fill: c.foilFill, border: 'transparent', rim: null,
-        figure: c.foilGold, ink: c.foilInk, eyebrow: c.foilGold, muted: c.foilMuted, faint: c.foilMuted,
-        pillFill: c.foilGold, pillInk: c.foilFill, lines: withAlpha(c.foilGold, 0.34), edge: 0,
-      };
+      return words(court, { fill: PLATINUM.band, ink: PLATINUM.ink, figure: PLATINUM.figure, eyebrow: PLATINUM.ink, muted: PLATINUM.muted, lines: withAlpha(PLATINUM.ink, 0.2), filled: true });
   }
 }
 
-/** A collected card's picture, laid under its words. */
+// ---------------------------------------------------------------------------------------------------- the pictures
+
 function Face({ tier, look: l, theme, joinedAt, radius, still }: CardFaceProps) {
-  const c = COURTS[theme] ?? COURTS.default;
   switch (tier) {
-    case 'base': return null;
+    case 'base': return <BaseFace l={l} radius={radius} />;
+    case 'pastel': return <PastelFace l={l} radius={radius} />;
+    case 'full': return <FullFace l={l} radius={radius} />;
+    case 'foil': return <FoilFace f={FOIL[theme] ?? FOIL.default} theme={theme} radius={radius} still={still} />;
     case 'welcome': return <WelcomeFace joinedAt={joinedAt} radius={radius} />;
-    case 'full': return <CardWash look={l} radius={radius} />;
-    case 'pastel': return (
-      <>
-        <CornerWash radius={radius} rim={l.rim} top={c.pastelGlowTop} bottom={c.pastelGlowBottom} />
-        <CourtLines color={l.ink} alpha={0.2} />
-      </>
-    );
-    case 'foil': return <MetalFoil c={c} radius={radius} still={still} />;
     case 'streak': return <StreakFace radius={radius} still={still} />;
     case 'platinum': return <PlatinumFace radius={radius} still={still} />;
     default: return null;
@@ -186,337 +175,454 @@ function Face({ tier, look: l, theme, joinedAt, radius, still }: CardFaceProps) 
 
 export const ART: CardArtSet = {
   id: 'C',
-  idea: 'C: not drawn yet (a copy of today)',
+  idea: 'C: Finishes, each card a material that gets more precious as you climb (paper, enamel, lacquer and foil, platinum)',
   look,
   Face,
 };
 
+// ---------------------------------------------------------------------------------------------------- the mark
+
+const SKEW = Math.tan((14 * Math.PI) / 180);
+
 /**
- * One colour breathing in from the top right corner and another from the bottom left, full at the corner and gone
- * well before the middle (the court's shirt fade, ShirtWash's, with the corners given), and a hairline rim.
+ * The CourtSide mark on its 100-point grid (BrandMark's): the court as an outline (drawn even-odd), its net, and the
+ * sideline, all leaning 14 degrees about the middle. Its ink spans about 87 x 72 of the 100.
  */
-function CornerWash({ radius, top, bottom, rim }: { radius: number; top: string; bottom: string; rim?: string | null }) {
-  // The colours in the ids: iOS keeps a gradient by id and would not repaint one whose colours changed under the same name.
-  const id = `${useSvgId('wash')}${top.slice(1)}${bottom.slice(1)}`;
+const MARK_RECTS: [number, number, number, number][] = [[16, 14, 66, 86], [23.5, 21.5, 58.5, 78.5], [23.5, 47.72, 58.5, 53.22], [77.5, 14, 85, 86]];
+
+/** The mark as one path, `size` across its grid, its middle at (cx, cy), nudged by (dx, dy). */
+function markPath(cx: number, cy: number, size: number, dx = 0, dy = 0) {
+  const s = size / 100;
+  const pt = (x: number, y: number) => `${(cx + (x - SKEW * (y - 50) - 50.5) * s + dx).toFixed(2)} ${(cy + (y - 50) * s + dy).toFixed(2)}`;
+  return MARK_RECTS.map(([x0, y0, x1, y1]) => `M${pt(x0, y0)}L${pt(x1, y0)}L${pt(x1, y1)}L${pt(x0, y1)}Z`).join('');
+}
+
+/** Where every card wears its mark: the empty top right, under the chevron (and under the specials' stamp). */
+const MARK_SIZE = 46;
+const markAt = (w: number) => ({ cx: w - 18 - MARK_SIZE * 0.435, cy: 84 });
+
+/**
+ * A shape raised from the card or pressed into it, lit from the top left: its shaded edge and its lit edge (the
+ * shape nudged by `depth` each way), then its face over them, and over the face a `tone` (a raised face catches a
+ * little more light, a pressed one a little less). Raised: the lit edge top left. Pressed: the shade.
+ */
+function Relief({ d, face, lit, shade, depth, raised, tone }: { d: (dx: number, dy: number) => string; face: string; lit: string; shade: string; depth: number; raised: boolean; tone?: string }) {
+  const k = raised ? depth : -depth;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          <RadialGradient id={`${id}t`} {...ellipse(106, -6, 84, 76)} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={top} stopOpacity={1} />
-            <Stop offset="0.35" stopColor={top} stopOpacity={0.42} />
-            <Stop offset="0.8" stopColor={top} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id={`${id}b`} {...ellipse(-6, 106, 84, 76)} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={bottom} stopOpacity={1} />
-            <Stop offset="0.35" stopColor={bottom} stopOpacity={0.42} />
-            <Stop offset="0.8" stopColor={bottom} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}t)`} />
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}b)`} />
-      </Svg>
-      {rim ? <View style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: rim }]} /> : null}
-    </View>
+    <>
+      <Path d={d(k, k)} fill={shade} fillRule="evenodd" />
+      <Path d={d(-k, -k)} fill={lit} fillRule="evenodd" />
+      <Path d={d(0, 0)} fill={face} fillRule="evenodd" />
+      {tone ? <Path d={d(0, 0)} fill={tone} fillRule="evenodd" /> : null}
+    </>
   );
 }
 
-/** A card's outer edge in a gradient running corner to corner, and a fine second edge just inside it. */
-function Edge({ w, h, id, stops, width = 2, inner, radius }: { w: number; h: number; id: string; stops: [number, string, number?][]; width?: number; inner?: string; radius: number }) {
+// ---------------------------------------------------------------------------------------------------- shared parts
+
+/** A face's frame: clipped to the card's corner, drawn to its measured size. */
+function Plate({ radius, children, onLayout }: { radius: number; children: React.ReactNode; onLayout: ReturnType<typeof useBox>[1] }) {
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} onLayout={onLayout}>{children}</View>;
+}
+
+/** The card's own rounded edge as a line `inset` in, `width` wide. */
+function EdgeRect({ w, h, radius, inset, width, stroke }: { w: number; h: number; radius: number; inset: number; width: number; stroke: string }) {
+  return <Rect x={inset} y={inset} width={w - inset * 2} height={h - inset * 2} rx={Math.max(0, radius - inset)} ry={Math.max(0, radius - inset)} fill="none" stroke={stroke} strokeWidth={width} />;
+}
+
+/**
+ * A matte surface's tooth: a tile of tiny specks, light and dark, repeated across the card (an SVG pattern, drawn once
+ * and tiled). Too fine to see as dots at a phone's distance; it only takes the shine off.
+ */
+function Tooth({ id, w, h, light, dark, strength, seed }: { id: string; w: number; h: number; light: string; dark: string; strength: number; seed: number }) {
+  const size = 36;
+  const specks = useMemo(() => {
+    const r = seeded(seed);
+    return Array.from({ length: 640 }, () => ({ x: r() * size, y: r() * size, lit: r() > 0.5, a: 0.3 + r() * 0.7 }));
+  }, [seed]);
   return (
-    <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+    <>
       <Defs>
-        <LinearGradient id={`${id}edge`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
-          {stops.map(([offset, color, opacity], i) => <Stop key={i} offset={offset} stopColor={color} stopOpacity={opacity ?? 1} />)}
-        </LinearGradient>
+        <Pattern id={id} patternUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+          {specks.map((p, i) => <Rect key={i} x={p.x} y={p.y} width={0.4} height={0.4} fill={p.lit ? light : dark} opacity={strength * p.a} />)}
+        </Pattern>
       </Defs>
-      <Rect x={width / 2} y={width / 2} width={w - width} height={h - width} rx={radius - width / 2} ry={radius - width / 2} fill="none" stroke={`url(#${id}edge)`} strokeWidth={width} />
-      {inner ? <Rect x={4.5} y={4.5} width={w - 9} height={h - 9} rx={Math.max(0, radius - 4)} ry={Math.max(0, radius - 4)} fill="none" stroke={inner} strokeWidth={0.75} /> : null}
-    </Svg>
+      <Rect x={0} y={0} width={w} height={h} fill={`url(#${id})`} />
+    </>
   );
 }
 
+/** Stops for a metal running corner to corner: bright where the light from the top left catches it, deep at the turns. */
+function metalStops(m: Metal) {
+  return [[0, m.light], [0.1, m.hi], [0.24, m.mid], [0.4, m.dark], [0.56, m.light], [0.66, m.hi], [0.8, m.mid], [1, m.dark]] as const;
+}
+
 /**
- * The Streak card's face: fire, orange top left to deep red bottom right, a heat glow in the top right around a small
- * flame that flickers, a few embers rising off it, "30-DAY STREAK" over it and a warm edge.
+ * One soft band of light that crosses the card once, as it appears (a reveal, never a loop), a little after the screen
+ * has settled: transforms only, laid over the picture and under the words. Left out when still (and under Reduce
+ * Motion, should the app honour it again).
  */
-function StreakFace({ radius, still }: { radius: number; still: boolean }) {
-  const f = STREAK;
-  const [{ w, h }, onLayout] = useBox();
-  const id = useSvgId('streak');
-  const flicker = useSharedValue(0);
+function Sheen({ w, h, color, peak, still: held, delay = 650 }: { w: number; h: number; color: string; peak: number; still: boolean; delay?: number }) {
+  const reduced = useReducedMotion();
+  const still = held || reduced;
+  const at = useSharedValue(0);
+  const band = Math.max(90, w * 0.3);
   useEffect(() => {
-    if (still) {
-      cancelAnimation(flicker);
-      flicker.value = 0;
-      return undefined;
-    }
-    flicker.value = withRepeat(withSequence(
-      withTiming(1, { duration: 420, easing: Easing.inOut(Easing.quad) }),
-      withTiming(0.35, { duration: 300, easing: Easing.inOut(Easing.quad) }),
-      withTiming(0.8, { duration: 360, easing: Easing.inOut(Easing.quad) }),
-      withTiming(0, { duration: 520, easing: Easing.inOut(Easing.quad) }),
-    ), -1);
-    return () => cancelAnimation(flicker);
-  }, [flicker, still]);
-  const flame = useAnimatedStyle(() => ({ transform: [{ translateY: -flicker.value * 1.5 }, { scaleY: 1 + flicker.value * 0.06 }, { scaleX: 1 - flicker.value * 0.03 }] }));
-  const embers: [number, number, number, number][] = [[w - 80, 72, 1.6, 0.8], [w - 24, 62, 1.2, 0.7], [w - 92, 98, 1.1, 0.55], [w - 20, 96, 1.4, 0.6], [w - 58, 58, 1, 0.5]];
+    if (still || !w) return undefined;
+    at.value = 0;
+    at.value = withDelay(delay, withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.cubic) }));
+    return () => cancelAnimation(at);
+  }, [at, still, w, delay]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: -band * 1.8 + at.value * (w + band * 2.6) }, { rotate: '22deg' }] }));
+  const id = `${useSvgId('sheen')}${color.slice(1)}`;
+  if (still || !w) return null;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} onLayout={onLayout}>
+    <Reanimated.View pointerEvents="none" style={[styles.sheen, { width: band, height: h * 3, top: -h }, style]}>
+      <Svg width={band} height={h * 3}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={color} stopOpacity={0} />
+            <Stop offset="0.45" stopColor={color} stopOpacity={peak * 0.7} />
+            <Stop offset="0.55" stopColor={color} stopOpacity={peak} />
+            <Stop offset="0.62" stopColor={color} stopOpacity={peak * 0.5} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={band} height={h * 3} fill={`url(#${id})`} />
+      </Svg>
+    </Reanimated.View>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Base
+
+/**
+ * The page itself; only the mark, blind-pressed into it with no ink (a shade along its top left, a catch of light
+ * along its foot, its face a breath darker), so the card reads as one waiting for its finish.
+ */
+function BaseFace({ l, radius }: { l: TierLook; radius: number }) {
+  const [{ w, h }, onLayout] = useBox();
+  const ground = l.tint ?? '#FFFFFF';
+  const dark = luminance(ground) < 0.2;
+  const { cx, cy } = markAt(w);
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
+      {w ? (
+        <Svg width={w} height={h}>
+          <Relief
+            d={(dx, dy) => markPath(cx, cy, MARK_SIZE, dx, dy)} face={ground} raised={false} depth={0.55}
+            shade={dark ? 'rgba(0, 0, 0, 0.6)' : withAlpha(l.ink, 0.075)} lit={dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.95)'}
+            tone={dark ? 'rgba(0, 0, 0, 0.16)' : withAlpha(l.ink, 0.022)}
+          />
+        </Svg>
+      ) : null}
+    </Plate>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Pastel
+
+/**
+ * Matte enamel: the court's light colour, a breath lighter at the top, a fine tooth that takes the shine off, a soft
+ * lip at the edge, and the mark raised in the same enamel.
+ */
+function PastelFace({ l, radius }: { l: TierLook; radius: number }) {
+  const [{ w, h }, onLayout] = useBox();
+  const id = `${useSvgId('pastel')}${l.fill.slice(1)}`;
+  const { cx, cy } = markAt(w);
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
       {w ? (
         <Svg width={w} height={h}>
           <Defs>
-            <LinearGradient id={`${id}fire`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={f.from} />
-              <Stop offset="0.5" stopColor={f.fill} />
-              <Stop offset="1" stopColor={f.to} />
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2={w * 0.25} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={mixHex(l.fill, '#FFFFFF', 0.3)} />
+              <Stop offset="0.55" stopColor={l.fill} />
+              <Stop offset="1" stopColor={mixHex(l.fill, l.ink, 0.045)} />
             </LinearGradient>
-            <RadialGradient id={`${id}heat`} {...ellipse(w - 50, 90, 112, 92)} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={f.heat} stopOpacity={0.55} />
-              <Stop offset="0.45" stopColor={f.heat} stopOpacity={0.18} />
-              <Stop offset="1" stopColor={f.heat} stopOpacity={0} />
-            </RadialGradient>
+            <LinearGradient id={`${id}lip`} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.9} />
+              <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0} />
+              <Stop offset="1" stopColor={l.ink} stopOpacity={0.18} />
+            </LinearGradient>
           </Defs>
-          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}fire)`} />
-          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}heat)`} />
-          {embers.map(([x, y, r, a]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={f.ember} fillOpacity={a} />)}
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}g)`} />
+          <Tooth id={`${id}t`} w={w} h={h} light="#FFFFFF" dark={l.ink} strength={0.09} seed={5} />
+          <Relief
+            d={(dx, dy) => markPath(cx, cy, MARK_SIZE, dx, dy)} face={`url(#${id}g)`} raised depth={0.8}
+            lit="rgba(255, 255, 255, 0.95)" shade={withAlpha(l.ink, 0.13)} tone="rgba(255, 255, 255, 0.38)"
+          />
+          <EdgeRect w={w} h={h} radius={radius} inset={0.75} width={1.5} stroke={`url(#${id}lip)`} />
         </Svg>
       ) : null}
-      <Text style={[styles.stamp, { color: f.ink }]}>30-DAY STREAK</Text>
-      <Reanimated.View style={[styles.flame, flame]}>
-        <Svg width={40} height={52} viewBox="0 0 40 52">
-          <Defs>
-            <LinearGradient id={`${id}outer`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={f.flameOuter} />
-              <Stop offset="1" stopColor={f.flameMid} />
-            </LinearGradient>
-            <LinearGradient id={`${id}core`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={f.flameMid} />
-              <Stop offset="1" stopColor={f.flameCore} />
-            </LinearGradient>
-          </Defs>
-          <Path d="M20 2C24 12 36 18 36 32C36 44 28 51 20 51C12 51 4 44 4 33C4 25 9 20 12 15C13 22 16 25 19 25C17 17 17 9 20 2Z" fill={`url(#${id}outer)`} />
-          <Path d="M20 24C23 30 29 33 29 40C29 46 25 50 20 50C15 50 11 46 11 41C11 36 15 33 17 30C18 34 20 35 21 35C20 31 19 27 20 24Z" fill={`url(#${id}core)`} />
-        </Svg>
-      </Reanimated.View>
-      {w ? <Edge w={w} h={h} id={id} radius={radius} width={1.5} stops={[[0, f.edge, 0.95], [0.5, f.heat, 0.6], [1, f.edge, 0.45]]} inner={withAlpha(f.ink, 0.18)} /> : null}
-    </View>
+    </Plate>
   );
 }
 
+// ---------------------------------------------------------------------------------------------------- Full colour
+
 /**
- * The Platinum card's face, the rarest (owner, Oct 6: brushed silver-white metal, a subtle sheen, no rainbow): bands
- * of light across it the way a polished bar throws them back, bright top left and a deeper grey at the foot, a glint
- * top right, a fine brushed grain running across, the CourtSide mark stamped into it, a silver edge, and a soft band
- * of sheen that crosses it now and then.
+ * Gloss enamel in the court's full colour: deepening from the top left to the bottom right as a fired glaze does, a
+ * soft reflection across the top that is gone before the small words, a crisp lip of light along the top edge, and
+ * the mark pressed into it (crisp edges: gloss).
+ */
+function FullFace({ l, radius }: { l: TierLook; radius: number }) {
+  const [{ w, h }, onLayout] = useBox();
+  const id = `${useSvgId('full')}${l.fill.slice(1)}`;
+  const { cx, cy } = markAt(w);
+  // Light words on the box (the green boxes, Paris, London, New York, Night): it deepens toward the foot, where the
+  // smallest words sit. Dark words (Melbourne): it lightens toward the top instead, so every word gains.
+  const lightWords = luminance(l.ink) > luminance(l.fill);
+  const from = lightWords ? l.fill : mixHex(l.fill, '#FFFFFF', 0.14);
+  const to = lightWords ? mixHex(l.fill, '#000000', 0.18) : l.fill;
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
+      {w ? (
+        <Svg width={w} height={h}>
+          <Defs>
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2={w * 0.6} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={from} />
+              <Stop offset="1" stopColor={to} />
+            </LinearGradient>
+            <LinearGradient id={`${id}gloss`} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={lightWords ? 0.06 : 0.16} />
+              <Stop offset="0.38" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={`${id}lip`} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.55} />
+              <Stop offset="0.25" stopColor="#FFFFFF" stopOpacity={0.08} />
+              <Stop offset="0.7" stopColor="#000000" stopOpacity={0.05} />
+              <Stop offset="1" stopColor="#000000" stopOpacity={0.34} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}g)`} />
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}gloss)`} />
+          <Relief
+            d={(dx, dy) => markPath(cx, cy, MARK_SIZE, dx, dy)} face={`url(#${id}g)`} raised={false} depth={0.75}
+            lit="rgba(255, 255, 255, 0.3)" shade="rgba(0, 0, 0, 0.3)" tone="rgba(0, 0, 0, 0.13)"
+          />
+          <EdgeRect w={w} h={h} radius={radius} inset={0.75} width={1.5} stroke={`url(#${id}lip)`} />
+        </Svg>
+      ) : null}
+    </Plate>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Foil
+
+/**
+ * Deep lacquer in the court's darkest colour, with the court's metal: a foil edge, the mark stamped in foil (pressed
+ * in, so a fine shade sits along its top left), and one sheen as the card appears.
+ */
+function FoilFace({ f, theme, radius, still }: { f: FoilArt; theme: ThemeName; radius: number; still: boolean }) {
+  const [{ w, h }, onLayout] = useBox();
+  const id = `${useSvgId('foil')}${theme.replace(/[^a-z]/g, '')}`;
+  const { cx, cy } = markAt(w);
+  const m = f.metal;
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
+      {w ? (
+        <Svg width={w} height={h}>
+          <Defs>
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2={w * 0.7} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={f.top} />
+              <Stop offset="0.5" stopColor={f.fill} />
+              <Stop offset="1" stopColor={f.deep} />
+            </LinearGradient>
+            <LinearGradient id={`${id}edge`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
+              {metalStops(m).map(([o, c]) => <Stop key={o} offset={o} stopColor={c} />)}
+            </LinearGradient>
+            <LinearGradient id={`${id}stamp`} x1={cx - 24} y1={cy - 20} x2={cx + 24} y2={cy + 20} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={m.hi} />
+              <Stop offset="0.35" stopColor={m.light} />
+              <Stop offset="0.62" stopColor={m.mid} />
+              <Stop offset="0.8" stopColor={m.light} />
+              <Stop offset="1" stopColor={m.dark} />
+            </LinearGradient>
+            <LinearGradient id={`${id}gloss`} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.07} />
+              <Stop offset="0.36" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}g)`} />
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}gloss)`} />
+          <Relief d={(dx, dy) => markPath(cx, cy, MARK_SIZE, dx, dy)} face={`url(#${id}stamp)`} raised={false} depth={0.65} lit="rgba(255, 255, 255, 0.14)" shade="rgba(0, 0, 0, 0.62)" />
+          <EdgeRect w={w} h={h} radius={radius} inset={1} width={2} stroke={`url(#${id}edge)`} />
+          <EdgeRect w={w} h={h} radius={radius} inset={2.4} width={0.8} stroke="rgba(0, 0, 0, 0.4)" />
+        </Svg>
+      ) : null}
+      <Sheen w={w} h={h} color={m.hi} peak={0.16} still={still} />
+    </Plate>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Welcome
+
+/**
+ * Cream cotton paper: a printer's double rule (the card's own edge and a fine one inside it), the month they joined in
+ * small capitals, and under it the mark in its ring, raised from the paper like a seal.
+ */
+function WelcomeFace({ joinedAt, radius }: { joinedAt: string; radius: number }) {
+  const [{ w, h }, onLayout] = useBox();
+  const id = useSvgId('welcome');
+  const joined = new Date(joinedAt);
+  const when = Number.isNaN(joined.getTime()) ? '' : joined.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
+  const { cx, cy } = markAt(w);
+  const ring = (dx: number, dy: number) => `M${cx + dx - 27} ${cy + dy}a27 27 0 1 0 54 0a27 27 0 1 0 -54 0Z M${cx + dx - 25.4} ${cy + dy}a25.4 25.4 0 1 1 50.8 0a25.4 25.4 0 1 1 -50.8 0Z`;
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
+      {w ? (
+        <Svg width={w} height={h}>
+          <Defs>
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2={w * 0.3} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={WELCOME.top} />
+              <Stop offset="0.6" stopColor={WELCOME.fill} />
+              <Stop offset="1" stopColor={WELCOME.deep} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}g)`} />
+          <Tooth id={`${id}t`} w={w} h={h} light="#FFFFFF" dark={WELCOME.ink} strength={0.07} seed={11} />
+          <Relief d={ring} face={`url(#${id}g)`} raised depth={0.7} lit="rgba(255, 255, 255, 1)" shade={withAlpha(WELCOME.ink, 0.24)} />
+          <Relief d={(dx, dy) => markPath(cx + 1, cy, 34, dx, dy)} face={`url(#${id}g)`} raised depth={0.7} lit="rgba(255, 255, 255, 1)" shade={withAlpha(WELCOME.ink, 0.24)} />
+          <EdgeRect w={w} h={h} radius={radius} inset={4.5} width={0.75} stroke={withAlpha(WELCOME.ink, 0.26)} />
+        </Svg>
+      ) : null}
+      {when ? <Text style={[styles.stamp, styles.pressedLight, { color: WELCOME.muted }]}>JOINED {when}</Text> : null}
+    </Plate>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Streak
+
+/**
+ * Fired enamel: ember red over a sunray cut (fine lines fanning up from below the card, catching the light in one
+ * soft wedge, as a watch dial's do), a gold wire edge, the mark outlined in gold wire, "30-DAY STREAK" in gold.
+ */
+function StreakFace({ radius, still }: { radius: number; still: boolean }) {
+  const [{ w, h }, onLayout] = useBox();
+  const id = useSvgId('streak');
+  const { cx, cy } = markAt(w);
+  // The sunray: fine lines fanning up from a point just under the card's foot, alternately catching and losing the
+  // light, the light caught most in one soft wedge.
+  const ox = w * 0.62;
+  const oy = h + 95;
+  const rays = useMemo(() => {
+    const n = 300;
+    return Array.from({ length: n }, (_, i) => {
+      const deg = -172 + (164 * i) / (n - 1);
+      const t = (deg * Math.PI) / 180;
+      const wedge = Math.exp(-(((deg + 108) / 20) ** 2));
+      return { dx: Math.cos(t) * 700, dy: Math.sin(t) * 700, lit: i % 2 === 0, a: i % 2 === 0 ? 0.025 + 0.06 * wedge : 0.04 };
+    });
+  }, []);
+  return (
+    <Plate radius={radius} onLayout={onLayout}>
+      {w ? (
+        <Svg width={w} height={h}>
+          <Defs>
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2={w * 0.75} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={STREAK.top} />
+              <Stop offset="0.5" stopColor={STREAK.fill} />
+              <Stop offset="1" stopColor={STREAK.deep} />
+            </LinearGradient>
+            <LinearGradient id={`${id}wire`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
+              {metalStops(STREAK.gold).map(([o, c]) => <Stop key={o} offset={o} stopColor={c} />)}
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}g)`} />
+          {rays.map((r, i) => <Line key={i} x1={ox} y1={oy} x2={ox + r.dx} y2={oy + r.dy} stroke={r.lit ? STREAK.ray : STREAK.cut} strokeOpacity={r.a} strokeWidth={0.55} />)}
+          <Path d={markPath(cx, cy, MARK_SIZE)} fill={STREAK.cell} fillRule="evenodd" />
+          <Path d={markPath(cx, cy, MARK_SIZE)} fill="none" stroke={`url(#${id}wire)`} strokeWidth={1} />
+          <EdgeRect w={w} h={h} radius={radius} inset={0.9} width={1.8} stroke={`url(#${id}wire)`} />
+        </Svg>
+      ) : null}
+      <Text style={[styles.stamp, styles.pressedDark, { color: STREAK.stamp }]}>30-DAY STREAK</Text>
+      <Sheen w={w} h={h} color={STREAK.gold.hi} peak={0.14} still={still} />
+    </Plate>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- Platinum
+
+/**
+ * Solid brushed platinum: broad bands of light, a fine grain running across (soft-ended strokes of brushing over an
+ * even grain), a polished chamfer at the edge, the mark engraved and polished, "PLATINUM" cut in small capitals, and
+ * one sheen as the card appears. No rainbow.
  */
 function PlatinumFace({ radius, still }: { radius: number; still: boolean }) {
   const f = PLATINUM;
   const [{ w, h }, onLayout] = useBox();
   const id = useSvgId('plat');
-  const sweep = useSharedValue(0);
-  useEffect(() => {
-    if (still) {
-      cancelAnimation(sweep);
-      sweep.value = 0;
-      return undefined;
-    }
-    sweep.value = withDelay(1500, withRepeat(withSequence(
-      withTiming(0, { duration: 0 }),
-      withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.quad) }),
-      withDelay(5200, withTiming(1, { duration: 0 })),
-    ), -1));
-    return () => cancelAnimation(sweep);
-  }, [sweep, still]);
-  const band = 140;
-  const travel = w + band * 2.2;
-  const shine = useAnimatedStyle(() => ({ opacity: sweep.value > 0 && sweep.value < 1 ? 1 : 0, transform: [{ translateX: -band * 1.6 + sweep.value * travel }, { rotate: '18deg' }] }));
-  const brush = useMemo(() => {
-    const r = seeded(23);
-    return Array.from({ length: 160 }, () => ({ y: r(), x: r() * 0.9 - 0.15, len: 0.25 + r() * 0.75, width: 0.35 + r() * 0.6, light: r() > 0.42, alpha: 0.1 + r() * 0.25 }));
+  const { cx, cy } = markAt(w);
+  const grain = useMemo(() => {
+    const r = seeded(41);
+    return Array.from({ length: 360 }, (_, i) => ({ o: i / 359, lit: r() > 0.5, a: r() * 0.07 }));
+  }, []);
+  const strokes = useMemo(() => {
+    const r = seeded(7);
+    return Array.from({ length: 70 }, () => ({ x: r() * 1.2 - 0.25, y: r(), len: 0.3 + r() * 0.6, lit: r() > 0.45, a: 0.1 + r() * 0.22, t: 0.3 + r() * 0.35 }));
   }, []);
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} onLayout={onLayout}>
+    <Plate radius={radius} onLayout={onLayout}>
       {w ? (
         <Svg width={w} height={h}>
           <Defs>
-            <LinearGradient id={`${id}bands`} x1="0" y1="0" x2={w * 0.35} y2={h} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={f.light} />
-              <Stop offset="0.3" stopColor={f.mid} />
-              <Stop offset="0.52" stopColor={f.light} />
-              <Stop offset="0.78" stopColor={f.fill} />
-              <Stop offset="1" stopColor={f.dark} />
+            <LinearGradient id={`${id}bands`} x1="0" y1="0" x2={w * 0.55} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={f.band} />
+              <Stop offset="0.18" stopColor={f.hi} />
+              <Stop offset="0.42" stopColor={f.low} />
+              <Stop offset="0.62" stopColor={f.band} />
+              <Stop offset="0.82" stopColor={f.hi} />
+              <Stop offset="1" stopColor={f.deep} />
             </LinearGradient>
-            <RadialGradient id={`${id}glint`} {...ellipse(w * 0.84, h * 0.14, w * 0.42, h * 0.62)} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={f.shine} stopOpacity={0.75} />
-              <Stop offset="1" stopColor={f.shine} stopOpacity={0} />
-            </RadialGradient>
+            <LinearGradient id={`${id}grain`} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+              {grain.map((g) => <Stop key={g.o} offset={g.o} stopColor={g.lit ? '#FFFFFF' : f.grain} stopOpacity={g.a} />)}
+            </LinearGradient>
+            <LinearGradient id={`${id}lit`} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
+              <Stop offset="0.3" stopColor="#FFFFFF" stopOpacity={1} />
+              <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity={1} />
+              <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={`${id}cut`} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor={f.grain} stopOpacity={0} />
+              <Stop offset="0.3" stopColor={f.grain} stopOpacity={1} />
+              <Stop offset="0.7" stopColor={f.grain} stopOpacity={1} />
+              <Stop offset="1" stopColor={f.grain} stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={`${id}chamfer`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={f.chamferLit} />
+              <Stop offset="0.3" stopColor={f.chamferDark} />
+              <Stop offset="0.55" stopColor={f.chamferLit} />
+              <Stop offset="0.8" stopColor={f.chamferDark} />
+              <Stop offset="1" stopColor={f.polishMid} />
+            </LinearGradient>
+            <LinearGradient id={`${id}polish`} x1={cx - 24} y1={cy - 20} x2={cx + 24} y2={cy + 20} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={f.polishDark} />
+              <Stop offset="0.45" stopColor={f.hi} />
+              <Stop offset="0.6" stopColor={f.polishMid} />
+              <Stop offset="1" stopColor={f.polishDark} />
+            </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}bands)`} />
-          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}glint)`} />
-          {brush.map((b, i) => <Line key={i} x1={b.x * w} y1={b.y * h} x2={(b.x + b.len) * w} y2={b.y * h} stroke={b.light ? f.shine : f.grain} strokeOpacity={b.light ? b.alpha * 1.5 : b.alpha * 0.5} strokeWidth={b.width} />)}
+          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}grain)`} />
+          {strokes.map((s, i) => <Rect key={i} x={s.x * w} y={s.y * h} width={s.len * w} height={s.t} fill={`url(#${id}${s.lit ? 'lit' : 'cut'})`} opacity={s.lit ? s.a : s.a * 0.35} />)}
+          <Relief d={(dx, dy) => markPath(cx, cy, MARK_SIZE, dx, dy)} face={`url(#${id}polish)`} raised={false} depth={0.6} lit="rgba(255, 255, 255, 1)" shade={withAlpha(f.chamferDark, 0.9)} />
+          <EdgeRect w={w} h={h} radius={radius} inset={0.9} width={1.8} stroke={`url(#${id}chamfer)`} />
+          <EdgeRect w={w} h={h} radius={radius} inset={2.4} width={0.8} stroke="rgba(255, 255, 255, 0.85)" />
         </Svg>
       ) : null}
-      <Text style={[styles.stamp, { color: f.muted }]}>PLATINUM</Text>
-      <Seal layers={[[withAlpha(f.grain, 0.42), 1], [f.edgeLight, -1], [f.mid, 0]]} />
-      {w ? (
-        <Reanimated.View style={[styles.sheen, { width: band, height: h * 2.4, top: -h * 0.7 }, shine]}>
-          <Svg width={band} height={h * 2.4}>
-            <Defs>
-              <LinearGradient id={`${id}sheen`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor={f.shine} stopOpacity={0} />
-                <Stop offset="0.5" stopColor={f.shine} stopOpacity={0.38} />
-                <Stop offset="0.6" stopColor={f.shine} stopOpacity={0.16} />
-                <Stop offset="1" stopColor={f.shine} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x={0} y={0} width={band} height={h * 2.4} fill={`url(#${id}sheen)`} />
-          </Svg>
-        </Reanimated.View>
-      ) : null}
-      {w ? <Edge w={w} h={h} id={id} radius={radius} width={1.5} stops={[[0, f.edgeLight], [0.28, f.edgeDark], [0.52, f.edgeLight], [0.8, f.edgeDark], [1, f.edgeLight]]} inner={withAlpha(f.edgeLight, 0.9)} /> : null}
-    </View>
-  );
-}
-
-/** The CourtSide mark in a ring, pressed into the card: each layer the ring and the mark in one colour, nudged by its offset (a light edge above, a shadow below, its face on top). */
-function Seal({ layers }: { layers: [string, number][] }) {
-  return (
-    <View style={styles.seal}>
-      {layers.map(([color, by], i) => (
-        <View key={i} style={[styles.sealLayer, { transform: [{ translateX: by }, { translateY: by }] }]}>
-          <View style={[styles.sealRing, { borderColor: color }]} />
-          <BrandMark size={38} color={color} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * The Welcome card's face, under its words: the brand's cream with a pale sage corner top right and a warm one bottom
- * left, a fine second edge just inside the first (a certificate's), the month they joined in small capitals, and under
- * that the CourtSide mark in a ring, pressed into the card like a seal.
- */
-function WelcomeFace({ joinedAt, radius }: { joinedAt: string; radius: number }) {
-  const joined = new Date(joinedAt);
-  const when = Number.isNaN(joined.getTime()) ? '' : joined.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
-  const face = mixHex(WELCOME.fill, WELCOME.glow, 0.3);
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-      <CornerWash radius={radius} top={WELCOME.glow} bottom={WELCOME.warm} />
-      <View style={[styles.inner, { borderRadius: Math.max(0, radius - 4), borderColor: withAlpha(WELCOME.ink, 0.2) }]} />
-      {when ? <Text style={[styles.stamp, { color: WELCOME.muted }]}>JOINED {when}</Text> : null}
-      <Seal layers={[[withAlpha(WELCOME.ink, 0.22), 1], [WELCOME.shine, -1], [face, 0]]} />
-    </View>
-  );
-}
-
-/**
- * The Foil card's face (Level 3), in the court's own metal: the court's deepest colour with a lift of light in the top
- * right, half a court in faint metal, a metal edge (pale where the light catches it, deep at the turns) and a soft
- * band of shine that sweeps across every few seconds (held mid-card when still).
- */
-function MetalFoil({ c, radius, still }: { c: CourtArt; radius: number; still: boolean }) {
-  const [{ w, h }, onLayout] = useBox();
-  const sweep = useSharedValue(0.45);
-  useEffect(() => {
-    if (still) {
-      cancelAnimation(sweep);
-      sweep.value = 0.45;
-      return undefined;
-    }
-    sweep.value = withDelay(1200, withRepeat(withSequence(
-      withTiming(0, { duration: 0 }),
-      withTiming(1, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
-      withDelay(3800, withTiming(1, { duration: 0 })),
-    ), -1));
-    return () => cancelAnimation(sweep);
-  }, [sweep, still]);
-  const band = 110;
-  const travel = w + band * 2.2;
-  const shine = useAnimatedStyle(() => ({ transform: [{ translateX: -band * 1.6 + sweep.value * travel }, { rotate: '20deg' }] }));
-  const id = useSvgId('foil');
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} onLayout={onLayout}>
-      {w ? (
-        <Svg width={w} height={h}>
-          <Defs>
-            <RadialGradient id={`${id}glow`} {...ellipse(w, 0, w * 0.85, h * 1.3)} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={c.foilGlow} stopOpacity={1} />
-              <Stop offset="1" stopColor={c.foilGlow} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}glow)`} />
-        </Svg>
-      ) : null}
-      <CourtLines color={c.foilGold} alpha={0.2} />
-      {w ? (
-        <Reanimated.View style={[styles.sheen, { width: band, height: h * 2.4, top: -h * 0.7 }, shine]}>
-          <Svg width={band} height={h * 2.4}>
-            <Defs>
-              <LinearGradient id={`${id}sheen`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor={c.foilShine} stopOpacity={0} />
-                <Stop offset="0.5" stopColor={c.foilShine} stopOpacity={0.12} />
-                <Stop offset="0.58" stopColor={c.foilShine} stopOpacity={0.05} />
-                <Stop offset="1" stopColor={c.foilShine} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x={0} y={0} width={band} height={h * 2.4} fill={`url(#${id}sheen)`} />
-          </Svg>
-        </Reanimated.View>
-      ) : null}
-      {w ? (
-        <Edge
-          w={w} h={h} id={id} radius={radius} width={2}
-          stops={[[0, c.foilShine], [0.22, c.foilGold], [0.48, c.foilEdge], [0.7, c.foilShine], [1, c.foilEdge]]}
-          inner={withAlpha(c.foilGold, 0.28)}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * Half a tennis court from above, in faint lines in the card's empty top right: the baseline and its centre mark, the
- * doubles and singles sidelines, the service line and the centre line, to scale (14 points a metre), its right alley
- * running off the edge, fading out before the numbers along the bottom, so every word still reads.
- */
-function CourtLines({ color, alpha }: { color: string; alpha: number }) {
-  const id = useSvgId('court');
-  const m = 14, top = 16, left = 214;
-  const right = left + 10.97 * m, alley = 1.37 * m, centre = (left + right) / 2;
-  const service = top + (23.77 / 2 - 6.4) * m, net = top + (23.77 / 2) * m;
-  const stroke = `url(#${id})`;
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 358 193" preserveAspectRatio="xMaxYMin slice">
-        <Defs>
-          <LinearGradient id={id} x1="0" y1={top} x2="0" y2={150} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={color} stopOpacity={alpha} />
-            <Stop offset="0.55" stopColor={color} stopOpacity={alpha / 2} />
-            <Stop offset="1" stopColor={color} stopOpacity={0} />
-          </LinearGradient>
-        </Defs>
-        <Line x1={left} y1={top} x2={right} y2={top} stroke={stroke} strokeWidth={1.2} />
-        <Line x1={centre} y1={top} x2={centre} y2={top + 6} stroke={stroke} strokeWidth={1.2} />
-        {[left, left + alley, right - alley, right].map((x) => <Line key={x} x1={x} y1={top} x2={x} y2={net} stroke={stroke} strokeWidth={1} />)}
-        <Line x1={left + alley} y1={service} x2={right - alley} y2={service} stroke={stroke} strokeWidth={1} />
-        <Line x1={centre} y1={service} x2={centre} y2={net} stroke={stroke} strokeWidth={1} />
-      </Svg>
-    </View>
+      <Text style={[styles.stamp, styles.pressedLight, { color: f.stamp }]}>PLATINUM</Text>
+      <Sheen w={w} h={h} color="#FFFFFF" peak={0.5} still={still} />
+    </Plate>
   );
 }
 
 const styles = StyleSheet.create({
-  // A card's small stamp in spaced capitals, top right under the chevron ("30-DAY STREAK", "PLATINUM", "JOINED OCT 2025").
-  stamp: { position: 'absolute', right: 16, top: 40, ...font('600'), fontSize: 10, lineHeight: 13, letterSpacing: 1.1 },
-  // A certificate's fine second edge just inside the first (the Welcome card's).
-  inner: { position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderWidth: 0.75 },
-  seal: { position: 'absolute', right: 20, top: 60, width: 60, height: 60 },
-  sealLayer: { position: 'absolute', top: 0, left: 0, width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
-  sealRing: { position: 'absolute', top: 0, left: 0, width: 60, height: 60, borderRadius: 30, borderWidth: 1.5 },
+  // A special card's small capitals, top right under the chevron ("JOINED OCT 2025", "30-DAY STREAK", "PLATINUM").
+  stamp: { position: 'absolute', right: 16, top: 40, ...font('600'), fontSize: 10, lineHeight: 13, letterSpacing: 1.4 },
+  // Cut into the card: a catch of light along the letters' foot (paper, metal), or a fine shade under a foil stamp.
+  pressedLight: { textShadowColor: 'rgba(255, 255, 255, 0.9)', textShadowOffset: { width: 0, height: 0.75 }, textShadowRadius: 0 },
+  pressedDark: { textShadowColor: 'rgba(40, 6, 2, 0.45)', textShadowOffset: { width: 0, height: 0.75 }, textShadowRadius: 0 },
   sheen: { position: 'absolute', left: 0 },
-  // The Streak card's flame, where the Welcome and Platinum cards wear their seal.
-  flame: { position: 'absolute', right: 30, top: 62, width: 40, height: 52 },
 });
