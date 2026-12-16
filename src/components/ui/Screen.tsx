@@ -1047,6 +1047,7 @@ const styleDefinitions = StyleSheet.create({
   titleCompact: { ...typography.title, color: colors.text },
   // A long name that would wrap at the usual size: a step down, the same tight tracking, held to its lines.
   titleCapped: { fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
+  // Its own room set side by side, so the website's bigger tap area keeps it (BACK_WEB).
   back: { paddingRight: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.xs },
   subtitle: { ...typography.small, color: colors.textMuted },
   padded: { paddingHorizontal: spacing.lg },

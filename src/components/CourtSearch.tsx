@@ -9,7 +9,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import type { HitRequest } from '@/data/types';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace } from '@/features/hits/flexible';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
-import { formatMiles, milesBetween } from '@/features/players/geo';
+import { awayWords, formatMiles, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
 import { labelOf, score } from '@/features/places/courtName';
@@ -145,7 +145,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
         <View style={styles.tileOn}>{court ? <CourtGlyph size={15} color={colors.brandInk} /> : <Ionicons name="location" size={17} color={colors.brandInk} />}</View>
         <View style={styles.rowWords}>
           <Text style={styles.chosenName} numberOfLines={2}>{chosen.name}</Text>
-          {court && home ? <Text style={styles.rowMeta}>{formatMiles(milesBetween(home, { lat: chosen.lat!, lng: chosen.lng! }))} away</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
+          {court && home ? <Text style={styles.rowMeta}>{awayWords(milesBetween(home, { lat: chosen.lat!, lng: chosen.lng! }))}</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>

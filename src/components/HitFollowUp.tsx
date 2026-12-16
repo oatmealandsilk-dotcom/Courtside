@@ -26,6 +26,11 @@ const BUSY = new Set(['/compose', '/edit-post', '/ask', '/ask-coach', '/log-sess
  * opened Log it (sweep Dec 15).
  */
 export const isBusy = (path: string) => BUSY.has(path) || path === '/messages' || path.startsWith('/messages/') || path.endsWith('/reel');
+/**
+ * This note waits out the full map, hit pages and court pages too: there it would sit over the only way back
+ * (the map's, the hit page's Go back and Report, the court page's header), for its 6 seconds.
+ */
+const waitsOut = (path: string) => isBusy(path) || path === '/map' || path.startsWith('/hit-request/') || path.startsWith('/hits/') || path.startsWith('/court/');
 /** A moment after the way is clear, so it never lands on the app's own opening notes. */
 const SETTLE_MS = 2500;
 /**
@@ -116,7 +121,7 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
 
   // A hit timed by a live session of yours (Start to Finish) is that session's to log: never asked about as well.
   const due = enabled && currentUserId && asked && flags ? dueHits(recent, { me: currentUserId, sessions, activities: detectedActivities, flags, asked, live: liveSession, now }) : [];
-  const clear = enabled && curtainDown && !touring && !uploading && !isBusy(pathname) && !waitOnFeed;
+  const clear = enabled && curtainDown && !touring && !uploading && !waitsOut(pathname) && !waitOnFeed;
   const first = due[0];
 
   // A page to write or post opened (or the tutorial) while it is up: it steps aside, never sitting over the Create box.

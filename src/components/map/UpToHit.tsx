@@ -235,13 +235,14 @@ export function UpToHitPill({ control, onWidths }: { control: CheckInControl; on
         </Pressable>
       </Animated.View>
       </Animated.View>
-      {/* Unseen copies of both, free of the pill, to say how wide each wants to be (a point to spare, so a fraction never trails off). */}
+      {/* Unseen copies of both, free of the pill, to say how wide each wants to be (a point to spare, so a fraction never trails off).
+          A width of 0 (the map hidden while Community searches, on the website) is no width: the last good one stays, so the pill never grows back from a dot. */}
       <View style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <View style={styles.pillRow} onLayout={(e) => setOffW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+        <View style={styles.pillRow} onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0) setOffW(Math.ceil(w) + 1); }}>
           <Ionicons name="navigate-outline" size={14} color={colors.text} />
           <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.pillWord}>{LIGHT_UP}</Text>
         </View>
-        <View style={styles.pillRow} onLayout={(e) => setOnW(Math.ceil(e.nativeEvent.layout.width) + 1)}>
+        <View style={styles.pillRow} onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0) setOnW(Math.ceil(w) + 1); }}>
           <View style={{ width: 15, height: 15 }} />
           <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.pillWord, styles.pillWordOn]}>{greenWords}</Text>
         </View>

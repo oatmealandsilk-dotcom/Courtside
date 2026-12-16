@@ -17,6 +17,11 @@ export function formatMiles(miles: number): string {
   return `${Math.round(miles).toLocaleString()} mi`;
 }
 
+/** "0.4 mi away", or just "right here" up close (never "right here away"). */
+export function awayWords(miles: number): string {
+  return miles < 0.15 ? 'right here' : `${formatMiles(miles)} away`;
+}
+
 /**
  * How far someone is, as finely as their pin allows. A rough pin (about a
  * kilometre out: map_players' 'approx', and every spot before migration

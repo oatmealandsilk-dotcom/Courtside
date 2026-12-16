@@ -10,7 +10,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { hitShort } from '@/features/hits/format';
 import { openCourt } from '@/features/players/courtLink';
 import { nowStatus } from '@/features/players/courtSummary';
-import { formatMiles, milesBetween } from '@/features/players/geo';
+import { awayWords, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -37,7 +37,7 @@ function whatsNew(c: FollowedCourt): { hit?: string; posts?: string; now?: strin
  */
 function nameOf(c: FollowedCourt, from: LatLng | null): string {
   if (c.name && c.name !== 'Tennis courts') return c.name;
-  return from ? `Courts ${formatMiles(milesBetween(from, c))} away` : 'Tennis courts';
+  return from ? `Courts ${awayWords(milesBetween(from, c))}` : 'Tennis courts';
 }
 
 /**

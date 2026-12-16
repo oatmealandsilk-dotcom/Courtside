@@ -9,6 +9,7 @@ import Reanimated, { Easing, FadeIn, FadeOut, interpolateColor, runOnJS, useAnim
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { webHitArea } from '@/lib/webHitArea';
 import { PANE_TOP, PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
@@ -143,6 +144,22 @@ const PYMK_FOLD_MS = 300;
 const FOLLOW_GONE_BY_MS = 900;
 /** A finger on the map down this long (or moved: mapTouch) is a hold, never a tap: the full map does not open (iOS's own long press). */
 const MAP_TAP_MS = 500;
+// On the website, where hitSlop does nothing, the small buttons take a bigger tap area with nothing moving (webHitArea):
+// up to 10 above and below and 8 either side, less where another button is close.
+/** The header's search: the chats icon sits 18 to its left. */
+const SEARCH_HIT = webHitArea(9, 9);
+/** The "show more" words' own room above and below (styles.further), kept under the extra. */
+const FURTHER_PAD = { top: 4, bottom: 4 };
+/** "More open hits": its list's last card 12 above it, "Further away" 12 under it. */
+const MORE_HITS_HIT = webHitArea(6, 8, { top: 10, own: FURTHER_PAD });
+/** "Further away": "More open hits" 12 above it, its own list 12 under it. */
+const FURTHER_HIT = webHitArea(10, 8, { top: 6, own: FURTHER_PAD });
+/** "Show all" right under a list's last row (a button too): no more room above it. */
+const SHOW_ALL_HIT = webHitArea(10, 8, { top: 0, own: FURTHER_PAD });
+/** "New players in other cities", alone in its part. */
+const ELSEWHERE_HIT = webHitArea(10, 8, { own: FURTHER_PAD });
+/** The search box's (x), on the website: a press keeps the box's focus, so it only clears the words (as on iPhone) and never ends the search the way Cancel does. */
+const KEEP_FOCUS = Platform.OS === 'web' ? ({ onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } as object) : null;
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
 const NO_POSTS: Post[] = [];
@@ -497,9 +514,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const pymkFollow = pymk?.follow;
   const pymkHide = pymk?.hide;
   const pymkClose = pymk?.close;
-  const homeFollow = useMemo(() => (HOME_FEED && pymkCards && pymkFollow && pymkHide && pymkClose
-    ? <View style={styles.homeFollow}><PeopleYouMayKnow model={{ cards: pymkCards, follow: pymkFollow, hide: pymkHide, close: pymkClose }} inFeed /></View>
-    : null), [pymkCards, pymkFollow, pymkHide, pymkClose, styles]);
+  const pymkLeft = pymk?.left;
+  const homeFollow = useMemo(() => (HOME_FEED && pymkCards && pymkFollow && pymkHide && pymkClose && pymkLeft
+    ? <View style={styles.homeFollow}><PeopleYouMayKnow model={{ cards: pymkCards, follow: pymkFollow, hide: pymkHide, close: pymkClose, left: pymkLeft }} inFeed /></View>
+    : null), [pymkCards, pymkFollow, pymkHide, pymkClose, pymkLeft, styles]);
   // Not now (or the x on its last person): the follow block folds shut in the activity, then goes (PeopleYouMayKnow).
   const homeFollowLeaving = !!pymk?.leaving;
   const homeFollowGone = pymk?.gone;
@@ -768,7 +786,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <View style={styles.hitsHead}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.playersTitle}>Open hits</Text>
         {/* Nothing open: the section says so in one muted line under its title, the way a section opens. */}
-        {listedHits.length ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{hitsForFriends ? 'None from your friends yet.' : 'None at courts near you yet.'}</Text>}
+        {listedHits.length ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{hitsForFriends && !listedFurther.length ? 'None from your friends yet.' : 'None at courts near you yet.'}</Text>}
       </View>
       {/* The way to post one (Oct 7): a field at the top of the list, not a small link beside
           the title. With nothing open and a public court close by, it starts the hit at that
@@ -790,14 +808,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
       <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
       {moreHits ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
           <Ionicons name={moreHitsOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}
       {listedFurther.length ? (
         <>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: furtherOpen }} onPress={() => setFurtherOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: furtherOpen }} onPress={() => setFurtherOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, FURTHER_HIT, pressed && { opacity: PRESS_DIM }]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
@@ -867,7 +885,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         </Pressable>
       )} />
       {townNear.length > NEW_SHOWN ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: nearOpen }} onPress={() => setNearOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: nearOpen }} onPress={() => setNearOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{nearOpen ? 'Fewer' : `Show all (${townNear.length})`}</Text>
           <Ionicons name={nearOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
         </Pressable>
@@ -879,7 +897,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const newSection = () => (
     <>
       <Fold open={newPlayers.length > 0 && newTucked} gap={16}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} onPress={() => setElsewhereOpen(true)} hitSlop={6} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} onPress={() => setElsewhereOpen(true)} hitSlop={6} style={({ pressed }) => [styles.further, ELSEWHERE_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>New players in other cities</Text>
           <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
         </Pressable>
@@ -904,7 +922,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             </Pressable>
           )} />
           {newPlayers.length > NEW_SHOWN ? (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: newOpen }} onPress={() => setNewOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: newOpen }} onPress={() => setNewOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{newOpen ? 'Fewer' : `Show all (${newPlayers.length})`}</Text>
               <Ionicons name={newOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
             </Pressable>
@@ -934,7 +952,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
             {search ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setSearch('')}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setSearch('')} {...KEEP_FOCUS}>
                   <Ionicons name="close-circle" size={18} color={colors.textFaint} />
                 </Pressable>
               </Reanimated.View>
@@ -1135,6 +1153,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             // From Find Players the search opens on players; from Discussions on everything.
             onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')}
             hitSlop={8}
+            style={SEARCH_HIT}
           >
             <Ionicons name="search" size={23} color={colors.text} />
           </Pressable>
@@ -1384,7 +1403,8 @@ const styleDefinitions = StyleSheet.create({
   courtsPair: { gap: 16 },
   hitsHead: { gap: 3, paddingTop: spacing.sm },
   // One quiet line that opens more hits: the rest of the near ones, or those beyond 25 km.
-  further: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 4 },
+  // Its room above and below set side by side (not paddingVertical), so the website's bigger tap area keeps it (webHitArea's `own`).
+  further: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingTop: 4, paddingBottom: 4 },
   furtherText: { ...typography.smallStrong, color: colors.textMuted },
   // A court found by the search: the same tile as Search's court rows, in the players' row frame.
   courtTile: { width: 52, height: 52, borderRadius: corner(14), backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },

@@ -695,10 +695,17 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
  * says it in full with the tap that changes it. The reason goes without the
  * pill's ⌃, so it fits whole on a narrow phone (Android's common 360 points).
  */
-export function PlayersPill({ items, query = '', filter = 'all', courts = [], lock = null, nearTown = '', onOpen }: { items: Listed[]; query?: string; filter?: MapFilter; courts?: CourtRow[]; lock?: NearbyLock; /** The town on your profile, which Near me lists. */ nearTown?: string; onOpen: () => void }) {
+export function PlayersPill({ items, query = '', filter = 'all', courts = [], lock = null, nearTown = '', courtsComing = false, onOpen }: { items: Listed[]; query?: string; filter?: MapFilter; courts?: CourtRow[]; lock?: NearbyLock; /** The town on your profile, which Near me lists. */ nearTown?: string; /** The map's first courts are still on their way (mapModel's courtsComing). */ courtsComing?: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const n = items.length;
-  const words = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown);
+  const said = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown);
+  // Its words held as they were (none yet, on a map just opened): while the courts are still coming, so it is drawn
+  // once with the right words, never "Tap a court to see what's on" just before "3 courts nearby"; and while the Open
+  // hits chip puts it away, so it only fades, its words and width as they were (it said "Nobody matches that", wider).
+  const lastWords = useRef<string | null>(null);
+  const held = filter === 'hits' || (!n && !courts.length && courtsComing);
+  const words = held ? lastWords.current ?? '' : said;
+  if (!held) lastWords.current = said;
   // Its words crossfade and its width glides to fit them (Oct 22 sweep: "6 players" to "No one sharing yet…" snapped).
   // The width it wants is measured from an unseen copy at its own size, kept to the room beside Back to me.
   const room = useContext(PillRoom);

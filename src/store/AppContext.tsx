@@ -1119,6 +1119,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   leaveHit: (hitId: ID) => Promise<boolean>;
   /** Calls off your hit. Everyone who joined gets a note, and the hit's chat a line saying so (the server's, migration 151). */
   cancelHit: (hitId: ID) => Promise<void>;
+  /** A hit of yours this phone just called off (gone from the lists), so its page says "You called off this hit" at once; undefined if the call-off didn't go through. */
+  calledOffHit: (hitId: ID) => HitRequest | undefined;
   /** Your hits, posted or joined, from the last two days, called-off ones included: for "How was the hit?". The demo's are already loaded. */
   recentHits: () => Promise<HitRequest[]>;
   /**
@@ -5967,9 +5969,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return keep(now.users.flatMap((u) => (u.streak && back.has(u.id) ? [{ userId: u.id, ...u.streak }] : [])));
   }, []);
 
+  // The hits this phone called off (id → the hit as it was): called off, a hit leaves every list, so without
+  // this its own page would say "This hit is over" to the one who just called it off (calledOffHit).
+  const calledOffHere = useRef(new Map<ID, HitRequest>());
+  const calledOffHit = useCallback((hitId: ID): HitRequest | undefined => {
+    const hit = calledOffHere.current.get(hitId);
+    return hit && hit.authorId === stateRef.current.currentUserId ? hit : undefined;
+  }, []);
+
   const cancelHit = useCallback(async (hitId: ID) => {
     const me = requireUser();
     const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (had) calledOffHere.current.set(hitId, had);
     setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.filter((h) => h.id !== hitId) }));
     if (!live(me, hitId)) {
       // The demo has no server to tell who's in (tell_hit_called_off, migration
@@ -5989,6 +6000,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       await doing.current.follow(`gone:${hitId}`, remote.cancelHit(hitId));
     } catch {
+      // Not called off after all: its page shows the hit again.
+      calledOffHere.current.delete(hitId);
       // Still on for everyone else: it comes back here too, and says so (unless a refetch already brought it back).
       if (stateRef.current.currentUserId !== me) return;
       if (had) setState((prev) => (prev.hitRequests.some((h) => h.id === hitId) ? prev : { ...prev, hitRequests: [...prev.hitRequests, had].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
@@ -11192,6 +11205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshHits,
       leaveHit,
       cancelHit,
+      calledOffHit,
       recentHits,
       loadMySessionPosts,
       loadRecentSessionPosts,
@@ -11454,6 +11468,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshHits,
       leaveHit,
       cancelHit,
+      calledOffHit,
       recentHits,
       loadMySessionPosts,
       loadRecentSessionPosts,
