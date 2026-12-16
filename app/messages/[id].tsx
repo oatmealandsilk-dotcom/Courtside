@@ -94,7 +94,7 @@ import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
 import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
-import { EASE_OUT } from '@/theme/motion';
+import { EASE_IN, EASE_OUT } from '@/theme/motion';
 import { BlurView } from 'expo-blur';
 import { corner } from '@/theme/look';
 
@@ -2907,7 +2907,7 @@ function TypingBubble({ styles, label, leading }: { styles: ReturnType<typeof us
     </View>
   );
   return (
-    <Reanimated.View entering={FadeInDown.duration(260).easing(EASE_OUT)} exiting={FadeOut.duration(180).easing(Easing.in(Easing.quad))} style={styles.typingWrap} accessibilityLiveRegion="polite" accessibilityLabel={label ?? 'Typing'}>
+    <Reanimated.View entering={FadeInDown.duration(260).easing(EASE_OUT)} exiting={FadeOut.duration(180).easing(EASE_IN)} style={styles.typingWrap} accessibilityLiveRegion="polite" accessibilityLabel={label ?? 'Typing'}>
       {label ? <Text style={[styles.typingWho, leading !== undefined && styles.typingWhoBeside]} numberOfLines={1}>{label}</Text> : null}
       {leading !== undefined ? <View style={styles.typingRow}>{leading}{dots}</View> : dots}
     </Reanimated.View>

@@ -54,11 +54,11 @@ function CourtLines({ index, width, height }: { index: number; width: number; he
  */
 export default function Wrapped() {
   const params = useLocalSearchParams<{ year?: string }>();
-  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, users } = useApp();
+  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, sessionTags, users } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();
-  const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests }) : null), [currentUserId, year, sessions, posts, stories, hitRequests]);
+  const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests, sessionTags }) : null), [currentUserId, year, sessions, posts, stories, hitRequests, sessionTags]);
   const card = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState('');

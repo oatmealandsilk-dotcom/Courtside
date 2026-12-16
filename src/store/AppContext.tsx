@@ -100,6 +100,8 @@ import { newCover } from '@/features/compose/firstFrame';
 import { crashScreen, noteStep, replaceStep, reportError } from '@/lib/crashReporting';
 import { noteAppOpen } from '@/features/usage/appOpens';
 import { noteTimeZone } from '@/features/recap/timeZone';
+import { lastWeekStart } from '@/features/recap/recap';
+import { warmRecapAway } from '@/features/recap/recapAway';
 import { learned as learnedTip } from '@/features/tips/tips';
 import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeState } from '@/store/courtLife';
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
@@ -3974,6 +3976,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { setQuickStartAdmin(meAdmin); }, [meAdmin]);
   // And "move in" (Apple's zoom from a card) and clips that play by themselves in the feeds (features/motion/moveIn).
   useEffect(() => { setMoveInAdmin(meAdmin); }, [meAdmin]);
+  // Whether last week's summary was put away, read from the phone as soon as you are known (sweep Dec 15), so Your
+  // sessions has the answer when it opens rather than showing the summary late, after its own read.
+  useEffect(() => { warmRecapAway(state.currentUserId, lastWeekStart()); }, [state.currentUserId]);
 
   // Keep a ref so async actions read fresh state without re-creating callbacks.
   const stateRef = React.useRef(state);

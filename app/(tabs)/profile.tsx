@@ -65,9 +65,14 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { useProfileLook } from '@/features/profile/profileQuiet';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
+import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
+import { SwipePressable } from '@/components/SwipePressable';
+import { PRESS_DIM } from '@/theme/press';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
+/** The small Log and streak pills beside your level: about 44 points tall to a thumb (sweep Dec 15), as wide as they are. */
+const PILL_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
 /** The messages tip's pointer from the right edge of the page's content (the header's own right edge): the menu button (38), the gap (14), then half the paper plane (35), less half the pointer (12). */
 const INBOX_POINTER = 38 + 14 + 17 - 6;
@@ -136,7 +141,6 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const setTab = (next: string) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts');
  useEffect(() => subscribeSectionRequest('/profile', (next) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts')), []);
  if (previewSection === undefined) reportSection('/profile', tab);
- const [shareError, setShareError] = useState('');
  // Steps skipped during setup; the card below offers to finish them.
  const [skipped, setSkipped] = useState<SetupStep[]>([]);
  useEffect(() => {
@@ -165,7 +169,6 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // A post shared to a group lives in that group's feed only (migration 67).
  const own = posts.filter(p => p.authorId === user?.id && !p.archived && !p.groupId);
  const tagged = user ? taggedPosts(posts, user.id, blockedIds, mutedIds) : [];
- const shown = (tab === 'Tagged' ? tagged : own.filter(p => inSection(p, tab))).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt));
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
    Posts: own.filter(p => inSection(p, 'Posts')).length,
@@ -198,12 +201,14 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Polished (profilePolish): flush with the page's edges and an even gap between, in whole pixels.
  const tileW = PROFILE_POLISH ? gridTile(gridW || windowWidth - spacing.lg * 2, pixelScale) : Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
  const tileH = Math.round((tileW * 4) / 3);
+ // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
+ const floor = useSectionFloor(PAGE_TOP.tab + SECTION_ROW, true);
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
    const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
-   return <View style={{ minHeight: 320, backgroundColor: colors.bg }}>
-     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+   return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
+     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
        {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -216,7 +221,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {p.pinned && selected !== 'Tagged' ? <TilePin /> : null}
        {/* Taken down by an admin (migration 108): still yours to see, dimmed and marked; nobody else sees it. */}
        {p.removed ? <TileRemoved /> : null}
-     </Pressable>)}
+     </SwipePressable>)}
      {/* Still on their way: quiet tiles where they will be, never "none". */}
      {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>
      {!items.length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }}/> : null}
@@ -228,7 +233,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // The four grids are rebuilt only when the posts change, so switching
  // section (which re-renders this page) does not rebuild every tile.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds]);
+ const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds, floor]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
    return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} right={<GuestSignIn />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
@@ -278,7 +283,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
          <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
          {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
-         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={6} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={6} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View>
+         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={PILL_SLOP} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={PILL_SLOP} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View>
          </>}
        </View>
      </View>
@@ -286,13 +291,12 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      <View style={styles.followRow}>
        {([['followers', user.followers, 'followers'], ['following', user.following, 'following']] as const).map(([tab, n, label], i) => <React.Fragment key={tab}>
          {i > 0 && <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followDot}>·</Text>}
-         <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab } })} style={styles.follow}>
+         <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab } })} style={({ pressed }) => [styles.follow, pressed && { opacity: PRESS_DIM }]}>
            <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followCount}>{compactNumber(Number(n))}</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}> {label}</Text>
          </Pressable>
        </React.Fragment>)}
      </View>
      <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" onPress={share} full size="sm" style={tallButton}/></View></View>
-     {!!shareError && <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{shareError}</Text>}
    </View>
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
    <PlayerCard user={user} variant="banner" quiet={quiet} between={between} onPress={() => router.push('/profile-details')} />
@@ -419,7 +423,7 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
         <Pressable accessibilityRole="menuitem" accessibilityLabel={`Groups${groupsAsking ? `, ${groupsAsking} asking to join` : ''}${invitesWords ? `, ${invitesWords}` : ''}`} onPress={() => go('/groups')} style={({ pressed }) => [styles.menuRow, pressed && styles.linkPressed]}>
           <Ionicons name="people-outline" size={20} color={colors.text}/>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Groups</Text>
-          {groupsAsking || invites ? <View style={styles.menuTag}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuTagText}>{groupsAsking ? `${groupsAsking} asking` : invitesWords}</Text></View> : groupCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{groupCount}</Text> : null}
+          {groupsAsking || invites ? <View style={styles.menuTag}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuTagText}>{[groupsAsking ? `${groupsAsking} asking` : '', invitesWords].filter(Boolean).join(' · ')}</Text></View> : groupCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{groupCount}</Text> : null}
         </Pressable>
         {/* Theme lives here only (owner, Oct 24: "make sure theme is not in the settings, but only in the 3 lines"), with the court it wears now. */}
         <Pressable accessibilityRole="menuitem" accessibilityLabel={`Theme, ${themeLabel}${themeNew ? ', new' : ''}`} onPress={() => go('/theme')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>

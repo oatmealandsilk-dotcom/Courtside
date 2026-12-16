@@ -1694,6 +1694,19 @@ const fail = (what: string) => (error: unknown) => {
   console.warn(`[remote] ${what} failed`, error);
 };
 
+/* --------------------------------------------------------- not reached */
+
+const NOT_REACHED = 'Could not reach CourtSide. Check your connection and try again.';
+/**
+ * The error to show for a database ask that failed (sweep Dec 15): one that never reached the server (no answer at
+ * all, status 0: offline, or the connection dropped) says so in words that say what to do, never as the browser's or
+ * the phone's own ("TypeError: Failed to fetch", "TypeError: Load failed"). The server's own answers stay as they came.
+ */
+function reachedOr(error: { message: string }, status?: number): Error {
+  const unreached = status === 0 || /^(TypeError|FetchError|AbortError)\b|Failed to fetch|Load failed|Network request failed/i.test(error.message);
+  return new Error(unreached ? NOT_REACHED : error.message);
+}
+
 /* ----------------------------------------------------------- hidden words */
 
 export { BLOCKED_WORDS_NOTE };
@@ -2839,8 +2852,8 @@ export const remote = {
   async setHealthConnection(me: ID, provider: IntegrationProvider, connected: boolean, extra?: { readsWorkouts?: boolean; readsAllWorkouts?: boolean }) {
     const db = need();
     if (!connected) {
-      const { error } = await db.from('health_connections').delete().match({ user_id: me, provider });
-      if (error) throw new Error(error.message);
+      const { error, status } = await db.from('health_connections').delete().match({ user_id: me, provider });
+      if (error) throw reachedOr(error, status);
       return;
     }
     const cols: Record<string, boolean> = {};
@@ -2850,17 +2863,17 @@ export const remote = {
     // Turning tennis sessions on or off is not a sync, so it leaves "Synced …" as it was
     // (every caller has just made or already has the row).
     const row: Record<string, unknown> = tennis ? { user_id: me, provider } : { user_id: me, provider, last_synced_at: new Date().toISOString() };
-    let { error } = await db.from('health_connections').upsert({ ...row, ...cols });
+    let { error, status } = await db.from('health_connections').upsert({ ...row, ...cols });
     // A database before migration 107 (or 58) has no such column: the rest is still saved.
     if (error && 'reads_all_workouts' in cols && /reads_all_workouts/.test(error.message)) {
       delete cols.reads_all_workouts;
-      ({ error } = await db.from('health_connections').upsert({ ...row, ...cols }));
+      ({ error, status } = await db.from('health_connections').upsert({ ...row, ...cols }));
     }
     if (error && 'reads_workouts' in cols && /reads_workouts/.test(error.message)) {
       delete cols.reads_workouts;
-      ({ error } = await db.from('health_connections').upsert({ ...row, ...cols }));
+      ({ error, status } = await db.from('health_connections').upsert({ ...row, ...cols }));
     }
-    if (error) throw new Error(error.message);
+    if (error) throw reachedOr(error, status);
   },
 
   /**
@@ -2996,13 +3009,13 @@ export const remote = {
 
   /** Changes this account's handle. Throws with the database's own plain-English reason when it cannot. */
   async changeHandle(handle: string): Promise<string> {
-    const { data, error } = await need().rpc('change_handle', { p_handle: handle });
+    const { data, error, status } = await need().rpc('change_handle', { p_handle: handle });
     if (error) {
       if (/change_handle|function .* does not exist|schema cache/i.test(error.message)) {
         throw new Error('Changing usernames is not open yet. Try again soon.');
       }
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
-      throw new Error(error.message);
+      throw reachedOr(error, status);
     }
     return String(data);
   },

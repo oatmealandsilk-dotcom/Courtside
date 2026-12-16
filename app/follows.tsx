@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -8,9 +8,13 @@ import { goBack } from '@/lib/goBack';
 
 import { FollowPill } from '@/components/FollowPill';
 import { SectionPager } from '@/components/SectionPager';
+import { SwipePressable } from '@/components/SwipePressable';
 import { LevelPill } from '@/components/LevelPill';
 import { StreakFlame } from '@/components/StreakFlame';
-import { shownStreak } from '@/features/practice/streakFlame';
+import { shownStreak, streakWords } from '@/features/practice/streakFlame';
+import { isOfficial } from '@/features/players/official';
+import { PAGE_TOP, useSectionFloor } from '@/features/profile/sectionFloor';
+import { levelBadge } from '@/lib/badges';
 import { Avatar, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { useFollowsOf } from '@/features/posts/useLoads';
@@ -29,6 +33,8 @@ const TABS: Tab[] = ['followers', 'following'];
  * lists at once (D10 review).
  */
 const PEEK = 14;
+/** The Followers | Following switch and the search box under it, near enough (points): what is over the lists under the page's title. */
+const OVER_LISTS = 110;
 
 /** Who follows a player and who they follow, the way Instagram lays it out. */
 export default function Follows() {
@@ -76,12 +82,14 @@ export default function Follows() {
     followers: subject?.followers ?? 0,
     following: subject?.following ?? 0,
   };
+  // Each list at least the screen under the switch, so landing on the shorter one never jumps the page up (sectionFloor).
+  const floor = useSectionFloor(PAGE_TOP.pushed + OVER_LISTS);
 
   const pane = (tab: Tab) => {
     const whole = listOf(tab);
     const list = opened.has(tab) ? whole : whole.slice(0, PEEK);
     return (
-      <View>
+      <View style={{ minHeight: floor }}>
         {list.length === 0 && loads.state === 'loading' ? (
           <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>
         ) : list.length === 0 && search.trim() !== '' && idsOf[tab].length > 0 ? (
@@ -108,10 +116,12 @@ export default function Follows() {
             const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
             const toggle = following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id);
             return (
-              <Pressable
+              // One link to VoiceOver, which never reaches Follow inside it: the row says who it is and offers Follow as an
+              // action, as every person row does (PersonRow).
+              <SwipePressable
                 key={user.id}
                 accessibilityRole="link"
-                // The row is one link to VoiceOver, which never reaches Follow inside it: the row offers it as an action (PersonRow's way).
+                accessibilityLabel={`${user.name}${streakWords(shownStreak(user, currentUserId))}, @${user.handle}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`}
                 accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${user.name}` }]}
                 onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                 onPress={() => router.push(`/user/${user.id}`)}
@@ -136,7 +146,7 @@ export default function Follows() {
                   <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small onPress={toggle} />
                 )}
                 </>)}
-              </Pressable>
+              </SwipePressable>
             );
           })
         )}
@@ -177,6 +187,7 @@ const styleDefinitions = StyleSheet.create({
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // A long handle (or big Text Size) puts the level under it rather than squeezing either.
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   handle: { ...typography.small, color: colors.textFaint },
 });

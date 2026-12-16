@@ -14,7 +14,7 @@ import { evaluateAchievements } from '@/lib/badges';
 import { goBack } from '@/lib/goBack';
 import { showUndo } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
@@ -59,6 +59,8 @@ export default function TennisSheet() {
 function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
+  // On Clean the white boxes all but vanished on the white sheet: a thin outline there only, as Ask the room's (sweep Dec 15).
+  const edged = useTheme().theme === 'clean';
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   const profile = currentUser?.profile;
@@ -163,10 +165,10 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
           <Chips options={[{ value: 'injury', label: 'Injury' }, { value: 'schedule', label: 'Time limit' }, ...(limitKind === 'equipment' || limitKind === 'other' ? [{ value: limitKind, label: limitKind === 'equipment' ? 'Equipment' : 'Other' }] : [])]} value={limitKind} onChange={(v) => { if (v) setLimitKind(v as Constraint['kind']); }} />
         </Section>
         <Section title={limitKind === 'injury' ? 'Where' : 'What'}>
-          <Field soft value={label} onChangeText={setLabel} placeholder={limitKind === 'injury' ? 'Like a right shoulder' : 'Like courts only before 8am'} accessibilityLabel={limitKind === 'injury' ? 'Where the injury is' : 'The limit'} autoCapitalize="sentences" />
+          <Field soft edged={edged} value={label} onChangeText={setLabel} placeholder={limitKind === 'injury' ? 'Like a right shoulder' : 'Like courts only before 8am'} accessibilityLabel={limitKind === 'injury' ? 'Where the injury is' : 'The limit'} autoCapitalize="sentences" />
         </Section>
         <Section title="A note for your coach" hint="Optional">
-          <Field soft value={note} onChangeText={setNote} placeholder={limitKind === 'injury' ? 'What to go easy on, and when' : 'Anything that helps plan the week'} accessibilityLabel="A note for your coach" multiline minHeight={88} />
+          <Field soft edged={edged} value={note} onChangeText={setNote} placeholder={limitKind === 'injury' ? 'What to go easy on, and when' : 'Anything that helps plan the week'} accessibilityLabel="A note for your coach" multiline minHeight={88} />
         </Section>
         <Submit label={limit ? 'Save' : 'Add'} onPress={save} disabled={!ready} waiting={limitKind === 'injury' ? 'Say where first' : 'Say what it is first'} />
         <Fine>Training notes only, never medical advice.</Fine>
@@ -186,7 +188,7 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
     body = (
       <>
         <Section title="Your goal">
-          <Field soft value={label} onChangeText={setLabel} placeholder="What are you working toward?" accessibilityLabel="Your goal" autoCapitalize="sentences" />
+          <Field soft edged={edged} value={label} onChangeText={setLabel} placeholder="What are you working toward?" accessibilityLabel="Your goal" autoCapitalize="sentences" />
         </Section>
         <Section title="By when" hint="Optional">
           <Chips

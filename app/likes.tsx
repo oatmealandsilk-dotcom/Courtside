@@ -7,7 +7,9 @@ import { goBack } from '@/lib/goBack';
 import { LevelPill } from '@/components/LevelPill';
 import { FollowPill } from '@/components/FollowPill';
 import { StreakFlame } from '@/components/StreakFlame';
-import { shownStreak } from '@/features/practice/streakFlame';
+import { shownStreak, streakWords } from '@/features/practice/streakFlame';
+import { isOfficial } from '@/features/players/official';
+import { levelBadge } from '@/lib/badges';
 import { Avatar, EmptyState, Field, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { PeopleSkeleton } from '@/components/Skeleton';
@@ -92,10 +94,12 @@ export default function Likes() {
               const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
               const toggle = following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id);
               return (
+                // One link to VoiceOver, which never reaches Follow inside it: the row says who it is and offers Follow as
+                // an action, as every person row does (PersonRow).
                 <Pressable
                   key={user.id}
                   accessibilityRole="link"
-                  // The row is one link to VoiceOver, which never reaches Follow inside it: the row offers it as an action (PersonRow's way).
+                  accessibilityLabel={`${user.name}${streakWords(shownStreak(user, currentUserId))}, @${user.handle}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`}
                   accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${user.name}` }]}
                   onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                   onPress={() => openPlayer(user.id, currentUserId)}
@@ -140,7 +144,8 @@ const styleDefinitions = StyleSheet.create({
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // A long handle (or big Text Size) puts the level under it rather than squeezing either.
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   handle: { ...typography.small, color: colors.textFaint },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
 });

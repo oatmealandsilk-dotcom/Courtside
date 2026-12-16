@@ -40,15 +40,14 @@ export function MenuSheet({ visible, onClose, title, items }: { visible: boolean
           accessibilityRole="button"
           accessibilityLabel={item.note ? `${item.label}. ${item.note}` : undefined}
           onPress={() => { onClose(); item.onPress(); }}
-          style={({ pressed }) => [styles.row, index > 0 && styles.border, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           <Ionicons name={item.icon} size={21} color={item.danger ? colors.danger : colors.text} />
-          {item.note ? (
-            <View style={styles.words}>
-              <Text style={[styles.label, item.danger && styles.danger]}>{item.label}</Text>
-              <Text style={styles.note}>{item.note}</Text>
-            </View>
-          ) : <Text style={[styles.label, item.danger && styles.danger]}>{item.label}</Text>}
+          {/* The words own the hairline, so it starts at the label, past the icon, as the phone's own lists do. */}
+          <View style={[styles.words, index > 0 && styles.border]}>
+            <Text style={[styles.label, item.danger && styles.danger]}>{item.label}</Text>
+            {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+          </View>
         </Pressable>
       ))}
     </RisingSheet>
@@ -65,11 +64,13 @@ const styleDefinitions = StyleSheet.create({
   },
   grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.md },
   title: { ...typography.caption, color: colors.textFaint, textAlign: 'center', paddingBottom: spacing.sm, paddingHorizontal: spacing.xl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: spacing.xl },
   border: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceAlt },
   label: { ...typography.body, color: colors.text },
-  words: { flex: 1, gap: 2 },
+  // The row's padding is the words', so their hairline runs from the label to the sheet's edge; at least the icon's
+  // height (21) inside it, so a row stands exactly as tall as it did.
+  words: { flex: 1, minWidth: 0, minHeight: 21 + spacing.lg * 2, justifyContent: 'center', gap: 2, paddingVertical: spacing.lg, paddingRight: spacing.xl },
   note: { ...typography.small, color: colors.textMuted },
   danger: { color: colors.danger },
 });

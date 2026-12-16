@@ -564,7 +564,8 @@ const PAGE_HELPERS = String.raw`
         const r = visible(el);
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80) });
+        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') });
       }
       return found[spec.index || 0] || covered;
     },
@@ -740,7 +741,8 @@ class Page {
         at = null;
       }
       if (!still) return at;
-      const settled = at && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
+      // Still, and on a page that takes taps: one just opened takes none while it slides in (RouteTransition.web).
+      const settled = at && !at.arriving && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
       before = at;
       return settled ? at : null;
     }, timeout, () => `${describe(spec)}${coveredBy ? ` (it is there, but under "${coveredBy}")` : ''}`);
