@@ -1,5 +1,5 @@
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,6 +10,8 @@ import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet
 import { TOPIC_META } from '@/components/QuestionCard';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { clearUnsentThread, peekUnsentThread } from '@/features/community/unsentThread';
+import { WebHitLayer } from '@/components/WebHitLayer';
+import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -73,11 +75,25 @@ export default function Ask() {
     });
   };
 
+  // Closing with a question typed (the ×, a drag down, a tap on the page outside, Escape, Android's Back) asks before it
+  // is thrown away; an empty card closes as before (sweep Dec 15). While it is being posted, the card stays until it is.
+  const typed = !!title.trim() || !!body.trim() || !!poll?.some((o) => o.trim());
+  const close = () => setCloseSignal((n) => n + 1);
+  const mayClose = (): boolean => {
+    if (checking) return false;
+    if (posted || !typed) return true;
+    confirm({ title: 'Discard your question?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: close });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+
   return (
     <DragSheet fitContent
       closeSignal={closeSignal}
       onDismissed={() => (posted ? router.replace(`/question/${posted}`) : goBack())}
-      header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}
+      beforeClose={() => guard.current()}
+      header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => { if (guard.current()) close(); }} />}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
@@ -92,18 +108,20 @@ export default function Ask() {
             <Field soft edged={edged} value={body} onChangeText={setBody} placeholder="Optional" accessibilityLabel="Details" multiline minHeight={96} mentions maxLength={10000} />
           </Section>
           {poll ? (
-            <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={8} onPress={() => setPoll(null)}><Text style={styles.remove}>Remove</Text></Pressable>}>
+            <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Pressable>}>
               {poll.map((option, i) => (
                 <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
               ))}
               {poll.length < 4 ? (
-                <Pressable accessibilityRole="button" onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
+                <Pressable accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
+                  <WebHitLayer slop={ADD_OPTION_SLOP} />
                   <Ionicons name="add" size={18} color={colors.brand} /><Text style={styles.linkText}>Add an option</Text>
                 </Pressable>
               ) : null}
             </Section>
           ) : (
-            <Pressable accessibilityRole="button" onPress={() => setPoll(['', ''])} style={styles.link}>
+            <Pressable accessibilityRole="button" hitSlop={ADD_POLL_SLOP} onPress={() => setPoll(['', ''])} style={styles.link}>
+              <WebHitLayer slop={ADD_POLL_SLOP} />
               <Ionicons name="stats-chart-outline" size={17} color={colors.brand} />
               <Text style={styles.linkText}>Add a poll</Text>
             </Pressable>
@@ -114,6 +132,13 @@ export default function Ask() {
     </DragSheet>
   );
 }
+
+// The poll's small words to 44pt tall, reaching only into the empty room around them, never over a field:
+// Remove (16pt) up into the 20 between parts and down to the first option; Add an option (26pt, right under the last
+// option) only down; Add a poll (26pt) a little either way.
+const REMOVE_SLOP = { top: 20, bottom: 8, left: 8, right: 8 } as const;
+const ADD_OPTION_SLOP = { top: 0, bottom: 18, left: 8, right: 8 } as const;
+const ADD_POLL_SLOP = { top: 8, bottom: 10, left: 8, right: 8 } as const;
 
 const styleDefinitions = StyleSheet.create({
   remove: { ...typography.smallStrong, color: colors.textMuted },

@@ -6,7 +6,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
-import { Fold } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
+import { WebHitLayer } from '@/components/WebHitLayer';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MenuSheet } from '@/components/MenuSheet';
 import { Tappable } from '@/components/Tappable';
@@ -34,6 +35,8 @@ import { TextScale } from '@/theme/textScale';
  * and its facts beside it), Join as one ink button sized to its word.
  */
 const PLAIN = noBoxes(27);
+/** A 30pt pill's reach: 44pt tall, a little sideways (as in Find groups). */
+const PILL_SLOP = { top: 7, bottom: 7, left: 6, right: 6 } as const;
 /** The app's ease-out for things settling into place (Fold's curve). */
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
@@ -219,7 +222,10 @@ function GroupPage() {
           ))}
         </View>
       </Fold>
-      <Fold open={!group}>
+      {/* It folds away on the tiles' clock (a close runs 50 ms short of its duration: 290 → 240, the tiles' opening;
+          the other way 190, their close), so what is under them moves once, one way: it went up, then back down
+          (sweep Dec 15). */}
+      <Fold open={!group} duration={group ? 290 : 190}>
       {PLAIN ? (
         // Who vouches for it and the answer: one group a step under the head, tight inside.
         <View>
@@ -283,58 +289,68 @@ function GroupPage() {
       </Fold>
       {note ? <Text style={PLAIN ? styles.visitFine : styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
 
-      {group && admin && group.requests.length ? (
+      {/* An answered request folds away and the rows under it glide up; the last one takes the block with it (sweep Dec 15). */}
+      <Fold open={!!group && admin && group.requests.length > 0}>
+      {group ? (
         <>
           <Text style={styles.section}>Asking to join · {group.requests.length}</Text>
           <View style={styles.card}>
-            {group.requests.map((who, i) => {
+            <FoldList items={group.requests} keyOf={(who) => who} render={(who, i) => {
               const u = byId.get(who);
               const first = u?.name.split(' ')[0] ?? 'them';
               return (
-                <View key={who} style={[styles.row, i > 0 && styles.line]}>
-                  <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${who}`)} style={styles.person}>
+                <View style={[styles.row, i > 0 && styles.line]}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`Open ${u?.name ?? 'their'}'s profile`} onPress={() => router.push(`/user/${who}`)} style={({ pressed }) => [styles.person, pressed && styles.personPressed]}>
                     <Avatar name={u?.name ?? 'Player'} seed={u?.avatarSeed ?? who} uri={u?.avatarUrl} size={40} />
                     <View style={styles.words}>
                       <Text style={styles.name} numberOfLines={1}>{u?.name ?? 'A player'}</Text>
                       {u ? <Text style={styles.meta} numberOfLines={1}>@{u.handle}</Text> : null}
                     </View>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}`} hitSlop={6} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, false))} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}>
-                    <Text style={styles.pillText}>Decline</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={6} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, true))} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
-                    <Text style={[styles.pillText, styles.pillYesText]}>Approve</Text>
-                  </Pressable>
+                  <View style={styles.rowEnd}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, false))} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}>
+                      <WebHitLayer slop={PILL_SLOP} />
+                      <Text style={styles.pillText}>Decline</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, true))} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
+                      <WebHitLayer slop={PILL_SLOP} />
+                      <Text style={[styles.pillText, styles.pillYesText]}>Approve</Text>
+                    </Pressable>
+                  </View>
                 </View>
               );
-            })}
+            }} />
           </View>
         </>
       ) : null}
+      </Fold>
 
       <Fold open={!!group}>
       {group ? (
         <>
           <Text style={styles.section}>Members · {group.members.length}</Text>
           <View style={styles.card}>
-            {[...group.members].sort((a, b) => Number(b.id === currentUserId) - Number(a.id === currentUserId) || Number(b.admin) - Number(a.admin)).map((m, i) => {
+            {/* A member let in or taken out folds in or out; the rows under them glide (sweep Dec 15). */}
+            <FoldList items={[...group.members].sort((a, b) => Number(b.id === currentUserId) - Number(a.id === currentUserId) || Number(b.admin) - Number(a.admin))} keyOf={(m) => m.id} render={(m, i) => {
               const u = byId.get(m.id);
               const you = m.id === currentUserId;
               return (
-                <View key={m.id} style={[styles.row, i > 0 && styles.line]}>
-                  <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${m.id}`)} style={styles.person}>
+                <View style={[styles.row, i > 0 && styles.line]}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={you ? 'Open your profile' : `Open ${u?.name ?? 'their'}'s profile`} onPress={() => router.push(`/user/${m.id}`)} style={({ pressed }) => [styles.person, pressed && styles.personPressed]}>
                     <Avatar name={u?.name ?? 'Player'} seed={u?.avatarSeed ?? m.id} uri={u?.avatarUrl} size={40} />
                     <View style={styles.words}>
                       <Text style={styles.name} numberOfLines={1}>{you ? 'You' : u?.name ?? 'A player'}</Text>
                       <Text style={styles.meta} numberOfLines={1}>{u ? `@${u.handle}` : 'Member'}</Text>
                     </View>
                   </Pressable>
+                  {m.admin || (admin && !you) ? (
+                  <View style={styles.rowEnd}>
                   {m.admin ? <View style={styles.chip}><Text style={styles.chipText}>Admin</Text></View> : null}
                   {admin && !you ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${u?.name ?? 'them'}`}
-                      hitSlop={6}
+                      hitSlop={PILL_SLOP}
                       disabled={busy}
                       onPress={() => confirm({
                         title: `Remove ${u?.name.split(' ')[0] ?? 'them'}?`,
@@ -345,12 +361,15 @@ function GroupPage() {
                       })}
                       style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}
                     >
+                      <WebHitLayer slop={PILL_SLOP} />
                       <Text style={styles.pillText}>Remove</Text>
                     </Pressable>
                   ) : null}
+                  </View>
+                  ) : null}
                 </View>
               );
-            })}
+            }} />
           </View>
 
           <Pressable accessibilityRole="button" onPress={leave} style={({ pressed }) => [styles.leave, pressed && styles.pressed]}>
@@ -405,11 +424,19 @@ const styleDefinitions = StyleSheet.create({
   section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10, paddingHorizontal: spacing.lg, minHeight: 60 },
+  // Too narrow for the name and the buttons side by side (a small phone, big text): the buttons wrap under it, at the
+  // right, rather than squeezing the name out of sight; it keeps room for a few letters (sweep Dec 15). Wide enough
+  // (any phone at its usual text size): one line, exactly as before.
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingVertical: 10, paddingHorizontal: spacing.lg, minHeight: 60 },
+  rowEnd: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginLeft: 'auto' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceAlt },
   off: { opacity: 0.5 },
-  person: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // The name keeps 80pt (a short name, or the start of one) beside its 40pt picture before the buttons wrap: under that
+  // it was squeezed to nothing. At a phone's usual text size it has more than that already (about 85 on a 360pt
+  // Android, 100 on a 375pt iPhone), so nothing there changes.
+  person: { flex: 1, minWidth: 40 + spacing.md + 80, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  personPressed: { opacity: PRESS_DIM },
   words: { flex: 1, minWidth: 0, gap: 1 },
   name: { ...typography.body, ...font('600'), color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },

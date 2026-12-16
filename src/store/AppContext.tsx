@@ -6913,7 +6913,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
           return;
         }
-        if (question.poll) void remote.insertPoll(question.id, question.poll.options);
+        if (!question.poll) return;
+        // The poll is a save of its own. One that didn't take is tried once more; still not, it comes off your screen
+        // too (you never see a poll nobody else has) and you are told. Refused for its words: off as well (the words
+        // toast says why). (sweep Dec 15)
+        const pollOptions = question.poll.options;
+        const savePoll = () => remote.insertPoll(question.id, pollOptions).catch(() => 'failed' as const);
+        void savePoll()
+          .then((p) => (p === 'failed' ? new Promise<void>((done) => setTimeout(done, 1500)).then(savePoll) : p))
+          .then((p) => {
+            if (!p || stateRef.current.currentUserId !== me || !stateRef.current.questions.some((q) => q.id === question.id)) return;
+            setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === question.id && q.poll ? { ...q, poll: undefined } : q)) }));
+            if (p === 'failed') showToast({ title: 'Your poll didn’t save', body: 'Your thread is up without it. Check your connection.', icon: 'alert-circle-outline' });
+          });
       });
       return question.id;
     },

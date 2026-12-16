@@ -44,15 +44,18 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   /**
    * Room kept above and below the contents inside the fold (a card's soft shadow: Collapse's `unclip`),
    * given back with negative margins in step with the fold, so a shut fold takes no space at all.
-   * The contents must bring the room themselves (padding).
+   * The contents must bring the room themselves (padding). Different above and below: `{ top, bottom }`
+   * (the thread's end reply box, drawn over the room the page keeps around it).
    */
-  room?: number;
+  room?: number | { top: number; bottom: number };
   duration?: number;
   style?: StyleProp<ViewStyle>;
   /** Called once it has folded shut and taken its contents down. */
   onClosed?: () => void;
 }) {
   const still = useReducedMotion();
+  const roomTop = typeof room === 'number' ? room : room.top;
+  const roomBottom = typeof room === 'number' ? room : room.bottom;
   const animateFirst = appear && open;
   const [mounted, setMounted] = useState(open);
   // The first draw of an opening: its contents are built in this very draw (so a parent can reach
@@ -147,7 +150,7 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   const animated = useAnimatedStyle(() => {
     const p = opening ? 0 : progress.value;
     // Shutting, it takes its gap with it; empty (nothing to show), it takes none at all.
-    const top = (!gap ? 0 : height.value === 0 ? -gap : -gap * (1 - p)) - room * p;
+    const top = (!gap ? 0 : height.value === 0 ? -gap : -gap * (1 - p)) - roomTop * p;
     const full = Math.max(0, height.value);
     const lifting = lift.value === 1;
     const look = {
@@ -158,8 +161,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       minHeight: lifting ? (still ? full : full * p) : 0,
       marginTop: top,
     };
-    return room ? { ...look, marginBottom: -room * p } : look;
-  }, [opening, still, gap, room]);
+    return roomBottom ? { ...look, marginBottom: -roomBottom * p } : look;
+  }, [opening, still, gap, roomTop, roomBottom]);
 
   // What it showed while open, kept as it folds shut (the list that emptied, the box that was cancelled).
   const lastShown = useRef(children);
@@ -170,10 +173,10 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   // an open box away on a later re-render. Kept while it folds shut (the close's own values win over it
   // as they run), so the draw that starts a close never shows the first frame's look for a moment.
   const resting = Platform.OS !== 'web' && mounted && !opening && (open ? !busy : true);
-  const restTop = (gap && lastHeight.current === 0 ? -gap : 0) - room;
+  const restTop = (gap && lastHeight.current === 0 ? -gap : 0) - roomTop;
   return (
     <Animated.View
-      style={[(busy || opening) && { overflow: 'hidden' }, style, animated, resting && (room ? { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop, marginBottom: -room } : { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop })]}
+      style={[(busy || opening) && { overflow: 'hidden' }, style, animated, resting && (roomBottom ? { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop, marginBottom: -roomBottom } : { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop })]}
       pointerEvents={open ? 'box-none' : 'none'}
       accessibilityElementsHidden={!open}
       importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}

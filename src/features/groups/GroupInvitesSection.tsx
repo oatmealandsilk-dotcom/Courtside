@@ -6,6 +6,8 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { FeedGroupInvite, ID } from '@/data/types';
+import { FoldList } from '@/components/ui/Fold';
+import { WebHitLayer } from '@/components/WebHitLayer';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
@@ -43,6 +45,9 @@ export function inviterName(inv: FeedGroupInvite, users: { id: ID; name: string 
   return (u?.name ?? inv.inviterName ?? 'Someone').split(' ')[0] || 'Someone';
 }
 
+/** Manage's reach: a 16pt word to 44pt, sideways no further than before. */
+const MANAGE_SLOP = { top: 14, bottom: 14, left: 8, right: 8 } as const;
+
 /** Under an invite when you're already in the most groups anyone can be in. */
 export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone can be in. Leave one to join another.`;
 
@@ -53,20 +58,26 @@ export function toastForJoin(outcome: string, name: string, id?: ID) {
   else if (outcome === 'joined' || outcome === 'already') showToast({ title: `You’re in ${name}`, body: DISCOVER ? 'It’s under Your groups at the top of Discover.' : WEB_DISCOVER ? 'It’s under Your groups at the top of your Feed’s Posts.' : 'Its feed is on your Feed’s top row.', icon: 'checkmark-circle-outline', href });
 }
 
-export function GroupInvitesSection({ onOpen }: {
+export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
   /** Opens a page: the group's, or Groups (Manage). A sheet passes its own, so it closes first. */
   onOpen?: (href: string) => void;
+  /** On the Groups page itself: no "Manage" (it opened a second copy of the page). */
+  hideManage?: boolean;
+  /** The invites to show, when the page keeps the last ones drawn while the block folds away; the app's own otherwise. */
+  invites?: FeedGroupInvite[];
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { feedGroupInvites, feedGroups, users, actions } = useApp();
+  const { feedGroupInvites: appInvites, feedGroups, users, actions } = useApp();
+  const feedGroupInvites = invites ?? appInvites;
   // Which invite is being answered, and which way, so only that button spins.
   const [answering, setAnswering] = useState<{ id: ID; accept: boolean } | null>(null);
   // A Join that could not go through, under its row (the 3-group cap, say).
   const [problem, setProblem] = useState<{ id: ID; text: string; full: boolean } | null>(null);
   if (!feedGroupInvites.length) return null;
   const open = (href: string) => (onOpen ? onOpen(href) : router.push(href as never));
-  // In 3 groups already: said up front, not only after a Join.
-  const full = feedGroups.length >= MAX_GROUPS;
+  // In 3 groups already: said up front, not only after a Join. (Not counting a group whose invite is still drawn: one
+  // just joined, folding away, never says the cap under itself.)
+  const full = feedGroups.filter((g) => !feedGroupInvites.some((inv) => inv.groupId === g.id)).length >= MAX_GROUPS;
 
   const answer = async (inv: FeedGroupInvite, accept: boolean) => {
     if (answering) return;
@@ -83,13 +94,14 @@ export function GroupInvitesSection({ onOpen }: {
     <View style={styles.part}>
       <Text style={styles.section} accessibilityRole="header">Invites</Text>
       <View style={styles.card}>
-        {feedGroupInvites.map((inv, i) => {
+        {/* An answered invite folds away and the rows under it glide up (sweep Dec 15: they jumped). */}
+        <FoldList items={feedGroupInvites} keyOf={(inv) => inv.groupId} render={(inv, i) => {
           const who = inviterName(inv, users);
           const members = `${inv.memberCount} ${inv.memberCount === 1 ? 'member' : 'members'}`;
           const busyHere = answering?.id === inv.groupId;
           const p = problem?.id === inv.groupId ? problem : full ? { id: inv.groupId, text: INVITE_FULL, full: true } : null;
           return (
-            <View key={inv.groupId} style={[styles.row, i > 0 && styles.line]}>
+            <View style={[styles.row, i > 0 && styles.line]}>
               <View style={LESS_AI ? styles.groupLine : undefined}>
               <SwipePressable
                 accessibilityRole="link"
@@ -167,8 +179,10 @@ export function GroupInvitesSection({ onOpen }: {
                 <View style={styles.problem} accessibilityLiveRegion="polite">
                   <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
                   <Text style={styles.problemText}>{p.text}</Text>
-                  {p.full ? (
-                    <Pressable accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={8} onPress={() => open('/groups')}>
+                  {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
+                  {p.full && !hideManage ? (
+                    <Pressable accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
+                      <WebHitLayer slop={MANAGE_SLOP} />
                       <Text style={styles.link}>Manage</Text>
                     </Pressable>
                   ) : null}
@@ -176,7 +190,7 @@ export function GroupInvitesSection({ onOpen }: {
               ) : null}
             </View>
           );
-        })}
+        }} />
       </View>
     </View>
   );

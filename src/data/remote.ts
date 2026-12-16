@@ -2023,11 +2023,16 @@ export const remote = {
 
   /* ------------------------ discussions and coaching ------------------------ */
 
-  /** The words of a thread you wrote; the tally is the server's and is left alone. */
-  async insertPoll(questionId: ID, options: string[]) {
+  /**
+   * The words of a thread you wrote; the tally is the server's and is left alone. 'blocked': refused for its words
+   * (migration 117); 'failed': not saved for any other reason (offline, say). Already there (a try whose answer was lost
+   * on the way back, sent again): saved, since a thread has one poll (its primary key).
+   */
+  async insertPoll(questionId: ID, options: string[]): Promise<'blocked' | 'failed' | undefined> {
     const { error } = await need().from('polls').insert({ question_id: questionId, options });
-    if (error) fail('poll')(error);
-    return refusedFor(error);
+    if (!error || error.code === '23505') return undefined;
+    fail('poll')(error);
+    return refusedFor(error) ?? 'failed';
   },
   /** Your pick. Resolves false when it did not go through, as the other votes do. */
   votePoll(questionId: ID, option: number) {

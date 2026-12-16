@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Screen } from '@/components/ui';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
@@ -42,7 +43,9 @@ export default function Groups() {
     <Screen title="Groups" compactTitle onBack={() => goBack()}>
       {LESS_AI ? null : <Text style={styles.intro}>A group’s feed shows everything its members post.</Text>}
 
-      {feedGroupInvites.length ? <View style={styles.invites}><GroupInvitesSection /></View> : null}
+      {/* The last invite answered folds the whole block away, so what is under it glides up rather than jumping; no
+          Manage here, the page it opened (sweep Dec 15). */}
+      <Fold open={feedGroupInvites.length > 0}><View style={styles.invites}><GroupInvitesSection hideManage invites={feedGroupInvites} /></View></Fold>
 
       <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
@@ -60,13 +63,13 @@ export default function Groups() {
         </View>
       ) : (
         <View style={styles.card}>
-          {feedGroups.map((g, i) => {
+          {/* A group joined or left folds in or out; the rows under it glide (sweep Dec 15). */}
+          <FoldList items={feedGroups} keyOf={(g) => g.id} render={(g, i) => {
             const admin = g.members.some((m) => m.id === currentUserId && m.admin);
             const asking = admin ? g.requests.length : 0;
             const members = `${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}`;
             return (
               <Pressable
-                key={g.id}
                 accessibilityRole="link"
                 accessibilityLabel={`${g.name}, ${members}${admin ? ', you’re the admin' : ''}${asking ? `, ${asking} asking to join` : ''}`}
                 onPress={() => router.push({ pathname: '/g/[id]', params: { id: g.id } })}
@@ -87,36 +90,36 @@ export default function Groups() {
                 <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
               </Pressable>
             );
-          })}
+          }} />
         </View>
       )}
       {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
 
-      {feedGroupsAsked.length ? (
-        <>
-          <Text style={[styles.section, styles.sectionAlone]}>Waiting for a yes</Text>
-          <View style={styles.card}>
-            {feedGroupsAsked.map((a, i) => (
-              <View key={a.id} style={[styles.row, i > 0 && styles.line]}>
-                <GroupTile name={a.name} look={a.look} size={40} />
-                <View style={styles.words}>
-                  <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
-                  <Text style={styles.meta}>Asked to join</Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Cancel your request to join ${a.name}`}
-                  hitSlop={8}
-                  onPress={() => { void actions.leaveFeedGroup(a.id).catch(groupFailed); }}
-                  style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
-                >
-                  <Text style={styles.pillText}>Cancel</Text>
-                </Pressable>
+      {/* A request called off folds away, the last one with the block (sweep Dec 15). */}
+      <Fold open={feedGroupsAsked.length > 0}>
+        <Text style={[styles.section, styles.sectionAlone]}>Waiting for a yes</Text>
+        <View style={styles.card}>
+          <FoldList items={feedGroupsAsked} keyOf={(a) => a.id} render={(a, i) => (
+            // Narrow (a small phone, big text): Cancel goes under the name rather than squeezing it out of sight.
+            <View style={[styles.row, styles.rowWraps, i > 0 && styles.line]}>
+              <GroupTile name={a.name} look={a.look} size={40} />
+              <View style={[styles.words, styles.wordsKept]}>
+                <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
+                <Text style={styles.meta}>Asked to join</Text>
               </View>
-            ))}
-          </View>
-        </>
-      ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Cancel your request to join ${a.name}`}
+                hitSlop={8}
+                onPress={() => { void actions.leaveFeedGroup(a.id).catch(groupFailed); }}
+                style={({ pressed }) => [styles.pill, styles.pillEnd, pressed && styles.pillPressed]}
+              >
+                <Text style={styles.pillText}>Cancel</Text>
+              </Pressable>
+            </View>
+          )} />
+        </View>
+      </Fold>
 
       <View style={styles.start}>
         {/* No boxes: ink, sized to its words, at the left, not a full-width green slab. */}
@@ -161,6 +164,11 @@ const styleDefinitions = StyleSheet.create({
   pill: { paddingHorizontal: 12, height: 30, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   pillPressed: { opacity: PRESS_DIM },
   pillText: { ...typography.smallStrong, color: colors.text },
+  // A request's row when it is too narrow for the name and Cancel side by side: the name keeps room for a few
+  // letters and Cancel wraps under it, at the right. Wide enough (any phone at its usual text size): one line, as before.
+  rowWraps: { flexWrap: 'wrap' },
+  wordsKept: { minWidth: 96 },
+  pillEnd: { marginLeft: 'auto' },
   start: { marginTop: spacing.xl, gap: spacing.sm },
   startWhy: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19, paddingHorizontal: spacing.lg },
 });

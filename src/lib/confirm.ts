@@ -179,6 +179,15 @@ export function confirmDelete(onYes: () => void, what = 'this post') {
   confirm({ title: `Delete ${what}?`, message: "This can’t be undone.", confirmLabel: 'Delete', destructive: true, onConfirm: onYes });
 }
 
+/**
+ * A reply box's Cancel, which sits a finger's width from Send: with words or a photo in the box it asks first, and
+ * Keep editing leaves everything as it was; an empty box simply closes (sweep Dec 15).
+ */
+export function cancelReply(typed: boolean, discard: () => void) {
+  if (!typed) { discard(); return; }
+  confirm({ title: 'Discard your reply?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: discard });
+}
+
 /** Older form of `confirm`, kept so any caller still using it gets the same dialog. */
 export function confirmAction(title: string, body: string, yes: string, onYes: () => void) {
   confirm({ title, message: body, confirmLabel: yes, onConfirm: onYes });
