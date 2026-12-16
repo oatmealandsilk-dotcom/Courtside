@@ -41,11 +41,12 @@ import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, lea
 import { HitGlyph } from '@/components/HitGlyph';
 import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
-import { isFlexibleHit } from '@/features/hits/flexible';
-import { goBack, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
+import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
 import { ChatShape } from '@/features/inspo/ChatShape';
+import { hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
 import { DEMO_CHAT_WAIT, useChatLoadLook } from '@/features/inspo/chatload';
 import { usePerson } from '@/features/players/usePerson';
 import { draftFor, keepDraft } from '@/features/messages/drafts';
@@ -56,6 +57,9 @@ import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/featu
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
+import { useOpenClock } from '@/features/players/useOpenClock';
+import { tillWords } from '@/features/places/courtTime';
+import { agoLabel } from '@/components/map/markers';
 import { COURT_CARD_W, CourtCard } from '@/features/messages/CourtCard';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPhoto } from '@/features/messages/ChatPhotoViews';
@@ -108,6 +112,7 @@ import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPost } from '@/features/navigation/openPost';
 import { postWord } from '@/features/posts/postWord';
+import { shownName } from '@/features/people/shownName';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
 const INPUT_LINE = 21;
@@ -469,6 +474,22 @@ export default function Thread() {
   const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
     && isFlexibleHit(h) && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
   const noCourtYet = !!flexHit;
+  // The hit this chat is for, until an hour after it starts: when and where, in a line under the header that opens it
+  // (Dec 15 sweep loop, #3: after I'm in, the chat never said when or where the hit is).
+  const chatHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
+    && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
+  // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
+  // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
+  const hitLine = chatHit && canWrite ? (
+    <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }, pressed && styles.hitLinePressed]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
+        <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
+        <Text style={styles.hitLineDot}>{'  ·  '}</Text>
+        {placeLabel(chatHit.place)}
+      </Text>
+      <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+    </Pressable>
+  ) : null;
   // Its poster also has Set court there (Oct 25): once it's agreed in the chat, the hit is at that court.
   const setCourtId = flexHit && flexHit.authorId === currentUserId ? flexHit.id : undefined;
 
@@ -700,6 +721,8 @@ export default function Thread() {
     return () => clearInterval(beat);
   }, []);
 
+  // A friend's "here till 1:59pm" under their name goes by itself at 1:59pm, the chat still open (the line below).
+  useOpenClock([other ? lastSeen[other.id]?.hereUntil : undefined]);
   // A chat still on its way shows its own shape instead of a spinner, where that look is on (features/inspo/chatload).
   const shapeLook = useChatLoadLook();
   // Demo website only (&r1slow=1): every chat takes a moment to come in, so its loading page can be seen.
@@ -742,6 +765,7 @@ export default function Thread() {
               </View>
             </View>
           </View>
+          {hitLine}
           <ChatShape bottom={Math.max(insets.bottom, 12) + 2} />
         </View>
       );
@@ -761,7 +785,7 @@ export default function Thread() {
       </View>
     );
   }
-  const title = group ? groupName(conversation, users, currentUserId) : other?.name ?? '';
+  const title = group ? groupName(conversation, users, currentUserId) : other ? shownName(other) : '';
   const muted = isMuted(conversation);
   const members = conversation.participantIds.length;
   // The group's page, or a one-to-one chat's details (mute, block, report).
@@ -780,14 +804,19 @@ export default function Thread() {
   });
   // Under the name in the header, something worth knowing: who is typing; in
   // a one-to-one chat, the court they are at, or that they are up to hit
-  // today; else their handle. A group shows how many are in it.
+  // today; else nothing (their real name is the only name, Dec 15: the
+  // @handle is on their profile). A group shows how many are in it.
   const typingLine = typers.length ? (group ? `${firstName(faceOf(typers[0]))} is typing…` : 'typing…') : null;
   const seenThere = other ? lastSeen[other.id] : undefined;
   const atCourt = !group && seenThere?.place === 'court' && seenThere.courtName && (!seenThere.seenAt || Date.now() - Date.parse(seenThere.seenAt) < 3 * 3_600_000) ? seenThere.courtName : null;
+  // At a court, the map card's own words (MapChrome PlayerSheet): until when they're playing there, as they chose
+  // ("At Alder Park · here till 1:59pm", migration 204), else how long ago ("At Alder Park · 40m ago"). Dec 15, fix 5.
+  const hereTill = atCourt ? tillWords(seenThere?.hereUntil) : null;
+  const atCourtWhen = hereTill ? ` · here ${hereTill}` : atCourt && seenThere?.seenAt ? ` · ${agoLabel(seenThere.seenAt)}` : '';
   const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
     ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
-      : atCourt ? `At ${atCourt}` : upToHit ? 'Up to hit today' : other ? `@${other.handle}` : null);
+      : atCourt ? `At ${atCourt}${atCourtWhen}` : upToHit ? 'Up to hit today' : null);
   const statusLive = !typingLine && (!!atCourt || upToHit);
   // Every message of the chat is here (nothing older left to load): its start, with who it is with, can show above the first.
   const wholeHistory = noMoreOlder.current || thread.length < MESSAGE_PAGE;
@@ -1056,9 +1085,10 @@ export default function Thread() {
             ? <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
             : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} />}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
-          <Text style={styles.helloLine} numberOfLines={1}>
-            {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
-          </Text>
+          {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
+          {group || !other ? (
+            <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
+          ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
               <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>
@@ -1103,7 +1133,7 @@ export default function Thread() {
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
-                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{other.name}</PlayerName>
+                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {statusLine ? (
@@ -1130,6 +1160,7 @@ export default function Thread() {
       </View>
 
       <View style={styles.listArea}>
+        {hitLine}
         {noCourtYet && canWrite && thread.length ? (
           <View style={styles.noCourt}>
             <Ionicons name="chatbubbles-outline" size={16} color={colors.brand} />
@@ -1153,9 +1184,10 @@ export default function Thread() {
               ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
               : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} />}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
-            <Text style={styles.helloLine} numberOfLines={1}>
-              {group || !other ? (members === 1 ? 'Just you so far' : `${members} members`) : `@${other.handle}`}
-            </Text>
+            {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
+            {group || !other ? (
+              <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
+            ) : null}
             {!group && other ? (
               <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
                 <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.helloProfileText}>View profile</Text>
@@ -2103,6 +2135,9 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
     : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
   const kindWord = message.kind === 'profile' ? 'Profile' : message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
+  // Only a post with a picture has the square: a session posted with none is words only, as its card in the feed is
+  // (Dec 15 sweep loop, #6: an empty green-blue square looked like a photo that failed to load).
+  const pictured = !!post && (!!thumb || hasPicture(post));
   return (
     <Tappable
       accessibilityRole="link"
@@ -2110,10 +2145,11 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       scaleTo={0.97}
       onLongPress={onLongPress}
       onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(message.kind === 'profile' ? `/user/${message.sharedId}` : `/question/${message.sharedId}`))}
-      style={[styles.sharedCard, post && styles.sharedCardClip]}
+      style={[styles.sharedCard, pictured && styles.sharedCardClip]}
     >
-      {post ? (
-        // A post shows its picture (or a court-coloured stand-in when it has none); only a clip has a play mark over it.
+      {pictured ? (
+        // A post shows its picture (or a court-coloured stand-in while it has no cover, a clip's, or a demo post's, which
+        // has no picture files); only a clip has a play mark over it.
         <View style={styles.clipThumb}>
           {thumb ? <Image source={{ uri: thumb }} contentFit="cover" style={StyleSheet.absoluteFill} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
           {what === 'Clip' ? <View style={styles.clipPlay}><Ionicons name="play" size={14} color={colors.onMedia} /></View> : null}
@@ -3159,6 +3195,12 @@ const styleDefinitions = StyleSheet.create({
   helloChipText: { ...typography.smallStrong, color: colors.text },
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },
+  // The hit's when and where, a grey band the chat's full width under its header (#3): no fixed height, so larger text grows it.
+  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 10, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLinePressed: { opacity: PRESS_DIM },
+  hitLineText: { ...typography.small, fontSize: 15, color: colors.textMuted, flex: 1, minWidth: 0 },
+  hitLineWhen: { ...font('600'), color: colors.text },
+  hitLineDot: { color: colors.textFaint },
   noCourtText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
   noCourtChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   // The bar: on the page's own colour, the messages fading into it above.

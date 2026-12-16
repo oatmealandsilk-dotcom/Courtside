@@ -54,6 +54,9 @@ export function gameSaid(p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'
   return [styleWord(p), surface ? surfaceWord[surface] : ''].filter(Boolean).join(', ');
 }
 
+/** Their fitness in words ("Recreational"), or '' when they picked none (setup starts with none picked, as the rest). */
+export const fitnessWord = (p: Pick<PlayerProfile, 'fitnessLevel'>): string => (known(fitnessLabel, p.fitnessLevel) ? fitnessLabel[p.fitnessLevel] : '');
+
 /**
  * A tournament's name as a card shows it: as typed, except a short name with
  * no vowels in it, which can only be letters standing for something ("rrc",
@@ -187,7 +190,8 @@ export function stripItems(user: Pick<User, 'stats' | 'profile'>, max: number, w
   if (s.currentStreakDays >= 2) items.push({ key: 'streak', figure: String(s.currentStreakDays), label: 'Day streak', spoken: `${s.currentStreakDays}-day streak` });
   const play = playingFor(p, now);
   if (play) items.push({ key: 'years', figure: yearsFigure(play), label: play.years <= 1 ? 'Year playing' : 'Years playing', spoken: yearsWords(play) });
-  if (p.fitnessLevel) items.push({ key: 'fitness', figure: fitnessLabel[p.fitnessLevel], label: 'Fitness', word: true, spoken: `${fitnessLabel[p.fitnessLevel]} fitness` });
+  const fitness = fitnessWord(p);
+  if (fitness) items.push({ key: 'fitness', figure: fitness, label: 'Fitness', word: true, spoken: `${fitness} fitness` });
   return items.slice(0, Math.max(0, max));
 }
 
@@ -202,7 +206,7 @@ export function factsList(p: PlayerProfile, shown: StripItem[], now = new Date()
   const play = playingFor(p, now);
   return [
     play && !has('years') ? yearsWords(play) : '',
-    p.fitnessLevel && !has('fitness') ? `Fitness: ${fitnessLabel[p.fitnessLevel].toLowerCase()}` : '',
+    fitnessWord(p) && !has('fitness') ? `Fitness: ${fitnessWord(p).toLowerCase()}` : '',
   ].filter(Boolean);
 }
 

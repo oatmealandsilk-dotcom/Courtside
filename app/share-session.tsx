@@ -30,7 +30,8 @@ import { colors, font, pageIsDark, radius, spacing, typography, withAlpha } from
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { useSendToLook } from '@/features/inspo/sendto';
-import { SendToRow, useSendTo } from '@/features/inspo/SendToRow';
+import { SendToRow, useSendTo, type SentTo } from '@/features/inspo/SendToRow';
+import { goTo as openPlace } from '@/features/notifications/goTo';
 
 /**
  * Share a session to Instagram, the way Strava does: four pictures to swipe
@@ -251,6 +252,9 @@ export default function ShareSession() {
   const sendPicked = sendToRow && sendTo.selected.length > 0;
   // When Send last sent (the share buttons take its place at once).
   const sentAt = useRef(0);
+  // Straight after posting, who it was last sent to, said under the title ("Posted. Sent to June ✓") instead of a note
+  // over the top of the page, which sat on Done (Dec 15 sweep loop, #2). A tap on it opens the chat, as the note's did.
+  const [sentTo, setSentTo] = useState<SentTo | null>(null);
   // The buttons' own height, kept by Send when it takes their place, so the pictures never jump.
   const [actionsH, setActionsH] = useState(0);
   // How its upload is going, if it has one, said in the line under the title (the strip stands aside meanwhile, below).
@@ -456,8 +460,10 @@ export default function ShareSession() {
   );
   const header = posted ? { title: 'Share your session', right: doneButton } : { title: 'Share', onBack: () => goBack('/your-sessions') };
   // Under the title: the post is up (or still going up, or didn't go up after all), and the ask.
+  // Sent from here: "Posted." and who got it, in green with a tick.
   const postedLine = !posted ? undefined
     : postGone ? 'Your post didn’t go up.'
+    : sentTo ? <>Posted. <Text accessibilityRole="link" onPress={() => openPlace(sentTo.href())} style={styles.sent}>{sentTo.to ? `Sent to ${sentTo.to}` : 'Sent'} ✓</Text></>
     : upload === 'uploading' ? 'Posting… Add it to your story?'
     : 'Posted. Add it to your story?';
 
@@ -609,7 +615,7 @@ export default function ShareSession() {
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { if (sendTo.send()) { sentAt.current = Date.now(); noteShared(); } }}
+                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) setSentTo(sent); noteShared(); } }}
                     full
                   />
                 </View>
@@ -658,6 +664,8 @@ const styleDefinitions = StyleSheet.create({
   // about 27 points tall) rather than halfway down to the line under it; its hitSlop makes the 44-point target.
   done: { alignSelf: 'flex-start', minHeight: 27, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   doneText: { ...typography.bodyStrong, color: colors.brand },
+  // "Sent to June ✓", in the line under the title (Screen's subtitle: its size, a step heavier, in the app's green).
+  sent: { ...font('600'), color: colors.brand },
   designs: { flexDirection: 'row', alignSelf: 'center' },
   // Each name is a full 44-point target; the names keep their 16-point rhythm between them.
   design: { alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 44, paddingHorizontal: spacing.sm },

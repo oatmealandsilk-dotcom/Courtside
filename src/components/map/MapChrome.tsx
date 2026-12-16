@@ -2,7 +2,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { useGrowAway, useGrowLabels } from '@/features/players/mapGrow';
@@ -83,6 +83,7 @@ import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
+import { shownName } from '@/features/people/shownName';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
 const PLAIN = noBoxes(25);
@@ -1271,6 +1272,8 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
   // They follow you: said on the card ("Follows you"), and Follow reads "Follow back" in the menu
   // and to a screen reader. Following back is what puts you both on each other's map.
   const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
+  // Under their name: the town (or nothing at a court, whose own line follows), how far, and "Follows you" at a court.
+  const personWhere = [court ? null : seenCity || user.location || null, formatSpotMiles(miles, rough), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ');
   const menu: MenuSheetItem[] = [
     ...(onAskToHit ? [{ icon: 'person-circle-outline' as const, label: 'View profile', onPress: () => afterMenu(onProfile) }] : []),
     ...(onAddToGroup ? [{ icon: 'people-outline' as const, label: 'Add to a group', onPress: () => afterMenu(onAddToGroup) }] : []),
@@ -1304,13 +1307,14 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
         {/* The name opens the profile too, so a card with Ask to hit still reaches it in one tap. */}
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
           <View style={styles.personTop}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(user)}</Text>
             <LevelPill profile={user.profile} userId={user.id} small />
           </View>
           {/* At a court right now (migration 63): which one, first; otherwise the town, and how far (never finer than the pin is). */}
           {/* "Follows you" joins whichever line is short: this one at a court (no town on it, and the
-              court's name below needs its room), the "Active" line otherwise. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[`@${user.handle}`, court ? null : seenCity || user.location || null, formatSpotMiles(miles, rough), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text>
+              court's name below needs its room), the "Active" line otherwise. Their real name above is the
+              only name (Dec 15): the @handle is on their profile, so a line with nothing else left goes. */}
+          {personWhere ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{personWhere}</Text> : null}
           {court ? <View style={styles.openRow}><CourtGlyph size={13} color={colors.court} /><Text style={styles.atCourt} numberOfLines={1}>At {court.name}{hereTill ? ` · here ${hereTill}` : seenAt ? ` · ${agoLabel(seenAt)}` : ''}</Text></View>
             : seenAt || followsYou ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[seenAt ? activeLabel(seenAt) : null, followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text> : null}
           {isOpenToHit(user) ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Open to hit ${till}` : 'Open to hit today'}</Text></View> : null}
@@ -1362,7 +1366,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardSecondaryText} numberOfLines={1} onLayout={measured('secondary')}>{secondaryLabel}</Text>
         </View>
       </View>
-      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={`@${user.handle}`} items={menu} />
+      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={shownName(user)} items={menu} />
     </Animated.View>
     </GestureDetector>
   );
@@ -1414,7 +1418,8 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>You</Text>
             <Level profile={me.profile} userId={me.id} small />
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>@{me.handle}{me.location ? ` · ${me.location}` : ''}</Text>
+          {/* Where you are, under You (your @handle is on your profile, Dec 15). */}
+          {me.location ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{me.location}</Text> : null}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
           <Ionicons name="close" size={18} color={colors.textMuted} />
@@ -1516,7 +1521,7 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
   // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
-  const who = mine ? 'You' : author && mapPeopleOn ? `@${author.handle}` : '';
+  const who = mine ? 'You' : author && mapPeopleOn ? shownName(author) : '';
   const when = relativeTime(post.createdAt);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${day}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
@@ -1605,6 +1610,17 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
   // "I'm playing here" row under them about 50 more, so the card is no taller
   // with it: the middle scrolls a little sooner instead.)
   const middleMax = Math.max(160, Math.round(windowH * 0.6) - 190 - (extras ? 50 : 0));
+  // The three pills at the foot fit the card (Dec 15, fix 9): "Find someone to play", the court page's name for it, is
+  // long, so where Directions, it and Post with its word would run past the card's edge (a 375pt phone, big text), Post
+  // shows only its camera, and past even that the middle one's words shrink a little (a phone) rather than run off.
+  // Measured, not guessed: the row's room, and each pill's own width with its words.
+  const [fit, setFit] = useState({ row: 0, dir: 0, mid: 0, post: 0 });
+  const measure = (key: keyof typeof fit) => (e: LayoutChangeEvent) => {
+    const width = Math.ceil(e.nativeEvent.layout.width);
+    setFit((was) => (was[key] === width ? was : { ...was, [key]: width }));
+  };
+  const pillsNeed = fit.dir + (closed ? 0 : COURT_PILL_GAP + fit.mid) + (mapCourt ? COURT_PILL_GAP + fit.post : 0);
+  const postCamOnly = mapCourt && fit.row > 0 && fit.post > 0 && pillsNeed > fit.row - 2 * spacing.lg;
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1678,22 +1694,23 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
       </GHScrollView>
       {/* "I'm playing here" in one tap, right above Directions (Oct 29, owner: "There's not a I'm playing here button on the courts page"). */}
       {extras ? <PlayingHereRow courtId={court.id} access={access} name={court.name} /> : null}
-      <View style={styles.personActions}>
-        {/* Three pills, a little tighter than the player card's, so they fit a 320pt phone. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, styles.pillTight, pressed && styles.glassPressed]}>
+      <View style={[styles.personActions, styles.courtActions]} onLayout={measure('row')}>
+        {/* Three pills, a little tighter than the player card's, so they fit (see postCamOnly). */}
+        <Pressable onLayout={measure('dir')} accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, styles.pillCourt, pressed && styles.glassPressed]}>
           <BrandWash radius={buttonShape.smallRadius} curve />
           <Ionicons name="navigate-outline" size={16} color={colors.brandInk} />
           <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.primaryText}>Directions</Text>
         </Pressable>
+        {/* The court page's name for it (Dec 15, fix 9): "I'm playing here" above stays the main button. */}
         {closed ? null : (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillTight, pressed && styles.glassPressed]}>
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Play here</Text>
+          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
+            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Find someone to play</Text>
           </Pressable>
         )}
         {mapCourt ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Post a photo or clip from ${court.name}`} onPress={() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng })} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillTight, styles.pillIcon, pressed && styles.glassPressed]}>
+          <Pressable onLayout={postCamOnly ? undefined : measure('post')} accessibilityRole="button" accessibilityLabel={`Post a photo or clip from ${court.name}`} onPress={() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng })} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, styles.pillIcon, pressed && styles.glassPressed]}>
             <Ionicons name="videocam-outline" size={15} color={colors.text} />
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Post</Text>
+            {postCamOnly ? null : <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Post</Text>}
           </Pressable>
         ) : null}
       </View>
@@ -1701,6 +1718,9 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
     </GestureDetector>
   );
 }
+
+/** The space between the court card's three pills (its own row: courtActions). */
+const COURT_PILL_GAP = 6;
 
 /** A court's distance from a searched place, naming the place: "0.4 mi from Durham", or "central Durham" / "at Pullen Park" when it is right there. */
 function milesFromPlace(miles: number, place: FoundPlace): string {
@@ -2431,6 +2451,11 @@ const styleDefinitions = StyleSheet.create({
   secondary: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   pillTight: { paddingHorizontal: 12 },
+  // The court card's own row (Dec 15, fix 9): a touch tighter again, so "Find someone to play" fits a 393pt phone
+  // beside Directions and Post (COURT_PILL_GAP between them); pillGive lets the middle one's words shrink past that.
+  courtActions: { gap: COURT_PILL_GAP },
+  pillCourt: { paddingHorizontal: 10 },
+  pillGive: { flexShrink: 1 },
   pillIcon: { flexDirection: 'row', gap: 5 },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   // Open to hit, on a player's card: the map's green, never the brand (New York's is yellow).

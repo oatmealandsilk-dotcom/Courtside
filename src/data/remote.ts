@@ -144,10 +144,10 @@ async function forgetLocalSession() {
 
 // No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
 // picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
+// No fitness either (Dec 15, the same evening): never a Recreational nobody picked. One saved before stays.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
   rating: 3,
-  fitnessLevel: 'recreational',
   goals: [],
   constraints: [],
   tournaments: [],
@@ -2138,6 +2138,15 @@ export const remote = {
     const { data, error } = await need().from('coach_questions').delete().eq('id', id).select('id');
     if (error) throw new Error(error.message);
     if (!(data ?? []).length) throw new Error('coach question not deleted');
+  },
+  /**
+   * Your own thread. Only its author may (migration 8, "delete your own thread"); its replies, poll, poll votes and
+   * Question of the week pin go with it (on delete cascade). Throws when nothing was deleted (the server said no).
+   */
+  async deleteQuestion(id: ID) {
+    const { data, error } = await need().from('questions').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!(data ?? []).length) throw new Error('thread not deleted');
   },
   async insertCoachReply(r: CoachReply) {
     const { error } = await need().from('coach_replies').upsert({ id: r.id, question_id: r.questionId, coach_user_id: r.coachUserId, body: r.body, created_at: r.createdAt });

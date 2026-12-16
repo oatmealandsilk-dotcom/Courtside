@@ -78,7 +78,7 @@ const drafts = new Map<string, string>();
  * there is something to send. A sent comment slides in at the bottom.
  *
  * Replies work the way Instagram's do: "Reply" under a comment puts
- * "@them " in the box with a slim "Replying to @them ×" bar above it; the
+ * "@them " in the box with a slim "Replying to June Park ×" bar above it; the
  * reply lands under that comment's thread (one level: a reply to a reply
  * joins the same thread), which stays folded behind "View 2 replies" until
  * opened. `reply` opens the sheet already replying to a comment; `at` opens
@@ -292,7 +292,7 @@ export default function CommentsSheet() {
   const atParent = comments.find((c) => c.id === at)?.parentId;
   useEffect(() => { openThread(atParent); }, [atParent]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Replying: "@them " in the box and a "Replying to @them ×" strip above it.
+  // Replying: "@them " in the box (the tag) and a "Replying to June Park ×" strip above it (their real name).
   const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, cancel: cancelReply, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus());
   // Something of your own to send: words beyond the "@them " Reply put in, or a photo.
   const canSend = exists && !takenDown && (!!words(draft).trim() || !!photo);
@@ -750,7 +750,7 @@ export default function CommentsSheet() {
             {replyingTo ? (
               <View style={styles.replying} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
                 <Text style={styles.replyingText} numberOfLines={1}>
-                  Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>@{replyingTo.handle}</Text>}
+                  Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>
                 {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
                 <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={14} onPress={stopReplying} style={webHitArea(14)}>
@@ -773,7 +773,7 @@ export default function CommentsSheet() {
             <View style={styles.inputRow}>
               <Avatar name={me?.name ?? 'You'} seed={me?.avatarSeed ?? currentUserId ?? 'me'} uri={me?.avatarUrl} size={look ? 36 : 34} style={look ? styles.meLook : styles.me} />
               <View style={{ flex: 1 }}>
-                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to @${replyingTo.handle}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
+                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to ${replyingTo.name}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
               </View>
               {look ? null : actionEl(false)}
             </View>

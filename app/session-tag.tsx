@@ -23,6 +23,7 @@ import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
 import { goBack } from '@/lib/goBack';
+import { shownName } from '@/features/people/shownName';
 
 /** How long an alert opened on a slow connection waits for your tags before saying they couldn't be loaded. */
 const GIVE_UP_MS = 10_000;
@@ -172,14 +173,15 @@ export default function SessionTagSheet() {
           {/* Who: a tap opens their profile. */}
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={`${tagger?.name ?? first}, open profile`}
+            accessibilityLabel={`${tagger ? shownName(tagger) : first}, open profile`}
             onPress={() => { if (tagger) router.push(`/user/${tagger.id}`); }}
             style={({ pressed }) => [styles.who, pressed && styles.pressed]}
           >
             <Avatar name={tagger?.name ?? first} seed={tagger?.avatarSeed ?? tag.taggerId} uri={tagger?.avatarUrl} size={44} />
             <View style={styles.whoWords}>
-              <Text style={styles.whoName} numberOfLines={1}>{tagger?.name ?? first}</Text>
-              <Text style={styles.whoSub} numberOfLines={1}>{tagger ? `@${tagger.handle} · ` : ''}{tag.kind === 'match' ? (tag.role === 'partner' ? 'Your doubles partner' : 'Your opponent') : 'Played with you'}</Text>
+              <Text style={styles.whoName} numberOfLines={1}>{tagger ? shownName(tagger) : first}</Text>
+              {/* What they say you were (their real name above is the only name, Dec 15: the @handle is on their profile). */}
+              <Text style={styles.whoSub} numberOfLines={1}>{tag.kind === 'match' ? (tag.role === 'partner' ? 'Your doubles partner' : 'Your opponent') : 'Played with you'}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
+import { shownName } from '@/features/people/shownName';
 
 export interface ConfirmOptions {
   /** A short question, the way other apps ask it: "Delete post?" Or, for a card of choices, what they are about: "Mira Okafor's comment". */
@@ -147,10 +148,11 @@ export function confirmAfterMenu(options: ConfirmOptions) {
  * yes to a new request, so that one asks first. Unfollowing a public account
  * is one tap, the way Instagram does it: following again is one tap too.
  */
-export function confirmUnfollow(user: { handle: string; isPrivate?: boolean }, unfollow: () => void, fromMenu = false) {
+export function confirmUnfollow(user: { name?: string; handle: string; isPrivate?: boolean }, unfollow: () => void, fromMenu = false) {
   if (!user.isPrivate) { unfollow(); return; }
   (fromMenu ? confirmAfterMenu : confirm)({
-    title: `Unfollow @${user.handle}?`,
+    // By their real name, as everywhere (Dec 15); their @handle when they have none.
+    title: `Unfollow ${shownName(user)}?`,
     message: "Their account is private, so you’ll have to ask again to see their posts.",
     confirmLabel: 'Unfollow',
     destructive: true,
@@ -158,10 +160,10 @@ export function confirmUnfollow(user: { handle: string; isPrivate?: boolean }, u
   });
 }
 
-/** The blocking question itself, for a screen that asks it through useScopedConfirm. */
-export function blockQuestion(user: { handle: string }, block: () => void): ConfirmOptions {
+/** The blocking question itself, for a screen that asks it through useScopedConfirm. By their real name (Dec 15). */
+export function blockQuestion(user: { name?: string; handle: string }, block: () => void): ConfirmOptions {
   return {
-    title: `Block @${user.handle}?`,
+    title: `Block ${shownName(user)}?`,
     message: "They won’t see your posts or be able to message you. You can unblock them any time.",
     confirmLabel: 'Block',
     destructive: true,
@@ -170,7 +172,7 @@ export function blockQuestion(user: { handle: string }, block: () => void): Conf
 }
 
 /** Blocking, asked the same way from a post's menu and from a profile. Unblocking needs no question. */
-export function confirmBlock(user: { handle: string }, block: () => void, fromMenu = false) {
+export function confirmBlock(user: { name?: string; handle: string }, block: () => void, fromMenu = false) {
   (fromMenu ? confirmAfterMenu : confirm)(blockQuestion(user, block));
 }
 

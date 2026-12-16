@@ -5,6 +5,7 @@ import { withShare } from './healthShare';
 import { duration } from '@/lib/format';
 import { canScore, scoreText } from './score';
 import { formatDistance, inSentence, isTennisActivity, workoutName } from './workouts';
+import { shownName } from '@/features/people/shownName';
 
 /*
  * How a tracker's tennis session (or, from Apple Health, any workout:
@@ -152,34 +153,34 @@ export function sessionFromActivity(a: DetectedActivity, share: HealthShareKey[]
   }, a, share);
 }
 
-/** A piece of a stats line: words, a player's @handle (opens their profile), or "+2" for the rest of them (`more`). */
+/** A piece of a stats line: words, a player's name (opens their profile), or "+2" for the rest of them (`more`). */
 export type StatsBit = { text: string; userId?: ID; more?: boolean };
 
-/** "@miraplays", "@miraplays and @samhits", as pieces, each handle its own. */
-function handleBits(list: SessionWith[]): StatsBit[] {
+/** "Mira Okafor", "Mira Okafor and Sam Ortiz", as pieces, each name its own (real names, Dec 15; @handle with no name). */
+function nameBits(list: SessionWith[]): StatsBit[] {
   return list.flatMap((w, i) => [
     ...(i === 0 ? [] : [{ text: i === list.length - 1 ? ' and ' : ', ' }]),
-    { text: `@${w.handle}`, userId: w.id },
+    { text: shownName(w), userId: w.id },
   ]);
 }
 
 /**
- * Who a post's session was played with, as pieces: "vs @miraplays", "with
- * @devbackhand". Only players who accepted their tag are ever on a post
+ * Who a post's session was played with, as pieces: "vs Mira Okafor", "with
+ * Dev Sharma". Only players who accepted their tag are ever on a post
  * (migration 62), and anyone the viewer blocked is left out.
  */
 export function peopleBits(s: SessionDetail, hidden: ID[] = []): { vs: StatsBit[] | null; with: StatsBit[] | null } {
   const { opponents, partners } = sessionPeople(s, hidden);
   return {
-    vs: opponents.length ? [{ text: 'vs ' }, ...handleBits(opponents)] : null,
-    with: partners.length ? [{ text: 'with ' }, ...handleBits(partners)] : null,
+    vs: opponents.length ? [{ text: 'vs ' }, ...nameBits(opponents)] : null,
+    with: partners.length ? [{ text: 'with ' }, ...nameBits(partners)] : null,
   };
 }
 
 /**
  * A post's stats as the pieces of one line, parted by " · ": "1h 24m · with
- * @devbackhand · 171 max bpm · Data by WHOOP" from a tracker, "Match · Won
- * vs @miraplays · 1h 30m" or "Practice with @devbackhand · 1h 15m" from your
+ * Dev Sharma · 171 max bpm · Data by WHOOP" from a tracker, "Match · Won
+ * vs Mira Okafor · 1h 30m" or "Practice with Dev Sharma · 1h 15m" from your
  * own log.
  */
 export function statsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[][] {
@@ -189,12 +190,12 @@ export function statsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[][] {
     if (s.kind === 'match') {
       // With its score when the log has one (migration 91): "Won 6–4 3–6 10–7".
       const result = [s.won === true ? 'Won' : s.won === false ? 'Lost' : '', scoreText(s.sets)].filter(Boolean).join(' ');
-      // "Match · Won vs @mira", or "Match vs @mira" with no result given.
+      // "Match · Won vs Mira Okafor", or "Match vs Mira Okafor" with no result given.
       if (result) chunks.push([{ text: 'Match' }], [{ text: result }, ...(people.vs ? [{ text: ' ' }, ...people.vs] : [])]);
       else chunks.push([{ text: 'Match' }, ...(people.vs ? [{ text: ' ' }, ...people.vs] : [])]);
       if (people.with) chunks.push(people.with);
     } else {
-      // A practice or drills with a score (Oct 6) reads as a match does: "Practice · 6–4 6–3 with @dev".
+      // A practice or drills with a score (Oct 6) reads as a match does: "Practice · 6–4 6–3 with Dev Sharma".
       const score = scoreLine(s);
       if (score) chunks.push([{ text: whatWord(s, s.focus) }], [{ text: score }, ...(people.with ? [{ text: ' ' }, ...people.with] : [])]);
       else chunks.push([{ text: whatWord(s, s.focus) }, ...(people.with ? [{ text: ' ' }, ...people.with] : [])]);
@@ -218,7 +219,7 @@ export function statsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[][] {
 /**
  * The stats line over a clip, which has one line only: what it was, the
  * result and the time first, so they are never what gets cut, then the
- * first player and how many more ("Match · Won · 1h 15m · vs @miraplays +2").
+ * first player and how many more ("Match · Won · 1h 15m · vs Mira Okafor +2").
  * From a tracker, its own numbers and where they came from lead.
  */
 export function reelStatsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[][] {
@@ -226,7 +227,7 @@ export function reelStatsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[]
   const all = [...opponents, ...partners];
   const lead = all[0];
   const people: StatsBit[] | null = lead
-    ? [{ text: opponents.length ? 'vs ' : 'with ' }, { text: `@${lead.handle}`, userId: lead.id }, ...(all.length > 1 ? [{ text: ' ' }, { text: `+${all.length - 1}`, more: true }] : [])]
+    ? [{ text: opponents.length ? 'vs ' : 'with ' }, { text: shownName(lead), userId: lead.id }, ...(all.length > 1 ? [{ text: ' ' }, { text: `+${all.length - 1}`, more: true }] : [])]
     : null;
   if (!s.activityId && s.sessionId) {
     // A match's result and score; a practice's score alone (Oct 6).

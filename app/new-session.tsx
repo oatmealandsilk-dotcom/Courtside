@@ -8,6 +8,8 @@ import { SheetTitle, formBody } from '@/components/sheet/SheetForm';
 import { activityDay } from '@/features/activity/format';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { localDay } from '@/features/practice/stats';
+import { useSessionSheetLook } from '@/features/session/sessionSheetLook';
+import { SessionSheetBody } from '@/features/sessionChooser/looks';
 import { ByHandRow, PartHead, StartHero, WaitingRow, WeekStrip } from '@/features/sessionChooser/parts';
 import { goLogByHand, goLogTracker, goStart, useSessionChoices } from '@/features/sessionChooser/useSessionChoices';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -42,6 +44,8 @@ import { corner } from '@/theme/look';
  */
 export default function NewSession() {
   const styles = useThemedStyles(styleDefinitions);
+  // Today's look, or the refined A, B or C (SESSION_SHEET_LOOK, features/session/sessionSheetLook).
+  const look = useSessionSheetLook();
   const { waiting, court, streak, week, weekMinutes } = useSessionChoices();
   const [closeSignal, setCloseSignal] = useState(0);
   // How tall the contents are, so the sheet opens just that tall (as Start a session does), never with an empty half.
@@ -91,17 +95,34 @@ export default function NewSession() {
         onScroll={(e) => setScrolled(Math.ceil(e.nativeEvent.contentOffset.y))}
         scrollEventThrottle={32}
       >
-        <WeekStrip minutes={weekMinutes} streak={streak} days={week} />
-        <StartHero court={court} onPress={() => go(goStart)} />
-        {waiting.length ? (
-          <View style={styles.part}>
-            <PartHead title="Log one you played" count={waiting.length} hint={hint} />
-            <View style={styles.group}>
-              {waiting.map((x, i) => <WaitingRow key={x.id} first={i === 0} activity={x} onPress={() => go(() => goLogTracker(x.id))} />)}
+        {look !== 'today' ? (
+          <SessionSheetBody
+            look={look}
+            minutes={weekMinutes}
+            streak={streak}
+            days={week}
+            court={court}
+            waiting={waiting}
+            hint={hint}
+            onStart={() => go(goStart)}
+            onLog={(id) => go(() => goLogTracker(id))}
+            onByHand={() => go(goLogByHand)}
+          />
+        ) : (
+          <>
+          <WeekStrip minutes={weekMinutes} streak={streak} days={week} />
+          <StartHero court={court} onPress={() => go(goStart)} />
+          {waiting.length ? (
+            <View style={styles.part}>
+              <PartHead title="Log one you played" count={waiting.length} hint={hint} />
+              <View style={styles.group}>
+                {waiting.map((x, i) => <WaitingRow key={x.id} first={i === 0} activity={x} onPress={() => go(() => goLogTracker(x.id))} />)}
+              </View>
             </View>
-          </View>
-        ) : null}
-        <ByHandRow onPress={() => go(goLogByHand)} />
+          ) : null}
+          <ByHandRow onPress={() => go(goLogByHand)} />
+          </>
+        )}
       </ScrollView>
       {more ? <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.moreFade} /> : null}
       </View>

@@ -74,7 +74,12 @@ export interface PlayerProfile {
   playStyle?: PlayStyle;
   handedness?: Handedness;
   backhand?: Backhand;
-  fitnessLevel: FitnessLevel;
+  /**
+   * How fit they say they are, the same way (Dec 15, owner, "Do what u think is best" to: new players show
+   * "Recreational fitness" without picking it, start empty too?): missing until they pick one in Game details or
+   * the coach's questions; never filled in as Recreational, and nothing is shown for it.
+   */
+  fitnessLevel?: FitnessLevel;
   preferredSurface?: SurfacePreference;
   /** Sessions the player can realistically commit to each week. Missing when they haven't said. */
   sessionsPerWeek?: number;

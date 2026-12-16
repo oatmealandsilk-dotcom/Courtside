@@ -105,10 +105,13 @@ function gameLine(p: PlayerProfile) {
   return `Style: ${style}, ${hand}, ${backhand}. ${court}.`;
 }
 
-/** The profile part of what the coach is told: everything you set yourself. */
+/**
+ * The profile part of what the coach is told: everything you set yourself. Fitness as picked, or "not given" when
+ * none was (setup starts with none picked, Dec 15): word for word as before for anyone who picked one.
+ */
 function profileLines(p: PlayerProfile) {
   return [
-    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
+    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
     p.tournaments[0] ? `Next tournament: ${p.tournaments[0].name} on ${formatDate(p.tournaments[0].startsAt)}.` : 'No tournament scheduled.',

@@ -23,6 +23,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
+import { shownName } from '@/features/people/shownName';
 
 const first = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
 
@@ -202,8 +203,8 @@ export default function ChatDetails() {
         {other ? (
           <Pressable accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)} style={styles.top}>
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={88} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{other.name}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>@{other.handle}</Text>
+            {/* Their real name alone: the @handle is on their profile, a tap away (Dec 15). */}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(other)}</Text>
           </Pressable>
         ) : null}
         {draft ? null : settingsCard}
@@ -564,7 +565,8 @@ export default function ChatDetails() {
           const me = u.id === currentUserId;
           const admin = isGroupAdmin(conversation, u.id);
           const blocked = blockedIds.includes(u.id);
-          const meta = [me ? 'You' : `@${u.handle}`, admin ? 'Admin' : '', blocked ? 'Blocked' : ''].filter(Boolean).join(' · ');
+          // Their real name is the only name (Dec 15): under it, only what is worth knowing (you, an admin, blocked).
+          const meta = [me ? 'You' : '', admin ? 'Admin' : '', blocked ? 'Blocked' : ''].filter(Boolean).join(' · ');
           // Admins can take anyone else out, in one visible tap (it still asks first).
           const canRemove = iAmAdmin && controls && !me;
           // The row and its Remove button sit side by side, not one inside the
@@ -574,7 +576,7 @@ export default function ChatDetails() {
             <View key={u.id} style={[styles.memberRow, i > 0 && styles.line]}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${u.name}, ${meta}`}
+                accessibilityLabel={meta ? `${shownName(u)}, ${meta}` : shownName(u)}
                 // Your own row has nothing to offer you.
                 disabled={me}
                 onPress={() => setMember(u)}
@@ -582,8 +584,8 @@ export default function ChatDetails() {
               >
                 <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} />
                 <View style={styles.words}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{u.name}</Text>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{meta}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{shownName(u)}</Text>
+                  {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
                 </View>
                 {!me && !canRemove ? <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} /> : null}
               </Pressable>

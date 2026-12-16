@@ -35,6 +35,7 @@ import type { DetectedActivity, Post, PracticeSession, Story } from '@/data/type
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { shownName } from '@/features/people/shownName';
 
 /** No boxes (features/noBoxes): what happened in plain words at the left, the way on at the right. */
 const PLAIN = noBoxes(33);
@@ -409,7 +410,7 @@ export default function PostMenu() {
   } else if (item && author && !mine) {
     const muted = mutedIds.includes(author.id);
     const blocked = blockedIds.includes(author.id);
-    rows.push({ key: 'mute', icon: muted ? 'volume-high-outline' : 'volume-mute-outline', label: muted ? `Unmute @${author.handle}` : `Mute @${author.handle}`, note: muted ? undefined : 'You won’t see their posts. They aren’t told.', onPress: () => { actions.toggleMute(author.id); close(); } });
+    rows.push({ key: 'mute', icon: muted ? 'volume-high-outline' : 'volume-mute-outline', label: muted ? `Unmute ${shownName(author)}` : `Mute ${shownName(author)}`, note: muted ? undefined : 'You won’t see their posts. They aren’t told.', onPress: () => { actions.toggleMute(author.id); close(); } });
     // Asked first, as a comment's report is; the menu stays up behind the question and says thanks after.
     // The thanks only once it is in; if it didn't send, the note says so, with Try again.
     const sendReport = () => {
@@ -421,7 +422,7 @@ export default function PostMenu() {
     };
     dangerRows.push({ key: 'report', icon: 'flag-outline', label: 'Report', danger: true, onPress: () => ask(reportQuestion(isHit ? 'Instant' : post?.kind === 'clip' ? 'clip' : 'post', sendReport)) });
     // Unblocking is one tap; blocking asks first and says what it does.
-    dangerRows.push({ key: 'block', icon: 'ban-outline', label: blocked ? `Unblock @${author.handle}` : `Block @${author.handle}`, danger: !blocked, onPress: () => {
+    dangerRows.push({ key: 'block', icon: 'ban-outline', label: blocked ? `Unblock ${shownName(author)}` : `Block ${shownName(author)}`, danger: !blocked, onPress: () => {
       if (blocked) { actions.toggleBlock(author.id); close(); return; }
       ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }));
     } });
@@ -486,7 +487,7 @@ export default function PostMenu() {
       <PlainActions style={styles.plainActions}>
         {done.retry ? <TextAction label="Try again" onPress={() => { const again = done.retry; setDone(null); again?.(); }} /> : null}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <TextAction tone="danger" label={`Block @${author.handle}`} accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} />
+          <TextAction tone="danger" label={`Block ${shownName(author)}`} accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} />
         ) : null}
         <InkButton label="Done" onPress={close} />
       </PlainActions>
@@ -516,8 +517,8 @@ export default function PostMenu() {
         ) : null}
         {/* Instagram's next step after a report: block them too (asked first, as blocking always is). */}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Block @${author.handle}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
-            <Text style={[styles.secondaryText, styles.blockText]} numberOfLines={1}>Block @{author.handle}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
+            <Text style={[styles.secondaryText, styles.blockText]} numberOfLines={1}>Block {shownName(author)}</Text>
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [styles.primary, pressed && styles.pressedButton]}><Text style={styles.primaryText}>Done</Text></Pressable>

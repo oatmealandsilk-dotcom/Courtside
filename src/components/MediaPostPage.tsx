@@ -51,6 +51,7 @@ import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { shownName } from '@/features/people/shownName';
 
 interface Props {
   post: Post;
@@ -311,7 +312,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 (Oct 22, owner: "awkward spacing" after a short name). The badges never shrink, so a long
                 name gives way at its end; they are small enough that it always keeps most of the line. */}
             <View style={styles.nameRow}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{author.name}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{shownName(author)}</Text>
               <View style={styles.badges}>
                 <OfficialCheck userId={author.id} size={13} />
                 <StreakFlame days={streak} />
@@ -319,9 +320,10 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <LevelPill profile={author.profile} userId={author.id} small />
               </View>
             </View>
-            {/* "New" on the handle's line (or the one under it), out of the name's way, as on a written post (Oct 6 audit, item 9). */}
+            {/* "New" on the time's line (or the one under it), out of the name's way, as on a written post (Oct 6 audit, item 9).
+                The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
             <View style={styles.subRow}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub} numberOfLines={1}>@{author.handle} · {relativeTime(post.createdAt)}{post.editedAt ? ' · Edited' : ''}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub} numberOfLines={1}>{relativeTime(post.createdAt)}{post.editedAt ? ' · Edited' : ''}</Text>
               {isNewHere(post) ? <NewHereTag short /> : null}
               {/* Admins only: pushed to the bottom of feeds (migration 152). Nothing at all for anyone else. */}
               <PushedDownTag post={post} />
@@ -408,7 +410,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
           {post.body ? (
             // A tap on the words opens the comments, the whole caption at their top, as on Instagram (Oct 12, owner).
             <Pressable accessibilityRole="button" accessibilityLabel="Open the comments, with the whole caption" onPress={onComment}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.caption}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.captionName}>{author.handle} </Text><RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{post.body}</RichText></Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.caption}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.captionName}>{shownName(author)} </Text><RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{post.body}</RichText></Text>
             </Pressable>
           ) : null}
           {/* Who with, right under the words, out of the name's lines. */}

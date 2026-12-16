@@ -38,6 +38,7 @@ import {
   winAway, winDrag, winF, winFinger, winGeo, winLive, winOn, winP, winPick, winScrub, winSel, winStill, winTick,
   type FeedKey, type ScrubEnd, type Spot,
 } from './feedWindows';
+import { shownName } from '@/features/people/shownName';
 
 /*
  * The Feed's windows (features/feed/feedWindows has the why and the switch). This file is
@@ -969,10 +970,10 @@ function WrittenFace({ face, H }: { face: Extract<Face, { kind: 'text' }>; H: nu
             <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={44} />
             <View style={styles.writtenWho}>
               <View style={styles.writtenNameRow}>
-                <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.writtenName, { color: colors.text }]}>{author.name}</Text><OfficialCheck userId={author.id} size={13} />
+                <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.writtenName, { color: colors.text }]}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} />
                 <StreakFlame days={shownStreak(author, currentUserId)} silent />
               </View>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[typography.small, { color: colors.textFaint }]}>@{author.handle}{post ? ` · ${relativeTime(post.createdAt)}` : ''}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[typography.small, { color: colors.textFaint }]}>{post ? relativeTime(post.createdAt) : ''}</Text>
             </View>
             <LevelPill profile={author.profile} userId={author.id} small />
           </View>

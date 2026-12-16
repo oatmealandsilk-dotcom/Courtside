@@ -43,6 +43,7 @@ import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { shownName } from '@/features/people/shownName';
 
 interface Props {
   /** Opens the comments; without it the comment button behaves like a tap on the card. */
@@ -189,7 +190,7 @@ function PostCardInner({
         <View style={styles.headerText}>
           <View style={styles.nameRow}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>
-              {author.name}
+              {shownName(author)}
             </Text>
             <OfficialCheck userId={author.id} size={13} />
             <StreakFlame days={streak} />
@@ -197,11 +198,12 @@ function PostCardInner({
               <Ionicons name="shield-checkmark" size={14} color={colors.brand} />
             ) : null}
           </View>
-          {/* "New to CourtSide" on the handle's line, or the line under it when the two don't fit:
-              beside the name, with the streak and the level, it cut the name down to "June …" (Oct 6 audit, item 9). */}
+          {/* "New to CourtSide" on the time's line, or the line under it when the two don't fit:
+              beside the name, with the streak and the level, it cut the name down to "June …" (Oct 6 audit, item 9).
+              The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
           <View style={styles.subRow}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub} numberOfLines={1}>
-              @{author.handle} · {relativeTime(post.createdAt)}{post.editedAt ? ' · Edited' : ''}
+              {relativeTime(post.createdAt)}{post.editedAt ? ' · Edited' : ''}
             </Text>
             {isNewHere(post) ? <NewHereTag /> : null}
             {/* Admins only: pushed to the bottom of feeds (migration 152). Nothing at all for anyone else. */}
@@ -397,7 +399,7 @@ const styleDefinitions = StyleSheet.create({
   headerText: { flex: 1, gap: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  // The handle's line: "New to CourtSide" goes on to the next line when it doesn't fit beside it.
+  // The time's line: "New to CourtSide" goes on to the next line when it doesn't fit beside it.
   subRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: spacing.xs },
   sub: { ...typography.small, color: colors.textFaint, flexShrink: 1 },
   body: { gap: spacing.md, flexShrink: 1, minHeight: 0, overflow: 'hidden' },

@@ -178,12 +178,16 @@ export function PhotoRows({ onPhoto, onClip, busy, done, disabled, more, error, 
   );
 }
 
+/** The one-page composer's frame at its tallest: 4:5 of the page's width, up to this (a computer's wide page). */
+export const TOP_FRAME_MAX = 560;
+
 /**
  * The one-page composer's top with no photo or clip yet, in the new looks (today's is LogComposerTop's card and tiles).
  * A and B in the post's own 4:5 frame, edge to edge, where its picture shows once there is one; C the session's numbers
- * as the post shows them, then the rows.
+ * as the post shows them, then the rows. `height`: A's frame drawn shorter than 4:5 (a screen too short for it and the
+ * line under it, app/compose).
  */
-export function SessionPhotoTop({ look, session, error, ...add }: AddProps & { look: Exclude<SessionPhotoLook, 'today'>; session: SessionDetail | null; error?: string; play?: boolean }) {
+export function SessionPhotoTop({ look, session, error, height, ...add }: AddProps & { look: Exclude<SessionPhotoLook, 'today'>; session: SessionDetail | null; error?: string; play?: boolean; height?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   if (look === 'C') {
     return (
@@ -207,7 +211,7 @@ export function SessionPhotoTop({ look, session, error, ...add }: AddProps & { l
           <StepNumbers session={session} picture />
         </View>
       ) : null}
-      <View style={styles.frame}>
+      <View style={look === 'A' && height ? [styles.frameEdge, { height }] : [styles.frameEdge, styles.frame]}>
         {look === 'A' ? <PhotoPlace {...add} /> : <SessionCover {...add} session={session} />}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -224,7 +228,8 @@ const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
   off: { opacity: 0.45 },
   // The one-page composer's frame: the post's picture, edge to edge at 4:5.
-  frame: { marginHorizontal: -spacing.lg, aspectRatio: 4 / 5, maxHeight: 560, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  frameEdge: { marginHorizontal: -spacing.lg, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  frame: { aspectRatio: 4 / 5, maxHeight: TOP_FRAME_MAX },
   // A.
   corner: { position: 'absolute', width: ARM, height: ARM, borderColor: colors.borderStrong },
   cornerTL: { top: INSET, left: INSET, borderTopWidth: 2, borderLeftWidth: 2, borderTopLeftRadius: 6 },

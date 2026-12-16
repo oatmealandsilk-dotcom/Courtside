@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, useWindowDimensions, type KeyboardTypeOptions } from 'react-native';
 
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
@@ -54,6 +54,11 @@ interface Props {
   edged?: boolean;
   /** A slim one-line pill that grows as you type (a comment box, a message box). */
   compact?: boolean;
+  /**
+   * With `soft`: one line of words in a box that grows with them up to this many lines, then scrolls (Ask the room's
+   * question, Dec 15, fix 10). Still one line of words: return never adds a line, and pasted line breaks become spaces.
+   */
+  growTo?: number;
   /** No box at all: the words on the page, beside an avatar (a session's caption). */
   bare?: boolean;
   /** With `bare`: the words a little larger and semibold (a session post's title). */
@@ -86,6 +91,12 @@ interface Props {
  */
 const submitOnEnter = Platform.OS === 'web';
 
+/** The soft one-line box's height and, in a growing one (growTo), each line's. */
+const SOFT_HEIGHT = 52;
+const SOFT_LINE = 22;
+/** Return in a growing one-line box: nothing to send, only no new line (and the keyboard goes, as a one-line box's does). */
+const keepOneLine = () => undefined;
+
 export function Field({
   inputRef,
   label,
@@ -111,6 +122,7 @@ export function Field({
   soft = false,
   edged = false,
   compact = false,
+  growTo,
   bare = false,
   strong = false,
   well = false,
@@ -122,6 +134,15 @@ export function Field({
 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   const submits = Boolean(onSubmitEditing) && (submitOnEnter || !multiline);
+  // A one-line box that grows (growTo): a many-line box underneath, kept to one line of words. A phone's box grows
+  // by itself up to its maxHeight; a browser's is measured as the words change (and as its width does).
+  const grows = !!growTo && soft && !multiline;
+  const { fontScale } = useWindowDimensions();
+  const growLine = SOFT_LINE * (Platform.OS === 'web' ? 1 : Math.min(Math.max(fontScale, 1), TextScale.TITLE));
+  const growBorder = edged ? 1 : 0;
+  const growMax = SOFT_HEIGHT - SOFT_LINE + growLine * (growTo ?? 1);
+  const [growWidth, setGrowWidth] = useState(0);
+  const [growWeb, setGrowWeb] = useState(SOFT_HEIGHT);
   // Where the caret is, so the @ being typed is the one at the caret rather
   // than any @ in the text. Read from the box's own selection events.
   const [caret, setCaret] = useState(0);
@@ -159,6 +180,18 @@ export function Field({
     const t = setTimeout(() => node?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), 30);
     return () => clearTimeout(t);
   }, [listing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!grows || Platform.OS !== 'web') return;
+    const el = ((inputRef && typeof inputRef === 'object' && inputRef.current) || own.current) as unknown as HTMLTextAreaElement | null;
+    if (!el || typeof el.scrollHeight !== 'number' || !el.style) return;
+    // Its words' own height: the box shrunk to nothing for a moment, so a shorter question makes it shorter again.
+    const was = el.style.height;
+    el.style.height = '0px';
+    const words = el.scrollHeight;
+    el.style.height = was;
+    const next = Math.min(growMax, Math.max(SOFT_HEIGHT, words + 2 * growBorder));
+    setGrowWeb((h) => (h === next ? h : next));
+  }, [grows, value, growWidth, growMax, growBorder]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (handle: string) => {
     if (!mention) return;
     const next = applyMention(value, mention.start, caret, handle);
@@ -187,7 +220,9 @@ export function Field({
         ref={inputRef ?? own}
         accessibilityLabel={accessibilityLabel ?? label ?? placeholder}
         value={value}
-        onChangeText={(text) => {
+        onChangeText={(typed) => {
+          // A growing one-line box (growTo) keeps to one line of words: a line break pasted in becomes a space.
+          const text = grows ? typed.replace(/\r?\n/g, ' ') : typed;
           onChangeText(text);
           // Typing moves the caret; the selection event that follows corrects it, but
           // this keeps the picker tracking on the same keystroke.
@@ -201,7 +236,7 @@ export function Field({
         // sat low (Oct 7, owner: "it's still not centered"; Oct 23, the Messages search).
         placeholder={placeholder}
         placeholderTextColor={colors.textFaint}
-        multiline={multiline}
+        multiline={multiline || grows}
         autoCapitalize={autoCapitalize}
         // Where @mentions work, iPhone's keyboard with @ and # beside the space bar, as Instagram's comment box has.
         keyboardType={keyboardType ?? (mentions && Platform.OS === 'ios' ? 'twitter' : undefined)}
@@ -212,16 +247,20 @@ export function Field({
         onFocus={() => { setFocused(true); reveal(box()); onFocus?.(); }}
         onBlur={() => { setFocused(false); onBlur?.(); }}
         autoCorrect={autoCorrect}
-        onSubmitEditing={submits ? onSubmitEditing : undefined}
-        blurOnSubmit={submits && multiline ? true : undefined}
+        // A growing one-line box: return closes the keyboard as a one-line box's does (and Enter on a computer adds no line).
+        onSubmitEditing={submits ? onSubmitEditing : grows ? keepOneLine : undefined}
+        blurOnSubmit={(submits && multiline) || grows ? true : undefined}
         returnKeyType={submits ? 'send' : undefined}
-        // One row to start with on the web, where a box would otherwise open two lines tall.
-        numberOfLines={compact ? 1 : undefined}
+        // One row to start with on the web, where a box would otherwise open two lines tall. (Never on a growing box
+        // on a phone: there a line count is the most it shows, so it would never grow.)
+        numberOfLines={compact || (grows && Platform.OS === 'web') ? 1 : undefined}
+        onLayout={grows && Platform.OS === 'web' ? (e) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== growWidth) setGrowWidth(w); } : undefined}
         style={[
           styles.input,
           focused && styles.inputFocused,
-          soft && (multiline ? styles.softArea : styles.softLine),
+          soft && (multiline ? styles.softArea : grows ? styles.softGrow : styles.softLine),
           edged && styles.edged,
+          grows && { paddingVertical: (SOFT_HEIGHT - SOFT_LINE) / 2 - growBorder, maxHeight: growMax, ...(Platform.OS === 'web' ? { height: growWeb } : null) },
           well && styles.well,
           well && focused && styles.inputFocused,
           multiline && { minHeight: minHeight ?? 110, textAlignVertical: 'top' },
@@ -266,6 +305,8 @@ const styleDefinitions = StyleSheet.create({
   // text itself. With padding, the example sat a line low, half under the box (Oct 6, owner).
   softLine: { ...lift, borderWidth: 0, borderRadius: inputCorner(radius.pill), height: 52, paddingVertical: 0, fontSize: 16 },
   softArea: { ...lift, borderWidth: 0, borderRadius: inputCorner(20), paddingVertical: 14, fontSize: 16, lineHeight: 22 },
+  // The one-line box that grows (growTo): one line as tall as softLine, its corner never rounder than half of that.
+  softGrow: { ...lift, borderWidth: 0, borderRadius: Math.min(inputCorner(radius.pill), SOFT_HEIGHT / 2), minHeight: SOFT_HEIGHT, fontSize: 16, lineHeight: SOFT_LINE, textAlignVertical: 'top' },
   edged: { borderWidth: 1, borderColor: colors.border },
   well: { backgroundColor: colors.surfaceAlt, borderColor: 'transparent', borderRadius: inputCorner(14) },
   insideRight: { position: 'absolute', right: 0, bottom: 0 },

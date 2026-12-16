@@ -24,6 +24,7 @@ import { Pop } from './Pop';
 import { ScoreBoard, boardSides, boxInks } from './ScoreBoard';
 import { ZoneBar } from './ZoneBar';
 import type { CountPlay } from './countFormat';
+import { shownName } from '@/features/people/shownName';
 
 /** Someone on the session as the card shows them; `pending` only ever on the author's own preview. */
 export type CardPerson = { id: ID; handle: string; name: string; role: 'opponent' | 'partner'; pending?: boolean };
@@ -450,6 +451,9 @@ export function SessionCard({ session, width, height, play = false, people, hidd
   const list: CardPerson[] = people ?? (() => { const p = sessionPeople(session, hidden); return [...p.opponents, ...p.partners]; })();
   const lead = list[0];
   const vs = lead ? (lead.role === 'opponent' && session.kind !== 'practice' ? 'vs' : 'with') : '';
+  // In the app, their real name (Dec 15: the @handle is on their profile); a picture made to share keeps
+  // the @handle it has always carried (Share → Instagram is left as it was).
+  const leadWord = lead ? (picture ? `@${lead.handle}` : shownName(lead)) : '';
   const tracker = !!session.activityId;
   const spoken = [
     shownTop.toLowerCase(),
@@ -460,7 +464,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
     hr ? `max heart rate ${session.maxHr}${avg ? `, average ${avg}` : ''}` : avg ? `average heart rate ${avg}` : null,
     strain != null ? `Strain ${strain.toFixed(1)}` : null,
     kcal ? `${kcal} calories` : null,
-    lead ? `${vs} @${lead.handle}${lead.pending ? ', waiting to accept' : ''}${list.length > 1 ? ` and ${list.length - 1} more` : ''}` : null,
+    lead ? `${vs} ${leadWord}${lead.pending ? ', waiting to accept' : ''}${list.length > 1 ? ` and ${list.length - 1} more` : ''}` : null,
     tracker && showSource ? sourceLabel(session.source ?? 'apple-health') : null,
   ].filter(Boolean).join('. ');
 
@@ -549,7 +553,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
           <View style={[styles.who, lead.pending && styles.pending]}>
             <Avatar name={lead.name} seed={lead.id} size={Math.round(26 * k)} style={clear ? { backgroundColor: withAlpha(colors.onMedia, 0.25) } : undefined} />
             <Text style={{ ...font('600'), fontSize: small(14, 10), color: look.ink, flexShrink: 1, ...shade }} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {vs} @{lead.handle}{list.length > 1 ? ` +${list.length - 1}` : ''}
+              {vs} {leadWord}{list.length > 1 ? ` +${list.length - 1}` : ''}
             </Text>
             {/* The clock alone didn't say what it meant: a quiet word after it (Oct 4, owner). */}
             {lead.pending ? (
@@ -681,7 +685,7 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
             <View style={[styles.who, lead.pending && styles.pending]}>
               <Avatar name={lead.name} seed={lead.id} size={Math.round(26 * k)} />
               <Text style={{ ...font('600'), fontSize: small(14, 10), color: look.ink, flexShrink: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                {vs} @{lead.handle}{more > 0 ? ` +${more}` : ''}
+                {vs} {shownName(lead)}{more > 0 ? ` +${more}` : ''}
               </Text>
             </View>
           ) : <View style={{ flex: 1 }} />}

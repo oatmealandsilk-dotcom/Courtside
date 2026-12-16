@@ -25,6 +25,7 @@ import { tapFastOn } from '@/features/navigation/pressV2';
 import { pressWaitedForLook } from '@/features/navigation/swipePress';
 import { webHitArea } from '@/lib/webHitArea';
 import { useAhead } from '@/lib/useAhead';
+import { shownName } from '@/features/people/shownName';
 
 /** The topic word's tap area on the website (hitSlop does nothing there): about 36 px tall, drawn where it was. */
 const TOPIC_HIT = webHitArea(10, 8, { pushedRight: true });
@@ -116,7 +117,7 @@ function QuestionCardInner({
         {/* Oct 25 ("D all for less ai", item 6): the name alone, no @handle (it is on their profile), and the line may
             wrap rather than cut anything short. A thread from outside still goes by its handle. */}
         <PlayerName userId={author?.id} style={[styles.footerText, LESS_AI_DISCUSS && { flexShrink: 1 }]} numberOfLines={1}>
-          {author && !question.source ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footerName}>{author.name}{LESS_AI_ROUND2 ? '' : ' '}</Text> : null}
+          {author && !question.source ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footerName}>{shownName(author)}{LESS_AI_ROUND2 ? '' : ' '}</Text> : null}
           {LESS_AI_ROUND2 && author && !question.source ? null : `@${author?.handle ?? 'player'}`}
         </PlayerName>
         <OfficialCheck userId={question.source ? undefined : author?.id} size={12} />
