@@ -712,7 +712,10 @@ const ScreenBody = React.memo(function ScreenBody({
               onPress={onBack}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}
+              style={({ pressed }) => [styles.back, BACK_AREA, pressed && { opacity: PRESS_DIM }]}
+              // A 44-point touch area round the small chevron, with nothing moving (Dec 15 sweep): hitSlop on a
+              // phone, padding taken back by an equal negative margin on the website, which ignores hitSlop.
+              hitSlop={BACK_SLOP}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
@@ -980,6 +983,15 @@ function ScrollEdge({ y, top, style }: { y: SharedValue<number>; top: number; st
 
 /** Above a tab's title (Oct 25, owner: "a tiny tiny bit higher"): the slim top centres its row on the title's line from it. */
 const HEADER_TOP = spacing.xl - 6;
+/** How far the back button's touch area reaches past it: to 44 points or more, short of the title beside it. */
+const BACK_SLOP = { top: 6, bottom: 6, left: 10, right: 8 };
+/** The same on the website, side by side on top of the button's own padding (spacing.xs above, below and to its right). */
+const BACK_AREA: ViewStyle | null = Platform.OS === 'web' ? {
+  paddingTop: spacing.xs + BACK_SLOP.top, marginTop: -BACK_SLOP.top,
+  paddingBottom: spacing.xs + BACK_SLOP.bottom, marginBottom: -BACK_SLOP.bottom,
+  paddingLeft: BACK_SLOP.left, marginLeft: -BACK_SLOP.left,
+  paddingRight: spacing.xs + BACK_SLOP.right, marginRight: -BACK_SLOP.right,
+} : null;
 /** The slim top's pill: the page's name at this size, this far in from the pill's ends. */
 const SLIM_NAME_SIZE = 16.5;
 const SLIM_NAME_PAD = 16;

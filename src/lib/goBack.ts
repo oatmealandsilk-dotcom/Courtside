@@ -4,6 +4,7 @@ import { router, type Href } from 'expo-router';
 import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
 import { usePreventRemove } from 'expo-router/build/react-navigation/core/usePreventRemove';
 import { useScopedConfirm } from '@/lib/confirm';
+import { holdsWords } from '@/features/navigation/writing';
 import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
 
 /**
@@ -196,12 +197,10 @@ export const isProfilePageOf = (userId: string) => (r: { name: string; params?: 
   r.name === 'user/[id]' && (r.params as { id?: string } | undefined)?.id === userId;
 
 /**
- * Opens `href`, unless that same page is the one right under this one (or under it past pages `through` allows, such
- * as a hit's chat between its Details and the hit): then it goes back to it. Message on a profile opened from that
- * chat, a chat's name opening the profile it came from, and a hit's chat and page used to pile up copies, so Back went
- * round in circles through pages already left (sweep Dec 15, round 4). Any doubt, it opens the page as before.
+ * Goes back to the page `isIt` picks out when it is the one right under this one (or under it past pages `through`
+ * allows), and says whether it did. Any doubt, nothing moves and it says false.
  */
-export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch): void {
+export function backToPage(isIt: RouteMatch, through?: RouteMatch): boolean {
   try {
     const state = pageStack();
     const all = state?.routes ?? [];
@@ -215,12 +214,42 @@ export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch)
         noteOwnBack();
         catchUpNow('active');
         if (count === 1) router.back(); else router.dismiss(count);
-        return;
+        return true;
       }
       if (!through?.(route)) break;
     }
-  } catch { /* Opened as before. */ }
-  router.push(href);
+  } catch { /* Left where it is. */ }
+  return false;
+}
+
+/**
+ * Opens `href`, unless that same page is the one right under this one (or under it past pages `through` allows, such
+ * as a hit's chat between its Details and the hit): then it goes back to it. Message on a profile opened from that
+ * chat, a chat's name opening the profile it came from, and a hit's chat and page used to pile up copies, so Back went
+ * round in circles through pages already left (sweep Dec 15, round 4). Any doubt, it opens the page as before.
+ */
+export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch): void {
+  if (!backToPage(isIt, through)) router.push(href);
+}
+
+/** Any page but one holding something half-written (features/navigation/writing), which is never closed unasked. */
+export const nothingHalfWritten: RouteMatch = (route) => !holdsWords(`/${route.name}`);
+
+/**
+ * The chat a see-through sheet is open over (the court picker, Forward, Set court): the sheet is the page in front and
+ * that chat is right under it, still on screen, so you are still in that chat (components/MessageBanner). Else null.
+ */
+export function chatUnderSheet(): string | null {
+  try {
+    const state = pageStack();
+    const all = state?.routes ?? [];
+    const top = state?.index ?? all.length - 1;
+    const front = all[top];
+    const under = all[top - 1];
+    if (!front || !under || !SEE_THROUGH.has(front.name) || under.name !== 'messages/[id]') return null;
+    const id = (under.params as { id?: unknown } | undefined)?.id;
+    return typeof id === 'string' && id ? id : null;
+  } catch { return null; }
 }
 
 /** Every page open over the tabs, from the one just above them up to the one in front, as addresses. None on a tab. */

@@ -9,7 +9,7 @@ import { goToStart } from '@/features/navigation/startTab';
 import { holdsWords } from '@/features/navigation/writing';
 import { showCourtOnMap } from '@/features/players/courtLink';
 import { confirm } from '@/lib/confirm';
-import { goHome, openedFromSetup, pageInFront, pagesOpen } from '@/lib/goBack';
+import { backToPage, goHome, isChatOf, nothingHalfWritten, openedFromSetup, pageInFront, pagesOpen } from '@/lib/goBack';
 import { noteOpened } from '@/lib/oneTap';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { held } from './held';
@@ -64,6 +64,12 @@ function open({ href, look }: Place, launch = false) {
   const same = onSamePage(front, href);
   const [, page, id = ''] = path.split('/');
   if (page === 'messages' && id && isChatInFront(decodeURIComponent(id))) return;
+  // That chat open further down (a profile or a sheet opened from it): back to it, never a second copy on top that
+  // Back then leaves for the page over the first (Dec 15 sweep). Not past anything half-written: that stays, as before.
+  if (page === 'messages' && id && front && !holdsWords(front.path) && backToPage(isChatOf(decodeURIComponent(id)), nothingHalfWritten)) {
+    noteOpened();
+    return;
+  }
   if (page === 'post' && id) {
     const postId = decodeURIComponent(id);
     // On it already, in a reel or on somebody's posts; or its own page, still loading or saying it has gone.

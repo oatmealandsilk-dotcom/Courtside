@@ -114,12 +114,14 @@ export function buildRows(thread: Message[], opts: { me: ID | null; group: boole
       if (inRun && prev && !shown.has(prev.id) && blocked.has(prev.senderId)) continue;
       const run = [message.id];
       for (let j = i + 1; j < thread.length && runsOn(thread[j - 1], thread[j]); j += 1) run.push(thread[j].id);
-      rows.push({ key: `fold:${message.id}`, message, stamp, gap: 'plain', joinBelow: false, name: false, face: false, folded: run });
+      // Whoever read up to any message folded into it: their faces go under the one line, never lost with the fold.
+      const seenBy = run.flatMap((mid) => seenAt.get(mid) ?? []);
+      rows.push({ key: `fold:${message.id}`, message, stamp, gap: 'plain', joinBelow: false, name: false, face: false, folded: run, ...(seenBy.length ? { seenBy } : {}) });
       continue;
     }
     // From someone you don't follow, hidden by your Hidden words (migration 117): one quiet line until tapped.
     if (!mine && message.hiddenByWords && !shown.has(message.id)) {
-      rows.push({ key: `words:${message.id}`, message, stamp, gap: 'plain', joinBelow: false, name: false, face: false, wordsHidden: true });
+      rows.push({ key: `words:${message.id}`, message, stamp, gap: 'plain', joinBelow: false, name: false, face: false, wordsHidden: true, seenBy: seenAt.get(message.id) });
       continue;
     }
     const name = theirsInGroup && !inRun;

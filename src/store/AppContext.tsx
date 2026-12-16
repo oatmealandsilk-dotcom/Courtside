@@ -9037,8 +9037,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (hosted.length) void remote.removeChatPhotos(hosted);
       return;
     }
+    // Your own voice note that never went ("Not sent"): once it is gone, its recording, already up on the public media
+    // shelf, comes down too, unless another message here still plays it (a forward): unsend's and dropRecording's check.
+    const audio = message?.failed && message.senderId === me && message.kind === 'voice' ? message.audio?.url : undefined;
+    const dropAudio = () => {
+      if (audio && /^https?:/i.test(audio) && voiceUploads.current.has(audio) && !stateRef.current.messages.some((m) => m.id !== messageId && m.audio?.url === audio)) void remote.removeMedia(me, [audio]);
+    };
     void remote.hideMessage(me, messageId).catch(() => false).then((ok) => {
-      if (ok || !message) return;
+      if (ok) { dropAudio(); return; }
+      if (!message) return;
       // Not saved: it would turn up again on the next open, so it comes back now, with a note.
       hiddenFor(me).delete(messageId);
       if (stateRef.current.currentUserId !== me) return;

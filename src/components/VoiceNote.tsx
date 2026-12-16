@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { nowPlaying, stoppedPlaying } from '@/features/voice/nowPlaying';
 import { clock } from '@/features/voice/useVoiceRecorder';
 import { show as showToast } from '@/lib/toast';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -48,23 +49,31 @@ function Playing({ url, ms, mine, onDone }: { url: string; ms: number; mine: boo
   // A note this phone can't play (one recorded in a browser in a kind an
   // iPhone can't read, or one gone from the server) never loads: rather than
   // a play button that does nothing, it says so and goes back to how it was.
+  // A browser's player says it is loaded from its very first word (expo-audio's web status), so there only
+  // a length or a moving position counts as started; a phone's says loaded once it truly is.
   const started = useRef(false);
-  started.current = started.current || status.isLoaded || status.duration > 0 || status.currentTime > 0;
-  const failed = /fail|error/i.test(status.playbackState ?? '') || !!(status as { error?: unknown }).error;
+  started.current = started.current || status.duration > 0 || status.currentTime > 0 || (Platform.OS !== 'web' && status.isLoaded);
+  const failed = /fail|error/i.test(status.playbackState ?? '');
+  // The player's own error (a missing file, or a kind this device can't read) ends it whenever it comes.
+  const broken = !!status.error;
   const cantPlay = useRef(() => {});
   cantPlay.current = () => { showToast({ title: 'Can’t play this voice note', body: 'It may have been removed, or recorded in a way this device can’t play.', icon: 'alert-circle-outline' }); onDone(); };
+  // One note plays at a time: starting this one pauses any other (features/voice/nowPlaying).
+  const note = useMemo(() => ({ pause: () => { try { player.pause(); } catch { /* already let go */ } } }), [player]);
+  useEffect(() => () => stoppedPlaying(note), [note]);
   useEffect(() => {
+    nowPlaying(note);
     try { player.play(); } catch { cantPlay.current(); return undefined; }
     const timer = setTimeout(() => { if (!started.current) cantPlay.current(); }, LOAD_LIMIT_MS);
     return () => clearTimeout(timer);
-  }, [player]);
-  useEffect(() => { if (failed && !started.current) cantPlay.current(); }, [failed]);
+  }, [player, note]);
+  useEffect(() => { if (broken || (failed && !started.current)) cantPlay.current(); }, [broken, failed]);
   useEffect(() => { if (status.didJustFinish) onDone(); }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = status.duration > 0 ? status.duration * 1000 : ms;
   const at = status.currentTime * 1000;
   const fraction = total ? Math.min(1, at / total) : 0;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => (status.playing ? player.pause() : player.play())} style={[styles.note, mine ? styles.mine : styles.theirs]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} style={[styles.note, mine ? styles.mine : styles.theirs]}>
       <Ionicons name={status.playing ? 'pause' : 'play'} size={20} color={ink} />
       <View style={[styles.track, mine && styles.trackMine]}>
         <View style={[styles.fill, mine && styles.fillMine, { width: `${fraction * 100}%` }]} />

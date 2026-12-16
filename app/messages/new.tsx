@@ -16,7 +16,7 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { User } from '@/data/types';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack, isChatOf, nothingHalfWritten } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -201,7 +201,13 @@ export default function NewMessage() {
   };
   const start = async () => {
     if (!picked.length || busy || blockers.length) return;
-    if (picked.length === 1) { router.replace(`/messages/${actions.openConversationWith(picked[0])}`); return; }
+    if (picked.length === 1) {
+      // Their chat already open under this (Create a group from its Details): back to it, not a second copy whose
+      // Back lands on those Details (Dec 15 sweep).
+      const chatId = actions.openConversationWith(picked[0]);
+      if (!backToPage(isChatOf(chatId), nothingHalfWritten)) router.replace(`/messages/${chatId}`);
+      return;
+    }
     if (sameGroup) { router.replace(`/messages/${sameGroup.id}`); return; }
     setBusy(true);
     const outcome = await actions.createGroup(picked, title);
