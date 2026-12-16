@@ -102,7 +102,7 @@ if (!TOP_FADE) {
   console.error('smoke: cannot read TOP_FADE in src/features/topBar/topFade.ts');
   process.exit(2);
 }
-const FLOAT_TOP = TOP_FADE === '7';
+const FLOAT_TOP = TOP_FADE === '7' || TOP_FADE === '7b';
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -1914,7 +1914,14 @@ const STEPS = [
       await page.waitFor({ label: 'Activities' }, 20000);
       const section = await page.eval(`document.querySelector('[role="tab"][aria-selected="true"][aria-label="Activities"]') ? 'Activities' : [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((e) => e.getAttribute('aria-label')).join(', ')`);
       if (section !== 'Activities') throw new Error(`a swipe from Community landed on the Feed's ${section || 'nothing'}, not its first section, Activities`);
+      // Where the finger goes down for the swipe back (the flick starts 110 px left of the photo's middle), written down
+      // first, so a swipe that never turns the page says what it began on.
+      const june = await page.waitForStill({ label: /^June's photo/ });
+      const startedOn = await page.eval(`(() => { const x = ${june.x - 110}, y = ${june.y}; const el = document.elementFromPoint(x, y); if (!el) return 'nothing'; const named = el.closest('[aria-label]'); const surface = el.closest('[data-swipe-surface="true"]'); const ignored = el.closest('input,textarea,select,video,#topic-filter-strip,#who-to-follow,#stories-rail,#courts-near-strip,[data-swipe-ignore="true"]'); return (named ? named.getAttribute('aria-label').slice(0, 60) : el.tagName) + ' at ' + Math.round(x) + ',' + Math.round(y) + (ignored ? ', inside a strip the page swipe ignores (' + ignored.tagName + ')' : '') + (surface ? '' : ', outside every swipe surface'); })()`);
       await page.flick({ label: /^June's photo/ }, 1);
+      let onPath = '?';
+      await page.waitUntil(async () => (onPath = await page.eval('location.pathname')) === '/discuss', 20000,
+        () => `the swipe back from the Feed to Community to turn the page (still on ${onPath}; the finger went down on ${startedOn})`);
       await page.waitForStill(ON_COMMUNITY, 20000);
       await communityIsOnePage(page);
       const kept = await page.eval(`!!document.querySelector('canvas.maplibregl-canvas[data-smoke-swiped]')?.checkVisibility()`);

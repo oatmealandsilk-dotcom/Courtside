@@ -27,7 +27,7 @@ import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
+import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, isFloatVersion, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
 import { FloatFrost } from '@/features/topBar/FloatTop';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
@@ -46,7 +46,13 @@ const WEB_PLAIN_PULL = REFRESH_NEW && Platform.OS === 'web';
 /** How long after a page is built its pull disc is (see discIn): past a page's slide in. */
 const DISC_AFTER_MS = 600;
 /** The floating top (topFade '7'): the title fades between these points of scroll as it goes in under the clock. */
-const FLOAT_TITLE_FADE = [8, 50] as const;
+const FLOAT_TITLE_FADE_BANDS = [8, 50] as const;
+/**
+ * '7b' (the even frost): gone sooner, by 30 points, so the title has faded out before the frost's colour over it is even
+ * half strong, and long before it could reach the blur behind the clock (no grey smear of a half-faded, blurred title).
+ */
+const FLOAT_TITLE_FADE_EVEN = [4, 30] as const;
+const FLOAT_TITLE_FADE = TOP_FADE_NOW === '7b' ? FLOAT_TITLE_FADE_EVEN : FLOAT_TITLE_FADE_BANDS;
 // Roughly how far a page coasts after letting go, per point-per-millisecond of speed, at the normal slowing.
 const COAST = 499;
 /** The back chevron's reach past its 22pt face and padding, about 50 square for a finger (it was 30 by 26). */
@@ -327,7 +333,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // The floating top (topFade '7', Dec 15): a faded top whose title is part of the page and scrolls away with it, the
   // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
   // The page's room under the top (fadeH) and its start are exactly the faded top's.
-  const float = fade && TOP_FADE_NOW === '7';
+  const float = fade && isFloatVersion(TOP_FADE_NOW);
   const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);

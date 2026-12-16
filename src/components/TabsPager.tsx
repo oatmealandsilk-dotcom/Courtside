@@ -217,9 +217,12 @@ export function TabsPager({ pathname }: { pathname: string }) {
     }
     if (!communityLeft.current || TAB_PATHS[activeRef.current] === '/discuss') return;
     communityLeft.current = false;
-    // (One page, DISCOVER: back to its top, the map with Open to hit; it has no Discussions.)
-    requestScrollToTop('/discuss', true);
+    // One page, DISCOVER: left exactly where it was (Dec 16, owner: "the page should remember where you scrolled if I
+    // scroll down on first page swipe to second and swipe back I should still be where I was brfore"). It used to be
+    // put back at its top here, out of sight. (A tap on Community in the bar from another tab still opens it on the map:
+    // askForCommunityMap.)
     if (DISCOVER) return;
+    requestScrollToTop('/discuss', true);
     // Out of sight, so as background work: a tap on the tab you just reached goes first.
     requestSection('/discuss', 'discussions', { background: true });
   }

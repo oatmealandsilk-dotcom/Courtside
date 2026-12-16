@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
-import { TOP_FADE_NOW, useFloatRow, useTopFadeOn } from '@/features/topBar/topFade';
+import { TOP_FADE_NOW, isFloatVersion, useFloatRow, useTopFadeOn } from '@/features/topBar/topFade';
 import { PaneScroller } from '@/components/ui/PaneScroller';
 import { scrollMemory } from '@/components/ui/scrollMemory';
 import { GALLERY } from '@/features/activity/feedLooks/ActivitiesList';
@@ -346,7 +346,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // The faded top (topFade): the row goes into the top, over the posts, which run up under it.
   const fade = useTopFadeOn() && isPhone && !slimTop;
   // The floating top (topFade '7'): the row is drawn over the frost (FloatSections), where the page and `wordsShown` say.
-  const float = fade && TOP_FADE_NOW === '7';
+  const float = fade && isFloatVersion(TOP_FADE_NOW);
   // The website's Feed (WEB_DISCOVER): Activities first, for someone signed in.
   const sections = WEB_DISCOVER && !isGuest ? WEB_SECTIONS : PHONE_SECTIONS;
   const asSection = (value: string): Section => (sections.includes(value as Section) ? value as Section : 'posts');

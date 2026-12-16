@@ -4,7 +4,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme';
-import { TOP_FADE_NOW, TOP_FADE_RECIPES, fadeY, type TopFadeVersion } from './topFade';
+import { TOP_FADE_NOW, TOP_FADE_RECIPES, fadeY, isFloatVersion, type TopFadeVersion } from './topFade';
 
 /**
  * The faded top's ground (topFade): over the page, under the title and words. One gradient of the page's own colour
@@ -15,7 +15,7 @@ export function TopFade({ status, top }: { status: number; top: number }) {
   const theme = useTheme();
   const version: TopFadeVersion = TOP_FADE_NOW;
   // ('7', the floating top, is not a recipe: Screen draws it, with FloatFrost.)
-  if (version === 'off' || version === '7' || top <= 0) return null;
+  if (version === 'off' || isFloatVersion(version) || top <= 0) return null;
   const recipe = TOP_FADE_RECIPES[version];
   const bg = themes[theme.theme]?.bg ?? '#FFFFFE';
   const ys = recipe.stops.map((stop) => fadeY(stop.y, status, top));
