@@ -21,6 +21,8 @@ import { useApp } from '@/store/AppContext';
  */
 export const WELCOME_LOOK: 'off' | 'on' = 'on';
 export const WELCOME_FOR: 'admins' | 'everyone' = 'everyone';
+/** Phones (iPhone, Android) keep today's box until the real post has been seen on an iPhone; the website has it now (Dec 15). Turn on: true, then an update. */
+export const WELCOME_ON_PHONES = false;
 
 const ASK_KEY = 'courtside-r2';
 
@@ -44,6 +46,7 @@ export function useWelcomeLook(): boolean {
   const { currentUser } = useApp();
   if (DEMO_ASK !== null) return DEMO_ASK;
   if ((WELCOME_LOOK as string) !== 'on') return false;
+  if (Platform.OS !== 'web' && !WELCOME_ON_PHONES) return false;
   if (!isSupabaseConfigured) return true;
   return (WELCOME_FOR as string) === 'everyone' || !!currentUser?.isAdmin;
 }
