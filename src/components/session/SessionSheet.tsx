@@ -19,6 +19,7 @@ import { overUsual } from '@/features/activity/usual';
 import { cleanZones, hardMinutes, postZones } from '@/features/activity/zones';
 import { distanceFigure } from '@/features/activity/workouts';
 import { openCourt } from '@/features/players/courtLink';
+import { shownName } from '@/features/people/shownName';
 import { TipBubble } from '@/components/TipBubble';
 import { learned, useTip } from '@/features/tips/tips';
 import { colors, font, withAlpha } from '@/theme';
@@ -185,7 +186,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
           <View key={p.id} style={[styles.person, p.pending && !BETTER && styles.pending]}>
             <Avatar name={p.name} seed={p.id} size={28} />
             <Text style={styles.vs} maxFontSizeMultiplier={1.2}>{i === 0 || p.opponent !== shown[i - 1].opponent ? (p.opponent ? 'vs' : 'with') : 'and'}</Text>
-            <Text accessibilityRole="link" accessibilityLabel={`@${p.handle}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={1.2}>@{p.handle}</Text>
+            {/* Their real name, as everywhere else (Dec 15; @handle with no name), one line, a long one ending in "…". */}
+            <Text accessibilityRole="link" accessibilityLabel={`${shownName(p)}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={1.2}>{shownName(p)}</Text>
             {/* The clock alone didn't say what it meant: a quiet word after it (Oct 4, owner). */}
             {p.pending ? (
               <View style={styles.waiting} accessible accessibilityLabel="waiting to accept">
