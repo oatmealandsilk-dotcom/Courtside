@@ -10359,11 +10359,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const at = s.questions.indexOf(question);
     const replies = s.answers.filter((a) => a.questionId === questionId);
     const pinned = s.pinnedQuestion?.id === questionId ? s.pinnedQuestion : null;
+    // Off your Saved too, as a deleted post comes off it (deletePost): its count never counts a thread that is gone.
+    const wasSaved = s.saved.questionIds.includes(questionId);
     const takeOff = (prev: AppState): AppState => ({
       ...prev,
       questions: prev.questions.filter((q) => q.id !== questionId),
       answers: prev.answers.filter((a) => a.questionId !== questionId),
       pinnedQuestion: prev.pinnedQuestion?.id === questionId ? null : prev.pinnedQuestion,
+      saved: prev.saved.questionIds.includes(questionId) ? { ...prev.saved, questionIds: prev.saved.questionIds.filter((id) => id !== questionId) } : prev.saved,
     });
     haptics.commit();
     setState(takeOff);
@@ -10381,7 +10384,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           questionsDeleted.current.delete(questionId);
           setState((prev) => {
             if (prev.currentUserId !== me || prev.questions.some((q) => q.id === questionId)) return prev;
-            // Back in its old place in the list, with every reply it had (and its pin).
+            // Back in its old place in the list, with every reply it had (and its pin, and in your Saved if it was).
             const questions = [...prev.questions];
             questions.splice(Math.min(at, questions.length), 0, question);
             const have = new Set(prev.answers.map((a) => a.id));
@@ -10390,6 +10393,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               questions,
               answers: [...prev.answers, ...replies.filter((a) => !have.has(a.id))],
               pinnedQuestion: pinned && !prev.pinnedQuestion ? pinned : prev.pinnedQuestion,
+              saved: wasSaved && !prev.saved.questionIds.includes(questionId) ? { ...prev.saved, questionIds: [questionId, ...prev.saved.questionIds] } : prev.saved,
             };
           });
           showToast({ title: 'Couldn’t delete your thread. Try again.', icon: 'alert-circle-outline' });
