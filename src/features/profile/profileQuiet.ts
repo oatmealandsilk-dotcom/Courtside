@@ -32,7 +32,9 @@ import { useApp } from '@/store/AppContext';
  * The demo picks one with ?profilequiet=mid1|mid2|mid3.
  */
 export type ProfileLook = 'off' | 'mid1' | 'mid2' | 'mid3' | 'on';
-export const PROFILE_QUIET: ProfileLook = 'mid2';
+// Dec 15 evening: 'mid3' (M3, Plain with colour), still admins only. Asked Today / M1 / M2 / M3 / Quieter, the
+// owner answered "Do what u think is best for this"; M3 was picked for him. Back to the Soft card: 'mid2'.
+export const PROFILE_QUIET: ProfileLook = 'mid3';
 export const PROFILE_QUIET_FOR: 'admins' | 'everyone' = 'admins';
 
 const ASK_KEY = 'courtside-profilequiet';

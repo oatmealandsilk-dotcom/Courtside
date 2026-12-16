@@ -11,7 +11,7 @@ import { colors, font, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /**
- * "Welcome shows a real post" (features/inspo/welcome, off until the owner's yes): the welcome's second moment as a
+ * "Welcome shows a real post" (features/inspo/welcome, on for everyone since Dec 15): the welcome's second moment as a
  * session in the feed. Made-up Sam Rivera (never a real account), when and where, the title, the feed's stacked
  * numbers (the same label / figure / unit sizes as a card in Activities), the court picture edge to edge, then the
  * heart, the comment bubble and who liked it. A picture, not a post: nothing on it is pressed (the stage's swipe and
