@@ -831,6 +831,12 @@ function Coin({ place, joinedAt }: { place: Place; joinedAt: string }) {
   );
 }
 
+/** The run's fire `t` of the way round it, from its start (0: deep orange) to its tip (1: pale gold). */
+function fireAt(t: number): string {
+  const k = Math.min(1, Math.max(0, t));
+  return k <= 0.6 ? mixHex(STREAK.flameOuter, STREAK.flameMid, k / 0.6) : mixHex(STREAK.flameMid, STREAK.flameCore, (k - 0.6) / 0.4);
+}
+
 /**
  * Streak: fire (orange top left to deep red bottom right) with the bowl in the fire's pale ink, and the streak still
  * alive lit as one run of blocks round the stands, from the day it began to its last day, burning from deep orange to
@@ -846,19 +852,26 @@ function StreakFace({ w, h, place, days, radius, still }: { w: number; h: number
     played: f.ember, past: withAlpha(f.ink, 0.16), future: withAlpha(f.ink, 0.08), today: withAlpha(f.ink, 0.9),
     wall: withAlpha(f.ink, 0.2), court: mixHex(f.fill, '#000000', 0.2), lines: withAlpha(f.ink, 0.6), net: withAlpha(f.ink, 0.8),
   };
-  // The run from its first block's start (or the tunnel, when it began before these 30 days) to its last block, along
-  // the middle of its blocks: where its burn starts and where its tip (the ember) is, the middle of its last block.
+  // The run burns round the stands, from where it starts (its first block, or the tunnel when it began before these 30
+  // days) to its tip, the middle of its last block, where the ember is: each block in the fire's colour for how far
+  // round the run its middle is (fireAt). A straight gradient from start to tip split a run reaching most of the way
+  // round, as a 30-day one does, into a pale half and a deep one.
   const lit = useMemo(() => {
     if (!run || !place) return null;
     const shape = shapeFor(place.s);
     const mid = (STANDS.depth * place.s) / 2;
     const middle = (p: Spot) => ({ x: place.cx + p.x - p.nx * mid, y: place.cy + p.y - p.ny * mid });
-    const [last0, last1] = shape.spans[run.to];
-    return { shape, start: middle(shape.at(run.before ? 0 : shape.spans[run.from][0])), tip: middle(shape.at((last0 + last1) / 2)) };
+    const centre = (i: number) => (shape.spans[i][0] + shape.spans[i][1]) / 2;
+    const from = run.before ? 0 : shape.spans[run.from][0];
+    const tip = centre(run.to);
+    const burn = (i: number) => fireAt((centre(i) - from) / Math.max(1e-6, tip - from));
+    return { shape, burn, tip: middle(shape.at(tip)) };
   }, [run, place]);
   const glow = useSharedValue(0);
+  // The ember's glow runs only while there is an ember to show (a card with no streak alive draws none).
+  const glowing = !!lit;
   useEffect(() => {
-    if (still) {
+    if (still || !glowing) {
       cancelAnimation(glow);
       glow.value = 0.5;
       return undefined;
@@ -870,7 +883,7 @@ function StreakFace({ w, h, place, days, radius, still }: { w: number; h: number
       withTiming(0, { duration: 600, easing: Easing.inOut(Easing.quad) }),
     ), -1);
     return () => cancelAnimation(glow);
-  }, [glow, still]);
+  }, [glow, still, glowing]);
   const ember = useAnimatedStyle(() => ({ transform: [{ scale: 0.82 + glow.value * 0.36 }] }));
   const size = 14 * (place?.s ?? 1);
   const blocks = run && lit && place ? Array.from({ length: run.to - run.from + 1 }, (_, k) => run.from + k) : [];
@@ -883,13 +896,6 @@ function StreakFace({ w, h, place, days, radius, still }: { w: number; h: number
             <Stop offset="0.5" stopColor={f.fill} />
             <Stop offset="1" stopColor={f.to} />
           </LinearGradient>
-          {lit ? (
-            <LinearGradient id={`${id}run`} x1={lit.start.x} y1={lit.start.y} x2={lit.tip.x} y2={lit.tip.y} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={f.flameOuter} />
-              <Stop offset="0.6" stopColor={f.flameMid} />
-              <Stop offset="1" stopColor={f.flameCore} />
-            </LinearGradient>
-          ) : null}
         </Defs>
         <Rect x={0} y={0} width={w} height={h} fill={`url(#${id}fire)`} />
         {place ? <Bowl place={place} days={days} inks={inks} skip={run} /> : null}
@@ -898,7 +904,7 @@ function StreakFace({ w, h, place, days, radius, still }: { w: number; h: number
         )) : null}
         {lit && place ? blocks.map((i) => (
           // Today, in the run: outlined as every card has it, the burn just inside the line.
-          <Path key={i} d={pathOf(i === today ? lit.shape.inset(i) : lit.shape.sections[i], place.cx, place.cy)} fill={`url(#${id}run)`} />
+          <Path key={i} d={pathOf(i === today ? lit.shape.inset(i) : lit.shape.sections[i], place.cx, place.cy)} fill={lit.burn(i)} />
         )) : null}
         {lit && place && run?.to === today ? (
           <Path d={pathOf(lit.shape.sections[today], place.cx, place.cy)} fill="none" stroke={inks.today} strokeWidth={0.8} strokeLinejoin="round" />
