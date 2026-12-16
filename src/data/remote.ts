@@ -1712,7 +1712,7 @@ export function onWordsRefused(fn: () => void): () => void {
 /** A save refused for its words, so the app takes back what it showed. */
 const refusedFor = (error: unknown) => (isBlockedWords(error) ? ('blocked' as const) : undefined);
 /** The most #tags a post files, and people it tags (posts_tags_count). */
-const TAGS_MAX = 20;
+export const TAGS_MAX = 20;
 /** Whether a row is there (read as you, so only one you may see). Errors count as there: nothing is put back wrongly. */
 async function rowThere(table: 'stories' | 'comments' | 'story_comments', id: ID): Promise<boolean> {
   try {

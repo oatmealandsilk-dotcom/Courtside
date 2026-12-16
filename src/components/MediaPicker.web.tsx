@@ -11,6 +11,7 @@ import { ZoomableMedia } from './ZoomableMedia';
 import { cropCss } from '@/lib/crop';
 import { show as showToast } from '@/lib/toast';
 import { framesAt } from '@/features/compose/frames';
+import { CAROUSEL_MAX } from '@/features/compose/carousel';
 import { CoverPage } from './CoverPage';
 import { MediaThumb } from './MediaThumb';
 import { SwipeArea } from '@/features/navigation/swipePress';
@@ -142,6 +143,8 @@ function openPhoto(url: string): Promise<{ width: number; height: number } | nul
 const shapeOf = (size: { width: number; height: number }) => (size.width > size.height ? 'landscape' as const : 'portrait' as const);
 /** Says that many photos were left out because this browser cannot open them. */
 const sayUnopened = (n: number) => showToast({ title: n === 1 ? 'One photo couldn’t be opened' : `${n} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
+/** More photos picked than a post has room for: the first ones are kept, and that is said (CarouselStrip's own words). */
+const sayKeptFirst = (n: number) => showToast({ title: 'Some photos left out', body: `${CAROUSEL_MAX} photos is the most a post can hold. The first ${n} were kept.`, icon: 'images-outline' });
 
 /** A photo picked for a chat: the file in this browser and its size in pixels. */
 export interface PickedPhoto { uri: string; width: number; height: number }
@@ -247,7 +250,13 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
     let settled = false;
     const finish = (value: PickedMedia[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
-      const files = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/')).slice(0, most);
+      const media = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
+      // Several: a carousel is photos only, so videos never take a photo's place under the limit (they still come
+      // back bare, for the composer to say they were left out). Photos past the limit are left out, and that is said.
+      const photosIn = media.filter((f) => f.type.startsWith('image/'));
+      const several = media.length > 1;
+      const files = several ? [...photosIn.slice(0, most), ...media.filter((f) => f.type.startsWith('video/')).slice(0, most)] : media.slice(0, most);
+      if (several && photosIn.length > most) sayKeptFirst(most);
       if (!files.length) {
         // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
         const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import Reanimated, { Easing, FadeIn, FadeOut, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
@@ -51,7 +52,7 @@ const useFooterLift: (less: number) => ViewStyle = Platform.OS === 'web'
 // off screen for nearly all of it and then popped in), on a shared value so web and phone move alike.
 const FOOTER_IN_MS = 260;
 const FOOTER_OUT_MS = 220;
-const CHIP_IN = ZoomIn.duration(180).easing(Easing.out(Easing.cubic));
+const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
 const CHIP_OUT = ZoomOut.duration(130);
 const CHIP_GLIDE = LinearTransition.duration(200).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 

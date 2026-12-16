@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
@@ -82,7 +83,7 @@ export default function PickSession() {
 
   const done = () => {
     if (toLog.current) { router.replace('/log-session'); return; }
-    router.back();
+    goBack();
     if (chosen.current) onPick?.(chosen.current.pick, chosen.current.logged);
   };
 

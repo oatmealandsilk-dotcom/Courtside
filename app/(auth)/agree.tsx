@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, type Href } from 'expo-router';
-import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 
 import { BrandMark } from '@/components/BrandMark';
 import { useLeave } from '@/components/LeaveCurtain';
@@ -35,7 +36,7 @@ const RULES = [
 ];
 
 /** Each part arrives a beat after the one above it. */
-const enter = (i: number) => FadeInDown.delay(90 + i * 70).duration(420).easing(Easing.out(Easing.cubic));
+const enter = (i: number) => FadeInDown.delay(90 + i * 70).duration(420).easing(EASE_OUT);
 
 /**
  * The terms, asked once of any account that has not agreed to the current

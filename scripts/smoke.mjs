@@ -1257,7 +1257,7 @@ const STEPS = [
     },
     // The tester is an Android phone: the strip says the iPhone app is there and Android is coming,
     // with no "Get the app" button (that is for iPhones and iPads only, Oct 22 sweep item 50).
-    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create a post' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Sign up' }, { label: 'Log in' }] : [])],
+    expect: [{ text: 'iPhone app · Android coming soon' }, { label: 'Create' }, { label: 'Feed' }, ...(NEW_FEED ? [{ label: 'Posts' }, { label: 'Discussions' }, { label: 'Sign up' }, { label: 'Log in' }] : [])],
     // Sign up beside Log in (sweep Dec 15, owner: "All of these are good") opens the form on Create your account.
     after: async (page) => {
       if (!NEW_FEED) return;
@@ -2366,7 +2366,7 @@ const STEPS = [
     name: 'session-sheet',
     title: 'Create → Session: the Session sheet',
     async run(page) {
-      await page.tap({ label: 'Create a post' });
+      await page.tap({ label: 'Create' });
       await page.tap({ label: /^Session\. Start one now/ });
     },
     expect: [{ label: /^This week: / }, { label: /^Start a session/ }, { label: /^Log it: / }, { label: 'Log one yourself' }],
@@ -2377,7 +2377,7 @@ const STEPS = [
       await page.tap({ label: 'Close' });
       await page.gone({ label: 'Log one yourself' });
       await page.waitFor({ label: 'Community' });
-      await page.tap({ label: 'Create a post' });
+      await page.tap({ label: 'Create' });
       await page.tap({ label: /^Session\. Start one now/ });
       await page.tap({ label: /^Log it: / });
       // (By its label: the improved New post page, features/compose/newPostPage, says only "Post", in its top corner.)
@@ -2534,7 +2534,7 @@ const STEPS = [
       try {
         const photo = path.join(folder, 'photo.png');
         await page.screenshot(photo);
-        await page.tap({ label: 'Create a post' });
+        await page.tap({ label: 'Create' });
         await page.tap({ text: 'Choose from your photos and videos.' });
         await page.chooseFiles([photo], () => page.tap({ label: 'Choose from library' }));
         await page.tap({ text: 'Next' });

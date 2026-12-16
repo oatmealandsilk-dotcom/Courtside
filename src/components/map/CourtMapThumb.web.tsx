@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { lookFor, thumbLook } from '@/components/map/look';
 import { THUMB_ZOOM, ThumbStandIn, keyName, makeQueue, thumbKey } from '@/components/map/thumbShared';
@@ -101,14 +102,32 @@ export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw
     return () => { gone = true; if (!shots.has(key)) queue.leave(key); };
   }, [key, draw]);
   useEffect(() => { if (turn && !shot) drawNext(key, lat, lng, zoom, width, height, look); }, [turn, shot, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [shown, setShown] = useState(false);
-  useEffect(() => { setShown(false); }, [shot]);
+  // As on the phone: a picture already here this visit shows at once; one that arrives while the card is up (drawn, or
+  // found in the browser's cache a moment later) fades in over the stand-in, which goes once the picture covers it.
+  const kept = useMemo(() => shots.has(key), [key]);
+  const [shownShot, setShownShot] = useState<string | null>(null);
+  const shown = !!shot && shownShot === shot;
   useEffect(() => { onShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
       {!shown ? <ThumbStandIn look={look} seed={key} /> : null}
-      {shot ? <Image source={{ uri: shot }} onLoad={() => setShown(true)} style={[StyleSheet.absoluteFill, { opacity: shown ? 1 : 0 }]} resizeMode="cover" /> : null}
+      {shot ? <ThumbPicture key={shot} uri={shot} instant={kept} onShown={() => setShownShot(shot)} /> : null}
     </View>
+  );
+}
+
+/** The picture itself: at once (`instant`), or faded in over 180 ms once it has loaded. `onShown` once it covers the stand-in. */
+function ThumbPicture({ uri, instant, onShown }: { uri: string; instant: boolean; onShown: () => void }) {
+  const fade = useSharedValue(instant ? 1 : 0);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const loaded = () => {
+    if (instant) { fade.value = 1; onShown(); return; }
+    fade.value = withTiming(1, { duration: 180 }, (done) => { if (done) runOnJS(onShown)(); });
+  };
+  return (
+    <Reanimated.View style={[StyleSheet.absoluteFill, fadeStyle]}>
+      <Image source={{ uri }} onLoad={loaded} style={StyleSheet.absoluteFill} resizeMode="cover" />
+    </Reanimated.View>
   );
 }
 

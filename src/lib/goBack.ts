@@ -196,6 +196,14 @@ export const isProfilePageOf = (userId: string) => (r: { name: string; params?: 
   r.name === 'user/[id]' && (r.params as { id?: string } | undefined)?.id === userId;
 
 /**
+ * When the app last went back itself (goBack). In a browser that Back reaches the address bar as a browser Back a moment
+ * later, once the page under is in front again: it is the app's own, never one for useBrowserBack to hold (a picker
+ * closing over the post page put the picker's address back, sweep Dec 15).
+ */
+let inAppBackAt = -Infinity;
+const IN_APP_BACK_MS = 500;
+
+/**
  * Opens `href`, unless that same page is the one right under this one (or under it past pages `through` allows, such
  * as a hit's chat between its Details and the hit): then it goes back to it. Message on a profile opened from that
  * chat, a chat's name opening the profile it came from, and a hit's chat and page used to pile up copies, so Back went
@@ -213,6 +221,7 @@ export function openOrReturn(href: Href, isIt: RouteMatch, through?: RouteMatch)
         const count = top - i;
         // As goBack does it, so a theme picked meanwhile is on the page it uncovers.
         noteOwnBack();
+        inAppBackAt = Date.now();
         catchUpNow('active');
         if (count === 1) router.back(); else router.dismiss(count);
         return;
@@ -318,6 +327,7 @@ export function goBack(fallback: Href = HOME) {
   // A theme just picked: the tab this may uncover is on it as it shows (catchUp), from the Theme page
   // too, since Profile is under it (Oct 24: Theme lives in Profile's ☰). A tab already caught up costs nothing.
   noteOwnBack();
+  inAppBackAt = Date.now();
   if (!router.canGoBack()) catchUpNow('all');
   else catchUpNow('active');
   if (router.canGoBack()) router.back();
@@ -351,6 +361,8 @@ export function useBrowserBack(handle: () => boolean): void {
     const hold = () => {
       // The address coming forward again, our own doing.
       if (undoing) { clearTimeout(undoing); undoing = null; return true; }
+      // The app's own Back (a page over this one closing), not the browser's.
+      if (Date.now() - inAppBackAt < IN_APP_BACK_MS) return false;
       // Only while this page is the one showing: Back from a page opened over it is that page's.
       if (!navigation.isFocused() || !latest.current()) return false;
       undoing = setTimeout(() => { undoing = null; }, 400);

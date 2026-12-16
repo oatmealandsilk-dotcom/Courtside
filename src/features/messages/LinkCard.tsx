@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { Easing, FadeIn } from 'react-native-reanimated';
+import Reanimated, { FadeIn } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 
 import { Tappable, useDoubleTap } from '@/components/Tappable';
 import { domainOf, openLink } from '@/lib/links';
@@ -109,7 +110,7 @@ export function LinkCard({ url, mine, width = LINK_CARD_W, joinTop = false, join
             // Its room, kept quietly while the picture is on its way.
             <View style={styles.mediaWait}><Ionicons name={GLYPH[kind]} size={26} color={colors.textFaint} /></View>
           ) : (
-            <Reanimated.View entering={still || instant ? undefined : FadeIn.duration(240).easing(Easing.out(Easing.cubic))} style={StyleSheet.absoluteFill}>
+            <Reanimated.View entering={still || instant ? undefined : FadeIn.duration(240).easing(EASE_OUT)} style={StyleSheet.absoluteFill}>
               {image!.startsWith('demo:')
                 ? <DemoPhoto path={image!} />
                 : <ExpoImage accessibilityIgnoresInvertColors source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" transition={instant ? 0 : 200} onError={() => { setBroken(true); refreshLinkPreview(url); }} />}

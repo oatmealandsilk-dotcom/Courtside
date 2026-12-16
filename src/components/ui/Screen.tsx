@@ -23,7 +23,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Wash } from '@/components/Wash';
 import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
-import { useBarInset } from '@/features/navigation/barInset';
+import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
@@ -261,6 +261,8 @@ const ScreenBody = React.memo(function ScreenBody({
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The floating tab bar covers this much of the bottom; a page's last line stays above it.
   const barInset = useBarInset();
+  // On a computer the live session's bar floats at the page's foot (LiveBar): its room, kept as the tab bar's is on a phone.
+  const liveRoom = useLiveBarSpace();
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   // While a sideways page swipe is under way, this scroller stands down.
@@ -377,7 +379,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // A tablet or an unfolded foldable on Android takes the wide layout, still
   // edge to edge, so it keeps clear of the navigation bar; a computer has none.
   const wideNative = !isPhone && Platform.OS !== 'web';
-  const barRoom = !isPhone ? (wideNative ? insets.bottom : 0) : bar ? barInset : insets.bottom;
+  const barRoom = !isPhone ? Math.max(wideNative ? insets.bottom : 0, liveRoom) : bar ? barInset : insets.bottom;
   let room = barRoom;
   if (!scroll && isPhone && IOS && keysCover) room = Math.max(keysCover.truly, barRoom) - keysCover.avoided;
   if (!scroll && scrollsInside) room = 0;
