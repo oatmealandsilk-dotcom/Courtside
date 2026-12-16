@@ -1,6 +1,7 @@
 import type { ID } from '@/data/types';
 import { confirmBlock } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
+import { shownName } from '@/features/people/shownName';
 
 /** The one thanks line, wherever something is reported. */
 export const REPORT_THANKS = 'Thanks. A person will review this';
@@ -18,7 +19,7 @@ export function reportNotSent() {
  * offered, once it is in; otherwise that it didn't send, so nobody is
  * thanked for a report nobody will see.
  */
-export function afterReport(filed: Promise<boolean>, author?: { id: ID; handle: string } | null, actions?: BlockActions) {
+export function afterReport(filed: Promise<boolean>, author?: { id: ID; name?: string; handle: string } | null, actions?: BlockActions) {
   void filed.then((ok) => (ok ? thankForReport(author, actions) : reportNotSent()));
 }
 
@@ -41,17 +42,17 @@ interface BlockActions {
  * blocked, and Block never unblocks. Someone already blocked, or nobody to
  * block, gets just the thanks.
  */
-export function thankForReport(author?: { id: ID; handle: string } | null, actions?: BlockActions) {
+export function thankForReport(author?: { id: ID; name?: string; handle: string } | null, actions?: BlockActions) {
   const offer = !!author && !!actions && !actions.isBlocked(author.id);
   showToast({
     title: REPORT_THANKS,
     icon: 'flag-outline',
     ...(offer ? {
-      body: `Block @${author.handle} too?`,
+      body: `Block ${shownName(author)} too?`,
       action: {
         label: 'Block',
         onPress: () => {
-          if (actions.isBlocked(author.id)) { showToast({ title: `@${author.handle} is already blocked`, icon: 'ban-outline' }); return; }
+          if (actions.isBlocked(author.id)) { showToast({ title: `${shownName(author)} is already blocked`, icon: 'ban-outline' }); return; }
           confirmBlock(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); });
         },
       },

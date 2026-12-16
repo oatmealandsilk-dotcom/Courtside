@@ -30,6 +30,7 @@ import { Pair } from './Pair';
 import { Results } from './Results';
 import { Reviews } from './Reviews';
 import { Top } from './Top';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * A coach's page (owner's pick, Dec 14, "coaching-C"; switch in ../switch): who they are, the two ways to reach them,
@@ -85,7 +86,7 @@ export function CoachPage() {
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
     : [
         { icon: 'flag-outline', label: 'Report', danger: true, onPress: () => confirmReport('coach', () => afterReport(actions.reportUser(user.id, `coach:${coach.id}`, coach.headline ? `Coach page “${coach.headline}”` : 'Coach page'), user, actions), true) },
-        { icon: 'ban-outline', label: `Block @${user.handle}`, danger: true, onPress: () => confirmBlock(user, () => {
+        { icon: 'ban-outline', label: `Block ${shownName(user)}`, danger: true, onPress: () => confirmBlock(user, () => {
           if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id);
           showToast({ title: `Blocked ${user.name}`, icon: 'ban-outline' });
         }, true) },

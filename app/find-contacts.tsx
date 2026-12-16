@@ -18,6 +18,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
 import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
+import { shownName } from '@/features/people/shownName';
 
 type Found = { match: ContactMatch; contactName?: string };
 type Phase = 'asking' | 'start' | 'reading' | 'done' | 'denied' | 'ask-again' | 'unavailable' | 'limit' | 'failed';
@@ -144,11 +145,12 @@ export default function FindContacts() {
             const on = following.has(match.id);
             return (
               <View key={match.id} style={styles.row}>
-                <Pressable accessibilityRole="link" accessibilityLabel={`Open ${match.name ?? match.handle}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
+                <Pressable accessibilityRole="link" accessibilityLabel={`Open ${shownName(match)}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
                   <Avatar name={match.name || match.handle} seed={match.id} uri={match.avatarUrl} size={44} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.name} numberOfLines={1}>{match.name || `@${match.handle}`}</Text>
-                    <Text style={styles.meta} numberOfLines={1}>@{match.handle}{contactName ? ` · ${contactName} in your contacts` : ''}</Text>
+                    <Text style={styles.name} numberOfLines={1}>{shownName(match)}</Text>
+                    {/* Their real name is the only name (Dec 15: the @handle is on their profile); under it, who they are in your phone. */}
+                    {contactName ? <Text style={styles.meta} numberOfLines={1}>{contactName} in your contacts</Text> : null}
                   </View>
                 </Pressable>
                 {/* The pill knows about an ask sent to a private account: it reads Requested, not Follow. */}

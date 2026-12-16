@@ -17,6 +17,7 @@ import * as haptics from '@/lib/haptics';
 import { shareOutside } from '@/lib/shareOutside';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
+import { shownName } from '@/features/people/shownName';
 
 const joinedOn = (iso: string) => {
   const at = new Date(iso);
@@ -200,14 +201,14 @@ export default function Invite() {
             <View style={styles.people}>
               <Text style={styles.groupLabel}>{`Joined · ${list.length}`}</Text>
               {list.map((p) => {
-                const name = p.name || `@${p.handle}`;
+                const name = shownName(p);
                 return (
                   <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={({ pressed }) => [styles.person, pressed && { opacity: PRESS_DIM }]}>
                     <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
                     <View style={styles.personText}>
                       <Text style={styles.personName} numberOfLines={1}>{name}</Text>
-                      {/* The date first: on a small phone a long handle gives way, never the date. */}
-                      <Text style={styles.personNote} numberOfLines={1}>{joinedOn(p.joinedAt)}{p.name ? ` · @${p.handle}` : ''}</Text>
+                      {/* When they joined (their real name above is the only name, Dec 15: the @handle is on their profile). */}
+                      <Text style={styles.personNote} numberOfLines={1}>{joinedOn(p.joinedAt)}</Text>
                     </View>
                   </Pressable>
                 );

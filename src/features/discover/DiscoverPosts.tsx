@@ -42,7 +42,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * or archived, media the internet can reach, no photo-less session; and the people rules every feed keeps: nobody
  * blocked or muted, no private account you don't follow), in For you's order (rankFeed, which lifts people you follow),
  * as one continuous scroll, never paged or snapping, in the gallery's card language made Instagram's (ActivitiesList's
- * `ig`): the handle, the picture at 4:5 (a clip's cover with a small play mark), the actions right under it (double-tap
+ * `ig`): the name (their real name, Dec 15), the picture at 4:5 (a clip's cover with a small play mark), the actions right under it (double-tap
  * a photo to like it; like, comments, save and •••), then a session's numbers and the caption; a text post as its words.
  * A clip opens the full-screen reel (For you's weighted swipe, clips only) on that clip, and back lands on the same
  * spot; a photo opens full screen (the gallery's viewer). Older posts come as the end nears, with the gallery's guard

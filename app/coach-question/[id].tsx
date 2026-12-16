@@ -35,6 +35,7 @@ import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { useAnswerSeen } from '@/features/coaching/coachesFirst/seen';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * One Ask-a-Coach thread: the player's question and every coach reply. An
@@ -212,9 +213,10 @@ export default function CoachQuestionDetail() {
         <View style={styles.authorRow}>
           <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? question.id} size={38} />
           <View style={{ flex: 1 }}>
-            <PlayerName userId={author?.id} style={styles.authorName}>{author?.name ?? 'Player'}</PlayerName>
+            <PlayerName userId={author?.id} style={styles.authorName}>{author ? shownName(author) : 'Player'}</PlayerName>
+            {/* The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
             <PlayerName userId={author?.id} style={styles.meta}>
-              @{author?.handle ?? 'player'} · {relativeTime(question.createdAt)}
+              {relativeTime(question.createdAt)}
             </PlayerName>
           </View>
           <Chip label={SPECIALTY_LABEL[question.specialty] ?? question.specialty} small />

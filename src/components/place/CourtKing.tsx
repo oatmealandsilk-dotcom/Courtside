@@ -15,6 +15,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
+import { shownName } from '@/features/people/shownName';
 
 /** "Alder Park" from "Alder Park Tennis Courts": the name a crown is worn in. */
 export function courtShortName(name: string): string {
@@ -240,9 +241,8 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
               <View style={styles.crownOn}><CrownGlyph size={24} color={colors.sun} /></View>
             </View>
             <View style={styles.kingWords}>
-              <Text style={styles.kingName} numberOfLines={1}>{firstIsMe ? 'You' : first.user.name}</Text>
-              {/* The handle, then the last win on a line of its own: side by side they were cut off on a small phone. */}
-              <Text style={styles.kingWhen} numberOfLines={1}>@{first.user.handle}</Text>
+              <Text style={styles.kingName} numberOfLines={1}>{firstIsMe ? 'You' : shownName(first.user)}</Text>
+              {/* Their real name is the only name (Dec 15: the @handle is on their profile); the last win on a line of its own. */}
               {first.last ? <Text style={styles.kingWhen} numberOfLines={1}>{`Last win ${lastWin(first.last)}`}</Text> : null}
             </View>
             <View style={styles.kingCount}>
@@ -260,8 +260,9 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
               <Text style={[styles.rank, mine && styles.rankMine]}>{rank}</Text>
               <Avatar name={t.user.name} seed={t.user.avatarSeed} uri={t.user.avatarUrl} size={36} />
               <View style={styles.rowWords}>
-                <Text style={styles.rowName} numberOfLines={1}>{mine ? 'You' : t.user.name}</Text>
-                <Text style={[styles.rowHandle, hint ? styles.hint : null]} numberOfLines={1}>{hint ?? `@${t.user.handle}`}</Text>
+                <Text style={styles.rowName} numberOfLines={1}>{mine ? 'You' : shownName(t.user)}</Text>
+                {/* Their real name is the only name (Dec 15); under yours, how far to climb. */}
+                {hint ? <Text style={[styles.rowHandle, styles.hint]} numberOfLines={1}>{hint}</Text> : null}
               </View>
               <Text style={styles.count}><Text style={styles.countNumber}>{t.n}</Text>{` ${kings.mode === 'wins' ? (t.n === 1 ? 'win' : 'wins') : (t.n === 1 ? 'day' : 'days')}`}</Text>
             </Pressable>

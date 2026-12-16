@@ -19,6 +19,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { LESS_AI_ROUND2 } from '@/theme/look';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * Flyby's list (owner, Oct 5: "Flyby is good"): who else was at a court on
@@ -84,10 +85,10 @@ export default function FlybySheet() {
               return (
                 // The row opens their profile; Follow sits beside it, not inside it (no button inside a button in a browser).
                 <View key={user.id} style={[styles.row, i > 0 && styles.rule]}>
-                  <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, @${user.handle}. ${what}. Open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.who, pressed && styles.pressed]}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`${shownName(user)}. ${what}. Open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.who, pressed && styles.pressed]}>
                     <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} />
                     <View style={styles.words}>
-                      <Text style={styles.name} numberOfLines={1}>{user.name}</Text>
+                      <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text>
                       {/* One line, like Strava's list: the name is above it already. */}
                       <Text style={styles.meta} numberOfLines={1}>{what}</Text>
                     </View>

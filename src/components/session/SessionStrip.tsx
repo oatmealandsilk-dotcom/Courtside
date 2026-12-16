@@ -17,6 +17,7 @@ import { ScoreBoard, boardSides, boxInks } from './ScoreBoard';
 import { ZoneGlyph } from './ZoneGlyph';
 import { LESS_AI } from '@/theme/look';
 import type { CountPlay } from './countFormat';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * A photo post's session, straight under the picture (the picture stays
@@ -76,7 +77,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
   const vs = lead ? (opponents.length ? 'vs' : 'with') : '';
   const tracker = !!session.activityId;
   const source = tracker ? sourceLabel(session.source ?? 'apple-health') : null;
-  const spoken = [`${spokenDuration(session.minutes)}, ${(titleAs ?? what).toLowerCase()}`, scored ? `score ${spokenScore(session.sets)}` : null, far ? `${far.value} miles` : null, avg ? `average heart rate ${avg}` : null, hr ? `max ${session.maxHr}` : null, kcal ? `${kcal} calories` : null, sub ?? (lead ? `${vs} @${lead.handle}` : null), sub ? null : source].filter(Boolean).join(', ');
+  const spoken = [`${spokenDuration(session.minutes)}, ${(titleAs ?? what).toLowerCase()}`, scored ? `score ${spokenScore(session.sets)}` : null, far ? `${far.value} miles` : null, avg ? `average heart rate ${avg}` : null, hr ? `max ${session.maxHr}` : null, kcal ? `${kcal} calories` : null, sub ?? (lead ? `${vs} ${shownName(lead)}` : null), sub ? null : source].filter(Boolean).join(', ');
   const small = { fontSize: 13 * k, lineHeight: Math.round(17 * k) };
   // The session card's own look (Oct 4, owner: "looks a bit flat"): the court's shirt, its fade and its lettering (Oct 6),
   // the cream with green numbers on the CourtSide court (Oct 5). On Clean, the stats sheet's light box (Oct 24, owner:
@@ -113,7 +114,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
             {!sub && lead ? (
               <Text style={[styles.sub, small, { color: look.muted }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                 {vs}{' '}
-                <Text accessibilityRole="link" suppressHighlighting onPress={(e) => { e?.stopPropagation?.(); router.push(`/user/${lead.id}`); }} style={[styles.handle, { color: look.ink }]}>@{lead.handle}</Text>
+                <Text accessibilityRole="link" suppressHighlighting onPress={(e) => { e?.stopPropagation?.(); router.push(`/user/${lead.id}`); }} style={[styles.handle, { color: look.ink }]}>{shownName(lead)}</Text>
                 {all.length > 1 ? ` +${all.length - 1}` : ''}
               </Text>
             ) : null}
@@ -127,7 +128,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
               {lead ? (
                 <>
                   {vs}{' '}
-                  <Text accessibilityRole="link" suppressHighlighting onPress={(e) => { e?.stopPropagation?.(); router.push(`/user/${lead.id}`); }} style={[styles.handle, { color: look.ink }]}>@{lead.handle}</Text>
+                  <Text accessibilityRole="link" suppressHighlighting onPress={(e) => { e?.stopPropagation?.(); router.push(`/user/${lead.id}`); }} style={[styles.handle, { color: look.ink }]}>{shownName(lead)}</Text>
                   {all.length > 1 ? ` +${all.length - 1}` : ''}
                   {source ? ' · ' : ''}
                 </>

@@ -83,6 +83,7 @@ import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
+import { shownName } from '@/features/people/shownName';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
 const PLAIN = noBoxes(25);
@@ -1264,6 +1265,8 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
   // They follow you: said on the card ("Follows you"), and Follow reads "Follow back" in the menu
   // and to a screen reader. Following back is what puts you both on each other's map.
   const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
+  // Under their name: the town (or nothing at a court, whose own line follows), how far, and "Follows you" at a court.
+  const personWhere = [court ? null : seenCity || user.location || null, formatSpotMiles(miles, rough), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ');
   const menu: MenuSheetItem[] = [
     ...(onAskToHit ? [{ icon: 'person-circle-outline' as const, label: 'View profile', onPress: () => afterMenu(onProfile) }] : []),
     ...(onAddToGroup ? [{ icon: 'people-outline' as const, label: 'Add to a group', onPress: () => afterMenu(onAddToGroup) }] : []),
@@ -1297,13 +1300,14 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
         {/* The name opens the profile too, so a card with Ask to hit still reaches it in one tap. */}
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
           <View style={styles.personTop}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(user)}</Text>
             <LevelPill profile={user.profile} userId={user.id} small />
           </View>
           {/* At a court right now (migration 63): which one, first; otherwise the town, and how far (never finer than the pin is). */}
           {/* "Follows you" joins whichever line is short: this one at a court (no town on it, and the
-              court's name below needs its room), the "Active" line otherwise. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[`@${user.handle}`, court ? null : seenCity || user.location || null, formatSpotMiles(miles, rough), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text>
+              court's name below needs its room), the "Active" line otherwise. Their real name above is the
+              only name (Dec 15): the @handle is on their profile, so a line with nothing else left goes. */}
+          {personWhere ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{personWhere}</Text> : null}
           {court ? <View style={styles.openRow}><CourtGlyph size={13} color={colors.court} /><Text style={styles.atCourt} numberOfLines={1}>At {court.name}{hereTill ? ` · here ${hereTill}` : seenAt ? ` · ${agoLabel(seenAt)}` : ''}</Text></View>
             : seenAt || followsYou ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[seenAt ? activeLabel(seenAt) : null, followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text> : null}
           {isOpenToHit(user) ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Open to hit ${till}` : 'Open to hit today'}</Text></View> : null}
@@ -1355,7 +1359,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardSecondaryText} numberOfLines={1} onLayout={measured('secondary')}>{secondaryLabel}</Text>
         </View>
       </View>
-      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={`@${user.handle}`} items={menu} />
+      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={shownName(user)} items={menu} />
     </Animated.View>
     </GestureDetector>
   );
@@ -1407,7 +1411,8 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>You</Text>
             <Level profile={me.profile} userId={me.id} small />
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>@{me.handle}{me.location ? ` · ${me.location}` : ''}</Text>
+          {/* Where you are, under You (your @handle is on your profile, Dec 15). */}
+          {me.location ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{me.location}</Text> : null}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
           <Ionicons name="close" size={18} color={colors.textMuted} />
@@ -1509,7 +1514,7 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
   // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
-  const who = mine ? 'You' : author && mapPeopleOn ? `@${author.handle}` : '';
+  const who = mine ? 'You' : author && mapPeopleOn ? shownName(author) : '';
   const when = relativeTime(post.createdAt);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${day}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>

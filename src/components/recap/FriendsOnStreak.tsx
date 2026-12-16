@@ -14,6 +14,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * "Friends on a streak" (owner, Oct 5: "go for streak board"), at the foot
@@ -73,14 +74,15 @@ export function FriendsOnStreak() {
             accessibilityRole="link"
             accessibilityLabel={mine
               ? `You, ${streakLabel(days)}${keep ? '. Play or post today to keep it' : ''}. Open your profile`
-              : `${user.name}, ${streakLabel(days)}. Open profile`}
+              : `${shownName(user)}, ${streakLabel(days)}. Open profile`}
             onPress={() => openPlayer(user.id, currentUserId)}
             style={({ pressed }) => [styles.row, mine && styles.mine, pressed && styles.pressed]}
           >
             <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={40} />
             <View style={styles.words}>
-              <Text style={styles.name} numberOfLines={1}>{mine ? 'You' : user.name}</Text>
-              <Text style={[styles.sub, keep && styles.keep]} numberOfLines={1}>{keep ? 'Play or post today to keep it' : `@${user.handle}`}</Text>
+              <Text style={styles.name} numberOfLines={1}>{mine ? 'You' : shownName(user)}</Text>
+              {/* Their real name is the only name (Dec 15: the @handle is on their profile); under yours, a streak at risk. */}
+              {keep ? <Text style={[styles.sub, styles.keep]} numberOfLines={1}>Play or post today to keep it</Text> : null}
             </View>
             <View style={[styles.flame, flameColumn > 0 && { minWidth: flameColumn }]}>
               <View onLayout={measureFlame(user.id)}>

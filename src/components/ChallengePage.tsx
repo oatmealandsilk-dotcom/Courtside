@@ -15,6 +15,7 @@ import { colors, font, radius, spacing, typography, buttonShape } from '@/theme'
 import { corner } from '@/theme/look';
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * Enters the challenge: the Create box opens straight onto your videos (a
@@ -42,7 +43,7 @@ export function ChallengePage({ challenge, snug = false }: { challenge: Challeng
     // Never one an admin pushed to the bottom: it is not featured, so it never "wins" either.
     const winner = entriesFor(previous, posts, demoted).find((p) => !demoted.has(p.id));
     const who = winner ? users.find((u) => u.id === winner.authorId) : undefined;
-    return who ? { title: previous.title, handle: who.handle } : null;
+    return who ? { title: previous.title, who: shownName(who) } : null;
   }, [challenge, posts, users, demoted]);
   return (
     <View style={styles.page}>
@@ -94,7 +95,7 @@ export function ChallengePage({ challenge, snug = false }: { challenge: Challeng
             ) : null}
           </View>
           )}
-          {last ? <Text style={styles.last}>Last week, {last.title.toLowerCase()}: won by @{last.handle}</Text> : null}
+          {last ? <Text style={styles.last}>Last week, {last.title.toLowerCase()}: won by {last.who}</Text> : null}
         </View>
       </View>
     </View>
