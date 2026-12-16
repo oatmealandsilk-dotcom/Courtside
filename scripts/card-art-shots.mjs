@@ -162,6 +162,12 @@ while (!(await run('!!document.querySelector(\'[data-testid="card-gallery-ready"
 }
 await run('document.fonts ? document.fonts.ready.then(() => true) : true');
 await wait(1200);
+// The page as wide as the phone before the first picture: the demo app under the gallery can still be moving for a
+// moment after it starts, which widens the page (and every card with it) by a few points.
+for (const t = Date.now(); Date.now() - t < 6000;) {
+  if (await run('document.documentElement.scrollWidth <= window.innerWidth')) break;
+  await wait(100);
+}
 const artShown = await run('(document.body.innerText.match(/^(Today|[A-Z]):.*$/m) || [""])[0]');
 console.log(`art: ${ART}${artShown ? ` (the page says "${artShown.split('.')[0]}")` : ''}`);
 const daysShown = await run('(document.querySelector(\'[data-testid="card-gallery-days"]\') || {}).innerText || ""');
