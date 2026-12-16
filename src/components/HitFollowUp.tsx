@@ -20,8 +20,12 @@ import { useApp } from '@/store/AppContext';
  * too, which opens by itself straight after posting one (Oct 15): the note would sit over its title and Done.
  */
 const BUSY = new Set(['/compose', '/edit-post', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-request/new', '/set-court', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session']);
-/** The inbox and every chat: the note would sit over a chat's header and the inbox's title, mid-conversation. (Still playing? waits the same way.) */
-export const isBusy = (path: string) => BUSY.has(path) || path === '/messages' || path.startsWith('/messages/');
+/**
+ * The inbox and every chat: the note would sit over a chat's header and the inbox's title, mid-conversation. (Still playing? waits the same way.)
+ * The clip player too (/reel, a court's reels): its Back and sound buttons sit where the note drops in, so a tap on Back
+ * opened Log it (sweep Dec 15).
+ */
+export const isBusy = (path: string) => BUSY.has(path) || path === '/messages' || path.startsWith('/messages/') || path.endsWith('/reel');
 /** A moment after the way is clear, so it never lands on the app's own opening notes. */
 const SETTLE_MS = 2500;
 /**

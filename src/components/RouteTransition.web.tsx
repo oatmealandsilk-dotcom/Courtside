@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { usePathname, useGlobalSearchParams } from 'expo-router';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
@@ -61,7 +62,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     if (wentBack) trailing.pop();
     else trailing.push(key);
     if (trailing.length > 30) trailing.shift();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+    if (reduceMotionNow()) return;
     if (!wentBack && key.endsWith(':grow')) return;
     const [beforePath, , beforeFrom] = before.split(':');
     if (SHEETS.has(pathname) || SHEETS.has(beforePath)) return;
@@ -75,13 +77,20 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,
     // over the phone's 280 ms on the app's own ease-out; sign-in fades in 280 ms as the phone's
     // does. The glass tab bar sits outside this box (AppShell), so it never fades with a page.
+    // The clip player (/reel, a court's reels) slides in over a clip's black, not the white the Feed left behind it: no
+    // pale strip down its left edge, no washed-out start (sweep Dec 15). Only while it comes in; going back is as it was.
+    const host = !wentBack && pathname.endsWith('/reel') ? content.current?.parentElement ?? null : null;
+    const hostWas = host?.style.backgroundColor ?? '';
+    if (host) host.style.backgroundColor = '#000';
     const animation = content.current?.animate(
       slide
         ? [{ opacity: 0.65, transform: `translate3d(${slide}px,0,0)` }, { opacity: 1, transform: 'translate3d(0,0,0)' }]
         : [{ opacity: auth ? 0 : 0.65 }, { opacity: 1 }],
       { duration: slide || auth ? 280 : 170, easing: 'cubic-bezier(.22,.61,.36,1)' },
     );
-    return () => animation?.cancel();
+    const unblack = () => { if (host) host.style.backgroundColor = hostWas; };
+    if (host && animation) { animation.onfinish = unblack; animation.oncancel = unblack; } else unblack();
+    return () => { animation?.cancel(); unblack(); };
   }, [key, pathname]);
   return <div ref={content} style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>{children}</div>;
 }

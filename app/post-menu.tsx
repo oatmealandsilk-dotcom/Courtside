@@ -103,6 +103,12 @@ const SHEET_MAX_W = 480;
 /** How far down a drag must carry the sheet (or how fast) before letting go closes it. */
 const DRAG_CLOSE_PX = 90;
 const DRAG_CLOSE_SPEED = 0.9;
+/**
+ * A tap this soon after the menu opened is the second half of a quick double tap on •••, not a choice: the sheet is
+ * most of the way up by then (SHEET_SPRING), so it landed on Archive, Mute or Report, or on the dim and shut the menu
+ * (sweep Dec 15). Rows, round buttons and the dim wait this long before they answer.
+ */
+const OPEN_TAP_GUARD_MS = 350;
 
 /**
  * The "…" menu on a post or an Instant: a short sheet that slides up from the
@@ -165,6 +171,9 @@ export default function PostMenu() {
   // rather than running off the top of the screen.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
 
+  // When the menu opened: a tap in its first moment is the rest of the double tap that opened it (OPEN_TAP_GUARD_MS).
+  const openedAt = useRef(Date.now());
+  const justOpened = () => Date.now() - openedAt.current < OPEN_TAP_GUARD_MS;
   // The same rise and fall as every other sheet (Oct 20 sweep): the sheet spring up, a quick ease-in down.
   const rise = useRef(new Animated.Value(1)).current;
   // How far a finger has pulled the sheet down from where it sits.
@@ -448,7 +457,7 @@ export default function PostMenu() {
       accessibilityHint={row.note}
       accessibilityState={{ disabled: !!row.waiting }}
       disabled={!!row.waiting}
-      onPress={() => { void row.onPress(); }}
+      onPress={() => { if (!justOpened()) void row.onPress(); }}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed, row.waiting && styles.dimmed]}
     >
       {row.icon === 'court'
@@ -551,7 +560,7 @@ export default function PostMenu() {
                 accessibilityLabel={tile.spoken}
                 accessibilityState={{ disabled: !!still, busy: !!tile.busy }}
                 disabled={!!still}
-                onPress={() => { void tile.onPress(); }}
+                onPress={() => { if (!justOpened()) void tile.onPress(); }}
                 style={[styles.tile, { width: tileW }]}
               >
                 {({ pressed }) => (
@@ -583,7 +592,7 @@ export default function PostMenu() {
   return (
     <View style={styles.backdrop}>
       <SheetBackdrop leaving={leaving} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={close} style={StyleSheet.absoluteFill} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}

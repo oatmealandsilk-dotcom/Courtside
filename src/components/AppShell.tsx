@@ -156,6 +156,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
+      // Already taken by something over the page (a full-screen photo's own arrows and Escape: ChatPhotoViews).
+      if (e.defaultPrevented) return;
       // The tour has the keyboard while it is up.
       if (isTourOpen()) return;
       const t = e.target as HTMLElement | null;
