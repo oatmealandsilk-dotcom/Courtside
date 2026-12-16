@@ -17,7 +17,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, readsOn, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
-import { TextScale } from '@/theme/textScale';
+import { TextScale, oneLine } from '@/theme/textScale';
 
 /*
  * The Session sheet's refined looks (SESSION_SHEET_LOOK 'A' | 'B' | 'C', features/session/sessionSheetLook): the same
@@ -163,7 +163,8 @@ function StartA({ court, onStart }: SheetLookProps) {
         <>
           <View style={styles.clockRowA}>
             <View style={styles.grow}>
-              <Text style={styles.clockA} maxFontSizeMultiplier={1.2}>0:00:00</Text>
+              {/* Always one line: at a large iPhone text size on a 375pt-wide phone, beside a long court name, it would wrap mid-number. */}
+              <Text style={styles.clockA} {...oneLine(1.2)}>0:00:00</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted13}>The clock runs from Start to Finish.</Text>
             </View>
             <View style={styles.courtA}>
