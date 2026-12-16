@@ -305,6 +305,14 @@ const ScreenBody = React.memo(function ScreenBody({
   // What is drawn now, for the layout callback (a browser can hand it a callback from an earlier draw).
   const titleNow = useRef({ title, small: titleSmall, fit: titleFit });
   titleNow.current = { title, small: titleSmall, fit: titleFit };
+  // A tab's one-line title on the website, as last measured at its usual size: a row too narrow for the word there
+  // ("Community" beside Sign up and Log in on a 320-342 px phone broke as "Commun / ity") takes the compact size, as
+  // under 260 px, and stays at it for this title at this width. A phone shrinks the line itself (oneLine).
+  const [webTight, setWebTight] = useState<{ title: string; w: number } | null>(null);
+  const titleTight = Platform.OS === 'web' && !titleLines && !onBack && !!webTight && webTight.title === title;
+  // What is drawn now, for its layout callback (as titleNow): the title, whether it is stepped down, its usual size.
+  const tightNow = useRef({ title, tight: titleTight ? webTight : null, size: 30, narrow: false });
+  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 };
   // Whether the keyboard is up. An iPhone says so as the keys start to move;
   // Android only once they have, since its "will" events never fire. Two
   // kinds of page listen. One with a pull strip on an iPhone: with the keys
@@ -683,7 +691,7 @@ const ScreenBody = React.memo(function ScreenBody({
     <Text
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
-      style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null,
+      style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
         Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null]}
       // A tab's short fixed title (no way back): one line that shrinks a little rather than breaking a
       // word ("Communit / y") at a large phone text size. A pushed page's title (a way back, often from
@@ -699,6 +707,15 @@ const ScreenBody = React.memo(function ScreenBody({
         const wraps = e.nativeEvent.layout.height > size * 1.8;
         const t = now.title;
         setTitleFit((prev) => (prev && prev.title === t && prev.w === w && prev.wraps === wraps ? prev : { title: t, w, wraps }));
+      } : Platform.OS === 'web' && !onBack ? (e) => {
+        const now = tightNow.current;
+        if (!now.title) return;
+        const w = Math.round(e.nativeEvent.layout.width);
+        // Stepped down: only a new width (a turned phone, a wider window) measures it again.
+        if (now.tight) { if (w !== now.tight.w) setWebTight(null); return; }
+        // (Under 260 it is stepped down already, above.)
+        if (now.narrow) return;
+        if (e.nativeEvent.layout.height > now.size * 1.8) { const t = now.title; setWebTight({ title: t, w }); }
       } : undefined}
     >{title}</Text>
   );
@@ -737,7 +754,7 @@ const ScreenBody = React.memo(function ScreenBody({
                       key={layer.key}
                       op={layer.op}
                       testID="theme-fade-title"
-                      style={compactTitle || !isPhone ? sheet.titleCompact : sheet.title}
+                      style={compactTitle || !isPhone || titleTight ? sheet.titleCompact : sheet.title}
                       extra={titleSmall ? sheet.titleCapped : undefined}
                       text={title}
                       numberOfLines={titleProps.numberOfLines}
@@ -758,7 +775,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // ---- The slim top (topBarLook 'slim'), over the page. ----
   // A page's name shrinks into its pill; a page with a row of its own (Discover) lets the title go with the page.
   const named = !topBelow;
-  const titleSize = (compactTitle ? styles.titleCompact : styles.title).fontSize ?? 30;
+  const titleSize = (compactTitle || titleTight ? styles.titleCompact : styles.title).fontSize ?? 30;
   const titleScale = SLIM_NAME_SIZE / titleSize;
   const titleW = titleBox?.w ?? 0;
   const pillW = Math.round(titleW * titleScale + 2 * SLIM_NAME_PAD);

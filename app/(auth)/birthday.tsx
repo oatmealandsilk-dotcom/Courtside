@@ -10,10 +10,11 @@ import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AdultBlock, AgeLine, AgeReadout, AnswerCard, AnswerList, AnswerRow, FooterFade, NoBirthdayBlock, PrivacyLine, ProtectionsCard, Rise, UnlockCard } from '@/components/age/AgeBits';
 import { BirthdaySegments } from '@/components/age/BirthdaySegments';
 import { DateWheel, EMPTY_WHEEL, type WheelDate } from '@/components/age/DateWheel';
-import { isDeviceBlocked, toBirthDate } from '@/features/age/ageCheck';
+import { isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { birthdayLook } from '@/features/age/birthdayLook';
 import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
+import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useAndroidBack } from '@/lib/androidBack';
 import { goBack, pageAfterGate } from '@/lib/goBack';
@@ -52,7 +53,11 @@ export default function Birthday() {
   const short = useWindowDimensions().height < 720;
   // The date boxes are scrolled clear of the keyboard as they are tapped (a short phone, a big keyboard).
   const keyboard = useKeyboardReveal();
-  const { currentUserId, currentUser, remoteLoaded, onboardingComplete, termsVersion, actions } = useApp();
+  const { currentUserId, currentUser, remoteLoaded, onboardingComplete, termsVersion, actions, isGuest } = useApp();
+  // A visitor with no account (the website, signed out, here from an old link): nothing on this page can be saved, so
+  // its Continue opens the usual "Join CourtSide" pop-up instead, and the page stays as it is (sweep Dec 15). Skip for
+  // now still shows "Are you 13 or older?" (nothing is saved there); its Continue asks the same way.
+  const askToJoin = () => { if (!isGuest) return false; openJoinSheet('set up your profile'); return true; };
   // Where this page leads, read as it leaves (pageAfterGate): the terms, or the first setup question.
   const next = useRef<Href>('/');
   next.current = pageAfterGate({ known: isSupabaseConfigured && remoteLoaded && termsVersion !== undefined, agreed: termsVersion === TERMS_VERSION, setUp: onboardingComplete });
@@ -105,6 +110,8 @@ export default function Birthday() {
     if (busy) return;
     const birthDate = toBirthDate(parts.month, parts.day, parts.year);
     if (!birthDate) { setError('Enter a real date, like 04 17 2008.'); return; }
+    // A visitor with no account: under 13 is told what anyone under 13 is told, never asked to join; anyone else is.
+    if (isGuest) { if (yearsOld(birthDate) < 13) setBlocked(true); else askToJoin(); return; }
     setBusy(true);
     setError('');
     try {
@@ -118,7 +125,7 @@ export default function Birthday() {
     }
   };
   const over13 = async () => {
-    if (busy) return;
+    if (busy || askToJoin()) return;
     setBusy(true);
     setError('');
     try {
@@ -132,6 +139,8 @@ export default function Birthday() {
   };
   const under13 = async () => {
     if (busy) return;
+    // No account to remove: the visitor is told the same as anyone under 13, and is not asked to join.
+    if (isGuest) { setBlocked(true); return; }
     setBusy(true);
     try { await actions.declareUnder13(); } finally { setBusy(false); setBlocked(true); }
   };
