@@ -1466,8 +1466,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * there are more to come. Signed in, every thread came with the app: false.
    */
   loadThreads: (topic: QuestionTopic | 'all', older: boolean) => Promise<boolean | null>;
-  /** The next page of older feed posts. Resolves with the ones that were added. */
-  loadMorePosts: () => Promise<Post[]>;
+  /**
+   * The next page of older feed posts. Resolves with the ones that were added ([] when none were), or null when the
+   * page could not be read (a weak signal): there may well be more, and asking again later asks for this same page.
+   */
+  loadMorePosts: () => Promise<Post[] | null>;
   /**
    * One player's own posts, loaded when their profile is opened: once, and a second call meanwhile waits for the
    * same ask. Resolves true when they are all here (the demo always is), false when they, or some of them, could
@@ -2070,6 +2073,14 @@ const UsersContext = createContext<User[]>(NO_USERS);
  */
 const ActionsContext = createContext<AppActions | null>(null);
 const MyIdContext = createContext<ID | null>(null);
+const NO_IDS: ID[] = [];
+/**
+ * Your saved posts and the people you blocked, each on its own the same way: a feed card's buttons (its bookmark) and its
+ * "with"/"vs" line need only these, so a like, a message or a page of posts elsewhere no longer redraws every card's
+ * buttons (sweep Dec 15). The very same `saved.postIds` and `blockedIds` as the app state's.
+ */
+const SavedPostIdsContext = createContext<ID[]>(NO_IDS);
+const BlockedIdsContext = createContext<ID[]>(NO_IDS);
 
 const emptyBootstrap: Bootstrap = {
   users: [],
@@ -7474,7 +7485,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   // One page of posts at a time (the one on its way, if any), and one ask per profile per session.
-  const loadingMore = useRef<Promise<Post[]> | null>(null);
+  const loadingMore = useRef<Promise<Post[] | null> | null>(null);
   // Each ask is kept under the account that made it, and dropped when it fails, so the next one really asks.
   // (Plan item 1.3 also clears them on every change of account: coming back to the first one empties its saved list but not its ask.)
   const loadedProfiles = useRef(new Map<string, Promise<boolean>>());
@@ -7848,9 +7859,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * The feed nearing the end of what it holds: the page of posts older than
    * the last one asked for. Resolves with the posts that were added, so the
    * feed can put those pages on the end without re-ordering what you are
-   * already looking at.
+   * already looking at; null when the page could not be read.
    */
-  const loadMorePosts = useCallback((): Promise<Post[]> => {
+  const loadMorePosts = useCallback((): Promise<Post[] | null> => {
     // Asked again while a page is on its way (the feed asks on every swipe,
     // and lets go of the earlier answer), it gets that same page, not nothing,
     // so the page is never skipped.
@@ -7873,11 +7884,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     if (!live(me) || !feed.more || !feed.cursor) return Promise.resolve([]);
     const cursor = feed.cursor;
-    const run = (async () => {
+    const run = (async (): Promise<Post[] | null> => {
       const got = await remote.fetchMorePosts(cursor).catch(() => null);
       // Not read (the signal went for a moment): there may well be more, so the list is not at its end, and the next ask is
       // for this same page. It used to be taken for the end: "You're all caught up", with older posts never shown.
-      if (!got || stateRef.current.currentUserId !== me) return [];
+      // Said as null, not as an empty page: a list that took it for a page with nothing new asked again and again, about
+      // eight times, then offered "Show older posts" (sweep Dec 15); it now says it couldn't load them (ActivitiesList).
+      if (stateRef.current.currentUserId !== me) return [];
+      if (!got) return null;
       const known = new Set(stateRef.current.posts.map((p) => p.id));
       const fresh = got.posts.filter((p) => !known.has(p.id));
       setState((prev) => ({
@@ -8104,7 +8118,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (live(me, postId)) {
         inTurn(key, () => remote.setSaved(postId, me!, saving), () => {
           asked.current.delete(key);
-          setState((prev) => ({ ...prev, saved: { ...prev.saved, postIds: saving ? prev.saved.postIds.filter((id) => id !== postId) : prev.saved.postIds.includes(postId) ? prev.saved.postIds : [postId, ...prev.saved.postIds] } }));
+          setState((prev) => ({
+            ...prev,
+            saved: { ...prev.saved, postIds: saving ? prev.saved.postIds.filter((id) => id !== postId) : prev.saved.postIds.includes(postId) ? prev.saved.postIds : [postId, ...prev.saved.postIds] },
+            // The public tally back too, as a like's is (toggleLike): a clip's save count and the feed's ranking read it.
+            posts: prev.posts.map((p) => (p.id === postId ? { ...p, savedBy: withOrWithout(p.savedBy ?? [], me!, !saving) } : p)),
+          }));
         });
       }
       // Saving says so with the filled bookmark; taking one off can be a slip.
@@ -11637,6 +11656,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // not shown (see threadsOf), so it is not counted either.
     const dropped = new Set(state.comments.filter((c) => out.has(c.id) || blocked.has(c.authorId)).map((c) => c.id));
     patch.comments = dropped.size ? state.comments.filter((c) => !dropped.has(c.id) && !(c.parentId && dropped.has(c.parentId))) : state.comments;
+    // ...and each post's (and Instant's) comment count drops them too, the replies under them with them, as a thread's
+    // reply count does below: a card said 2 over a sheet that said "No comments yet" (sweep Dec 15). The same list
+    // is handed back for any post that held none of them.
+    if (dropped.size) {
+      const uncounted = new Set(state.comments.filter((c) => dropped.has(c.id) || (!!c.parentId && dropped.has(c.parentId))).map((c) => c.id));
+      const recount = <T extends { commentIds: ID[] }>(list: T[]): T[] => {
+        const next = list.map((x) => (x.commentIds.some((id) => uncounted.has(id)) ? { ...x, commentIds: x.commentIds.filter((id) => !uncounted.has(id)) } : x));
+        return next.some((x, i) => x !== list[i]) ? next : list;
+      };
+      patch.posts = recount(patch.posts ?? state.posts);
+      patch.stories = recount(patch.stories ?? state.stories);
+    }
     // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
     // replies no longer stay on a thread you had open, nor their threads in Search's
     // recents, until it was loaded again (the database already does the same, 108).
@@ -11790,7 +11821,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!now || now.more === false) return [];
         const oldest = now.posts.reduce<string | null>((o, p) => (!o || p.createdAt < o ? p.createdAt : o), null);
         const page = await fetchGuestFeedPage(oldest).catch(() => null);
-        if (!page) return [];
+        // Not read: said as such (null), as a signed-in feed's page is.
+        if (!page) return null;
         addGuest(page);
         return page.posts;
       },
@@ -11857,7 +11889,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   valueRef.current = value;
   useEffect(() => keepHeld(() => valueRef.current), []);
 
-  return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}>{children}</MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}><SavedPostIdsContext.Provider value={value.saved.postIds}><BlockedIdsContext.Provider value={value.blockedIds}>{children}</BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
 /** Your vote on something: up, down or none. */
@@ -11904,7 +11936,7 @@ export function AppStateLater({ hidden, hold = false, children }: {
   const kept = useRef(live);
   if (!holding) kept.current = hidden ? later : live;
   const shown = holding ? kept.current : hidden ? later : live;
-  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}>{children}</MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}>{children}</BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
 /** Everyone the app knows about (the app state's `users`), for a part that needs nothing else. */
@@ -11922,6 +11954,16 @@ export function useActions(): AppActions {
 /** Who you are (the app state's `currentUserId`), for a part that needs nothing else. */
 export function useMyId(): ID | null {
   return useContext(MyIdContext);
+}
+
+/** Your saved posts' ids (the app state's `saved.postIds`), for a part that needs nothing else. */
+export function useSavedPostIds(): ID[] {
+  return useContext(SavedPostIdsContext);
+}
+
+/** The people you blocked (the app state's `blockedIds`), for a part that needs nothing else. */
+export function useBlockedIds(): ID[] {
+  return useContext(BlockedIdsContext);
 }
 
 export function useApp(): AppContextValue {

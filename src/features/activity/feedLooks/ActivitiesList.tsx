@@ -1,13 +1,13 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from 'react-native';
-import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 
-import type { MediaCrop, Post, SessionDetail, User } from '@/data/types';
+import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
@@ -16,7 +16,7 @@ import { PushedDownTag } from '@/components/PushedDownTag';
 import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
-import { useActions, useApp, useUsers } from '@/store/AppContext';
+import { useActions, useApp, useBlockedIds, useSavedPostIds, useUsers } from '@/store/AppContext';
 import { useScoreLook } from '@/features/inspo/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -39,6 +39,7 @@ import { useHoldTour } from '@/features/tour/tourHold';
 import { Fold } from '@/components/ui/Fold';
 import { useRestKey } from '@/components/ui/restMotion';
 import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion';
+import { webHitArea } from '@/lib/webHitArea';
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
@@ -47,6 +48,7 @@ import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { sessionPeople } from '@/features/activity/sessionTags';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { shareLabel, sharePost } from '@/features/share/sharePost';
+import { warmOpenOutside } from '@/features/share/openOutside';
 import * as haptics from '@/lib/haptics';
 import { FEW_FOLLOWS, SPACE_EVERY, WEEK_LEAST, WEEK_MORE_TIMES } from '@/features/community/headingTweaks';
 import { weekStart } from '@/features/records/records';
@@ -384,9 +386,12 @@ function Media({ post, stand, onPage, turnRef, bare = false, plays = false, onAs
   );
 }
 
-/** The heart that blooms on a double tap, as Instagram's; keyed on a counter so a second double tap plays it again. Reduce Motion: it shows, then goes, without growing. */
+/**
+ * The heart that blooms on a double tap, as Instagram's; keyed on a counter so a second double tap plays it again. Reduce
+ * Motion: it shows, then goes, without growing (lib/useReducedMotion: since Oct 5 every phone gets the same motion).
+ */
 function Bloom({ token }: { token: number }) {
-  const still = useReducedMotion();
+  const still = useAppReducedMotion();
   const scale = useRef(new Animated.Value(0)).current;
   const shown = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -476,16 +481,32 @@ function GalleryStats({ post, inline = false, three = false }: { post: Post; inl
 
 interface CardLike { liked: boolean; likes: number; onLike: () => void }
 
+/**
+ * A card button's tap area on the website (webHitArea; sweep Dec 15: 28 wide to a finger there, which ignores hitSlop):
+ * 8 more either side, inside the row's 16 gap, with the button's own 28 kept within it (minWidth), so nothing moves.
+ * Nothing on a phone, which has hitSlop.
+ */
+const actHit = (pushedRight = false) => {
+  const hit = webHitArea(0, 8, { pushedRight });
+  return hit ? { ...hit, minWidth: 28 + 2 * 8 } : null;
+};
+const ACT_HIT = actHit();
+/** The bookmark, pushed to the right by its marginLeft 'auto'. */
+const SAVE_HIT = actHit(true);
+
 /** Like and comment with their counts on the left, save and ••• on the right; nothing else. */
 function GalleryActions({ post, me, like, pop, children, page = false, menu = true }: { post: Post; me: string | null; /** The card's heart (useAhead, in GalleryCard): the photo's double tap fills it too. */ like: CardLike; /** A double tap's like: the heart pops with it. */ pop?: number; children?: React.ReactNode;
   /** A person's posts page: the share arrow, and who liked it (the count, or holding the heart), as the old post page had. */ page?: boolean;
   /** The ••• at the end ("Score before the photo" has it on the header instead). */ menu?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { saved: savedItems, actions } = useApp();
+  // Only the actions and your saved posts, never the whole app: a like, a message or a page of posts elsewhere does not
+  // redraw every card's buttons (sweep Dec 15).
+  const actions = useActions();
+  const savedPostIds = useSavedPostIds();
   // Drawn from the tap itself, the app's own redraw following behind (useAhead).
   const { liked, likes, onLike } = like;
   const n = post.commentIds.length;
-  const save = useAhead(`s:${post.id}`, savedItems.postIds.includes(post.id));
+  const save = useAhead(`s:${post.id}`, savedPostIds.includes(post.id));
   const saved = save.shown;
   return (
     <View style={styles.actions}>
@@ -502,12 +523,14 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
           ) : null}
         </View>
       ) : (
-        <Pressable onPress={onLike} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={likes ? `Like, ${likes}` : 'Like'} accessibilityState={{ selected: liked }}>
+        // Liked or not is in its words (a browser drops accessibilityState), as the reel's and the posts page's heart say it.
+        <Pressable onPress={onLike} hitSlop={{ left: 8, right: 8 }} style={[styles.act, ACT_HIT]} accessibilityRole="button" accessibilityLabel={`${liked ? 'Unlike' : 'Like'}${likes ? `, ${likes}` : ''}`} accessibilityState={{ selected: liked }}>
           <Heart liked={liked} pop={pop} size={22} ink={colors.text} />
           {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text> : null}
         </Pressable>
       )}
-      <Pressable onPress={() => openComments(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel={n ? `Comments, ${n}` : 'Comments'}>
+      {/* Icons dim a little while held (theme/press), as every other icon button does. */}
+      <Pressable onPress={() => openComments(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel={n ? `Comments, ${n}` : 'Comments'}>
         <Ionicons name="chatbubble-outline" size={20} color={colors.text} />
         {n ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(n)}</Text> : null}
       </Pressable>
@@ -519,11 +542,11 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
         </Pressable>
       ) : null}
       {children}
-      <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={[styles.act, styles.save]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
+      <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
         <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
       </Pressable>
       {menu ? (
-        <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={styles.act} accessibilityRole="button" accessibilityLabel="More options">
+        <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && { opacity: PRESS_DIM }]} accessibilityRole="button" accessibilityLabel="More options">
           <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
         </Pressable>
       ) : null}
@@ -859,21 +882,26 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
  */
 function PageLines({ post, withPeople = true }: { post: Post; /** Who was on court ("Score before the photo" names them above the picture, ScoreWho). */ withPeople?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { blockedIds } = useApp();
-  const { opponents, partners } = sessionPeople(post.session, blockedIds);
-  const people = !withPeople ? null : opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
+  // Only who you blocked, never the whole app: a like elsewhere does not redraw these lines.
+  const blockedIds = useBlockedIds();
+  const sides = withPeople ? courtSides(post, blockedIds) : [];
   const tags = tagsNotInCaption(post.body, post.tags ?? []);
   const tagged = !!post.taggedUserIds?.some((id) => !blockedIds.includes(id));
-  if (!people && !tags.length && !tagged) return null;
+  if (!sides.length && !tags.length && !tagged) return null;
   return (
     <View style={styles.pageLines}>
-      {people ? (
+      {sides.length ? (
+        // Both sides of a doubles match, "with @june vs @mira, @dev"; each name opens its player.
         <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.pageLine}>
-          {`${people.word} `}
-          {people.list.map((w, i) => (
-            <Text key={w.id}>
-              {i ? ', ' : ''}
-              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>@{w.handle}</Text>
+          {sides.map((side, s) => (
+            <Text key={side.word}>
+              {`${s ? ' ' : ''}${side.word} `}
+              {side.list.map((w, i) => (
+                <Text key={w.id}>
+                  {i ? ', ' : ''}
+                  <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>@{w.handle}</Text>
+                </Text>
+              ))}
             </Text>
           ))}
         </Text>
@@ -893,23 +921,46 @@ function PageLines({ post, withPeople = true }: { post: Post; /** Who was on cou
   );
 }
 
+/** One side of who was on court: the word before them and who they were. */
+interface CourtSide { word: 'with' | 'vs'; list: SessionWith[] }
+
+/**
+ * Who was on court, both sides of it (sweep Dec 15: a doubles match showed "vs" alone, its partner left out): "with" the
+ * partners (everyone, on a practice), then "vs" the other side, as the stats line has both (format.ts statsChunks).
+ */
+function courtSides(post: Post, blockedIds: ID[]): CourtSide[] {
+  const { opponents, partners } = sessionPeople(post.session, blockedIds);
+  const sides: CourtSide[] = [];
+  if (partners.length) sides.push({ word: 'with', list: partners });
+  if (opponents.length) sides.push({ word: 'vs', list: opponents });
+  return sides;
+}
+
 /**
  * "Score before the photo": who they played, over the picture, as Strava names a run's company: "vs", the first one's
  * face and everyone's name ("vs Mira Okafor"; "with" on a practice or for a partner); a tap opens that player.
+ * A doubles match names both sides, "with June Park vs Mira Okafor, Dev Sharma", each name its own link: on one line
+ * where it fits, the other side on a line of its own under it where it doesn't, never cut.
  */
 function ScoreWho({ post }: { post: Post }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { blockedIds } = useApp();
+  // Only who you blocked, never the whole app: a like elsewhere does not redraw the line.
+  const blockedIds = useBlockedIds();
   const users = useUsers();
-  const { opponents, partners } = sessionPeople(post.session, blockedIds);
-  const people = opponents.length ? { word: 'vs', list: opponents } : partners.length ? { word: 'with', list: partners } : null;
+  const [people, other] = courtSides(post, blockedIds);
   if (!people) return null;
   const lead = people.list[0];
   const several = people.list.length > 1;
   const face = users.find((u) => u.id === lead.id);
   const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
-  return (
-    <View style={styles.scoreWho}>
+  const names = (side: CourtSide) => side.list.map((w, i) => (
+    <Text key={w.id}>
+      {i ? <Text {...UNSPOKEN}>, </Text> : null}
+      <Text accessibilityRole="link" accessibilityLabel={`${side.word} ${nameOf(w)}`} accessibilityHint="Opens their profile" onPress={() => router.push(`/user/${w.id}`)}>{nameOf(w)}</Text>
+    </Text>
+  ));
+  const first = (
+    <>
       {/* Each name's own label already starts with the word ("vs Mira Okafor"): a screen reader skips the drawn one. */}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord} {...UNSPOKEN}>{people.word}</Text>
       {/* One person: the whole line is their link. Several: each name opens its own player (a name's own tap wins over
@@ -918,16 +969,20 @@ function ScoreWho({ post }: { post: Post }) {
         {/* The face's letters are not read out: the names say who. */}
         <View {...UNSPOKEN}><Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} /></View>
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
-          {several
-            ? people.list.map((w, i) => (
-                <Text key={w.id}>
-                  {i ? <Text {...UNSPOKEN}>, </Text> : null}
-                  <Text accessibilityRole="link" accessibilityLabel={`${people.word} ${nameOf(w)}`} accessibilityHint="Opens their profile" onPress={() => router.push(`/user/${w.id}`)}>{nameOf(w)}</Text>
-                </Text>
-              ))
-            : nameOf(lead)}
+          {several ? names(people) : nameOf(lead)}
         </Text>
       </Pressable>
+    </>
+  );
+  if (!other) return <View style={styles.scoreWho}>{first}</View>;
+  // Both sides: the first kept together, the other after it on the line, or under it when the two don't fit.
+  return (
+    <View style={styles.scoreWhoSides}>
+      <View style={styles.scoreWhoSide}>{first}</View>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
+        <Text style={styles.scoreWhoWord} {...UNSPOKEN}>{`${other.word} `}</Text>
+        {names(other)}
+      </Text>
     </View>
   );
 }
@@ -1057,7 +1112,10 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   const reelBackGone = useCallback(() => setReelBack(false), []);
   // A session post's description under its title, never the title again (Dec 9, owner); any other post's caption.
   const caption = postWords(post).description.replace(/\s+/g, ' ');
-  const nearLine = near ? <View style={styles.near}><NearYouTag user={author} /></View> : null;
+  // A new player's "Near you" and its Follow: followed, it folds shut as the follow block does (START_FOLD_MS), its
+  // "✓ Following" still on it, so the card glides up rather than jumping 42 points in one frame (sweep Dec 15).
+  // Never near, nothing is drawn (a shut Fold draws nothing).
+  const nearLine = <Fold open={near} duration={START_FOLD_MS}><View style={styles.near}><NearYouTag user={author} /></View></Fold>;
   // A session's description sits right under its title and numbers, one block (Dec 9, owner: "the title and description
   // i feel should be on the same place"): the numbers' own small gap, three lines at most (the comments hold all of
   // it). Any other post's caption stays where it was, two lines.
@@ -2222,6 +2280,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const [ended, setEnded] = useState(!pagedMore);
   const [stalled, setStalled] = useState(false);
   const stalledRef = useRef(false);
+  // The store's page could not be read (loadMorePosts said null: a weak signal): the run stops there and the row at the
+  // end says so, with Try again; reaching the end again asks again by itself. (It was taken for a page with nothing
+  // new: asked about eight times more, then "Show older posts", sweep Dec 15.)
+  const [failed, setFailed] = useState(false);
   const asking = useRef(false);
   const lenRef = useRef(rows.length);
   lenRef.current = rows.length;
@@ -2244,15 +2306,23 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     askedAt.current = lenRef.current;
     askedSessions.current = sessionsRef.current;
     setLoading(true);
+    setFailed(false);
     stalledRef.current = false;
     setStalled(false);
     const started = Date.now();
     void (async () => {
-      try { const own = pagingRef.current; await (own ? own.load() : actions.loadMorePosts()); } catch { /* the next reach of the end asks again */ }
+      let unread = false;
+      try {
+        const own = pagingRef.current;
+        if (own) await own.load();
+        else unread = (await actions.loadMorePosts()) === null;
+      } catch { unread = true; /* the next reach of the end asks again */ }
       // Held a beat, so the row never flickers.
       const left = 600 - (Date.now() - started);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
       asking.current = false;
+      // Not read: no quiet page, nothing asked again now; the row says so (`failed`).
+      if (unread) { askedAt.current = null; tries.current = 0; setLoading(false); setFailed(true); return; }
       setLanded((n) => n + 1);
     })();
   }, [actions]);
@@ -2279,7 +2349,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const onEnd = useCallback(() => { if (!stalledRef.current) loadMore(); }, [loadMore]);
   /** A pull brought the newest again: the run's count starts over. */
   const reopen = useCallback(() => {
-    tries.current = 0; stalledRef.current = false; setStalled(false);
+    tries.current = 0; stalledRef.current = false; setStalled(false); setFailed(false);
     // The follow block placed again from the fresh load (headingTweaks 4A only: kept nowhere else), and (3C) the item
     // with a picture that leads.
     // And (5B) the weeks that fold, where their drop-downs go, and your own sessions since: an open one lists what it
@@ -2400,6 +2470,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     // (5B: what the reader has had on screen keeps its row should its week fold later.)
     for (const key of now) rowsSeen.current.add(key);
     for (const key of onScreen.current) if (!now.includes(key)) endView(key);
+    // A post coming on screen: whether it may leave as a picture is asked now (openOutside), as the old feed asked, so its
+    // ••• menu opens already knowing, its Image button there from the first frame or not at all (sweep Dec 15).
+    for (const key of now) {
+      if (onScreen.current.includes(key)) continue;
+      const r = rowsRef.current.find((x) => x.key === key);
+      if (r?.kind === 'post') warmOpenOutside(r.post, meRef.current);
+    }
     onScreen.current = now;
     if (lookingRef.current) now.forEach(startView);
   }, [startView, endView]);
@@ -2759,6 +2836,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const end = useMemo(() => (
     <View style={styles.end}>
       {loading ? <ActivityIndicator size="small" color={colors.textFaint} accessibilityLabel="Loading older posts" />
+        // Not read (a weak signal), worded as the empty list's "Couldn't load posts": what happened, then the way on.
+        : failed ? (
+          <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" accessibilityLabel="Couldn’t load older posts. Try again" style={styles.older}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}><Text style={styles.olderWhy}>Couldn’t load older posts · </Text>Try again</Text>
+          </Pressable>
+        )
         : !anyRows ? null
         : stalled ? (
           <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
@@ -2766,7 +2849,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
           </Pressable>
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You’re all caught up</Text> : null}
     </View>
-  ), [styles, loading, anyRows, stalled, loadMore, ended, fromOthers, empty]);
+  ), [styles, loading, failed, anyRows, stalled, loadMore, ended, fromOthers, empty]);
   return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, onKeepable, quiet, end, cardW, autoplay };
 }
 
@@ -3322,6 +3405,8 @@ const styleDefinitions = StyleSheet.create({
   endText: { ...typography.small, color: colors.textFaint, textAlign: 'center' },
   older: { minHeight: 44, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   olderText: { ...font('500'), fontSize: 14, color: colors.text },
+  // "Couldn't load older posts · " before Try again: the quiet half of the line.
+  olderWhy: { color: colors.textMuted },
   emptyUnder: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt },
   // useGalleryInPage's leadFlush: the first row's band lifted out of its holder's clip.
   leadClip: { overflow: 'hidden' },
@@ -3366,6 +3451,10 @@ const styleDefinitions = StyleSheet.create({
   blockScore: { marginTop: GALLERY.gap },
   statsScore: { flexWrap: 'wrap', columnGap: spacing.xxl - 4, rowGap: spacing.sm, marginTop: 9 },
   scoreWho: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 32, marginTop: 3 },
+  // Both sides of a doubles match: the other side after the first on the line, or on a line of its own under it (no
+  // gap between the lines: the first's 32 already leaves room under its names).
+  scoreWhoSides: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 7, minHeight: 32, marginTop: 3 },
+  scoreWhoSide: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, minWidth: 0 },
   scoreWhoWord: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   scoreWhoTap: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, minWidth: 0, minHeight: 32 },
   scoreWhoName: { ...font('600'), fontSize: 14, lineHeight: 19, color: colors.text, flexShrink: 1 },

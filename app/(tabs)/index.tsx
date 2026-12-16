@@ -1026,8 +1026,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     // the same page, and what is already in the feed is not added twice.
     // Only another account signed in meanwhile lets it go.
     const asker = latest.current.currentUserId;
+    // (Not read, null: nothing to put in; the next swipe near the end asks for the same page again.)
     void latest.current.actions.loadMorePosts().then((fresh) => {
-      if (latest.current.currentUserId !== asker || !fresh.length) return;
+      if (latest.current.currentUserId !== asker || !fresh?.length) return;
       const hidden = new Set([...latest.current.blockedIds, ...latest.current.mutedIds]);
       // The new page is ranked on its own and put in (placeArrivals);
       // nothing already in the feed moves.

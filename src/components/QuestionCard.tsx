@@ -89,6 +89,8 @@ function QuestionCardInner({
   const actions = useActions();
   // The bookmark is drawn from the tap itself, the app's own redraw following behind (useAhead).
   const { shown: savedNow, send: sendSave } = useAhead(`sq:${question.id}`, saved);
+  // Its replies here and, for one carried in from outside, the ones it came with.
+  const replies = question.answerIds.length + (question.source?.replies ?? 0);
 
   // Taps that answer sooner (pressV2's TAP_FAST, admins first): the card's press look goes to the screen on its own,
   // then the thread is built. A quick tap (lifted before the look's wait was up) asked for both together, and the look
@@ -143,13 +145,14 @@ function QuestionCardInner({
       <View style={styles.footer}>
         <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} />
 
+        {/* What a screen reader says is the number on screen (replies from outside counted too), in the right word: "1 reply". */}
         <Tappable
-          accessibilityLabel={`${question.answerIds.length} replies`}
+          accessibilityLabel={replies === 1 ? '1 reply' : `${replies} replies`}
           onPress={onPress ?? (() => undefined)}
           style={[styles.action, styles.counted]}
         >
           <Ionicons name="chatbubble-outline" size={20} color={colors.text} />
-          {LESS_AI_DISCUSS && !(question.answerIds.length + (question.source?.replies ?? 0)) ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{question.answerIds.length + (question.source?.replies ?? 0)}</Text>}
+          {LESS_AI_DISCUSS && !replies ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{replies}</Text>}
         </Tappable>
 
         {onShare ? (

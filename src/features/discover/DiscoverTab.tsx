@@ -22,6 +22,8 @@ import { PillGlass, ROUND, TopRoundIcon, clamp01, ease, useSlimRow } from '@/fea
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { webHitArea } from '@/lib/webHitArea';
+import { PRESS_DIM } from '@/theme/press';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { simAction } from '@/lib/simDriver';
 import { useSimTrace } from '@/lib/simTrace';
@@ -58,6 +60,8 @@ type Section = 'activities' | 'posts' | 'discussions';
 const PHONE_SECTIONS: readonly Section[] = ['posts', 'discussions'];
 const WEB_SECTIONS: readonly Section[] = ['activities', 'posts', 'discussions'];
 const WORDS: Record<Section, string> = { activities: 'Activities', posts: 'Posts', discussions: 'Discussions' };
+/** The search glyph's 44 to a finger in a browser, which ignores hitSlop (webHitArea: nothing moves; null on a phone). */
+const SEARCH_HIT = webHitArea(11);
 
 /** One word of the row, its colour following the line: on at its own place, off a place either side. */
 function SectionWord({ value, index, count, base, progress, style }: { value: Section; index: number; count: number; base: SharedValue<number>; progress: SharedValue<number>; style: object }) {
@@ -201,6 +205,9 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   const comingSection = useRef<Section | null>(null);
   if (comingSection.current === localSection) comingSection.current = null;
   const setSection = (value: string) => { comingSection.current = null; setLocalSection(asSection(value)); };
+  // The search: on Discussions it opens on threads (its Threads tab once you type), as Coaching's opens on coaches and
+  // Community's players on people; it opened everything, with threads last and under the bar (sweep Dec 15).
+  const openSearch = () => router.push(section === 'discussions' ? { pathname: '/search', params: { scope: 'threads' } } : '/search');
   // In a phone-width browser a tapped section plays the swipe's own slide, as Community's does there.
   const tapSection = (value: Section) => {
     if (value === (comingSection.current ?? section)) return;
@@ -355,10 +362,11 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         // A guest on the website: one quiet way in, as on Community.
         isGuest && WEB_DISCOVER ? <GuestSignIn /> :
         // The slim top (topBarLook 'slim', on a phone): the search in a round glass button.
-        slimTop ? <TopRoundIcon icon="search" label={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={() => router.push('/search')} /> :
+        slimTop ? <TopRoundIcon icon="search" label={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={openSearch} /> :
         // The search alone: the bell and the chats stay on Community, the page the app opens on.
-        // A finger's 44 around the 23 glyph (it has no neighbour here to crowd).
-        <Pressable accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={() => router.push('/search')} hitSlop={11}>
+        // A finger's 44 around the 23 glyph (it has no neighbour here to crowd): hitSlop on a phone, padding in a browser
+        // (which ignores hitSlop; webHitArea, nothing moves). It dims a little while held, as icons do (theme/press).
+        <Pressable accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={openSearch} hitSlop={11} style={({ pressed }) => [SEARCH_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="search" size={23} color={colors.text} />
         </Pressable>
       }

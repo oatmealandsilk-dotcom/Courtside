@@ -9,6 +9,7 @@ import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHi
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
 import { cropCss } from '@/lib/crop';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 import type { MediaCrop } from '@/data/types';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
 import { useWindowsHeld } from '@/features/feed/feedWindows';
@@ -21,6 +22,12 @@ import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 
 /** How long a clip on screen may wait on its cover before the loading disc shows (the phone's ClipPlayback: 2.2 s since Oct 28). */
 const SPIN_AFTER_MS = 2200;
+
+/**
+ * A tap this soon after the player opened is the second half of the quick double tap that opened it from a Feed card,
+ * not a pause: it is let go, so the clip keeps playing (sweep Dec 15: it opened paused). The same on a phone (ClipPlayback).
+ */
+const OPEN_TAP_MS = 300;
 
 /** The feed's top shade (see TOP_SHADE) as a browser gradient. */
 const TOP_SHADE_CSS = `linear-gradient(${TOP_SHADE.colors.map((c, i) => `${c} ${TOP_SHADE.locations[i] * 100}%`).join(', ')})`;
@@ -97,6 +104,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
   const bar = useRef<HTMLDivElement>(null);
   const lastTap = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // When this player opened (OPEN_TAP_MS).
+  const openedAt = useRef(Date.now());
   // Whether the clip has been started since it came on screen, and whether
   // its next play carries on from exactly where it stands (the viewer paused
   // it, or a page was pushed over it) rather than following the swipe rule.
@@ -338,6 +347,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
       onClick={() => {
       // The click that ends a hold is not a tap.
       if (swallowClick.current) { swallowClick.current = false; return; }
+      // The rest of the double tap that opened it (OPEN_TAP_MS).
+      if (Date.now() - openedAt.current < OPEN_TAP_MS) return;
       // One tap plays or pauses, two likes. The pause is held back until the
       // double-tap window closes, or every like would also stop the video.
       const now = Date.now();
@@ -373,7 +384,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
 
 /** The play badge's and the 2× pill's look, shown or not: a quick zoom and fade (160 ms in, 120 ms out); with Reduce Motion on, the fade alone. */
 function pop(on: boolean): React.CSSProperties {
-  const still = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+  const still = reduceMotionNow();
   if (still) return { opacity: on ? 1 : 0, transition: on ? 'opacity 160ms ease-out' : 'opacity 120ms ease-in' };
   return {
     opacity: on ? 1 : 0,

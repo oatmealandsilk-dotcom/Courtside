@@ -303,13 +303,18 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   useEffect(() => () => { if (headingTimer.current) clearTimeout(headingTimer.current); }, []);
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
+    // Heard first (capture) and kept to itself: the app's own arrows step between its tabs (AppShell), and with the
+    // viewer up they moved the page under it to the next tab as well (sweep Dec 15).
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      e.stopPropagation();
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') goTo(at.current + 1);
-      else if (e.key === 'ArrowLeft') goTo(at.current - 1);
+      else goTo(at.current - 1);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [onClose, photos.length, W]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!photo) return null;
   const homeOf = (i: number): HomeRect | undefined => homeRects[i];
