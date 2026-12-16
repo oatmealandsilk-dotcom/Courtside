@@ -192,7 +192,7 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
       {room && realPost ? (
         // "Welcome shows a real post": the second moment drawn at its own size across the stage (not in the scaled box),
         // its picture out to the screen's edges on a phone. Its own layer, so each moment still slides in and fades out.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, !wide && styles.postBleed]}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.postLayer, !wide && styles.postBleed]}>
           <LayoutAnimationConfig skipEntering={still}>
             {index === 1 ? (
               <Animated.View key={index} entering={entering} exiting={leaving} style={[StyleSheet.absoluteFill, !wide && styles.postWords]}>
@@ -276,6 +276,8 @@ const styleDefinitions = StyleSheet.create({
   // Its height is set where it is drawn: 470, less on a window under ~870 px tall (a 1280x800 laptop shows ~720) so "Log in" stays on screen.
   stageWide: { height: 470, marginTop: spacing.xxl },
   // "Welcome shows a real post": its layer runs out over the page's margins, its words back in line with the page's.
+  // The layer is what cuts the post: never past the stage's top and foot, the picture out to the screen's edges.
+  postLayer: { overflow: 'hidden' },
   postBleed: { left: -spacing.xl, right: -spacing.xl },
   postWords: { paddingHorizontal: spacing.xl },
   words: { marginTop: spacing.xl, paddingHorizontal: spacing.sm },

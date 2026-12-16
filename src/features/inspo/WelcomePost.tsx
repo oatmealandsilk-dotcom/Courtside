@@ -145,8 +145,9 @@ function CourtPicture() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  // Never past the stage: with a larger text size the picture gives up its height first.
-  post: { flex: 1, overflow: 'hidden' },
+  // Never past the stage: with a larger text size the picture gives up its height first. Not cut here: its own
+  // clipping stopped the picture at the words' margins; the welcome's layer cuts it, at the screen's edges.
+  post: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
   headWords: { flex: 1, minWidth: 0, gap: 1 },
   name: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text },
