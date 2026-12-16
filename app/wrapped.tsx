@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { EASE_OUT_CUBIC } from '@/theme/ease';
 
 import { Avatar } from '@/components/ui';
 import { WrappedCard } from '@/components/WrappedCard';
@@ -53,11 +54,11 @@ function CourtLines({ index, width, height }: { index: number; width: number; he
  */
 export default function Wrapped() {
   const params = useLocalSearchParams<{ year?: string }>();
-  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, users } = useApp();
+  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, sessionTags, users } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();
-  const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests }) : null), [currentUserId, year, sessions, posts, stories, hitRequests]);
+  const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests, sessionTags }) : null), [currentUserId, year, sessions, posts, stories, hitRequests, sessionTags]);
   const card = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState('');
@@ -190,7 +191,7 @@ export default function Wrapped() {
           </Pressable>
         </View>
       ) : (
-        <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(Easing.out(Easing.cubic))} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>
+        <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(EASE_OUT_CUBIC)} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>
           {slide.content ?? (
             <>
               {slide.extra}

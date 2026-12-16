@@ -1,4 +1,4 @@
-import type { HitRequest, ID, Post, PracticeSession, Story } from '@/data/types';
+import type { HitRequest, ID, Post, PracticeSession, SessionTag, Story } from '@/data/types';
 import { activeDays, localDay } from '@/features/practice/stats';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -17,7 +17,7 @@ export interface YearInTennis {
   matchesPlayed: number;
   matchesWon: number;
   longestStreak: number;
-  /** The people you played with most: tagged in your posts, or in the same hits. */
+  /** The people you played with most: tagged in your posts, in the same hits, or on the same logged sessions. */
   partners: ID[];
 }
 
@@ -33,7 +33,7 @@ export function wrappedYear(now = new Date()): number | null {
 }
 
 /** Your year in tennis, worked out from what you logged and posted in it. */
-export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[] }): YearInTennis {
+export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[] }): YearInTennis {
   const inYear = (at: string) => new Date(at).getFullYear() === year;
   const sessions = data.sessions.filter((s) => s.userId === me && s.day.startsWith(`${year}-`));
   const posts = data.posts.filter((p) => p.authorId === me && !p.archived && inYear(p.createdAt));
@@ -68,6 +68,13 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     if (h.cancelled || !inYear(h.startsAt)) continue;
     const people = [h.authorId, ...h.joinedIds];
     if (people.includes(me)) people.forEach(bump);
+  }
+  // And each session played together this year (sweep Dec 15): a tag on it they accepted, yours of them or theirs of
+  // you. Only posts' tags and hits counted, so a partner you logged sessions with every week could be left out.
+  for (const t of data.sessionTags ?? []) {
+    if (t.status !== 'accepted' || t.dropped || !t.day.startsWith(`${year}-`)) continue;
+    if (t.taggerId === me) bump(t.taggedId);
+    else if (t.taggedId === me) bump(t.taggerId);
   }
 
   const clips = posts.filter((p) => p.kind === 'clip' || !!p.videoUrl);

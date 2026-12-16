@@ -35,6 +35,31 @@ SHEETS.add('/invite');
 SHEETS.add('/flyby');
 SHEETS.add('/review-request');
 
+/** How long a page just opened takes no taps: its 280 ms slide in, and a little over. */
+const ARRIVING_MS = 350;
+
+/**
+ * A page just opened takes no taps while it slides in (sweep Dec 15): the second tap of a double tap on a face (in a
+ * list, on the map's sheet) landed on the page as it opened, and opened another one from it. While it waits the box
+ * says so (data-arriving), so the auto-tester waits for it too. Returns what gives the taps back at once (a slide
+ * cut short by the next page); otherwise they come back by themselves.
+ */
+function holdTaps(box: HTMLDivElement | null): (() => void) | undefined {
+  if (!box) return undefined;
+  box.style.pointerEvents = 'none';
+  box.dataset.arriving = '';
+  let given = false;
+  const give = () => {
+    if (given) return;
+    given = true;
+    clearTimeout(timer);
+    box.style.pointerEvents = '';
+    delete box.dataset.arriving;
+  };
+  const timer = setTimeout(give, ARRIVING_MS);
+  return give;
+}
+
 /**
  * Animate the content without remounting the router or moving navigation.
  *
@@ -61,15 +86,19 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     if (wentBack) trailing.pop();
     else trailing.push(key);
     if (trailing.length > 30) trailing.shift();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (!wentBack && key.endsWith(':grow')) return;
     const [beforePath, , beforeFrom] = before.split(':');
-    if (SHEETS.has(pathname) || SHEETS.has(beforePath)) return;
     const tabToTab = TABS.has(pathname) && TABS.has(beforePath);
+    const auth = (AUTH.has(pathname) && !from) || (AUTH.has(beforePath) && !beforeFrom);
+    // A page opened (not a tab, setup's fades, a sheet rising over the page or the full map's own move; from a sheet
+    // too, and with Reduce Motion) takes no taps while it comes in (holdTaps).
+    const opened = !wentBack && !tabToTab && !auth && !SHEETS.has(pathname) && !key.endsWith(':grow');
+    const giveTaps = opened ? holdTaps(content.current) : undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return giveTaps;
+    if (!wentBack && key.endsWith(':grow')) return giveTaps;
+    if (SHEETS.has(pathname) || SHEETS.has(beforePath)) return giveTaps;
     // Back to Community from another tab: its page never left (the map stays built, Oct 19), so it is
     // simply there, with no fade up from 0.65 in front of what is already drawn (Oct 21).
-    if (tabToTab && pathname === '/discuss') return;
-    const auth = (AUTH.has(pathname) && !from) || (AUTH.has(beforePath) && !beforeFrom);
+    if (tabToTab && pathname === '/discuss') return giveTaps;
     const slide = tabToTab || auth ? 0 : wentBack ? -24 : 36;
     // Like the phone (Oct 20 sweep: "pages fade in from blank and sign-in fades more slowly than
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,
@@ -81,7 +110,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
         : [{ opacity: auth ? 0 : 0.65 }, { opacity: 1 }],
       { duration: slide || auth ? 280 : 170, easing: 'cubic-bezier(.22,.61,.36,1)' },
     );
-    return () => animation?.cancel();
+    return () => { animation?.cancel(); giveTaps?.(); };
   }, [key, pathname]);
   return <div ref={content} style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>{children}</div>;
 }

@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { Easing, FadeInDown } from 'react-native-reanimated';
+import Reanimated, { FadeInDown } from 'react-native-reanimated';
+import { EASE_OUT_CUBIC } from '@/theme/ease';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LiveDot } from '@/components/LiveDot';
@@ -46,7 +47,7 @@ const stepsFor = (paid: boolean) => [
   { title: 'Listed on CourtSide', note: paid ? 'Your studio opens and players can book you' : 'Your studio opens and players can find you' },
 ];
 
-const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(Easing.out(Easing.cubic));
+const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(EASE_OUT_CUBIC);
 
 /**
  * Where a coach application stands, after it is sent. A tracker rather than

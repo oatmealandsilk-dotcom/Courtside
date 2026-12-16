@@ -3,7 +3,8 @@ import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import Reanimated, { Easing, FadeInDown, FadeOutDown, interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import Reanimated, { FadeInDown, FadeOutDown, interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import { EASE_OUT_CUBIC } from '@/theme/ease';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LiveDot } from '@/components/LiveDot';
@@ -60,7 +61,7 @@ export function LiveBar({ phone }: { phone: boolean }) {
   return (
     <Reanimated.View
       pointerEvents="box-none"
-      entering={FadeInDown.duration(280).easing(Easing.out(Easing.cubic))}
+      entering={FadeInDown.duration(280).easing(EASE_OUT_CUBIC)}
       exiting={FadeOutDown.duration(200)}
       style={[phone ? [styles.phone, { bottom: barClearTop(bar, insets.bottom) + GAP }] : styles.desk, tuck]}
     >

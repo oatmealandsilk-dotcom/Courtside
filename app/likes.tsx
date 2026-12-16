@@ -7,7 +7,9 @@ import { goBack } from '@/lib/goBack';
 import { LevelPill } from '@/components/LevelPill';
 import { FollowPill } from '@/components/FollowPill';
 import { StreakFlame } from '@/components/StreakFlame';
-import { shownStreak } from '@/features/practice/streakFlame';
+import { shownStreak, streakWords } from '@/features/practice/streakFlame';
+import { isOfficial } from '@/features/players/official';
+import { levelBadge } from '@/lib/badges';
 import { Avatar, EmptyState, Field, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { PeopleSkeleton } from '@/components/Skeleton';
@@ -31,7 +33,7 @@ export default function Likes() {
   // "played": the players who accepted their tag on the post's session (migration 62), the "+2" over a clip.
   const played = params.set === 'played';
   const tagged = params.set === 'tagged' || played;
-  const { users, posts, stories, currentUserId, followingIds, blockedIds, ready, actions } = useApp();
+  const { users, posts, stories, currentUserId, followingIds, followRequests, blockedIds, ready, actions } = useApp();
   // Opened from a link before the app has the post: fetch it, and only then decide it is gone.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   const [search, setSearch] = useState('');
@@ -89,8 +91,20 @@ export default function Likes() {
             shown.map((user) => {
               const isMe = user.id === currentUserId;
               const following = followingIds.includes(user.id);
+              const toggle = following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id);
+              const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
               return (
-                <Pressable key={user.id} accessibilityRole="link" onPress={() => openPlayer(user.id, currentUserId)} style={styles.row}>
+                // One link to VoiceOver, which never reaches Follow inside it: the row says who it is and offers Follow as
+                // an action, as every person row does (PersonRow).
+                <Pressable
+                  key={user.id}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${user.name}${streakWords(shownStreak(user, currentUserId))}, @${user.handle}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`}
+                  accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${user.name}` }]}
+                  onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
+                  onPress={() => openPlayer(user.id, currentUserId)}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                >
                   <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={48} ring={user.isCoach} />
                   <View style={{ flex: 1, gap: 3 }}>
                     <View style={styles.nameLine}>
@@ -105,7 +119,7 @@ export default function Likes() {
                   {isMe ? <Text style={styles.you}>You</Text> : (
                     // The pill knows about an ask sent to a private account: it reads Requested, not Follow
                     // (a plain Button stayed "Follow" after the tap, so following looked broken).
-                    <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id)} />
+                    <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
                   )}
                 </Pressable>
               );
@@ -121,10 +135,12 @@ const styleDefinitions = StyleSheet.create({
   count: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
   searchWrap: { paddingBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // A long handle (or big Text Size) puts the level under it rather than squeezing either.
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   handle: { ...typography.small, color: colors.textFaint },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
 });

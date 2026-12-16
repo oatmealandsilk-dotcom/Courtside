@@ -93,6 +93,7 @@ import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
 import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { EASE_OUT_CUBIC, EASE_IN_QUAD } from '@/theme/ease';
 import { BlurView } from 'expo-blur';
 import { corner } from '@/theme/look';
 
@@ -1459,7 +1460,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       ) : null}
       {plusOpen && tools && !voice.recording ? (
         // The "+": what else can go in the chat, one tap away (iMessage's apps row).
-        <Reanimated.View entering={FadeInDown.duration(160).easing(Easing.out(Easing.cubic))} exiting={FadeOut.duration(100)} style={styles.plusRow}>
+        <Reanimated.View entering={FadeInDown.duration(160).easing(EASE_OUT_CUBIC)} exiting={FadeOut.duration(100)} style={styles.plusRow}>
           {cameraOn ? (
             <Tappable accessibilityLabel="Send photos" onPress={call.photos} style={styles.plusChip}>
               <Ionicons name="images-outline" size={17} color={colors.brand} />
@@ -1928,7 +1929,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
 
   // Under your newest message, at its right edge: "Sending…", "Sent" or "Seen". In a group, the faces of who has read up to here.
   const readLineView = readLine ? (
-    <Reanimated.View entering={arrive !== 'none' ? FadeIn.delay(110).duration(260).easing(Easing.out(Easing.cubic)) : undefined}>
+    <Reanimated.View entering={arrive !== 'none' ? FadeIn.delay(110).duration(260).easing(EASE_OUT_CUBIC) : undefined}>
       <Slide mine><Text accessibilityLiveRegion="polite" style={styles.readLine}>{readLine}</Text></Slide>
     </Reanimated.View>
   ) : null;
@@ -2843,7 +2844,7 @@ function TypingBubble({ styles, label, leading }: { styles: ReturnType<typeof us
     </View>
   );
   return (
-    <Reanimated.View entering={FadeInDown.duration(260).easing(Easing.out(Easing.cubic))} exiting={FadeOut.duration(180).easing(Easing.in(Easing.quad))} style={styles.typingWrap} accessibilityLiveRegion="polite" accessibilityLabel={label ?? 'Typing'}>
+    <Reanimated.View entering={FadeInDown.duration(260).easing(EASE_OUT_CUBIC)} exiting={FadeOut.duration(180).easing(EASE_IN_QUAD)} style={styles.typingWrap} accessibilityLiveRegion="polite" accessibilityLabel={label ?? 'Typing'}>
       {label ? <Text style={[styles.typingWho, leading !== undefined && styles.typingWhoBeside]} numberOfLines={1}>{label}</Text> : null}
       {leading !== undefined ? <View style={styles.typingRow}>{leading}{dots}</View> : dots}
     </Reanimated.View>

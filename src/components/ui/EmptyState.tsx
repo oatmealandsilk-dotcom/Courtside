@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React from 'react';
+import React, { useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn } from 'react-native-reanimated';
@@ -10,6 +10,7 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { InkButton, PLAIN_CENTER_MEASURE, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { LandingPane } from './landingPane';
 
 interface Props {
   /** An icon for this particular emptiness; without one, the mark. */
@@ -42,13 +43,16 @@ const ARRIVE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 /** Nothing here yet: a quiet mark, a line on why, and air around it. */
 export function EmptyState({ icon, glyph, title, body, action, inset, page, flush, spot = 3 }: Props) {
   const styles = useThemedStyles(styleDefinitions);
+  // Not again where it has just faded in (website): a section landing from a swipe whose preview showed it (LandingPane).
+  const landing = useContext(LandingPane);
+  const [arrive] = useState(() => !landing?.current);
   // No boxes: today's centred arrangement, kept (owner, Nov 28: "keep 3 but optimize more ui"), finished
   // in the plain look: the same quiet mark, a regular-weight headline, the line under it, and the way out as the
   // ink button instead of the outlined box. One group, tight inside (mark 12, headline 4, line), the button a
   // generous step under it.
   if (noBoxes(spot)) {
     return (
-      <Reanimated.View entering={ARRIVE} style={[styles.wrap, styles.plainWrap, inset && styles.plainInset, (page || flush) && styles.plainPage]}>
+      <Reanimated.View entering={arrive ? ARRIVE : undefined} style={[styles.wrap, styles.plainWrap, inset && styles.plainInset, (page || flush) && styles.plainPage]}>
         {glyph ?? (icon ? <Ionicons name={icon} size={page ? 32 : 28} color={colors.textFaint} /> : <MarkDraw size={30} color={colors.borderStrong} play={false} />)}
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainTitle, page && styles.plainPageTitle]}>{title}</Text>
         {body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainBody, page && styles.plainPageBody]}>{body}</Text> : null}
@@ -57,7 +61,7 @@ export function EmptyState({ icon, glyph, title, body, action, inset, page, flus
     );
   }
   return (
-    <Reanimated.View entering={ARRIVE} style={styles.wrap}>
+    <Reanimated.View entering={arrive ? ARRIVE : undefined} style={styles.wrap}>
       {glyph ?? (icon ? <Ionicons name={icon} size={26} color={colors.textFaint} /> : <MarkDraw size={30} color={colors.borderStrong} play={false} />)}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
       {body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body}>{body}</Text> : null}

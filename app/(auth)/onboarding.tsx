@@ -183,6 +183,11 @@ function OnboardingSteps() {
   const startAt = Math.min(STEPS.length - 1, Math.max(0, Number(params.step) || 0));
   const [step, setStep] = useState(order.includes(startAt) ? startAt : order[0]);
   const position = Math.max(0, order.indexOf(step));
+  // Changing a saved answer opened straight on a later step (Edit profile's Game details, a Tournaments row): that step
+  // is where this visit starts, so it offers Cancel as the first step does, not Back to a step never come through
+  // (sweep Dec 15). Steps reached from it with Next keep Back.
+  const [openedOn] = useState(step);
+  const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
   const setupCount = useSetupCount(step === 0 ? 'about' : 'game', setupRun);
@@ -404,10 +409,22 @@ function OnboardingSteps() {
   // Figures only, four at most: a year.
   const typeYears = (text: string) => setYearsText(text.replace(/\D/g, '').slice(0, 2));
   const pickUnderOne = () => { haptics.tap(); setYearsText(underOne ? '' : '0'); };
+  // The number each scale last had, kept for coming back to it (sweep Dec 15: UTR and back to NTRP quietly made a 4.0
+  // into 3.5). A scale left with an empty box has none.
+  const onScale = useRef<Partial<Record<'NTRP' | 'UTR', { rating: number; text: string }>>>({});
   const changeSystem = (next: 'NTRP' | 'UTR') => {
     if (next === skillSystem) return;
     haptics.tap();
+    if (ratingText.trim()) onScale.current[skillSystem] = { rating, text: ratingText };
+    else delete onScale.current[skillSystem];
     setSkillSystem(next);
+    const kept = onScale.current[next];
+    if (kept) {
+      setRating(kept.rating);
+      setRatingText(kept.text);
+      return;
+    }
+    // A scale with no number yet starts from its middle.
     const fresh = next === 'UTR' ? 6.0 : 3.5;
     setRating(fresh);
     // Nothing typed yet stays nothing: switching scale is not picking a level.
@@ -524,7 +541,7 @@ function OnboardingSteps() {
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  useAndroidBack(() => { if (position <= 0) return false; back(); return true; });
+  useAndroidBack(() => { if (firstHere) return false; back(); return true; });
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -1015,7 +1032,7 @@ function OnboardingSteps() {
         />
       ) : (
       <View style={[styles.footer, { paddingBottom: space.footer }]}>
-        {position > 0 ? <Button label="Back" variant="ghost" onPress={back} />
+        {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
           : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : <View />}
         <View style={styles.footerRight}>
           {editing ? (

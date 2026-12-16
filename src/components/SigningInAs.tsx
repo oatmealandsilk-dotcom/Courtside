@@ -2,6 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { EASE_OUT_CUBIC } from '@/theme/ease';
 import Svg, { Circle } from 'react-native-svg';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -63,7 +64,7 @@ export function SigningInAs({ name, handle, avatarUrl, seed }: { name: string; h
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Logging in as ${name}`}>
       <Wash height={420} />
-      <Animated.View entering={ZoomIn.duration(360).easing(Easing.out(Easing.cubic))} style={styles.center}>
+      <Animated.View entering={ZoomIn.duration(360).easing(EASE_OUT_CUBIC)} style={styles.center}>
         <View style={styles.ringBox}>
           <Animated.View style={[StyleSheet.absoluteFill, spin]}>
             <Svg width={RING} height={RING}>
@@ -99,7 +100,7 @@ export function SigningInWith({ provider }: { provider: 'apple' | 'google' }) {
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={OVERLAY_OUT} style={styles.root} accessibilityLiveRegion="polite" accessibilityLabel={`Logging in with ${label}`}>
       <Wash height={420} />
-      <Animated.View entering={ZoomIn.duration(360).easing(Easing.out(Easing.cubic))} style={styles.center}>
+      <Animated.View entering={ZoomIn.duration(360).easing(EASE_OUT_CUBIC)} style={styles.center}>
         <View style={styles.ringBox}>
           <Animated.View style={[StyleSheet.absoluteFill, spin]}>
             <Svg width={RING} height={RING}>
