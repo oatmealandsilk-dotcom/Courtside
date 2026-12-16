@@ -32,9 +32,9 @@ import { TOP_BAR_SLIM } from './topBarLook';
  *    same top (page to the top, round glass buttons, gone just under them), with the frost made the way an iPhone can
  *    draw it evenly. '7' stacked eleven thin blurs of falling strength; an iPhone cannot feather a blur's edge without a
  *    new app build, so each band's edge showed as a step (map lines sharp, then blurred, in strips), the half-faded title
- *    under the weak bands showed as a grey smear, and eleven live blurs cost every frame of a scroll. '7b' is one blur,
- *    only behind the clock, whose edge sits under nearly solid page colour (so it is never seen), and one smooth fall of
- *    the page's colour to nothing just under the round buttons; the title is gone before it reaches the frost.
+ *    under the weak bands showed as a grey smear, and eleven live blurs cost every frame of a scroll. '7b' has no blur:
+ *    one smooth fall of the page's own colour, nearly solid behind the clock, to nothing just under the round buttons
+ *    (FloatTop, EvenFrost); the title is gone before it reaches it. The round buttons keep their glass.
  * Set to '7b' for admins (his phone first); everyone else keeps today's top until he says otherwise.
  *
  * TOP_FADE_FOR says who gets it: 'admins' to try it, then 'everyone' (the demo, with no Supabase, always shows it).
