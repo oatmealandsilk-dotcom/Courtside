@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Animated, Platform, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Platform, Pressable, type Insets, type StyleProp, type ViewStyle } from 'react-native';
 
 import { pressV2On } from '@/features/navigation/pressV2';
 import { useSwipePressLook } from '@/features/navigation/swipePress';
@@ -28,7 +28,12 @@ interface Props {
    */
   dim?: boolean;
   style?: StyleProp<ViewStyle>;
-  hitSlop?: number;
+  hitSlop?: number | Insets;
+  /**
+   * The touch area's own box, round what is drawn (`style`): for the website, which ignores hitSlop, padding with an
+   * equal negative margin (lib/webHitArea), so the area grows and nothing moves.
+   */
+  areaStyle?: StyleProp<ViewStyle>;
   accessibilityRole?: 'button' | 'link';
   accessibilityLabel?: string;
   accessibilityState?: { selected?: boolean; disabled?: boolean };
@@ -58,6 +63,7 @@ export function Tappable({
   dim = false,
   style,
   hitSlop,
+  areaStyle,
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
@@ -101,6 +107,7 @@ export function Tappable({
       onPressMove={press.pressMove}
       disabled={disabled}
       hitSlop={hitSlop}
+      style={areaStyle}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, disabled }}

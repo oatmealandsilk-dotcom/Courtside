@@ -264,8 +264,9 @@ export function Toast() {
   const icon = toast.icon ?? 'checkmark';
   const action = toast.action;
   const open = () => {
-    // A long note with nowhere to go is put away by a tap, once read.
-    if (!toast.href) { if (toast.long) hide('tap'); return; }
+    // A note with nowhere to go is put away by a tap, once read: a short one too, so a tap meant for Back or
+    // a page's header under it ("Copied") is never just swallowed until it times out (Dec 15 sweep).
+    if (!toast.href) { hide('tap'); return; }
     hide('tap');
     goTo(toast.href);
   };

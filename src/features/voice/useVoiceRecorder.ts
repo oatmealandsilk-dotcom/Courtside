@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { micInUse } from '@/lib/stopMusicOnOpen';
+import { pauseVoiceNotes } from '@/features/voice/nowPlaying';
 
 /** Longest voice note: two minutes, then it stops by itself. */
 export const VOICE_LIMIT_MS = 120_000;
@@ -44,6 +45,8 @@ export function useVoiceRecorder() {
   // The phone's sound is still set up for the microphone by a start here. Left that way it mixes with other apps' sound,
   // and no clip of ours could stop the person's music (ClipVideo) until the next voice note was sent or binned.
   const micMode = useRef(false);
+  // The phone's microphone question is up (the first voice note ever): a hold that ends meanwhile was ended by it.
+  const asking = useRef(false);
   /** Back to playing through the speaker, not the earpiece. */
   const toSpeaker = () => {
     micMode.current = false;
@@ -65,8 +68,11 @@ export function useVoiceRecorder() {
     const stale = () => gen.current !== mine;
     // A browser that can only record what an iPhone can't play records nothing (the mic isn't offered there).
     if (!canRecordVoice) return 'failed';
+    // A voice note playing in the chat pauses, so it never plays over the recording (features/voice/nowPlaying).
+    pauseVoiceNotes();
     try {
-      const permission = await requestRecordingPermissionsAsync();
+      asking.current = true;
+      const permission = await requestRecordingPermissionsAsync().finally(() => { asking.current = false; });
       if (!permission.granted) return 'denied';
       if (stale()) return 'cancelled';
       micMode.current = true;
@@ -109,7 +115,10 @@ export function useVoiceRecorder() {
     return uri && ms >= 500 ? { uri, ms } : null;
   };
 
-  return { start, finish, recording, elapsed };
+  /** Whether a start is waiting on the phone's microphone question (asked the first time only). */
+  const isAsking = () => asking.current;
+
+  return { start, finish, recording, elapsed, isAsking };
 }
 
 export const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

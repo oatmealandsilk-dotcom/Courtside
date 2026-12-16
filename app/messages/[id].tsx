@@ -23,6 +23,7 @@ import {
   type AccessibilityActionEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -129,8 +130,29 @@ const NEAR_PX = 80;
 
 /** Held this long, the mic records while held and sends on letting go; a quicker tap records until Send (or the bin). */
 const HOLD_MS = 350;
+/** An older page of a chat: one came (or may still), there is nothing older (or nothing to ask), or it didn't come. */
+type OlderPage = 'more' | 'end' | 'failed';
+/** How many older pages (40 messages each) a reply's quote may load looking for its original: high, only so it can never run on. */
+const JUMP_PAGES_MAX = 60;
 /** Slid this far to the left while holding the mic: the recording is thrown away. */
 const CANCEL_AT = 110;
+/*
+ * Touch areas grown round small buttons, with nothing moving (Dec 15 sweep): hitSlop on a phone, and on the website
+ * (which ignores hitSlop) padding taken back by an equal negative margin, side by side.
+ */
+const webArea = (slop: { top: number; bottom: number; left: number; right: number }, marginLeft = 0): ViewStyle | null => (Platform.OS === 'web' ? {
+  paddingTop: slop.top, marginTop: -slop.top, paddingBottom: slop.bottom, marginBottom: -slop.bottom,
+  paddingLeft: slop.left, marginLeft: marginLeft - slop.left, paddingRight: slop.right, marginRight: -slop.right,
+} : null);
+/** The camera at the start of the box: out to the box's edge and below it, never over the words beside it (a tap there is the box's). */
+const CAMERA_SLOP = { top: 5, bottom: 5, left: 8, right: 0 };
+const CAMERA_AREA = webArea(CAMERA_SLOP);
+/** The hold menu's "+": into the gap beside the last emoji (never over it), and past the bar's end. */
+const MORE_SLOP = { top: 6, bottom: 6, left: 3, right: 9 };
+const MORE_AREA = webArea(MORE_SLOP, 3);
+/** A reaction chip: wider, and down into the room under it; barely up into the bubble it sits on, whose hold is its own. */
+const CHIP_SLOP = { top: 4, bottom: 8, left: 6, right: 6 };
+const CHIP_AREA = webArea(CHIP_SLOP);
 
 type Styles = typeof styleDefinitions;
 
@@ -454,18 +476,29 @@ export default function Thread() {
   // oldest here, like Instagram. The list is upside down, so they go in at
   // its far end and nothing on screen moves. A small spinner shows at the top while it loads.
   const [olderLoading, setOlderLoading] = useState(false);
-  const loadingOlder = useRef(false);
+  // The page on its way: asked again meanwhile (a reply's quote tapped as you scroll up), the answer is that same page.
+  const loadingOlder = useRef<Promise<OlderPage> | null>(null);
   const noMoreOlder = useRef(false);
   useEffect(() => { noMoreOlder.current = false; }, [id]);
-  const loadOlder = useCallback(async () => {
-    if (loadingOlder.current || noMoreOlder.current || !conversation || removed) return;
-    loadingOlder.current = true;
+  const loadOlder = useCallback((): Promise<OlderPage> => {
+    if (loadingOlder.current) return loadingOlder.current;
+    if (noMoreOlder.current || !conversation || removed) return Promise.resolve('end');
     setOlderLoading(true);
-    // The end only when the server says so: a page can come short because of messages you deleted for yourself.
-    const { more } = await actions.loadOlderMessages(conversation.id);
-    if (more === false) noMoreOlder.current = true;
-    loadingOlder.current = false;
-    setOlderLoading(false);
+    const chatId = conversation.id;
+    const run = (async (): Promise<OlderPage> => {
+      try {
+        // The end only when the server says so: a page can come short because of messages you deleted for yourself.
+        const { more } = await actions.loadOlderMessages(chatId);
+        if (more === false) { noMoreOlder.current = true; return 'end'; }
+        // No answer at all (no connection): nothing is known either way.
+        return more === null ? 'failed' : 'more';
+      } catch { return 'failed'; } finally {
+        loadingOlder.current = null;
+        setOlderLoading(false);
+      }
+    })();
+    loadingOlder.current = run;
+    return run;
   }, [conversation, removed, actions]);
 
   // In a group, whose read position is shown as faces: the others who let read receipts show here (never someone you blocked).
@@ -555,14 +588,20 @@ export default function Thread() {
     }
   }, [thread, byId, actions]);
 
-  /** Goes to the message a reply answers (loading older pages for it if need be) and lights it up. */
+  /**
+   * Goes to the message a reply answers (loading older pages for it if need be: page after page until it is here or
+   * the server says there is nothing older) and lights it up. Only then is it "no longer here"; a page that didn't
+   * come says so instead.
+   */
   const jumpTo = async (messageId: string) => {
     const find = () => dataRef.current.findIndex((r) => r.message.id === messageId || !!r.folded?.includes(messageId));
     let index = find();
-    for (let tries = 0; index < 0 && tries < 6 && !noMoreOlder.current; tries += 1) {
-      await loadOlder();
+    for (let pages = 0; index < 0 && pages < JUMP_PAGES_MAX; pages += 1) {
+      const got = await loadOlder();
+      if (got === 'failed') { showToast({ title: 'Couldn’t load that message', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' }); return; }
       await new Promise((r) => setTimeout(r, 80));
       index = find();
+      if (got === 'end') break;
     }
     if (index < 0) { showToast({ title: 'That message is no longer here', icon: 'chatbubble-outline' }); return; }
     listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
@@ -1204,7 +1243,7 @@ export default function Thread() {
           // The Send-to sheet, once the menu has gone: pick chats (groups too) and it goes to each as it is.
           onForward={() => { const messageId = menuMessage.id; afterMenu(() => router.push({ pathname: '/share', params: { kind: 'message', id: messageId } })); }}
           doubleTap={defaultReaction}
-          onDoubleTap={(emoji) => { actions.setDefaultReaction(emoji); showToast({ title: `Double tap now leaves ${emoji}`, icon: 'heart-outline' }); }}
+          onDoubleTap={(emoji) => { actions.setDefaultReaction(emoji); showToast({ title: `Double tap now leaves ${emoji}`, ...(emoji === '❤️' ? { icon: 'heart-outline' } : null) }); }}
         />
       ) : null}
 
@@ -1402,10 +1441,17 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     if (got) call.sendVoice(got);
   };
   const throwRecording = () => { haptics.untap(); setRecMode('locked'); void voice.finish(); };
+  // The very first voice note: the phone's microphone question ends the hold by itself. Let go meanwhile, it records
+  // nothing and says nothing until the question is answered; Allow, and the usual "Hold to record" note says how.
+  const endedWhileAsking = useRef(false);
   const startRecording = async () => {
+    endedWhileAsking.current = false;
     const result = await voice.start();
+    const askedThrough = endedWhileAsking.current;
+    endedWhileAsking.current = false;
     if (result === 'denied') showToast({ title: 'Microphone is off for CourtSide', body: 'Turn it on in your phone’s Settings to send voice notes.', icon: 'mic-off-outline' });
     else if (result === 'failed') showToast({ title: 'Couldn’t start recording', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
+    else if (result === 'cancelled' && askedThrough) showToast({ title: 'Hold to record', body: 'Keep holding the mic, then let go to send.', icon: 'mic-outline' });
   };
   useEffect(() => { if (voice.recording && voice.elapsed >= VOICE_LIMIT_MS) void sendRecording(); }, [voice.elapsed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call.recording(voice.recording); }, [voice.recording, call]);
@@ -1480,7 +1526,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           ) : (
             <>
               {cameraOn ? (
-                <Tappable immediate accessibilityLabel="Take a photo" onPress={call.camera} style={[styles.camera, pageIsDark() && styles.sendCircleDark]}>
+                <Tappable immediate accessibilityLabel="Take a photo" onPress={call.camera} hitSlop={CAMERA_SLOP} areaStyle={CAMERA_AREA} style={[styles.camera, pageIsDark() && styles.sendCircleDark]}>
                   <BrandWash />
                   <Ionicons name="camera" size={18} color={colors.brandInk} />
                 </Tappable>
@@ -1534,8 +1580,9 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
               ) : null}
             </>
           )}
-          {/* Tip (features/tips): the mic records only while held. */}
-          <TipBubble tip="hold-to-record" shown={micTip.shown} onClose={micTip.close} pointer="down" on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
+          {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
+              (Send takes its place as soon as there are words). */}
+          <TipBubble tip="hold-to-record" shown={micTip.shown && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}
             ready={voice.recording ? true : sendReady}
@@ -1549,6 +1596,9 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
               // Hold to record, let go to send (owner, Oct 3). A quick tap records nothing and says how;
               // a screen reader's tap (which cannot hold) still records until Send or the bin.
               if (locked) { setRecMode('locked'); return; }
+              // Ended by the phone's microphone question (the first time): called off quietly, and startRecording
+              // says how once it is answered.
+              if (voice.isAsking()) { endedWhileAsking.current = true; setRecMode('locked'); void voice.finish(); return; }
               if (heldMs < HOLD_MS || !voice.recording) {
                 throwRecording();
                 showToast({ title: 'Hold to record', body: 'Keep holding the mic, then let go to send.', icon: 'mic-outline' });
@@ -1660,6 +1710,12 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     );
   }
   const gutter = group && !mine;
+  // In a group, the faces of who has read up to here: under a folded or hidden line too (Dec 15 sweep).
+  const seen = item.seenBy?.length && !seenHidden ? (
+    <Slide mine={mine}>
+      <SeenFaces people={item.seenBy.map((uid) => ctx.faceOf(uid)).filter((u): u is User => !!u)} align="right" />
+    </Slide>
+  ) : null;
   // From someone you blocked: folded to one quiet line per run, until you choose to see it.
   if (item.folded) {
     const run = item.folded;
@@ -1680,6 +1736,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
             </Text>
           </Pressable>
         </Row>
+        {seen}
       </View>
     );
   }
@@ -1705,6 +1762,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
             </Text>
           </Pressable>
         </Row>
+        {seen}
       </View>
     );
   }
@@ -1735,7 +1793,8 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   const onReply = canWrite && !pending ? () => call.startReply(message) : undefined;
   const openMenu = (target: MenuTarget) => call.openMenu(target);
   // The message it answers, quoted: inside a bubble of words, on its own over a photo, a court or a voice note.
-  const quote = (standalone: boolean) => (message.replyToId ? (
+  // Inside a bubble it takes the bubble's hold (`hold`), so holding it opens the menu as holding the words does.
+  const quote = (standalone: boolean, hold?: () => void) => (message.replyToId ? (
     <ReplyQuote
       original={original}
       blocked={originalBlocked}
@@ -1744,6 +1803,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
       mine={mine}
       standalone={standalone}
       onPress={original ? () => call.jumpTo(original.id) : undefined}
+      onLongPress={hold}
     />
   ) : null);
   const quoteAbove = message.replyToId ? <View style={[styles.quoteAbove, mine ? styles.mineAlign : styles.theirsAlign, gutter && styles.quoteBeside]}>{quote(true)}</View> : null;
@@ -1918,7 +1978,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         ctx={ctx}
         cardWidth={Math.min(item.besidePhoto ? PHOTO_W : LINK_CARD_W, reach(gutter))}
         held={held}
-        quote={quote(false)}
+        quote={(hold) => quote(false, hold)}
         failedMark={failedMark}
         canReact={canReact}
         hover={hover}
@@ -1934,12 +1994,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     </Reanimated.View>
   ) : null;
   const readUnder = readLineView && grew.current ? <GrowRoom from="top" growIn>{readLineView}</GrowRoom> : readLineView;
-  const seen = item.seenBy?.length && !seenHidden ? (
-    <Slide mine={mine}>
-      <SeenFaces people={item.seenBy.map((uid) => ctx.faceOf(uid)).filter((u): u is User => !!u)} align="right" />
-    </Slide>
-  ) : null;
-
   // Shown after your Hidden words hid it: why it was hidden, and Report or
   // Block right there, under it. From someone you already blocked (a group
   // you are both in, or your old chat with them), only Report: they are
@@ -2134,8 +2188,8 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
   cardWidth: number;
   /** Its menu is open: the lifted copy stands in for it, so it steps out of sight. */
   held?: boolean;
-  /** What it answers, quoted at its top. */
-  quote: React.ReactNode;
+  /** What it answers, quoted at its top (given the bubble's hold, when it is the bubble's own; none in a copy). */
+  quote: (hold?: () => void) => React.ReactNode;
   /** Yours, not sent: the red mark beside it (iMessage's). */
   failedMark: React.ReactNode;
   /** A reaction can be left (it is on the server, and the chat can be written in). */
@@ -2179,11 +2233,11 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
   // What the menu lifts while a message with a card (or a quote) is held: the same thing, bright, taking no taps.
   const copy = showCard ? (
     <View style={mine ? styles.mineAlign : styles.theirsAlign}>
-      {!only ? <View style={[styles.bubble, ...corners, styles.textInCard, mine ? styles.mineAlign : styles.theirsAlign]}>{quote}{words()}</View> : null}
+      {!only ? <View style={[styles.bubble, ...corners, styles.textInCard, mine ? styles.mineAlign : styles.theirsAlign]}>{quote()}{words()}</View> : null}
       <View style={[!only && styles.cardUnder, mine ? styles.mineAlign : styles.theirsAlign]}>{card(true)}</View>
     </View>
   ) : message.replyToId ? (
-    <View style={[styles.bubble, ...corners, mine ? styles.mineAlign : styles.theirsAlign]}>{quote}{words()}</View>
+    <View style={[styles.bubble, ...corners, mine ? styles.mineAlign : styles.theirsAlign]}>{quote()}{words()}</View>
   ) : undefined;
   const chips = <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} />;
   const bubbleHover = hover ? { ...hover, onReact: canReact ? react : undefined } : undefined;
@@ -2217,7 +2271,7 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
                 // Beside a card the words keep a plain bubble's width, so a run's bubbles line up.
                 style={[styles.bubble, ...corners, showCard && styles.textInCard, showCard && (mine ? styles.mineAlign : styles.theirsAlign), message.sending && styles.bubbleSending]}
               >
-                {quote}
+                {quote(hold)}
                 {words(hold)}
               </Pressable>
             )}
@@ -2586,6 +2640,9 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const settledMenu = () => armed.current && Date.now() - openedAt.current > 350;
   const close = () => { if (settledMenu()) leave(onClose); };
   const pick = (run: () => void) => { if (!settledMenu()) return; leave(() => { onClose(); run(); }); };
+  // The rows that ask first (Unsend, Report, Delete): the question comes as the menu starts to close, the two crossing
+  // over (lib/confirm's confirmAfterMenu), rather than the dim going off and coming back between them (Dec 15 sweep).
+  const ask = (run: () => void) => { if (!settledMenu() || leaving.current) return; run(); leave(onClose); };
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => leave(onClose)}><SwipeArea on={false}>
       <View style={StyleSheet.absoluteFill}>
@@ -2632,8 +2689,10 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
             {!choosing ? (
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
               <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(13).stiffness(260)}>
-              <Pressable accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} style={[styles.menuReaction, styles.menuReactionMore]}>
-                <Ionicons name="add" size={22} color={colors.textMuted} />
+              <Pressable accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
+                <View style={[styles.menuReaction, styles.menuReactionMore]}>
+                  <Ionicons name="add" size={22} color={colors.textMuted} />
+                </View>
               </Pressable>
               </Reanimated.View>
             ) : null}
@@ -2646,7 +2705,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
         ) : null}
         <Reanimated.View style={[styles.menuCard, { top: shown.y + shown.h + GAP - shift, width: CARD_W, transformOrigin: mine ? 'right top' : 'left top' }, side(CARD_W), cardLook, menuAtRest && MENU_POP_REST]}>
           {actionRows.map((a, i) => (
-            <Pressable key={a.key} accessibilityRole="button" onPress={() => pick(a.run)} style={({ pressed }) => [styles.menuRow, i > 0 && styles.menuRowRule, pressed && styles.menuRowPressed]}>
+            <Pressable key={a.key} accessibilityRole="button" onPress={() => (ASKS_FIRST.has(a.key) ? ask : pick)(a.run)} style={({ pressed }) => [styles.menuRow, i > 0 && styles.menuRowRule, pressed && styles.menuRowPressed]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.menuLabel, a.danger && { color: colors.danger }]}>{a.label}</Text>
               <Ionicons name={a.icon} size={19} color={a.danger ? colors.danger : colors.text} />
             </Pressable>
@@ -2688,6 +2747,8 @@ function dropLastCharacter(text: string): string {
 
 /** Offered on a long press. Small on purpose — a wall of emoji slows the choice (the "+" has the rest). */
 const REACTIONS = ['❤️', '😂', '🔥', '👏', '😮', '😢', '👍', '🎾'];
+/** The hold menu's rows that ask a question before they do anything (MessageMenu's ask). */
+const ASKS_FIRST = new Set(['unsend', 'report', 'delete']);
 
 /**
  * While a voice note records: held, the time and "Slide to cancel" (the
@@ -2821,9 +2882,11 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable onPress={onPress} accessibilityRole="button" hitSlop={4}
-        accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={style}>
-        <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+      <Pressable onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
+        accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
+        <View style={style}>
+          <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -2967,7 +3030,9 @@ const styleDefinitions = StyleSheet.create({
   menuReactions: { position: 'absolute', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: colors.bgElevated, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   menuReaction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   menuReactionOn: { backgroundColor: colors.brandDim },
-  menuReactionMore: { backgroundColor: colors.surfaceAlt, width: 32, height: 32, borderRadius: 16, marginLeft: 3 },
+  menuReactionMore: { backgroundColor: colors.surfaceAlt, width: 32, height: 32, borderRadius: 16 },
+  // Its touch area, round the circle drawn inside it (MORE_SLOP, MORE_AREA).
+  menuReactionMoreArea: { marginLeft: 3 },
   menuHint: { position: 'absolute', alignItems: 'center' },
   // A dark pill over the dimmed chat; its words take the over-a-picture white when drawn (see menuHint).
   menuHintText: { ...typography.smallStrong, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.overlay, overflow: 'hidden' },
