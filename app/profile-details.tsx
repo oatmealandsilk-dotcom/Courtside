@@ -32,6 +32,10 @@ import { canScore } from '@/features/activity/score';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { isTennisActivity, workoutIcon } from '@/features/activity/workouts';
 import { useMonthLook } from '@/features/players/month/monthLook';
+import { DEMO_EMPTY, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
+import { GamePage } from '@/components/tennis/makeover/GamePage';
+import { PlayPage } from '@/components/tennis/makeover/PlayPage';
+import { ScoreboardPage } from '@/components/tennis/makeover/ScoreboardPage';
 import { PROFILE_TABS, type ProfileTab, useProfileTab } from '@/features/players/profileTab';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { dayLabel, dayNumbers, daysUntil, eventDate, newestFirst, shortDate, shortLength, surfaceSlot, tournamentName, weekDays, weekNumbers, weekdayDate } from '@/features/players/tennisProfile';
@@ -87,6 +91,8 @@ export default function TennisProfile() {
   // `day`: open on that day. `tab`: an old link to one of the three tabs.
   const { userId, day, tab } = useLocalSearchParams<{ userId?: string; day?: string; tab?: string }>();
   const look = useMonthLook();
+  // The makeover's three looks (features/players/makeover/tennisProfileLook): 'today' is the page as it is.
+  const makeover = useTennisProfileLook();
   const { currentUser, currentUserId, users, followingIds, followRequests, blockedIds, actions } = useApp();
   const loading = useStillLoading();
   // The page's scroll, for the tabs to pin themselves at the top and to jump back up to when switched there.
@@ -132,7 +138,12 @@ export default function TennisProfile() {
     // What the Health tab held is the Health page's now; Activity and Game are on the page itself.
     if (tab === 'health') return <Redirect href="/health" />;
     const edit = () => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '0' } });
-    return shell(<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />, <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />);
+    const editWord = <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />;
+    const shown = DEMO_EMPTY ? emptied(user) : user;
+    if (makeover === 'A') return shell(<GamePage user={shown} />, editWord);
+    if (makeover === 'B') return shell(<PlayPage user={shown} />, editWord);
+    if (makeover === 'C') return shell(<ScoreboardPage user={shown} />, editWord);
+    return shell(<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />, editWord);
   }
   if (!isMe && look.visitor) return shell(<TheirPage user={user} />);
   return shell(isMe ? <Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /> : <Theirs user={user} />);
