@@ -2762,6 +2762,10 @@ const STEPS = [
 // ---------------------------------------------------------------------------
 
 async function checkScreen(page) {
+  // A page just opened takes no taps while it slides in (RouteTransition.web's data-arriving), so the probe below hits
+  // nothing on it either and read a page still landing as blank: it waits for the landing first, as a tap does. One that
+  // never lands is judged as it is.
+  await page.waitUntil(() => page.call(() => !document.querySelector('[data-arriving]')), 3000, 'the page to land').catch(() => {});
   const health = await page.health();
   if (health.crashed) throw new Error(`the screen shows "${health.crashed}" (${health.path})`);
   if (!health.mounted || health.distinct < 5) throw new Error(`the screen is blank (${health.path}; ${health.distinct} things on screen)`);

@@ -118,7 +118,9 @@ export function Tappable({
       onHoverIn={() => Platform.OS === 'web' && !disabled && spring(hoverTo)}
       onHoverOut={() => Platform.OS === 'web' && !disabled && spring(1)}
     >
-      {withWebReach(<Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>, hitSlop)}
+      {/* The website's reach for hitSlop (WebHitSlop), unless the caller sized the touch area itself (areaStyle): both
+          together reached twice as far (the chat's camera). */}
+      {withWebReach(<Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>, areaStyle ? null : hitSlop)}
     </Pressable>
   );
 }
