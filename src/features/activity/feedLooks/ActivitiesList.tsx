@@ -1244,9 +1244,15 @@ const noPreviewClip = () => false;
  * StepNumbers), so they are typed in place. Several photos swipe sideways as the card's do, with its dots. A session
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
  * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
+ * Where the feed draws a session's picture card as "Score before the photo" (features/inspo/score), step 2 is drawn in
+ * that card's order too (Dec 15 sweep loop, #1: "step 2 is not laid out like the post it becomes"): the ••• beside who
+ * posts it, the title, the numbers stacked, the picture, the buttons right under it, then the description, typed in
+ * place. For that, a session's `writing` is a maker that takes the picture and its buttons, to put between its numbers
+ * and its description (PostWriting's `middle`).
  * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
  * own frame, where the photo will show; left out, a post with no picture has no frame, as before. `emptyHeight`: that
  * frame drawn shorter than the picture will be (look A on a screen too short for it and the line under it, app/compose).
+ * In the "Score before the photo" order the frame stands where the photo will, so nothing moves when the photo lands.
  */
 /** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
 function stepQuiet(node: View | null) {
@@ -1254,7 +1260,10 @@ function stepQuiet(node: View | null) {
   (node as unknown as HTMLElement).setAttribute?.('inert', '');
 }
 
-export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, emptyHeight, startAt = 0 }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; empty?: React.ReactNode; emptyHeight?: number; startAt?: number }) {
+/** Step 2's words: drawn as they are, or made with what goes between a session's numbers and its description. */
+export type StepWriting = React.ReactNode | ((middle?: React.ReactNode) => React.ReactNode);
+
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, emptyHeight, startAt = 0 }: { post: Post; author: User; width: number; writing: StepWriting; onEdit?: (at: number) => void; empty?: React.ReactNode; emptyHeight?: number; startAt?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1262,6 +1271,10 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
   const media = hasPicture(post);
   const clip = isClip(post);
   const ig = !s;
+  // "Score before the photo" draws a session's picture card in its own order (GalleryCard's scoreLed): step 2 follows it.
+  const scoreLook = useScoreLook();
+  const scoreLed = scoreLook && !!s && (media || !!empty) && typeof writing === 'function';
+  const words = (middle?: React.ReactNode) => (typeof writing === 'function' ? writing(middle) : writing);
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
   // Back from editing a photo, the preview opens on that photo, its dots and Edit with it.
@@ -1269,7 +1282,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
   const picture = media ? (
-    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), computer && styles.photoCentred]}>
       {many ? (
         <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} /></View>
       ) : (
@@ -1284,38 +1297,50 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, empty
       ) : null}
     </View>
   ) : empty ? (
-    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), emptyHeight ? { height: emptyHeight } : null, computer && styles.photoCentred]}>{empty}</View>
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), emptyHeight ? { height: emptyHeight } : null, computer && styles.photoCentred]}>{empty}</View>
   ) : null;
   // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
   // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it
   // is "Just now" however long the words take, as it will be when it lands in the feed.
+  // ("Score before the photo": the ••• is beside who posts it, so none at the end of the buttons.)
   const actions = (
     <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
+      <GalleryActions post={post} me={null} like={noLike} menu={!scoreLed}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
-  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" /></View>;
+  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" menu={scoreLed} /></View>;
   if (ig) {
     return (
       <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>
-        {head}{picture}{actions}{writing}
+        {head}{picture}{actions}{words()}
+      </View>
+    );
+  }
+  if (scoreLed) {
+    // Who they played (ScoreWho) under the numbers, as the card has it: its names are links there, so quiet here too.
+    const who = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ScoreWho post={post} /></View>;
+    return (
+      <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
+        {head}{words(<>{who}{picture}{actions}</>)}
       </View>
     );
   }
   return (
     <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
-      {head}{writing}{picture}{actions}
+      {head}{words()}{picture}{actions}
     </View>
   );
 }
 
 /**
  * A session's numbers as its feed card shows them, for step 2's words (PostWriting's `between`): one line under the title
- * on a card with a picture; with none, the card's two large figures.
+ * on a card with a picture; with none, the card's two large figures. Where the feed draws a picture card as "Score before
+ * the photo" (features/inspo/score), its numbers stacked, up to three, as that card has them.
  */
 export function StepNumbers({ session, picture }: { session: SessionDetail; picture: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  if (picture) {
+  const three = useScoreLook() && picture;
+  if (picture && !three) {
     return (
       <View pointerEvents="none" accessible accessibilityLabel={inlineWords(session)}>
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
@@ -1324,9 +1349,9 @@ export function StepNumbers({ session, picture }: { session: SessionDetail; pict
       </View>
     );
   }
-  const stats = twoStats(session);
+  const stats = three ? threeStats(session) : twoStats(session);
   return (
-    <View pointerEvents="none" style={styles.stats} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}>
+    <View pointerEvents="none" style={[styles.stats, three && styles.statsScore]} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}>
       {stats.map((x) => (
         <View key={x.label} style={styles.stat}>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{x.label}</Text>

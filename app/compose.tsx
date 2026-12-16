@@ -96,7 +96,7 @@ import { usePostSteps } from '@/features/compose/postFlow';
 import { useSessionPhotoLook } from '@/features/compose/sessionPhotoLook';
 import { PhotoPlace, PhotoRows, SessionCover, SessionPhotoTop, TOP_FRAME_MAX } from '@/features/compose/SessionPhotoTop';
 import { PhotosStep } from '@/features/compose/PhotosStep';
-import { GALLERY, GalleryStepPreview, StepNumbers, pictureSize } from '@/features/activity/feedLooks/ActivitiesList';
+import { GALLERY, GalleryStepPreview, StepNumbers, pictureSize, type StepWriting } from '@/features/activity/feedLooks/ActivitiesList';
 import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
@@ -268,6 +268,9 @@ function Compose() {
   const groupGone = !!shareTo && groupsRead && !feedGroups.some((g) => g.id === shareTo);
   // A group post stays out of everything public: no map court, never offered for CourtSide's Instagram.
   const groupPost = !!shareTo;
+  // Opened by a group's Post (g/[id]): the Create box offers only what goes to that group, a clip or a post (Dec 15
+  // sweep loop, #8). Session and Thread open pages of their own that post to everyone, so they stay on the + button.
+  const fromGroup = !!params.group;
   // The session being posted, held from the moment it is known so a
   // refresh of your sessions in the meantime cannot change what is posted.
   const [opened, setOpened] = useState<SessionPick | undefined>(() => {
@@ -1541,7 +1544,8 @@ function Compose() {
   // Round 2 (owner, Dec 14: "make the post so that it looks like the real post how it would"): with a picture, step 2's
   // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
   // `empty`: the new looks' place for the photo (sessionPhotoLook A and B), in the picture's own frame until there is one.
-  const stepPreview = (words: React.ReactNode, empty?: React.ReactNode) => (stepPost && currentUser ? (
+  // A session's words come as a maker, so a "Score before the photo" card can put its picture between them (StepWriting).
+  const stepPreview = (words: StepWriting, empty?: React.ReactNode) => (stepPost && currentUser ? (
     <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); fitPlace(); }}>
       {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} empty={empty} emptyHeight={photoLook === 'A' ? placeH ?? undefined : undefined} startAt={stepAt} /> : null}
     </View>
@@ -1629,7 +1633,7 @@ function Compose() {
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
           place of a small two-row menu (Start now / Log a past one). While one is going the card opens that
           one instead, never the sheet; finished and not logged yet, its log. */}
-      {entering ? null : <Reanimated.View entering={arrive(0)}><Pressable
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
         onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace('/live-session'))}
@@ -1641,20 +1645,21 @@ function Compose() {
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log one you’ve played.', status);
         })()}
       </Pressable></Reanimated.View>}
-      <Reanimated.View entering={arrive(entering ? 0 : 1)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
+      <Reanimated.View entering={arrive(entering || fromGroup ? 0 : 1)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
         {preparing === 'video' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={menuIcon} color={entering ? colors.brand : colors.textMuted}/>}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.', preparing === 'video' ? 'Getting your video ready…' : null)}
       </Pressable></Reanimated.View>
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); void openDevice('all', true); }} style={choiceStyle(true)}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 1 : 2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); void openDevice('all', true); }} style={choiceStyle(true)}>
         {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' ? 'Getting it ready…' : 'Choose from your photos and videos.', preparing === 'all' ? 'Getting it ready…' : null)}
       </Pressable></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Oct 7, owner): what we most want people to post first — a session, then a clip; then a post, a thread, an Instant. */}
-      {entering ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
+      {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
         <Ionicons name="chatbubbles-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords(plainMenu ? 'Thread' : 'Thread or question', 'Ask the community or start a conversation.', null)}
       </Pressable></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
         <Ionicons name="camera-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Instant', 'A photo after you play. Up on the feed for a day.', null)}
       </Pressable></Reanimated.View>}
       </ScrollView>
@@ -1874,7 +1879,8 @@ function Compose() {
     const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} />
       : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} play />
       : undefined;
-    const writing = newPage ? (
+    // (Step 2 may hand it the picture and its buttons to put between the numbers and the description: GalleryStepPreview.)
+    const writingWith = (middle?: React.ReactNode) => (newPage ? (
       <PostWriting
         ref={writer}
         title={logTitle}
@@ -1889,9 +1895,11 @@ function Compose() {
         // Step 2 (postFlow): the words in the card's own type, its numbers between title and description.
         look={steps ? 'card' : undefined}
         between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media || frameOn} /> : undefined}
+        middle={middle}
         bodyLines={steps ? 3 : undefined}
       />
-    ) : null;
+    ) : null);
+    const writing = writingWith();
     return (
       <View style={styles.backdrop}>
         {groundUnder}
@@ -1932,9 +1940,9 @@ function Compose() {
             ) : null}
             {/* Where the photo is added (sessionPhotoLook): today's "Add photos" box or card and tiles; A and B in the
                 picture's own place, C as rows. With a photo or clip on, the post as it will show, as today. */}
-            {steps ? (photoLook === 'today' ? (media ? stepPreview(writing) : <>{stepPreview(writing)}{stepPhotos}</>)
-              : photoLook === 'C' ? <>{stepPreview(writing)}{photoRows}</>
-              : <>{stepPreview(writing, media ? undefined : photoSlot)}{!media && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}</>
+            {steps ? (photoLook === 'today' ? (media ? stepPreview(writingWith) : <>{stepPreview(writingWith)}{stepPhotos}</>)
+              : photoLook === 'C' ? <>{stepPreview(writingWith)}{photoRows}</>
+              : <>{stepPreview(writingWith, media ? undefined : photoSlot)}{!media && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}</>
             ) : photoLook !== 'today' && !media ? <View ref={fitTop} style={styles.logTop} onLayout={fitPlace}>
               <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} height={placeH ?? undefined} />
             </View> : <View style={styles.logTop}>

@@ -66,6 +66,19 @@ export function weekRange(start: string): string {
   return a.getMonth() === b.getMonth() ? `${month(a)} ${a.getDate()} – ${b.getDate()}` : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`;
 }
 
+/**
+ * The streak a week's recap says beside its flame (Dec 15 sweep loop, #7: "8 day streak" right above "You 9" in
+ * Friends on a streak): while the streak that reached into the week is still going, today's count (`live`, the number
+ * beside your name everywhere else), so one streak has one number; one that has ended, the week's own count.
+ */
+export function recapStreakNow(recap: Pick<WeekRecap, 'streak' | 'streakTo'>, live: number, me: ID, sessions: PracticeSession[], posts: Post[], stories: Story[], now = new Date()): number {
+  if (!recap.streak || !recap.streakTo || live <= 0) return recap.streak;
+  const today = localDay(now);
+  // Today's count runs back from today, or from yesterday while today has nothing yet (computeStats).
+  const through = activeDays(me, sessions, posts, stories).has(today) ? today : addDays(today, -1);
+  return recap.streakTo >= addDays(through, -(live - 1)) ? live : recap.streak;
+}
+
 /** A week's recap from your own log; `week` is its Monday. */
 export function weekRecap(me: ID, sessions: PracticeSession[], posts: Post[], stories: Story[], week: string): WeekRecap {
   const end = addDays(week, 6);

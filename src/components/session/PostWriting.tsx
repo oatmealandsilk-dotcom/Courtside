@@ -33,6 +33,8 @@ const WEB = Platform.OS === 'web';
 const BODY_LINE = 24;
 /** The feed card's caption line (ActivitiesList's captionText). */
 const CARD_LINE = 20;
+/** "Score before the photo"'s caption line (ActivitiesList's captionTextScore). */
+const SCORE_LINE = 21;
 
 export const PostWriting = forwardRef<PostWritingHandle, {
   title: string;
@@ -55,13 +57,20 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   noTitle?: boolean;
   /** Between the title and the description: a session's numbers, where the card has them. */
   between?: React.ReactNode;
+  /**
+   * With `look`, a session's card drawn as "Score before the photo" (features/inspo/score; GalleryStepPreview): its
+   * picture and buttons, after the numbers and before the description, where that card has them. The words then take
+   * that card's places and sizes: the title a step lower under who posts it, the description right under the buttons in
+   * the card's larger caption type.
+   */
+  middle?: React.ReactNode;
   /** The description's grey example, in place of "How did it go?". */
   bodyHint?: string;
   /** What the description is called aloud ("Caption" for a plain post). */
   bodyLabel?: string;
   /** With `look`: the most lines the card shows of the description. */
   bodyLines?: number;
-}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, onMentioning, look, noTitle = false, between, bodyHint, bodyLabel = 'Description', bodyLines }, ref) {
+}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, onMentioning, look, noTitle = false, between, middle, bodyHint, bodyLabel = 'Description', bodyLines }, ref) {
   const styles = useThemedStyles(styleDefinitions);
   const titleBox = useRef<TextInput>(null);
   const bodyBox = useRef<TextInput>(null);
@@ -69,7 +78,9 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   const [caret, setCaret] = useState(body.length);
   // A browser's text area does not grow by itself: it is given the height of what is in it.
   const card = look === 'card';
-  const line = card ? CARD_LINE : BODY_LINE;
+  // "Score before the photo": the picture and its buttons between the numbers and the description (`middle`).
+  const score = card && middle != null;
+  const line = score ? SCORE_LINE : card ? CARD_LINE : BODY_LINE;
   const [webHeight, setWebHeight] = useState(line);
   const reveal = useRevealOnFocus();
   const candidatesFor = useMentionCandidates();
@@ -113,7 +124,7 @@ export const PostWriting = forwardRef<PostWritingHandle, {
     ? restHeight ? { height: restHeight, overflow: 'hidden' as const } : { maxHeight: bodyLines * line * Math.min(Math.max(fontScale, 1), TextScale.BODY), overflow: 'hidden' as const }
     : null;
   return (
-    <View style={[styles.wrap, card && (noTitle ? styles.cardCaptionWrap : styles.cardWrap)]}>
+    <View style={[styles.wrap, card && (noTitle ? styles.cardCaptionWrap : score ? styles.scoreWrap : styles.cardWrap)]}>
       {noTitle ? null : <View style={styles.titleRow}>
         <TextBox
           ref={titleBox}
@@ -144,7 +155,8 @@ export const PostWriting = forwardRef<PostWritingHandle, {
         </Pressable>
       </View>}
       {between}
-      <View style={card && !noTitle ? styles.cardDescription : null}>
+      {score ? middle : null}
+      <View style={card && !noTitle ? (score ? styles.scoreDescription : styles.cardDescription) : null}>
       <TextBox
         ref={bodyBox}
         accessibilityLabel={bodyLabel}
@@ -163,11 +175,11 @@ export const PostWriting = forwardRef<PostWritingHandle, {
         onContentSizeChange={WEB ? (e) => setWebHeight(Math.max(line, Math.ceil(e.nativeEvent.contentSize.height))) : undefined}
         onFocus={() => { setFocus('body'); shown(bodyBox.current); }}
         onBlur={() => setFocus((f) => (f === 'body' ? null : f))}
-        style={[styles.body, card && styles.cardBody, WEB && styles.webText, WEB && { height: webHeight }, restBox]}
+        style={[styles.body, card && styles.cardBody, score && styles.scoreBody, WEB && styles.webText, WEB && { height: webHeight }, restBox]}
       />
       {atRest ? (
         <View pointerEvents="none" style={styles.rest} onLayout={(e) => { const height = Math.ceil(e.nativeEvent.layout.height); setRestSize((r) => (r?.words === restWords && r.height === height ? r : { words: restWords, height })); }}>
-          <Text numberOfLines={bodyLines} maxFontSizeMultiplier={TextScale.BODY} style={styles.restText}>{restWords}</Text>
+          <Text numberOfLines={bodyLines} maxFontSizeMultiplier={TextScale.BODY} style={[styles.restText, score && styles.scoreRestText]}>{restWords}</Text>
         </View>
       ) : null}
       </View>
@@ -240,5 +252,11 @@ const styleDefinitions = StyleSheet.create({
   cardBody: { ...typography.body, fontSize: 14, lineHeight: CARD_LINE, minHeight: CARD_LINE, paddingTop: 0, paddingBottom: 0, marginTop: 0 },
   rest: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg },
   restText: { ...typography.body, fontSize: 14, lineHeight: CARD_LINE, color: colors.text },
+  // `middle` ("Score before the photo", ActivitiesList: blockScore, captionScore, captionTextScore): the title block a
+  // step lower under who posts it, the description right under the buttons, a size up.
+  scoreWrap: { marginTop: spacing.md },
+  scoreDescription: { marginTop: 0 },
+  scoreBody: { fontSize: 15, lineHeight: SCORE_LINE, minHeight: SCORE_LINE },
+  scoreRestText: { fontSize: 15, lineHeight: SCORE_LINE },
   dock: { position: 'absolute', left: 0, right: 0, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
 });

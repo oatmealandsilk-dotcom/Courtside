@@ -44,6 +44,12 @@ export interface SendTarget {
   photoUrl?: string;
 }
 
+/** What Send gives back: who got it ("June", "June and Mira", "3 chats"), and where a tap on that opens. */
+export interface SentTo {
+  to: string;
+  href: () => string;
+}
+
 /**
  * Who the row offers, in its order: the players on this session (accepted tags first, then ones you tagged who
  * have not answered yet; never someone who said no), then your groups, then the people you have talked to, newest
@@ -116,12 +122,17 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
     setPicked((prev) => [...prev, t.key]);
   };
 
-  /** Puts the post in every chat ticked, as the Send sheet does, then says who got it. False when nothing went. */
-  const send = (): boolean => {
-    if (!selected.length || !postId || !currentUserId) return false;
+  /**
+   * Puts the post in every chat ticked, as the Send sheet does, then says who got it ("June", "June and Mira",
+   * "3 chats"): in a note at the top of the page, or with `quiet`, only in what it gives back, for the page to say under
+   * its title (straight after posting, where the note sat on Done: Dec 15 sweep loop, #2). Either way a tap on it opens
+   * where it went (`href`: that chat; several, Messages). Null when nothing went.
+   */
+  const send = ({ quiet = false }: { quiet?: boolean } = {}): SentTo | null => {
+    if (!selected.length || !postId || !currentUserId) return null;
     if (!posts.some((p) => p.id === postId)) {
       showToast({ title: 'Your post is still uploading', body: 'Send it once it is up.', icon: 'cloud-upload-outline' });
-      return false;
+      return null;
     }
     actions.shareToChats(
       {
@@ -135,13 +146,16 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
     const to = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} chats`;
     const only = selected.length === 1 ? selected[0] : null;
     const me = currentUserId;
-    setPicked([]);
-    // The chat it landed in is made in the same update: asked for once it is there, so one chat's toast opens it.
-    setTimeout(() => {
+    // The chat it landed in is made in the same update: asked for once it is there, so one chat's note opens it.
+    const href = () => {
       const chat = only?.startsWith('c:') ? only.slice(2) : only ? findDirectChat(held().conversations ?? [], me, only.slice(2))?.id : undefined;
-      showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
-    }, 120);
-    return true;
+      return popUp.sent(chat);
+    };
+    setPicked([]);
+    const sent: SentTo = { to: to ?? '', href };
+    if (quiet) return sent;
+    setTimeout(() => showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: href() }), 120);
+    return sent;
   };
 
   return { targets, selected, toggle, send, available: active && !!postId };

@@ -235,14 +235,22 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         })}
         {Array.from({ length: left }, (_, i) => {
           const yours = canJoin && i === 0;
-          return (
-            <View key={`open-${i}`} accessible accessibilityLabel={yours ? 'You? Open spot' : 'Open spot'} style={styles.seat}>
+          const seat = (
+            <>
               <View style={styles.openRing}>
                 <Ionicons name="add" size={28} color={colors.brand} />
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
-            </View>
+            </>
+          );
+          // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
+          return yours ? (
+            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+              {seat}
+            </Pressable>
+          ) : (
+            <View key={`open-${i}`} accessible accessibilityLabel="Open spot" style={styles.seat}>{seat}</View>
           );
         })}
       </View>
