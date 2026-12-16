@@ -102,7 +102,7 @@ if (!TOP_FADE) {
   console.error('smoke: cannot read TOP_FADE in src/features/topBar/topFade.ts');
   process.exit(2);
 }
-const FLOAT_TOP = TOP_FADE === '7';
+const FLOAT_TOP = TOP_FADE === '7' || TOP_FADE === '7b';
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */

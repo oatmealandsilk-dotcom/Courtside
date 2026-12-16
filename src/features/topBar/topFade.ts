@@ -28,21 +28,32 @@ import { TOP_BAR_SLIM } from './topBarLook';
  *    the page's own buttons stay, each in a 44 pt round of glass on the title's line, over a thin frost behind the clock
  *    that is gone by just under them. The Feed's words come back onto that line after a short scroll up. Drawn by
  *    Screen (its float layer) and FloatTop, not by TopFade.
- * Set to '7' for admins (his phone first); everyone else keeps today's top until he says otherwise.
+ *  - '7b' Floating, even frost (Dec 16, his "There blur is not very well" and "It's kinda like choppy", on '7'): the
+ *    same top (page to the top, round glass buttons, gone just under them), with the frost made the way an iPhone can
+ *    draw it evenly. '7' stacked eleven thin blurs of falling strength; an iPhone cannot feather a blur's edge without a
+ *    new app build, so each band's edge showed as a step (map lines sharp, then blurred, in strips), the half-faded title
+ *    under the weak bands showed as a grey smear, and eleven live blurs cost every frame of a scroll. '7b' is one blur,
+ *    only behind the clock, whose edge sits under nearly solid page colour (so it is never seen), and one smooth fall of
+ *    the page's colour to nothing just under the round buttons; the title is gone before it reaches the frost.
+ * Set to '7b' for admins (his phone first); everyone else keeps today's top until he says otherwise.
  *
  * TOP_FADE_FOR says who gets it: 'admins' to try it, then 'everyone' (the demo, with no Supabase, always shows it).
- * Undo: set TOP_FADE back to '5' (admins' top before his "A") or 'off', and ship an update. (TOP_BAR_LOOK, in
+ * Undo: set TOP_FADE back to '7' (the first floating frost), '5' (admins' top before his "A") or 'off', and ship an update. (TOP_BAR_LOOK, in
  * topBarLook, is another switch: with 'slim' on, this one stands down.) Only on a phone-sized screen; a computer keeps
  * today's top.
  */
-export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5' | '7';
-export const TOP_FADE: TopFadeVersion = '7';
+export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5' | '7' | '7b';
+export const TOP_FADE: TopFadeVersion = '7b';
 export const TOP_FADE_FOR: 'admins' | 'everyone' = 'admins';
 
-const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5', '7'];
+const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5', '7', '7b'];
+/** Whether a version is the floating top ('7', or '7b' with the even frost): drawn by Screen's float layer. */
+export function isFloatVersion(v: TopFadeVersion): v is '7' | '7b' {
+  return v === '7' || v === '7b';
+}
 /**
- * The version drawn. The demo website only (no Supabase) can be shown another with ?topfade=1 … 5 or 7 in its address,
- * so each can be pictured from one build; the real app and website always draw TOP_FADE.
+ * The version drawn. The demo website only (no Supabase) can be shown another with ?topfade=1 … 5 or 7 in its address
+ * (7b too), so each can be pictured from one build; the real app and website always draw TOP_FADE.
  */
 export const TOP_FADE_NOW: TopFadeVersion = (() => {
   if (Platform.OS !== 'web' || isSupabaseConfigured || typeof window === 'undefined') return TOP_FADE;
@@ -62,8 +73,8 @@ export interface FadeRecipe { stops: FadeStop[]; blur?: { height: number; intens
 export const RECIPE_STATUS = 62;
 export const RECIPE_TOP = 175;
 const s = (pairs: [number, number][]): FadeStop[] => pairs.map(([y, a]) => ({ y, a }));
-/** The versions drawn from a recipe (TopFade): all but 'off' and '7' (Floating, Screen's own float layer). */
-export type RecipeVersion = Exclude<TopFadeVersion, 'off' | '7'>;
+/** The versions drawn from a recipe (TopFade): all but 'off' and the floating ones ('7', '7b': Screen's own float layer). */
+export type RecipeVersion = Exclude<TopFadeVersion, 'off' | '7' | '7b'>;
 export const TOP_FADE_RECIPES: Record<RecipeVersion, FadeRecipe> = {
   '1': { stops: s([[0, 0.96], [44, 0.96], [62, 0.85], [175, 0.85], [181, 0.762], [187, 0.425], [193, 0.088], [199, 0]]) },
   '2': { stops: s([[0, 0.96], [44, 0.96], [64, 0.7], [160, 0.7], [166, 0.694], [172, 0.659], [178, 0.586], [184, 0.478], [190, 0.35], [196, 0.222], [202, 0.114], [208, 0.041], [214, 0.006], [220, 0]]) },
@@ -97,7 +108,7 @@ export function useTopFadeOn(): boolean {
 export function useFloatTopOn(): boolean {
   const on = useTopFadeOn();
   const { isPhone } = useResponsive();
-  return on && TOP_FADE_NOW === '7' && isPhone;
+  return on && isFloatVersion(TOP_FADE_NOW) && isPhone;
 }
 
 /**

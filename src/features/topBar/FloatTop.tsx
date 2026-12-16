@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { colors, withAlpha } from '@/theme';
 import { themes, useTheme } from '@/theme/ThemeProvider';
+import { TOP_FADE_NOW } from './topFade';
 
 /*
  * The floating top's frost (topFade '7', Dec 15): behind the clock and the round buttons, over the page, never over
@@ -73,7 +74,12 @@ const INTENSITY_PER_PT = 4;
  * The frost. `status` the status bar's height; `lineBottom` the round buttons' foot; `titleTop` where the title starts
  * at the page's top (the frost ends just above it there); `y` how far down the page is (0 at its top).
  */
-export function FloatFrost({ status, lineBottom, titleTop, y }: {
+export function FloatFrost(props: { status: number; lineBottom: number; titleTop: number; y: SharedValue<number> }) {
+  return TOP_FADE_NOW === '7b' ? <EvenFrost {...props} /> : <BandFrost {...props} />;
+}
+
+/** '7': the first floating frost, of stacked blur bands (kept, so going back is one line in topFade). */
+function BandFrost({ status, lineBottom, titleTop, y }: {
   status: number; lineBottom: number; titleTop: number; y: SharedValue<number>;
 }) {
   const { theme, dark } = useTheme();
@@ -154,6 +160,72 @@ function WebLayers({ status, end, local, height }: { status: number; end: number
         return <View key={px} pointerEvents="none" style={[styles.band, { top: 0, height }, look]} />;
       })}
     </>
+  );
+}
+
+/*
+ * '7b' (Dec 16): the even frost. What was wrong with '7' on his iPhone, and why this is made the way it is:
+ *  - An iPhone's blur (expo-blur: a UIVisualEffectView whose strength is a paused animation, part way done) is one even
+ *    strength over its whole box, with a hard edge, and it cannot be feathered without a new app build (a mask view is
+ *    not in the app). '7' stacked eleven bands of falling strength, so every band's edge was a step: the map's lines
+ *    went sharp, then blurred, in strips. The bands' own grey (the thin material's tint, also part way) stepped too.
+ *  - The title faded out only as it went into those bands, so half of it was blurred into a grey smear.
+ *  - Eleven blurs, each sampling the moving page behind it, cost every frame of a scroll (the "choppy").
+ * So here: one blur only, from above the phone to just over the status bar's foot, and over it one smooth fall of the
+ * page's own colour: nearly solid behind the clock (always readable, and the blur's edge, under 90% of the page's
+ * colour, is never seen), then down to nothing just under the round buttons, its last points flat so the edge melts.
+ * Under the round buttons the page shows through that fall, clear and fading, never blurred in strips. Nothing in it
+ * ever changes as the page scrolls (the blur's strength, the colours): the whole frost only moves, as '7''s did.
+ * The title is gone before it reaches the frost (Screen, FLOAT_TITLE_FADE_EVEN).
+ */
+/** The fall of the page's colour from the status bar's foot to where it is gone (0 to 1 there), smootherstep, flat at both ends. */
+const EVEN_FALL = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((t) => [t, 1 - t * t * t * (t * (t * 6 - 15) + 10)] as const);
+/** How strong the page's colour is high behind the clock, just over the status bar's foot, and at it. */
+const EVEN_HIGH = 0.95;
+const EVEN_BLUR_EDGE = 0.9;
+const EVEN_AT_STATUS = 0.84;
+/** Where the blur ends, and the colour is EVEN_BLUR_EDGE: this far over the status bar's foot. */
+const EVEN_BLUR_ABOVE = 8;
+/** An iPhone's blur strength (expo-blur intensity), and a browser's (px): one even frost behind the clock. */
+const EVEN_INTENSITY = 45;
+const EVEN_WEB_PX = 10;
+
+function EvenFrost({ status, lineBottom, titleTop, y }: { status: number; lineBottom: number; titleTop: number; y: SharedValue<number> }) {
+  const { theme, dark } = useTheme();
+  const bg = themes[theme]?.bg ?? colors.bg;
+  const end = lineBottom + FROST_GONE_BELOW;
+  // At the page's top the frost ends just above the title, and slides down into place with the first points of scroll
+  // (as '7''s): only a transform, on the animation thread.
+  const rest = Math.min(0, titleTop - TITLE_CLEAR - end);
+  const move = useAnimatedStyle(() => {
+    const at = Math.max(0, y.value);
+    return { transform: [{ translateY: rest + Math.min(at, -rest) }] };
+  });
+  const height = ABOVE + end + 2;
+  const local = (v: number) => v + ABOVE;
+  const blurBottom = status - EVEN_BLUR_ABOVE;
+  const stops: [number, number][] = [
+    [-ABOVE, EVEN_HIGH],
+    [status - 20, EVEN_HIGH],
+    [blurBottom, EVEN_BLUR_EDGE],
+    ...EVEN_FALL.map(([t, k]) => [status + t * (end - status), EVEN_AT_STATUS * k] as [number, number]),
+  ];
+  const gradient = (
+    <LinearGradient
+      pointerEvents="none"
+      colors={stops.map(([, a]) => withAlpha(bg, a)) as unknown as readonly [string, string, ...string[]]}
+      locations={stops.map(([at]) => Math.max(0, Math.min(1, local(at) / height))) as unknown as readonly [number, number, ...number[]]}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+  const blurBox = { top: 0, height: local(blurBottom) };
+  const webBlur = { backdropFilter: `blur(${EVEN_WEB_PX}px)`, WebkitBackdropFilter: `blur(${EVEN_WEB_PX}px)` } as unknown as ViewStyle;
+  return (
+    <Reanimated.View testID="float-frost" pointerEvents="none" style={[styles.layer, { top: -ABOVE, height }, move]}>
+      {IOS ? <BlurView pointerEvents="none" intensity={EVEN_INTENSITY} tint={dark ? 'dark' : 'light'} style={[styles.band, blurBox]} /> : null}
+      {WEB ? <View pointerEvents="none" style={[styles.band, blurBox, webBlur]} /> : null}
+      {gradient}
+    </Reanimated.View>
   );
 }
 
