@@ -164,7 +164,11 @@ export function upFreeLine(people: Up[], town: string | undefined, saysPlayers =
   return '';
 }
 
-export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false }: { me: User; people: Up[];
+export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false, ringRef }: { me: User; people: Up[];
+  /**
+   * Put on your own ring and its "I'm free": the tutorial's first tip lights only that and points at it (Dec 15, fix 4,
+   * owner: "Do what u think is best"), never the whole row (useTourTarget('map-lead') in discuss.tsx).
+   */ ringRef?: (node: View | null) => void;
   /**
    * At most this many faces after your own (players first, then the regulars), then a "+N more" pill that opens the whole
    * row in place (headingTweaks 2B, Nov 30, owner: "The bottom is too many circle looking"). Unset: everyone, as always.
@@ -275,7 +279,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
         {/* Your own: the ring is the switch; once on, the "Free today" under it opens the sheet. Two presses one above the other, never one inside the other. */}
         <View style={[styles.item, styles.mine, itemW, mineH]}>
-          <Pressable accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re open to hit${till ? ` ${till}` : ''}. Turn off` : 'I’m free. Turn on open to hit'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
+          <Pressable ref={ringRef} collapsable={false} accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re open to hit${till ? ` ${till}` : ''}. Turn off` : 'I’m free. Turn on open to hit'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
             <View>
               <OpenRing open={up} size={face} hairline halo="small"><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={face} /></OpenRing>
               {up ? null : <Animated.View entering={FadeIn.duration(160)} style={styles.plus}><Ionicons name="add" size={14} color={colors.bg} /></Animated.View>}

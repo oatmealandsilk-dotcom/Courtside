@@ -28,6 +28,7 @@ import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, TextA
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * No boxes (features/noBoxes): the group's head as a profile's is (its picture at the left, the name
@@ -295,8 +296,8 @@ function GroupPage() {
                   <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${who}`)} style={styles.person}>
                     <Avatar name={u?.name ?? 'Player'} seed={u?.avatarSeed ?? who} uri={u?.avatarUrl} size={40} />
                     <View style={styles.words}>
-                      <Text style={styles.name} numberOfLines={1}>{u?.name ?? 'A player'}</Text>
-                      {u ? <Text style={styles.meta} numberOfLines={1}>@{u.handle}</Text> : null}
+                      {/* Their real name alone: the @handle is on their profile, a tap away (Dec 15). */}
+                      <Text style={styles.name} numberOfLines={1}>{u ? shownName(u) : 'A player'}</Text>
                     </View>
                   </Pressable>
                   <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}`} hitSlop={6} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, false))} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}>
@@ -325,8 +326,9 @@ function GroupPage() {
                   <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${m.id}`)} style={styles.person}>
                     <Avatar name={u?.name ?? 'Player'} seed={u?.avatarSeed ?? m.id} uri={u?.avatarUrl} size={40} />
                     <View style={styles.words}>
-                      <Text style={styles.name} numberOfLines={1}>{you ? 'You' : u?.name ?? 'A player'}</Text>
-                      <Text style={styles.meta} numberOfLines={1}>{u ? `@${u.handle}` : 'Member'}</Text>
+                      {/* Their real name alone: the @handle is on their profile, a tap away (Dec 15). */}
+                      <Text style={styles.name} numberOfLines={1}>{you ? 'You' : u ? shownName(u) : 'A player'}</Text>
+                      {u ? null : <Text style={styles.meta} numberOfLines={1}>Member</Text>}
                     </View>
                   </Pressable>
                   {m.admin ? <View style={styles.chip}><Text style={styles.chipText}>Admin</Text></View> : null}

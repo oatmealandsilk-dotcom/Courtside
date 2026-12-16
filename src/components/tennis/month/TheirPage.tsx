@@ -4,9 +4,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import type { TournamentEntry, User } from '@/data/types';
 import { goalLeft, inDays } from '@/features/players/month/words';
-import { backhandWord, eventDate, handWord, perWeekText, playingFor, shortDate, tournamentName, yearsWords } from '@/features/players/tennisProfile';
+import { backhandWord, eventDate, fitnessWord, handWord, perWeekText, playingFor, shortDate, tournamentName, yearsWords } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
-import { evaluateAchievements, fitnessLabel, surfaceLabel } from '@/lib/badges';
+import { evaluateAchievements, surfaceLabel } from '@/lib/badges';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -32,11 +32,13 @@ export function TheirPage({ user }: { user: User }) {
   // them ("Right-handed, two-handed backhand", one alone, or no line for neither; Dec 15, owner).
   const hand = handWord(p);
   const backhand = backhandWord(p);
+  // Their fitness only as they picked it: one never picked leaves the line as it was without it (Dec 15).
+  const fitness = fitnessWord(p);
   const about = [
     hand && backhand ? `${hand}, ${backhand.toLowerCase()}` : hand || backhand,
     play ? yearsWords(play) : '',
     // How often, as they said; while they never did, how many sessions they have logged (as their card).
-    [week && week.value > 0 ? `On court ${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week` : logged ? `${logged} ${logged === 1 ? 'session' : 'sessions'}` : '', p.fitnessLevel ? `${fitnessLabel[p.fitnessLevel]} fitness` : ''].filter(Boolean).join(' · '),
+    [week && week.value > 0 ? `On court ${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week` : logged ? `${logged} ${logged === 1 ? 'session' : 'sessions'}` : '', fitness ? `${fitness} fitness` : ''].filter(Boolean).join(' · '),
   ].filter(Boolean);
   const goals = [...p.goals].sort((a, b) => Number(a.done) - Number(b.done));
   const won = evaluateAchievements(user).filter((a) => a.unlocked);

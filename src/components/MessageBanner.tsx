@@ -30,6 +30,7 @@ import type { User } from '@/data/types';
 import { buttonShape, colors, spacing, typography } from '@/theme';
 import { TOP_ALERT_NEW } from '@/features/topAlert/topAlertLook';
 import { TextScale } from '@/theme/textScale';
+import { shownName } from '@/features/people/shownName';
 
 /** How long a banner stays, the way Instagram's does. */
 const SHOW_MS = 4000;
@@ -354,10 +355,11 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
     }
     const sender = users.find((u) => u.id === last.senderId);
     const said = messageSummary(last, last.kind === 'post' && last.sharedId ? posts.find((p) => p.id === last.sharedId) : undefined);
-    // Their @handle is added only if someone else in this chat (you included)
-    // shares their first name, the way the chat's own notes name people.
+    // In a group, their whole name only if someone else in this chat (you
+    // included) shares their first name, the way the chat's own notes name
+    // people (named); one to one, their real name (their @handle with none).
     const people = chat ? [...othersIn(chat, users, currentUserId), ...(currentUser ? [currentUser] : [])] : [];
-    const who = sender ? (group ? named(sender, people).label : sender.name) : 'Someone';
+    const who = sender ? (group ? named(sender, people).label : shownName(sender)) : 'Someone';
     // A named group reads "June in Saturday hitters"; one with no name is
     // called by its people, so June goes in front of her words instead
     // (the phone's alert words it the same way).

@@ -3,6 +3,7 @@ import { postWord } from '@/features/posts/postWord';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { isOnlyLink } from '@/lib/links';
 import { knownLinkTitle } from './linkPreview';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * The rules of group chats, as plain functions with no drawing in them, so
@@ -157,11 +158,12 @@ export function nameList(firsts: string[]): string {
 }
 
 /**
- * How a note names someone: `first` is their first name; `label` is the same
- * with their @handle beside it when someone else here (you included) has
- * that first name too, so a note about one of two William Goodwins, read by
- * a William, says which one. A sentence uses `label` the first time and
- * `first` after that.
+ * How a note names someone: `first` is their first name; `label` is the same,
+ * or their whole name when someone else here (you included) has that first
+ * name too (real names everywhere, Dec 15), so a note about one of two Junes
+ * says which one. Only when the whole name is shared as well (two William
+ * Goodwins, read by a William) does their @handle go beside it. A sentence
+ * uses `label` the first time and `first` after that.
  */
 export type Named = { first: string; label: string };
 
@@ -169,8 +171,11 @@ const firstNameOf = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
 
 export function named(u: User, users: User[]): Named {
   const first = firstNameOf(u);
-  const twin = users.some((x) => x.id !== u.id && firstNameOf(x).toLowerCase() === first.toLowerCase());
-  return { first, label: twin ? `${first} (@${u.handle})` : first };
+  const others = users.filter((x) => x.id !== u.id);
+  if (!others.some((x) => firstNameOf(x).toLowerCase() === first.toLowerCase())) return { first, label: first };
+  const whole = shownName(u);
+  const sameWhole = others.some((x) => shownName(x).toLowerCase() === whole.toLowerCase());
+  return { first, label: sameWhole ? `${whole} (@${u.handle})` : whole };
 }
 
 /*

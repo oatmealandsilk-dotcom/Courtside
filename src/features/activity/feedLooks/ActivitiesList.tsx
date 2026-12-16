@@ -66,6 +66,7 @@ import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
 import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
 import { WebCardClip } from './WebCardClip';
+import { shownName } from '@/features/people/shownName';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -130,8 +131,8 @@ type CardProps = {
    */
   pictureFirst?: boolean;
   /**
-   * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the handle as
-   * the reel shows it, the picture under the header, the actions right under the picture, then a session's title and
+   * Discover's Posts (features/discover, Nov 28), Instagram's order and calm (design critic, Nov 28): the name as
+   * the reel shows it (their real name, Dec 15), the picture under the header, the actions right under the picture, then a session's title and
    * numbers and the caption; air between posts, never the grey band; a clip's play mark a bare glyph, never a plate.
    */
   ig?: boolean;
@@ -416,7 +417,7 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, ago, handle = false, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string; /** Discover: the handle, as the reel names them, so the card and its reel read as one person. */ handle?: boolean;
+function GalleryHead({ post, author, ago, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string;
   /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean;
   /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -424,12 +425,13 @@ function GalleryHead({ post, author, ago, handle = false, edited = false, menu =
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   return (
     <View style={styles.head}>
-      {/* With the handle shown (Discover), it leads what a screen reader says, so the words on screen are the words heard (and said to Voice Control). */}
-      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${handle && author.handle && author.handle !== author.name ? `${author.handle}, ${author.name}` : author.name}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
+      {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
+          its reel read as one person, and the words on screen are the words a screen reader says. */}
+      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{handle ? author.handle || author.name : author.name}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{shownName(author)}</Text>
             <PushedDownTag post={post} />
           </View>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
@@ -854,7 +856,7 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
 
 /**
  * A person's posts page (`page`): under the caption, as plain lines (no boxes), who was on court with them ("with
- * @mira", "vs @dev"; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
+ * Mira Okafor", "vs Dev Sharma", by real name since Dec 15; a tap opens that player), who is tagged (TaggedLine), and the #tags the caption does not already say
  * (a tap searches the tag). Everything the old post page showed under its picture, in the card's quiet type.
  */
 function PageLines({ post, withPeople = true }: { post: Post; /** Who was on court ("Score before the photo" names them above the picture, ScoreWho). */ withPeople?: boolean }) {
@@ -873,7 +875,7 @@ function PageLines({ post, withPeople = true }: { post: Post; /** Who was on cou
           {people.list.map((w, i) => (
             <Text key={w.id}>
               {i ? ', ' : ''}
-              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>@{w.handle}</Text>
+              <Text accessibilityRole="link" onPress={() => router.push(`/user/${w.id}`)} style={styles.pageLineName}>{shownName(w)}</Text>
             </Text>
           ))}
         </Text>
@@ -907,7 +909,7 @@ function ScoreWho({ post }: { post: Post }) {
   const lead = people.list[0];
   const several = people.list.length > 1;
   const face = users.find((u) => u.id === lead.id);
-  const nameOf = (w: { name: string; handle: string }) => w.name?.trim() || `@${w.handle}`;
+  const nameOf = shownName;
   return (
     <View style={styles.scoreWho}>
       {/* Each name's own label already starts with the word ("vs Mira Okafor"): a screen reader skips the drawn one. */}
@@ -1071,7 +1073,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} handle={ig} edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -1162,7 +1164,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush, postGapOn && (s || caption) ? styles.cardIgWords : null]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} handle edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} />
         {nearLine}
         {picture}
         <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
@@ -1239,11 +1241,20 @@ const noPreviewClip = () => false;
  * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
  * real post how it would"): the post drawn by the feed card's own parts, in the order of the feed it lands in, at the
  * page's full width. A session (Activities): who posts it, its title, numbers and description, the picture, the
- * actions. Any other post (Posts, Instagram's order): who posts it by handle, the picture, the actions with the dots,
+ * actions. Any other post (Posts, Instagram's order): who posts it by name, the picture, the actions with the dots,
  * the caption. `writing` stands where the card's words stand (PostWriting's card look, the numbers inside it as
  * StepNumbers), so they are typed in place. Several photos swipe sideways as the card's do, with its dots. A session
  * with no picture yet is the card its friends see, words and numbers only. Nothing on it answers a tap but the swipe
  * and `onEdit` (a small Edit on the picture: back to step 1 on that photo).
+ * Where the feed draws a session's picture card as "Score before the photo" (features/inspo/score), step 2 is drawn in
+ * that card's order too (Dec 15 sweep loop, #1: "step 2 is not laid out like the post it becomes"): the ••• beside who
+ * posts it, the title, the numbers stacked, the picture, the buttons right under it, then the description, typed in
+ * place. For that, a session's `writing` is a maker that takes the picture and its buttons, to put between its numbers
+ * and its description (PostWriting's `middle`).
+ * `empty` (the new places to add a photo, features/compose/sessionPhotoLook): with no picture yet, laid in the picture's
+ * own frame, where the photo will show; left out, a post with no picture has no frame, as before. `emptyHeight`: that
+ * frame drawn shorter than the picture will be (look A on a screen too short for it and the line under it, app/compose).
+ * In the "Score before the photo" order the frame stands where the photo will, so nothing moves when the photo lands.
  */
 /** The website: a part of step 2's preview the Tab key passes over (`inert`; a phone has no Tab order to leave). */
 function stepQuiet(node: View | null) {
@@ -1251,7 +1262,10 @@ function stepQuiet(node: View | null) {
   (node as unknown as HTMLElement).setAttribute?.('inert', '');
 }
 
-export function GalleryStepPreview({ post, author, width, writing, onEdit, startAt = 0 }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; startAt?: number }) {
+/** Step 2's words: drawn as they are, or made with what goes between a session's numbers and its description. */
+export type StepWriting = React.ReactNode | ((middle?: React.ReactNode) => React.ReactNode);
+
+export function GalleryStepPreview({ post, author, width, writing, onEdit, empty, emptyHeight, startAt = 0 }: { post: Post; author: User; width: number; writing: StepWriting; onEdit?: (at: number) => void; empty?: React.ReactNode; emptyHeight?: number; startAt?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1259,6 +1273,10 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
   const media = hasPicture(post);
   const clip = isClip(post);
   const ig = !s;
+  // "Score before the photo" draws a session's picture card in its own order (GalleryCard's scoreLed): step 2 follows it.
+  const scoreLook = useScoreLook();
+  const scoreLed = scoreLook && !!s && (media || !!empty) && typeof writing === 'function';
+  const words = (middle?: React.ReactNode) => (typeof writing === 'function' ? writing(middle) : writing);
   const stand = s ? [whatWord(s), scoreLine(s)].filter(Boolean).join(' · ') : undefined;
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
   // Back from editing a photo, the preview opens on that photo, its dots and Edit with it.
@@ -1266,7 +1284,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
   const picture = media ? (
-    <View style={[styles.photo, ig && styles.photoUnderHead, pictureSize(column, computer), computer && styles.photoCentred]}>
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), computer && styles.photoCentred]}>
       {many ? (
         <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} /></View>
       ) : (
@@ -1280,37 +1298,51 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
         </Pressable>
       ) : null}
     </View>
+  ) : empty ? (
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), emptyHeight ? { height: emptyHeight } : null, computer && styles.photoCentred]}>{empty}</View>
   ) : null;
   // The preview's name row and buttons answer nothing: hidden from screen readers on iPhone, Android and the website, and
   // out of the website's Tab order, so neither reaches a Like on a post that is not up yet. The post is not up, so it
   // is "Just now" however long the words take, as it will be when it lands in the feed.
+  // ("Score before the photo": the ••• is beside who posts it, so none at the end of the buttons.)
   const actions = (
     <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <GalleryActions post={post} me={null} like={noLike}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
+      <GalleryActions post={post} me={null} like={noLike} menu={!scoreLed}>{many ? <Dots n={many.length} at={shownAt} /> : null}</GalleryActions>
     </View>
   );
-  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} handle={ig} ago="Just now" /></View>;
+  const head = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><GalleryHead post={post} author={author} ago="Just now" menu={scoreLed} /></View>;
   if (ig) {
     return (
       <View style={[styles.card, styles.cardIg, styles.cardFlush, styles.cardWriting]}>
-        {head}{picture}{actions}{writing}
+        {head}{picture}{actions}{words()}
+      </View>
+    );
+  }
+  if (scoreLed) {
+    // Who they played (ScoreWho) under the numbers, as the card has it: its names are links there, so quiet here too.
+    const who = <View ref={stepQuiet} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ScoreWho post={post} /></View>;
+    return (
+      <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
+        {head}{words(<>{who}{picture}{actions}</>)}
       </View>
     );
   }
   return (
     <View style={[styles.card, styles.cardFlush, styles.cardWriting]}>
-      {head}{writing}{picture}{actions}
+      {head}{words()}{picture}{actions}
     </View>
   );
 }
 
 /**
  * A session's numbers as its feed card shows them, for step 2's words (PostWriting's `between`): one line under the title
- * on a card with a picture; with none, the card's two large figures.
+ * on a card with a picture; with none, the card's two large figures. Where the feed draws a picture card as "Score before
+ * the photo" (features/inspo/score), its numbers stacked, up to three, as that card has them.
  */
 export function StepNumbers({ session, picture }: { session: SessionDetail; picture: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  if (picture) {
+  const three = useScoreLook() && picture;
+  if (picture && !three) {
     return (
       <View pointerEvents="none" accessible accessibilityLabel={inlineWords(session)}>
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
@@ -1319,9 +1351,9 @@ export function StepNumbers({ session, picture }: { session: SessionDetail; pict
       </View>
     );
   }
-  const stats = twoStats(session);
+  const stats = three ? threeStats(session) : twoStats(session);
   return (
-    <View pointerEvents="none" style={styles.stats} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}>
+    <View pointerEvents="none" style={[styles.stats, three && styles.statsScore]} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}>
       {stats.map((x) => (
         <View key={x.label} style={styles.stat}>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{x.label}</Text>

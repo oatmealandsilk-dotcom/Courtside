@@ -19,6 +19,7 @@ import { compactNumber } from '@/lib/format';
 import { colors, spacing, typography } from '@/theme';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { shownName } from '@/features/people/shownName';
 
 type Tab = 'followers' | 'following';
 const TABS: Tab[] = ['followers', 'following'];
@@ -110,11 +111,11 @@ export default function Follows() {
                 <Avatar name={user.name} seed={user.avatarSeed} size={48} ring={user.isCoach} />
                 <View style={{ flex: 1, gap: 3 }}>
                   <View style={styles.nameLine}>
-                    <Text style={styles.name} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={13} />
+                    <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
                     <StreakFlame days={shownStreak(user, currentUserId)} />
                   </View>
+                  {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
                   <View style={styles.meta}>
-                    <Text style={styles.handle} numberOfLines={1}>@{user.handle}</Text>
                     <LevelPill profile={user.profile} userId={user.id} small />
                   </View>
                 </View>
@@ -131,7 +132,7 @@ export default function Follows() {
   };
 
   return (
-    <Screen title={subject ? `@${subject.handle}` : 'Players'} compactTitle onBack={() => goBack()}>
+    <Screen title={subject ? shownName(subject) : 'Players'} compactTitle onBack={() => goBack()}>
       <View style={styles.tabs}>
         <SegmentedControl<Tab>
           slide
@@ -162,5 +163,4 @@ const styleDefinitions = StyleSheet.create({
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  handle: { ...typography.small, color: colors.textFaint },
 });

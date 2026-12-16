@@ -29,6 +29,7 @@ import { colors, font, radius, spacing, typography, lift, buttonShape, useLargeT
 import { LESS_AI, corner } from '@/theme/look';
 import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
+import { shownName } from '@/features/people/shownName';
 
 /**
  * A coach's page: who they are, what they offer, and booking one of their
@@ -166,7 +167,7 @@ function CoachDetail() {
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
     : [
         { icon: 'flag-outline', label: 'Report', danger: true, onPress: () => confirmReport('coach', () => afterReport(actions.reportUser(user.id, `coach:${coach.id}`, coach.headline ? `Coach page “${coach.headline}”` : 'Coach page'), user, actions), true) },
-        { icon: 'ban-outline', label: `Block @${user.handle}`, danger: true, onPress: () => confirmBlock(user, () => {
+        { icon: 'ban-outline', label: `Block ${shownName(user)}`, danger: true, onPress: () => confirmBlock(user, () => {
           if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id);
           showToast({ title: `Blocked ${user.name}`, icon: 'ban-outline' });
         }, true) },

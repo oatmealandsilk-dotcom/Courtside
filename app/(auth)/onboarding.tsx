@@ -234,7 +234,8 @@ function OnboardingSteps() {
   const [handedness, setHandedness] = useState<Handedness | undefined>(existing?.handedness);
   const [backhand, setBackhand] = useState<Backhand | undefined>(existing?.backhand);
   const [surface, setSurface] = useState<SurfacePreference | undefined>(existing?.preferredSurface);
-  const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>(existing?.fitnessLevel ?? 'recreational');
+  // Fitness the same way (Dec 15, the same evening): none picked until they tap one, never Recreational as a guess.
+  const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel | undefined>(existing?.fitnessLevel);
   const [sessionsPerWeek, setSessionsPerWeek] = useState<number | undefined>(existing?.sessionsPerWeek);
   // With a tracker bringing in your tennis, sessions a week is its count, not a pick (Oct 5, owner: "Let's only do
   // one. Maybe if you have tracker it's just tracker if no tracker then you can select"). The picked number stays
@@ -454,8 +455,9 @@ function OnboardingSteps() {
       // the steps once dropped the gear bag. Everything below is what the steps hold now; when you
       // joined is stamped by the caller, as before.
       ...kept,
-      skillSystem: skillSystem as SkillSystem, rating, fitnessLevel,
+      skillSystem: skillSystem as SkillSystem, rating,
       // Only what was picked (here or before): one never picked is left out, not saved as a guess.
+      ...(fitnessLevel ? { fitnessLevel } : {}),
       ...(playStyle ? { playStyle } : {}),
       ...(handedness ? { handedness } : {}),
       ...(backhand ? { backhand } : {}),
@@ -920,7 +922,7 @@ function OnboardingSteps() {
           {step === 3 ? (
             <>
               <Group label="Fitness">
-                <SegmentedControl<FitnessLevel> calm value={fitnessLevel} onChange={pick(setFitnessLevel)} segments={FITNESS} wrap />
+                <SegmentedControl<FitnessLevel> calm value={fitnessLevel ?? null} onChange={pick(setFitnessLevel)} segments={FITNESS} wrap />
               </Group>
               <Group label="Sessions per week">
                 {trackerLine ? <Text style={styles.fixed}>{trackerLine}</Text> : (
@@ -982,13 +984,13 @@ function OnboardingSteps() {
                   ['From', location.trim() || '—'],
                   ['Rating', `${skillSystem} ${rating.toFixed(1)} · ${band.label}`],
                   ['Experience', playing ? yearsWords(playing) : 'Not set'],
-                  // Style, hand and court only as picked: one never picked says so, as Experience and Goal do.
+                  // Style, hand, court and fitness only as picked: one never picked says so, as Experience and Goal do.
                   ['Style', styleNow?.label ?? 'Not set'],
                   ['Hand', handedness && backhand ? `${handedness === 'left' ? 'Left' : 'Right'} · ${backhand === 'one-handed' ? 'one-handed' : 'two-handed'} backhand`
                     : handedness ? (handedness === 'left' ? 'Left' : 'Right')
                     : backhand ? `${backhand === 'one-handed' ? 'One' : 'Two'}-handed backhand` : 'Not set'],
                   ['Surface', SURFACES.find((s) => s.value === surface)?.label ?? 'Not set'],
-                  ['Fitness', FITNESS.find((f) => f.value === fitnessLevel)?.label ?? ''],
+                  ['Fitness', FITNESS.find((f) => f.value === fitnessLevel)?.label ?? 'Not set'],
                   ['Sessions', trackerLine ?? (sessionsPerWeek === undefined ? 'Not set' : `${sessionsPerWeek} per week`)],
                   // No goal given means none is saved (see profile above), so none is shown.
                   ['Goal', goalOne.trim() || 'Not set'],

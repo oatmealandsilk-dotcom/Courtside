@@ -64,7 +64,8 @@ const verticalOnlyTouch = Platform.OS === 'web' ? ({ touchAction: 'pan-y' } as u
 interface Props {
   children: ReactNode;
   title?: string;
-  subtitle?: string;
+  /** The line under the title: words, or words with a part set apart in a nested Text ("Posted. Sent to June ✓"). */
+  subtitle?: ReactNode;
   scroll?: boolean;
   right?: ReactNode;
   padded?: boolean;

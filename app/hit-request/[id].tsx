@@ -20,6 +20,7 @@ import { publicRoute } from '@/features/share/publicRoute';
 import { HitSeats, HitSeatsMenu } from '@/features/inspo/HitSeats';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { useSeatLook } from '@/features/inspo/seat';
+import { shownName } from '@/features/people/shownName';
 
 /** How long a hit that is not here is waited for before the page says it is over. */
 const ASK_MS = 6_000;
@@ -116,11 +117,12 @@ function WhosIn({ hit }: { hit: HitRequest }) {
               <View style={styles.rowWords}>
                 {/* The name with its level, the way Near you lists players: tennis context with the person. */}
                 <View style={styles.nameRow}>
-                  <Text style={styles.name} numberOfLines={1}>{you ? 'You' : user.name}</Text>
+                  <Text style={styles.name} numberOfLines={1}>{you ? 'You' : shownName(user)}</Text>
                   <LevelPill profile={user.profile} userId={user.id} small />
                 </View>
-                {/* Every row two lines, so they line up: the poster's role, a player's handle, or that you're in. */}
-                <Text style={styles.meta} numberOfLines={1}>{role !== 'In' ? role : you ? 'You’re in' : `@${user.handle}`}</Text>
+                {/* Every row two lines, so they line up: the poster's role, that a player joined, or that you're in
+                    (their real name above is the only name, Dec 15: the @handle is on their profile). */}
+                <Text style={styles.meta} numberOfLines={1}>{role !== 'In' ? role : you ? 'You’re in' : 'Joined'}</Text>
               </View>
               {you ? null : <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />}
             </View>

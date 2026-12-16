@@ -156,6 +156,7 @@ import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
 import { mapWords } from '@/features/players/mapPeople';
+import { shownName } from '@/features/people/shownName';
 
 /** The crash note's step once a post has landed (see addPost). */
 const POST_LANDED_STEP = 'post saved, Home moving it to the top';
@@ -1365,6 +1366,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   toggleReplyHelpful: (replyId: ID) => void;
   /** The asker deletes their question, and the coaches' answers with it. Puts it back with a toast if the server refuses. */
   deleteCoachQuestion: (questionId: ID) => void;
+  /** The author deletes their thread, and its replies with it. Puts it all back with a toast if the server refuses. */
+  deleteQuestion: (questionId: ID) => void;
   deleteAnswer: (answerId: ID) => void;
 
   /* Become a coach */
@@ -4247,10 +4250,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     return toast.showUndo(title, () => { if (stateRef.current.currentUserId === me && stillAsLeft()) undo(); }, extra);
   };
-  /** " @sam", for a toast's title; nothing if their account is not loaded. */
-  const atHandle = (userId: ID) => {
-    const handle = stateRef.current.users.find((u) => u.id === userId)?.handle;
-    return handle ? ` @${handle}` : '';
+  /** " Sam Lee", for a toast's title: their real name, as everywhere (Dec 15), else " @sam"; nothing if their account is not loaded. */
+  const theirName = (userId: ID) => {
+    const who = stateRef.current.users.find((u) => u.id === userId);
+    return who ? ` ${shownName(who)}` : '';
   };
 
   const signIn = useCallback(async (identity: string, password?: string) => {
@@ -6875,6 +6878,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch { return () => undefined; /* live updates are a nicety */ }
   }, []);
 
+  // A thread is saved in the background: deleting it meanwhile waits for that save (true once it reached the
+  // server), and a thread deleted here is never said to have failed to post (deleteQuestion).
+  const questionSaves = useRef(new Map<ID, Promise<boolean>>());
+  const questionsDeleted = useRef(new Set<ID>());
   const addQuestion = useCallback(
     (input: NewQuestionInput): ID => {
       haptics.commit();
@@ -6896,25 +6903,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
         title: 'Question posted', body: 'The community can see it now.',
         href: popUp.threadPosted(question.id), icon: 'chatbubbles',
       }));
-      // The poll is saved once its thread is, since it hangs off the thread.
-      if (live(me, question.id)) void remote.upsertQuestion(question).then((r) => {
-        // Refused for its words (migration 117): it comes down again (the toast says why).
-        if (r === 'blocked') { setState((prev) => ({ ...prev, questions: prev.questions.filter((q) => q.id !== question.id) })); return; }
-        // Not saved for any other reason (offline, say): it comes down too, with its
-        // "posted" note, rather than looking posted and vanishing on the next open.
-        if (r === 'failed') {
-          setState((prev) => ({
-            ...prev,
-            questions: prev.questions.filter((q) => q.id !== question.id),
-            notifications: prev.notifications.filter((n) => !(n.kind === 'posted' && n.targetId === question.id)),
-          }));
-          // What was typed is kept: "Post again" opens Ask the room with it filled in.
-          keepUnsentThread({ title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined });
-          showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
-          return;
-        }
-        if (question.poll) void remote.insertPoll(question.id, question.poll.options);
-      });
+      // The poll is saved once its thread is, since it hangs off the thread. Deleting it meanwhile waits for this
+      // save (questionSaves, true once it reached the server); one deleted before it saved is never said to have failed.
+      if (live(me, question.id)) {
+        const saving = remote.upsertQuestion(question).then((r) => {
+          // Refused for its words (migration 117): it comes down again (the toast says why).
+          if (r === 'blocked') { setState((prev) => ({ ...prev, questions: prev.questions.filter((q) => q.id !== question.id) })); return false; }
+          // Not saved for any other reason (offline, say): it comes down too, with its
+          // "posted" note, rather than looking posted and vanishing on the next open.
+          if (r === 'failed') {
+            setState((prev) => ({
+              ...prev,
+              questions: prev.questions.filter((q) => q.id !== question.id),
+              notifications: prev.notifications.filter((n) => !(n.kind === 'posted' && n.targetId === question.id)),
+            }));
+            if (questionsDeleted.current.has(question.id)) return false;
+            // What was typed is kept: "Post again" opens Ask the room with it filled in.
+            keepUnsentThread({ title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined });
+            showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
+            return false;
+          }
+          if (question.poll && !questionsDeleted.current.has(question.id)) void remote.insertPoll(question.id, question.poll.options);
+          return true;
+        }, () => false);
+        questionSaves.current.set(question.id, saving);
+        void saving.then(() => { questionSaves.current.delete(question.id); });
+      }
       return question.id;
     },
     [requireUser],
@@ -9952,7 +9966,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           asked.current.delete(key);
           if (refused && !following) { followRefused(userId); return; }
           setState((prev) => (prev.currentUserId === me ? withFollow(prev, me!, userId, has) : prev));
-          sayNotFollowed(quiet && noBuzz ? 'Not every follow went through' : following ? `Couldn’t unfollow${atHandle(userId)}` : `Couldn’t follow${atHandle(userId)}`);
+          sayNotFollowed(quiet && noBuzz ? 'Not every follow went through' : following ? `Couldn’t unfollow${theirName(userId)}` : `Couldn’t follow${theirName(userId)}`);
         });
       }
       // A follow (not an undo's): a follow back is worth an alert (the "why turn on alerts" card, off until he picks it).
@@ -9963,7 +9977,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // (A private one is asked about first: following again would be a new
       // request they have to approve, so there is nothing clean to undo.)
       if (me && userId !== me && following && !target?.isPrivate && !quiet) {
-        offerUndo(`Unfollowed${atHandle(userId)}`, () => !stateRef.current.followingIds.includes(userId), () => toggleFollow(userId, true), { icon: 'person-remove-outline' });
+        offerUndo(`Unfollowed${theirName(userId)}`, () => !stateRef.current.followingIds.includes(userId), () => toggleFollow(userId, true), { icon: 'person-remove-outline' });
       }
     }
     setState((prev) => {
@@ -10114,7 +10128,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     if (quiet) return;
     offerUndo(
-      `${muting ? 'Muted' : 'Unmuted'}${atHandle(userId)}`,
+      `${muting ? 'Muted' : 'Unmuted'}${theirName(userId)}`,
       () => stateRef.current.mutedIds.includes(userId) === muting,
       () => toggleMute(userId, true),
       { body: muting ? 'Their posts won’t show up for you' : undefined, icon: muting ? 'volume-mute-outline' : 'volume-high-outline' },
@@ -10133,7 +10147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // which blocks again (unblocking put nothing back that blocking took).
     const me = stateRef.current.currentUserId;
     if (!quiet && me && userId !== me && stateRef.current.blockedIds.includes(userId)) {
-      offerUndo(`Unblocked${atHandle(userId)}`, () => !stateRef.current.blockedIds.includes(userId), () => toggleBlock(userId, true), { icon: 'checkmark-circle-outline' });
+      offerUndo(`Unblocked${theirName(userId)}`, () => !stateRef.current.blockedIds.includes(userId), () => toggleBlock(userId, true), { icon: 'checkmark-circle-outline' });
     }
     // Blocking: your one-to-one chat with them leaves the inbox, so its pin
     // comes off on the server too (it held one of your three pin places, out of sight).
@@ -10185,12 +10199,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ...prev, alertIds: toggleIn(prev.alertIds, userId) };
     });
     if (quiet) return;
-    const handle = atHandle(userId);
+    const who = theirName(userId);
     offerUndo(
       turningOn ? 'Notifications on' : 'Notifications off',
       () => stateRef.current.alertIds.includes(userId) === turningOn,
       () => toggleAlerts(userId, true),
-      { body: handle ? `For new posts from${handle}` : undefined, icon: turningOn ? 'notifications-outline' : 'notifications-off-outline' },
+      { body: who ? `For new posts from${who}` : undefined, icon: turningOn ? 'notifications-outline' : 'notifications-off-outline' },
     );
   }, []);
 
@@ -10330,6 +10344,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
         showToast({ title: 'Couldn’t delete your question. Try again.', icon: 'alert-circle-outline' });
       },
     );
+  }, [requireUser]);
+  /**
+   * Your own thread, gone for everyone with its replies (Dec 15, fix 8). Only its author can (migration 8, "delete your
+   * own thread"); its replies, poll and Question of the week pin go with it on the server (on delete cascade). It
+   * leaves the screen at once; if the server says no (or the connection drops) it all comes back as it was, and a
+   * toast says so, rather than vanishing here while it stays up for everyone else.
+   */
+  const deleteQuestion = useCallback((questionId: ID) => {
+    const me = requireUser();
+    const s = stateRef.current;
+    const question = s.questions.find((q) => q.id === questionId);
+    if (!question || question.authorId !== me) return;
+    const at = s.questions.indexOf(question);
+    const replies = s.answers.filter((a) => a.questionId === questionId);
+    const pinned = s.pinnedQuestion?.id === questionId ? s.pinnedQuestion : null;
+    // Off your Saved too, as a deleted post comes off it (deletePost): its count never counts a thread that is gone.
+    const wasSaved = s.saved.questionIds.includes(questionId);
+    const takeOff = (prev: AppState): AppState => ({
+      ...prev,
+      questions: prev.questions.filter((q) => q.id !== questionId),
+      answers: prev.answers.filter((a) => a.questionId !== questionId),
+      pinnedQuestion: prev.pinnedQuestion?.id === questionId ? null : prev.pinnedQuestion,
+      saved: prev.saved.questionIds.includes(questionId) ? { ...prev.saved, questionIds: prev.saved.questionIds.filter((id) => id !== questionId) } : prev.saved,
+    });
+    haptics.commit();
+    setState(takeOff);
+    // The demo: nothing on a server to delete.
+    if (!live(me, questionId)) return;
+    questionsDeleted.current.add(questionId);
+    // Just posted and still being saved: the delete follows the save; one that never saved has nothing to delete.
+    void (questionSaves.current.get(questionId) ?? Promise.resolve(true)).then((saved) => {
+      if (!saved) return;
+      doing.current.follow(`gone:${questionId}`, remote.deleteQuestion(questionId)).then(
+        // A refresh that went out before the delete may have brought it back meanwhile.
+        () => setState((prev) => (prev.questions.some((q) => q.id === questionId) ? takeOff(prev) : prev)),
+        (err: unknown) => {
+          void reportError(err, { where: 'thread delete' });
+          questionsDeleted.current.delete(questionId);
+          setState((prev) => {
+            if (prev.currentUserId !== me || prev.questions.some((q) => q.id === questionId)) return prev;
+            // Back in its old place in the list, with every reply it had (and its pin, and in your Saved if it was).
+            const questions = [...prev.questions];
+            questions.splice(Math.min(at, questions.length), 0, question);
+            const have = new Set(prev.answers.map((a) => a.id));
+            return {
+              ...prev,
+              questions,
+              answers: [...prev.answers, ...replies.filter((a) => !have.has(a.id))],
+              pinnedQuestion: pinned && !prev.pinnedQuestion ? pinned : prev.pinnedQuestion,
+              saved: wasSaved && !prev.saved.questionIds.includes(questionId) ? { ...prev.saved, questionIds: [questionId, ...prev.saved.questionIds] } : prev.saved,
+            };
+          });
+          showToast({ title: 'Couldn’t delete your thread. Try again.', icon: 'alert-circle-outline' });
+        },
+      );
+    });
   }, [requireUser]);
   const setPref = useCallback((key: PrefKey, value: boolean) => {
     haptics.tap();
@@ -10525,10 +10595,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const them = stateRef.current.users.find((u) => u.id === who);
     if (them?.isPrivate) {
       setState((prev) => ({ ...prev, followRequests: prev.followRequests.some((r) => r.fromId === me && r.toId === who) ? prev.followRequests : [...prev.followRequests, { fromId: me!, toId: who, createdAt: new Date().toISOString() }] }));
-      showToast({ title: `Asked to follow @${them.handle}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
+      // By their real name, as everywhere (Dec 15); their @handle when that is all this phone knows.
+      showToast({ title: `Asked to follow ${shownName(them)}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
     } else {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
-      showToast({ title: them?.handle ?? handle ? `You’re following @${them?.handle ?? handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
+      showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
   };
   const followInviter = async () => {
@@ -11197,6 +11268,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
+      deleteQuestion,
       deleteAnswer,
       submitCoachApplication,
       toggleSavePost,
@@ -11459,6 +11531,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
+      deleteQuestion,
       deleteAnswer,
       submitCoachApplication,
       toggleSavePost,

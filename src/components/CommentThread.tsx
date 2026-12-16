@@ -13,6 +13,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { shownName } from '@/features/people/shownName';
 
 /** A top-level comment and the replies under it. */
 export interface Thread { top: Comment; replies: Comment[] }
@@ -45,7 +46,8 @@ export function threadOf(comments: Comment[], commentId: ID | undefined): ID | u
  * Who is being answered, whether "@them " was put in front of the words, and
  * whether it is your own comment (no "@you": the strip says "your comment").
  */
-export interface Replying { id: ID; handle: string; prefixed: boolean; self: boolean }
+/** `handle` goes in the box ("@them ", the tag); `name` is who the strip over it says (their real name, Dec 15). */
+export interface Replying { id: ID; handle: string; name: string; prefixed: boolean; self: boolean }
 
 /**
  * Replying from a comment box, the way Instagram does it: "Reply" puts
@@ -68,7 +70,7 @@ export function useReplyDraft(setDraft: React.Dispatch<React.SetStateAction<stri
     const prefixed = !!who && comment.authorId !== currentUserId;
     const before = now.current?.prefixed ? now.current.handle : null;
     setDraft((d) => (prefixed ? `@${who!.handle} ` : '') + without(without(d, before), prefixed ? who!.handle : null));
-    set({ id: comment.id, handle: who?.handle ?? 'them', prefixed, self: comment.authorId === currentUserId });
+    set({ id: comment.id, handle: who?.handle ?? 'them', name: who ? shownName(who) : 'them', prefixed, self: comment.authorId === currentUserId });
     haptics.tap();
     setTimeout(focus, 30);
   };

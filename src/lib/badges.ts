@@ -1,5 +1,5 @@
 import { colors } from '@/theme';
-import type { Achievement, AchievementTier, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
+import type { Achievement, AchievementTier, FitnessLevel, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
 import { achievements, retiredAchievements } from '@/data/mock/achievements';
 
 export interface LevelBadge {
@@ -155,7 +155,7 @@ export const playStyleLabel: Record<PlayStyle, string> = {
   pusher: 'Retriever',
 };
 
-export const fitnessLabel: Record<PlayerProfile['fitnessLevel'], string> = {
+export const fitnessLabel: Record<FitnessLevel, string> = {
   beginner: 'Beginner',
   recreational: 'Recreational',
   competitive: 'Competitive',

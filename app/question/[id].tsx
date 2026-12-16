@@ -39,7 +39,7 @@ import { RichText } from '@/components/RichText';
 import { PollView } from '@/components/PollView';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
-import type { Answer } from '@/data/types';
+import type { Answer, Question } from '@/data/types';
 import { colors, inkOn, radius, spacing, typography, buttonShape } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
@@ -57,6 +57,7 @@ import { LESS_AI_DISCUSS, corner } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { keepReplyDraft, replyDraftFor, useReplyBoxLook } from '@/features/inspo/replybox';
 import { EndReplyBox } from '@/features/inspo/EndReplyBox';
+import { shownName } from '@/features/people/shownName';
 
 /** How long after the page has slid in its view is counted (taps that answer sooner only). */
 const VIEW_AFTER_MS = 400;
@@ -205,7 +206,14 @@ function QuestionDetail() {
   const latest = useRef({ draft, media });
   latest.current = { draft, media };
 
-  const question = questions.find((q) => q.id === id);
+  const found = questions.find((q) => q.id === id);
+  // Deleting your thread from here: the page leaves as it was, its replies and all, rather than flashing "This thread
+  // is gone" on the way out (as a deleted coach question's page does).
+  const shown = useRef<{ question: Question; answers: Answer[] } | null>(null);
+  const leaving = useRef(false);
+  if (found && !leaving.current) shown.current = { question: found, answers };
+  const question = found ?? (leaving.current ? shown.current?.question : undefined);
+  const replies = found || !shown.current ? answers : shown.current.answers;
   const asker = users.find((u) => u.id === question?.authorId);
   // Admins: only a thread by someone known to be an adult can be the Question of the week (teen rules;
   // the server says, as it alone knows ages). The pin shows only then, or to take off a pin already there.
@@ -239,9 +247,9 @@ function QuestionDetail() {
   const tint = topicTint(question.topic);
   // One hidden by your Hidden words (migration 117) shows only to whoever wrote it;
   // you find it under "Hidden replies" at the end, as the asker.
-  const hidden = hiddenAnswersOn(answers, question.id, currentUserId, question.authorId);
+  const hidden = hiddenAnswersOn(replies, question.id, currentUserId, question.authorId);
   const listed = question.answerIds
-    .map((aid) => answers.find((a) => a.id === aid))
+    .map((aid) => replies.find((a) => a.id === aid))
     .filter((a): a is Answer => Boolean(a) && shownInList(a!, a!.authorId, currentUserId));
   // Most votes first. No "accepted" answer pinned on top any more (Oct 12, owner: "I don't think this
   // feature is needed" / "Takes away from engagement"): a thread never reads as closed.
@@ -299,11 +307,26 @@ function QuestionDetail() {
     else goBack('/discuss');
   }, true);
   const edit = question.authorId === currentUserId && !removed ? () => afterMenu(() => router.push({ pathname: '/edit-post', params: { id: question.id, kind: 'question' } })) : undefined;
-  // The menu's rows, in this order, only those that apply: Edit (yours), the Question of the week pin and Take down
-  // (admins), Report (someone else's). With none, there is no "⋯" at all, only Share.
+  // Your own thread can be deleted, its replies with it (Dec 15, fix 8), asked once the way a post's Delete asks. The
+  // server lets only its author (migration 8, "delete your own thread"); its replies, poll and pin go with it.
+  const mine = !!currentUserId && question.authorId === currentUserId;
+  const askToDelete = () => confirmAfterMenu({
+    title: 'Delete thread?',
+    message: 'Its replies go with it. This can’t be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+    onConfirm: () => {
+      leaving.current = true;
+      actions.deleteQuestion(question.id);
+      backFromThread();
+    },
+  });
+  // The menu's rows, in this order, only those that apply: Edit and Delete thread (yours), the Question of the week pin
+  // and Take down (admins), Report (someone else's). With none, there is no "⋯" at all, only Share.
   type MenuRow = { key: string; icon: React.ComponentProps<typeof Ionicons>['name']; label: string; spoken: string; danger?: boolean; onPress: () => void };
   const menu: MenuRow[] = [
     edit ? { key: 'edit', icon: 'pencil-outline', label: 'Edit', spoken: 'Edit this thread', onPress: edit } : null,
+    mine ? { key: 'delete', icon: 'trash-outline', label: 'Delete thread', spoken: 'Delete this thread', danger: true, onPress: askToDelete } : null,
     pin ? { key: 'pin', icon: pinnedNow ? 'pin' : 'pin-outline', label: pinnedNow ? 'Unpin Question of the week' : 'Pin as Question of the week', spoken: pinnedNow ? 'Unpin the Question of the week' : 'Pin as Question of the week', onPress: pin } : null,
     moderate ? { key: 'moderate', icon: removed ? 'eye-outline' : 'eye-off-outline', label: removed ? 'Restore' : 'Take down', spoken: removed ? 'Restore this thread' : 'Take down this thread', danger: !removed, onPress: moderate } : null,
     theirs && !removed ? { key: 'report', icon: 'flag-outline', label: 'Report', spoken: 'Report this thread', onPress: report } : null,
@@ -339,8 +362,9 @@ function QuestionDetail() {
           <Pressable accessibilityRole="link" accessibilityLabel={asker ? `Open ${asker.name}'s profile` : undefined} onPress={() => asker && openPlayer(asker.id, currentUserId)} style={styles.asker}>
             <Avatar name={asker?.name ?? '?'} seed={asker?.avatarSeed ?? question.authorId} uri={asker?.avatarUrl} size={32} />
             <View style={{ flex: 1 }}>
-              <View style={styles.askerNameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askerName, styles.shrink]} numberOfLines={1}>{asker?.name ?? 'Unknown'}</Text><OfficialCheck userId={asker?.id} size={13} /></View>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{asker ? `@${asker.handle}` : ''} · {relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>
+              <View style={styles.askerNameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askerName, styles.shrink]} numberOfLines={1}>{asker ? shownName(asker) : 'Unknown'}</Text><OfficialCheck userId={asker?.id} size={13} /></View>
+              {/* The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>
             </View>
           </Pressable>
           {/* The hand-made look (Oct 24): the topic a muted word, not a filled chip; still a tap to its threads. */}

@@ -35,6 +35,7 @@ import { useShownAt } from '@/features/navigation/shownAt';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { shownName } from '@/features/people/shownName';
 
 /** No boxes: a guest's way in is a group of its own, so the next row stands a full step (24) under it. */
 const PLAIN = noBoxes(16);
@@ -257,7 +258,7 @@ function Coaching() {
                           {waiting ? <View style={styles.dotSlot}><LiveDot size={7} /></View> : LESS_AI ? null : <Ionicons name="checkmark-circle" size={13} color={colors.success} />}
                           {/* The whole row is the question; the name is not a second door. */}
                           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
-                            {waiting ? 'Waiting for a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · {question.authorId === currentUserId ? 'You' : `@${author?.handle ?? 'player'}`} · {relativeTime(question.createdAt)}
+                            {waiting ? 'Waiting for a coach' : question.resolved ? 'Answered' : `${question.replyIds.length} ${question.replyIds.length === 1 ? 'reply' : 'replies'}`} · {question.authorId === currentUserId ? 'You' : author ? shownName(author) : 'A player'} · {relativeTime(question.createdAt)}
                           </Text>
                         </View>
                       </View>
