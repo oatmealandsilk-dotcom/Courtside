@@ -21,19 +21,22 @@ import { TOP_BAR_SLIM } from './topBarLook';
  *  - '4' Soft blur: one light blur behind the top, a gentle fade below it.
  *  - '5' Clear fade: almost solid behind the words, then a long slow fade from the green line down.
  *
- * And one that is not a recipe (Dec 15, owner: the page basically full screen, the fade taking up very little room and
- * feeling part of the app; his screenshot of another app is a quality bar only, never a look to copy):
- *  - '7' Floating: the title (and the Feed's section words) are part of the page and scroll away with it; only the
- *    page's own buttons stay, each in a 44 pt round of glass on the title's line, over a thin frost behind the clock
+ * And one that is not a recipe. Dec 15, the owner, sending a Strava screenshot (a quality bar only, never a look to
+ * copy): "basically full screen with the fade taking up very Mina space". Shown the four tops side by side
+ * (~/Desktop/CourtSide-Top-Dec15/top-options.png: today's '5', A Floating, B slim, C see-through), he picked: "A".
+ *  - '7' Floating (his "A"): the title (and the Feed's section words) are part of the page and scroll away with it; only
+ *    the page's own buttons stay, each in a 44 pt round of glass on the title's line, over a thin frost behind the clock
  *    that is gone by just under them. The Feed's words come back onto that line after a short scroll up. Drawn by
  *    Screen (its float layer) and FloatTop, not by TopFade.
+ * Set to '7' for admins (his phone first); everyone else keeps today's top until he says otherwise.
  *
  * TOP_FADE_FOR says who gets it: 'admins' to try it, then 'everyone' (the demo, with no Supabase, always shows it).
- * Undo: set TOP_FADE to 'off' and ship an update. (TOP_BAR_LOOK, in topBarLook, is another switch: with 'slim' on, this
- * one stands down.) Only on a phone-sized screen; a computer keeps today's top.
+ * Undo: set TOP_FADE back to '5' (admins' top before his "A") or 'off', and ship an update. (TOP_BAR_LOOK, in
+ * topBarLook, is another switch: with 'slim' on, this one stands down.) Only on a phone-sized screen; a computer keeps
+ * today's top.
  */
 export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5' | '7';
-export const TOP_FADE: TopFadeVersion = '5';
+export const TOP_FADE: TopFadeVersion = '7';
 export const TOP_FADE_FOR: 'admins' | 'everyone' = 'admins';
 
 const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5', '7'];
