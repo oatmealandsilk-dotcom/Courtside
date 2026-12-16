@@ -19,17 +19,20 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Head } from '../Parts';
 import { firstOf } from '../words';
 import { ARRIVE } from './arrive';
+import { withWebReach } from '@/components/WebHitSlop';
 
 /** Reviews on the page before "See all", and how many more each tap brings. */
 const SHOWN = 2;
 const MORE = 30;
 const STARS = [1, 2, 3, 4, 5];
+/** The longest review the database keeps (coach_reviews.body, migration 35). */
+const REVIEW_MAX = 1200;
 
 /**
  * What players wrote about the coach. "See all" opens the rest under the first two. A player the coach has answered in
  * a private booking can rate them here. Hold someone else's review to report it.
  */
-export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; first: string; reviews: CoachReview[]; canReview: boolean }) {
+export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coachId: ID; first: string; reviews: CoachReview[]; canReview: boolean; rateRef?: React.Ref<View> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId: me, actions } = useApp();
   const [most, setMost] = useState(SHOWN);
@@ -44,10 +47,10 @@ export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; f
     const words = body;
     setPosting(true);
     // Words CourtSide refuses are said here, and your review stays to change.
-    void actions.wordsRefused([words]).then((refused) => {
+    void actions.wordsRefused([words]).then(async (refused) => {
       if (refused) { showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true }); return; }
-      actions.addCoachReview(coachId, stars, words);
-      setBody((now) => (now === words ? '' : now));
+      // Emptied once it is in: one that didn't post comes back with its words still here (its toast says why).
+      if (await actions.addCoachReview(coachId, stars, words)) setBody((now) => (now === words ? '' : now));
     }).finally(() => setPosting(false));
   };
   const all = reviews.length <= most;
@@ -57,7 +60,7 @@ export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; f
       {me ? (
         <Collapse open={canReview}>
           <View style={styles.form}>
-            <View style={styles.rate}>
+            <View ref={rateRef} style={styles.rate}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>Rate {first}</Text>
               <View style={styles.stars}>
                 {STARS.map((i) => (
@@ -69,7 +72,7 @@ export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; f
             </View>
             <Fold open={stars > 0} gap={spacing.md}>
               <View style={styles.box}>
-                <Field value={body} onChangeText={setBody} placeholder="Your review" multiline minHeight={70} />
+                <Field value={body} onChangeText={setBody} placeholder="Your review" multiline minHeight={70} maxLength={REVIEW_MAX} />
                 <Button label="Post review" disabled={!stars || !body.trim()} loading={posting} onPress={post} full />
               </View>
             </Fold>
@@ -109,7 +112,7 @@ export function Reviews({ coachId, first, reviews, canReview }: { coachId: ID; f
       })}
       {!all && most > SHOWN ? (
         <Pressable accessibilityRole="button" accessibilityLabel="More reviews" onPress={() => setMost((n) => n + MORE)} hitSlop={13} style={({ pressed }) => [styles.more, pressed && styles.held]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreWord}>More reviews</Text>
+          {withWebReach(<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreWord}>More reviews</Text>, 13)}
         </Pressable>
       ) : null}
     </>

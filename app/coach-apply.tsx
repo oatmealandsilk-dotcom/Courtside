@@ -18,6 +18,7 @@ import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
+import { withWebReach } from '@/components/WebHitSlop';
 
 const SPECIALTIES: { value: CoachSpecialty; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'serve', label: 'Serve', icon: 'arrow-up-circle-outline' },
@@ -245,7 +246,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       <View style={styles.head}>
         <View style={styles.topRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10}>
-            <Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />
+            {withWebReach(<Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />, 10)}
           </Pressable>
           <Text style={styles.kicker}>Apply to coach</Text>
           <Text style={styles.count}>{step + 1} / {STEPS.length}</Text>
@@ -399,7 +400,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
-                      <Text style={styles.reviewEdit}>Edit</Text>
+                      {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
                     </Pressable>
                   </View>
                   {section.rows.map(([k, v]) => (

@@ -48,6 +48,27 @@ const DISC_AFTER_MS = 600;
 const COAST = 499;
 
 /**
+ * The header's back arrow goes back once per double tap: a second press this soon after any page's arrow was pressed
+ * (this page's while it leaves, or the one it uncovers, under the same finger) is the same tap again (Dec 15 sweep: a
+ * double tap went back two pages in a browser). Only the arrow: code that goes back on purpose is never held. Past a
+ * phone's own double-tap window (300 ms), short of two backs made one after the other on purpose: the auto-tester's come
+ * about 410 ms apart at their quickest.
+ */
+const BACK_TWICE_MS = 350;
+
+/** A browser's tab title: one line, never broken mid-word (see titleSqueeze). */
+const TITLE_ONE_LINE = { whiteSpace: 'nowrap' } as object;
+/** The smallest a browser draws a tab's title to fit: about the size of the bar's own names. */
+const TITLE_SQUEEZE_MIN = 0.35;
+let backPressedAt = 0;
+const backOnce = (onBack: () => void) => () => {
+  const now = Date.now();
+  if (now - backPressedAt < BACK_TWICE_MS) return;
+  backPressedAt = now;
+  onBack();
+};
+
+/**
  * Browsers decide per touch whether a gesture is theirs to scroll with, by
  * intersecting touch-action from the finger's target up to the nearest
  * scrolling ancestor — which here is this screen's own ScrollView, not the
@@ -301,6 +322,30 @@ const ScreenBody = React.memo(function ScreenBody({
   const [viewH, setViewH] = useState(0);
   // A long title (titleLines), as last measured at the usual size: which title, how wide its line, and whether it wrapped there.
   const [titleFit, setTitleFit] = useState<{ title: string; w: number; wraps: boolean } | null>(null);
+  // In a browser, a tab's title (one line: no way back, no lines asked for) keeps to that line and is drawn smaller to
+  // fit the room beside its buttons, as the iPhone's shrinks to fit at a large text size (Dec 15 sweep: zoomed to 150%,
+  // a browser broke "Coachi/ng" and "Comm/unity" mid-word). Drawn smaller, not set smaller, so the header keeps its
+  // height and nothing around it moves. At the usual size it fits, and is drawn exactly as before.
+  const webOneLine = Platform.OS === 'web' && !!title && !titleLines && !onBack;
+  const titleEl = useRef<Text>(null);
+  const [titleSqueeze, setTitleSqueeze] = useState(1);
+  useLayoutEffect(() => {
+    const el = webOneLine ? (titleEl.current as unknown as HTMLElement | null) : null;
+    if (!el || typeof ResizeObserver === 'undefined') { setTitleSqueeze(1); return undefined; }
+    let live = true;
+    const fit = () => {
+      if (!live) return;
+      // The words' own width on their one line, against the width the row leaves them (a scale changes neither).
+      const room = el.clientWidth, words = el.scrollWidth;
+      setTitleSqueeze(room > 0 && words > room + 1 ? Math.max(TITLE_SQUEEZE_MIN, room / words) : 1);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    // The title's own font can arrive after the first measure, and change the words' width.
+    void document.fonts?.ready.then(fit);
+    return () => { live = false; watch.disconnect(); };
+  }, [webOneLine, title]);
   const titleSmall = !!titleLines && !!titleFit && titleFit.wraps && titleFit.title === title;
   // What is drawn now, for the layout callback (a browser can hand it a callback from an earlier draw).
   const titleNow = useRef({ title, small: titleSmall, fit: titleFit });
@@ -681,10 +726,12 @@ const ScreenBody = React.memo(function ScreenBody({
     : onBack ? { maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE);
   const titleText = (
     <Text
+      ref={titleEl}
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null,
-        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null]}
+        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null,
+        webOneLine ? TITLE_ONE_LINE : null, titleSqueeze < 1 ? { transform: [{ scale: titleSqueeze }], transformOrigin: 'left center' } : null]}
       // A tab's short fixed title (no way back): one line that shrinks a little rather than breaking a
       // word ("Communit / y") at a large phone text size. A pushed page's title (a way back, often from
       // data) wraps at word boundaries as before, capped; a page that asks for lines (titleLines) keeps them.
@@ -709,7 +756,7 @@ const ScreenBody = React.memo(function ScreenBody({
         <View style={[styles.header, !isPhone && styles.headerWide, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
           {onBack ? (
             <Pressable
-              onPress={onBack}
+              onPress={backOnce(onBack)}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
               // the answer comes before the page under it is ready, the way iPhone's own back button does.
               style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}

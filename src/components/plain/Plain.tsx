@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type St
 
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { withWebReach } from '@/components/WebHitSlop';
 
 /**
  * The pieces of the no-boxes look (features/noBoxes): the website sign-up ask
@@ -97,12 +98,12 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
       hitSlop={hitSlop}
       style={({ pressed }) => [styles.link, small ? styles.linkSmall : styles.linkFull, side === 'start' && styles.linkFlush, disabled && styles.off, pressed && styles.pressed, style]}
     >
-      {loading ? (
+      {withWebReach(loading ? (
         <View style={styles.linkBusy}>
           <ActivityIndicator size="small" color={tone === 'danger' ? colors.danger : tone === 'muted' ? colors.textMuted : tone === 'brand' ? colors.brand : colors.text} />
           {words}
         </View>
-      ) : words}
+      ) : words, hitSlop)}
     </Pressable>
   );
 }

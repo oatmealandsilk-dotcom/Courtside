@@ -5,6 +5,7 @@ import { pressV2On } from '@/features/navigation/pressV2';
 import { useSwipePressLook } from '@/features/navigation/swipePress';
 import { TAP_TIMING, tapMark } from '@/features/navigation/tapTiming';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { withWebReach } from '@/components/WebHitSlop';
 
 interface Props {
   children: React.ReactNode;
@@ -110,7 +111,7 @@ export function Tappable({
       onHoverIn={() => Platform.OS === 'web' && !disabled && spring(hoverTo)}
       onHoverOut={() => Platform.OS === 'web' && !disabled && spring(1)}
     >
-      <Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>
+      {withWebReach(<Animated.View style={[style, dim ? { opacity: fade, transform: [{ scale }] } : { transform: [{ scale }] }]}>{children}</Animated.View>, hitSlop)}
     </Pressable>
   );
 }

@@ -2,9 +2,11 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { RisingSheet } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { colors, radius, spacing, typography } from '@/theme';
+import { SHEET_CLOSE_MS } from '@/theme/motion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 export interface MenuSheetItem {
@@ -39,7 +41,8 @@ export function MenuSheet({ visible, onClose, title, items }: { visible: boolean
           key={item.label}
           accessibilityRole="button"
           accessibilityLabel={item.note ? `${item.label}. ${item.note}` : undefined}
-          onPress={() => { onClose(); item.onPress(); }}
+          // The second tap of a double tap on a row lands on nothing once the sheet has gone (catchSecondTap).
+          onPress={() => { onClose(); item.onPress(); catchSecondTap(SHEET_CLOSE_MS); }}
           style={({ pressed }) => [styles.row, index > 0 && styles.border, pressed && styles.pressed]}
         >
           <Ionicons name={item.icon} size={21} color={item.danger ? colors.danger : colors.text} />
