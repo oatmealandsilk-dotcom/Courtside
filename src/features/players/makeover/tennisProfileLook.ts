@@ -26,6 +26,9 @@ import { useApp } from '@/store/AppContext';
  * profile section on a band of the same wash from edge to edge (components/tennis/makeover/SoftWash).
  * TENNIS_PROFILE_FOR says who gets it: 'admins' to try it, then 'everyone'. The demo website (no Supabase) shows it to
  * everyone. Undo: TENNIS_PROFILE_LOOK back to 'today' (the wash on the Profile tab goes with it), then an update.
+ *
+ * Dec 16, owner, of B: "Make the gradient again from edge to edge and make it like before". This week is no card now:
+ * it sits on the same edge-to-edge band as the Profile tab's section (one band, SoftWash's WashBand, for both).
  */
 export type TennisProfileLook = 'today' | 'A' | 'B' | 'C';
 export const TENNIS_PROFILE_LOOK: TennisProfileLook = 'B';

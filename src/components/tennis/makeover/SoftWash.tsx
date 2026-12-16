@@ -1,66 +1,108 @@
-import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useId, useState } from 'react';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, G, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useTheme } from '@/theme/ThemeProvider';
-import { colors, pageIsDark, withAlpha } from '@/theme';
-import { corner } from '@/theme/look';
+import { colors, pageIsDark } from '@/theme';
 
 /*
- * The Tennis profile's soft wash (Dec 16, owner: "Add a little bit of the gradient though for the card", and of the
- * Profile tab's section "a tiny bit of gradient too ... it can just be like edge to edge of the screen"). One tint for
- * both, from the theme: on a light page the court's own pale tint (colors.brandDim: mint on Clean, sky in Melbourne,
- * sand in Paris, sage in London), on a dark page its court colour at a whisper (green on Night, blue in New York, whose
- * yellow would turn the navy muddy). Faint enough that the words on it keep the page's contrast. Nothing on it moves.
+ * The Tennis profile's soft band (Dec 16, owner: of the Profile tab's section "a tiny bit of gradient too ... it can
+ * just be like edge to edge of the screen", then of Your play's This week: "Make the gradient again from edge to edge
+ * and make it like before, but make it super good uiux"). One band for both places, from one edge of the screen to the
+ * other: no box, no corner, no edge of its own.
+ *
+ * Two layers, both from the theme, nothing hardcoded:
+ *  - the veil: the court's pale tint (colors.brandDim on a light page: mint on Clean, sky in Melbourne, sand in Paris,
+ *    sage in London; the court colour at a whisper on a dark page: green on Night, blue in New York, whose yellow
+ *    would turn the navy muddy), eased in from nothing at the top and eased back out at the bottom. Eased, not
+ *    straight, so neither end of the fade shows a line where it starts or stops.
+ *  - the light: a wide soft pool of the court's own colour high on the left, fading toward the right, so the band has
+ *    the direction the card's diagonal had instead of reading as a tinted strip. It is gone before the top and bottom.
+ * Faint enough that every word on it keeps the page's contrast (4.5:1 and up). Nothing on it moves.
  */
 
-/** The wash's colour and how strong it is at its fullest, for the page's theme. */
-function tint(): { hex: string; full: number } {
-  return pageIsDark() ? { hex: colors.court, full: 0.16 } : { hex: colors.brandDim, full: 1 };
+/** Smoothstep, sampled: an S-curve between two strengths, so a fade has no visible start or stop. */
+const EASE = [0, 0.104, 0.352, 0.648, 0.896, 1];
+
+/** The veil's stops down the band: eased in over [0, rise], full to `fall`, eased out to the bottom. */
+function veilStops(rise: number, fall: number) {
+  const up = EASE.map((e, i) => ({ at: (rise * i) / (EASE.length - 1), a: e }));
+  const down = EASE.map((e, i) => ({ at: fall + ((1 - fall) * i) / (EASE.length - 1), a: 1 - e }));
+  return [...up, ...down];
 }
 
-/** B's This week card: rounded, the tint strongest at its top-left corner, fading toward the bottom-right. */
-export function WashCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
-  useTheme();
-  const { hex, full } = tint();
+/** The light's falloff from its centre: quick at first, a long soft tail, nothing at the rim. */
+const POOL = [{ at: 0, a: 1 }, { at: 0.3, a: 0.78 }, { at: 0.55, a: 0.42 }, { at: 0.8, a: 0.12 }, { at: 1, a: 0 }];
+
+/**
+ * An oval glow. Phones draw an SVG radial gradient's rx/ry as an oval; browsers ignore rx/ry and draw a circle, so
+ * on the web the same oval is drawn with a gradientTransform (as components/Wash does).
+ */
+const ellipse = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS === 'web'
+  ? { cx: 0, cy: 0, r: 1, gradientTransform: `translate(${cx} ${cy}) scale(${rx} ${ry})` }
+  : { cx, cy, rx, ry });
+
+/** The band's colours and strengths for the page's theme. */
+function tones() {
+  return pageIsDark()
+    ? { veil: colors.court, veilFull: 0.16, light: colors.court, lightFull: 0.12 }
+    : { veil: colors.brandDim, veilFull: 0.85, light: colors.brand, lightFull: 0.055 };
+}
+
+/**
+ * The band. Put it first in the part it sits behind (absolute, behind what follows). `bleed` is the page's side margin
+ * it reaches past to the screen's edges; `below` lets its fade run on into the room under the part, so the tint has
+ * left before the next heading without moving anything.
+ */
+export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6 }: { bleed: number; below?: number; rise?: number; fall?: number }) {
+  const { theme } = useTheme();
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  // On a computer the page sits in a centred column, so the band's ends are not the screen's: feather them there.
+  const feather = width > 0 && window.width - width > 2;
+  // The court's name is part of every id: iOS keeps a gradient by its id and would not repaint one whose colours
+  // changed under the same name (as components/Wash found).
+  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}`;
+  const t = tones();
+  const top = rise * 100 + 14;
   return (
-    <View style={[styles.card, style]}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={[withAlpha(hex, full), withAlpha(hex, full * 0.5), withAlpha(hex, full * 0.18)]}
-        locations={[0, 0.55, 1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {children}
+    <View
+      pointerEvents="none"
+      onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
+      style={[styles.band, { left: -bleed, right: -bleed, bottom: -below }]}
+    >
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`v${id}`} x1="0" y1="0" x2="0" y2="1">
+            {veilStops(rise, fall).map((s, i) => <Stop key={i} offset={s.at} stopColor={t.veil} stopOpacity={s.a * t.veilFull} />)}
+          </LinearGradient>
+          {/* High on the left, wide across the band, its top and bottom inside the band's own fades. */}
+          <RadialGradient id={`l${id}`} {...ellipse(16, top, 78, top)} gradientUnits="userSpaceOnUse">
+            {POOL.map((s, i) => <Stop key={i} offset={s.at} stopColor={t.light} stopOpacity={s.a * t.lightFull} />)}
+          </RadialGradient>
+          {feather ? (
+            <>
+              <LinearGradient id={`e${id}`} x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#fff" stopOpacity={0} />
+                <Stop offset="0.12" stopColor="#fff" stopOpacity={1} />
+                <Stop offset="0.88" stopColor="#fff" stopOpacity={1} />
+                <Stop offset="1" stopColor="#fff" stopOpacity={0} />
+              </LinearGradient>
+              <Mask id={`m${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+                <Rect x="0" y="0" width="100" height="100" fill={`url(#e${id})`} />
+              </Mask>
+            </>
+          ) : null}
+        </Defs>
+        <G mask={feather ? `url(#m${id})` : undefined}>
+          <Rect x="0" y="0" width="100" height="100" fill={`url(#v${id})`} />
+          <Rect x="0" y="0" width="100" height="100" fill={`url(#l${id})`} />
+        </G>
+      </Svg>
     </View>
   );
 }
 
-/**
- * The Profile tab's Tennis profile section: a band of the same tint behind it, from one edge of the screen to the
- * other (`bleed` is the page's side margin it reaches past), no box, corner or edge. It fades in from nothing at the
- * section's top and back out at its bottom, so it has no line of its own. Put it first in the section.
- */
-export function WashBand({ bleed }: { bleed: number }) {
-  useTheme();
-  const { hex, full } = tint();
-  const clear = withAlpha(hex, 0);
-  const band = withAlpha(hex, full * 0.7);
-  return (
-    <LinearGradient
-      pointerEvents="none"
-      colors={[clear, band, band, clear]}
-      locations={[0, 0.3, 0.7, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={[styles.band, { left: -bleed, right: -bleed }]}
-    />
-  );
-}
-
 const styles = StyleSheet.create({
-  card: { borderRadius: corner(20), overflow: 'hidden' },
-  band: { position: 'absolute', top: 0, bottom: 0 },
+  band: { position: 'absolute', top: 0 },
 });

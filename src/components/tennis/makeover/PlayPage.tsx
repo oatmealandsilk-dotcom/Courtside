@@ -14,7 +14,7 @@ import { colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
 import { EmptyAsk, GoalRows, MoreRows, Section, SessionLine, WaitingRows, WhoRow, useSessionWords } from './Parts';
-import { WashCard } from './SoftWash';
+import { WashBand } from './SoftWash';
 
 /** A bar's length, short enough for a seventh of the phone: "45m", "80m", "2h", "2.5h". */
 const barWord = (m: number) => (m < 120 ? `${Math.round(m)}m` : `${Math.round(m / 30) / 2}h`);
@@ -45,8 +45,10 @@ export function PlayPage({ user }: { user: User }) {
     <View>
       <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
 
-      {/* This week on its soft wash (owner, Dec 16: "Add a little bit of the gradient though for the card"). */}
-      <WashCard style={styles.weekCard}>
+      {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
+          like before"): no card; its fade runs on into the room under the button, so nothing below it moves. */}
+      <View style={styles.week}>
+      <WashBand bleed={spacing.lg} below={spacing.xl} />
       <Section title="This week" first>
         {week.times ? (
           <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>
@@ -57,7 +59,7 @@ export function PlayPage({ user }: { user: User }) {
         <DayBars days={days} />
         <View style={styles.button}><Button label="Log a session" onPress={() => router.push('/log-session')} full /></View>
       </Section>
-      </WashCard>
+      </View>
 
       <WaitingRows user={user} />
 
@@ -97,8 +99,8 @@ function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
   const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const most = Math.max(60, ...days.map((d) => d.minutes));
-  // "Today" sits on the card's wash: on a light page its tint is the court's pale one, which Melbourne's blue needs a
-  // shade deeper to read on (tones.onCourt, made for that tint); on a dark page the wash is fainter than the words need.
+  // "Today" sits on the band: on a light page its tint is the court's pale one, which Melbourne's blue needs a shade
+  // deeper to read on (tones.onCourt, made for that tint); on a dark page the band is fainter than the words need.
   const todayInk = pageIsDark() ? tones.link : tones.onCourt;
   return (
     <View accessible accessibilityLabel={days.map((d) => `${d.today ? 'Today' : dayLetter(d.day)}: ${d.minutes ? shortLength(d.minutes) : 'none'}`).join(', ')} style={styles.days}>
@@ -139,8 +141,8 @@ function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
 const styleDefinitions = StyleSheet.create({
   muted: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   strong: { ...font('600'), color: colors.text },
-  // The card's inside: the section's own top room (Section first), the page's gutter at the sides and under the button.
-  weekCard: { marginTop: spacing.lg, marginHorizontal: -spacing.xs, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  // The band's part: the same room above This week and under the button the card had, the words on the page's gutter.
+  week: { paddingTop: spacing.lg, paddingBottom: spacing.lg },
   weekHead: { marginTop: 2, gap: 2 },
   weekFigure: { ...font('600'), fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
   weekWords: { ...typography.body, lineHeight: 20, color: colors.textMuted },
