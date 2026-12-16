@@ -212,13 +212,21 @@ const WORDS_BACK_AFTER = 10;
 /** Coming back they slow as they land; going away they start gently and speed up out of sight. */
 const WORDS_SHOW = { duration: 240, easing: Easing.out(Easing.cubic) };
 const WORDS_HIDE = { duration: 220, easing: Easing.in(Easing.cubic) };
-/** Over how many points above the buttons' line the words' pill comes and goes. */
-const PILL_NEAR = 24;
+/** Where the pill's plain fill starts to show (PillGlass: under this, nothing of it is there). */
+const PILL_FILL_FROM = 0.62;
+/**
+ * A swipe between two sections carries the title and the words between the two sections' places as if the deeper one
+ * were no further down than this: past it nothing of the top changes (the title gone, the words on the buttons' line or
+ * away), so in a swipe to or from a section far down they move with the finger the whole way, never all in its first or
+ * last few points. More than the words' way from their place under the title to away above the phone (about 195 at the
+ * largest text), so words that are away are never left part way.
+ */
+const FLOAT_SWIPE_SPAN = 240;
 
-function FloatSections({ sections, section, base, progress, onTap, y, shown, wordH, widths, styles }: {
+function FloatSections({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: {
   sections: readonly Section[]; section: Section; base: SharedValue<number>; progress: SharedValue<number>;
-  onTap: (value: Section, docked: boolean) => void; y: SharedValue<number>; shown: SharedValue<number>; wordH: number;
-  widths: number[]; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
+  onTap: (value: Section, docked: boolean) => void; y: SharedValue<number>; shown: SharedValue<number>;
+  want: SharedValue<number>; wordH: number; widths: number[]; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
 }) {
   const row = useFloatRow();
   const { width: screenW } = useResponsive();
@@ -250,18 +258,29 @@ function FloatSections({ sections, section, base, progress, onTap, y, shown, wor
   const top = useDerivedValue(() => Math.max(restTop - Math.max(0, y.value), awayTop + (dockTop - awayTop) * shown.value));
   // 0 at its place under the title, 1 on the buttons' line (and above it).
   const k = useDerivedValue(() => clamp01((restTop - top.value) / Math.max(1, restTop - dockTop)));
-  // The pill: round the words wherever they are (it moves with them), there while they are wanted and on (or nearly on)
-  // the buttons' line: it comes in round them over their last points down onto the line, goes over their first points
-  // away from it (up and away, or down toward their place under the title), and is never there for words passing on
-  // their way out. (PillGlass: the glass only ever jumps in or out, under a plain fill that fades; nothing over the
-  // glass fades.)
-  const pillP = useDerivedValue(() => k.value * shown.value * (1 - clamp01((dockTop - top.value) / PILL_NEAR)));
+  // The pill: round the words wherever they are (it moves with them), there while they are wanted on the buttons' line.
+  // It keeps the words' own clock: wanted back, it fades in round them as they come down onto the line, and goes with
+  // them as they leave it (fading as they do); words passing the line on their way out (a scroll down from the page's
+  // top) never had it and never get it. Carried down to their place under the title (a scroll back to the page's top),
+  // it goes as they leave the line. (PillGlass: the glass only ever jumps in or out, under a plain fill that fades;
+  // nothing over the glass fades.)
+  const pillOn = useSharedValue(1);
+  useAnimatedReaction(() => want.value, (now, was) => {
+    if (was === null || now === was) return;
+    if (now) pillOn.value = withTiming(1, WORDS_SHOW);
+    else pillOn.value = k.value * pillOn.value >= PILL_FILL_FROM ? withTiming(0, WORDS_HIDE) : 0;
+  });
+  const pillP = useDerivedValue(() => k.value * pillOn.value);
   const pillMove = useAnimatedStyle(() => ({ transform: [{ translateY: top.value - dockTop }] }));
   // Words are plain words: going up past the clock they fade out (into the frost), coming down they fade in.
+  const fadeFrom = status - 24;
   const place = useAnimatedStyle(() => {
     const mid = top.value + ROW_TOP + wordH / 2;
-    return { opacity: clamp01((mid - (status - 24)) / 44), transform: [{ translateY: top.value }] };
+    return { opacity: clamp01((mid - fadeFrom) / 44), transform: [{ translateY: top.value }] };
   });
+  // Faded out, they take no tap (they sit up by the clock then) and a screen reader passes them by.
+  const [unseen, setUnseen] = useState(false);
+  useAnimatedReaction(() => top.value + ROW_TOP + wordH / 2 <= fadeFrom, (now, was) => { if (now !== was) runOnJS(setUnseen)(now); });
   const line = useAnimatedStyle(() => {
     const g = k.value;
     const at = Math.max(0, Math.min(n - 1, base.value + progress.value));
@@ -279,7 +298,8 @@ function FloatSections({ sections, section, base, progress, onTap, y, shown, wor
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, pillMove]}>
         <PillGlass p={pillP} left={side} top={rowMid - ROUND / 2} width={pillW} />
       </Reanimated.View>
-      <Reanimated.View testID="float-words" accessibilityRole="tablist" pointerEvents="box-none" style={[styles.floatRow, { left: side, width: W0, height: rowH }, place]}>
+      <Reanimated.View testID="float-words" accessibilityRole="tablist" pointerEvents={unseen ? 'none' : 'box-none'} aria-hidden={unseen} accessibilityElementsHidden={unseen} importantForAccessibility={unseen ? 'no-hide-descendants' : 'auto'}
+        style={[styles.floatRow, { left: side, width: W0, height: rowH }, place]}>
         {sections.map((value, i) => (
           <FloatWord key={value} k={k} mid0={mid0[i]} mid1={mid1[i]} width={segs[i]} scale1={fit} rowH={rowH} slop={docked ? 0 : Math.max(0, (B - segs[i]) / 2)}
             selected={section === value} label={WORDS[value]} onPress={() => onTap(value, top.value < restTop - 4)} style={styles.section}>
@@ -416,13 +436,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     tapSection(value);
   };
   // The floating top: how far down the page is, as the title and the words see it: the section on show's place, and in
-  // a swipe between two sections, between their two places along the line's way (with the finger).
+  // a swipe between two sections, between their two places along the line's way (with the finger; a place further down
+  // than FLOAT_SWIPE_SPAN counts as that far, where the top no longer changes).
   const floatY = useDerivedValue(() => {
     const at = Math.max(0, Math.min(ysAll.length - 1, lineBase.value + lineProgress.value));
     const i = Math.floor(at);
     const j = Math.min(ysAll.length - 1, i + 1);
     const f = at - i;
-    return Math.max(0, ysAll[i].value) * (1 - f) + Math.max(0, ysAll[j].value) * f;
+    const placeOf = (v: number) => Math.min(FLOAT_SWIPE_SPAN, Math.max(0, v));
+    return placeOf(ysAll[i].value) * (1 - f) + placeOf(ysAll[j].value) * f;
   });
   // Whether the words are wanted on the buttons' line (1) or away (0), as they slide: a scroll down of the section on
   // show takes them away, a short scroll back up brings them; its top always has them. Never moved by a swipe between
@@ -510,7 +532,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       // (The floating top: only the row's room here, under the title; the row itself is drawn over the frost.)
       fadeRow={float ? <View style={{ height: ROW_TOP + wordH + FLOAT_ROW_BELOW }}>{measureWords}</View> : fade ? sectionsRow : undefined}
       floatY={float ? floatY : undefined}
-      floatOver={float ? <FloatSections sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} y={floatY} shown={wordsShown} wordH={wordH} widths={widths} styles={styles} /> : undefined}
+      floatOver={float ? <FloatSections sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} y={floatY} shown={wordsShown} want={wordsWant} wordH={wordH} widths={widths} styles={styles} /> : undefined}
       topBelow={slimTop ? <><SlimSectionsRoom wordH={wordH} />{measureWords}</> : undefined}
       topOver={slimTop ? <SlimSectionsOver sections={sections} section={comingSection.current ?? section} base={lineBase} progress={lineProgress} onTap={slimTap} widths={widths} wordH={wordH} styles={styles} /> : undefined}
       topCover={slimTop ? slimCover : undefined}

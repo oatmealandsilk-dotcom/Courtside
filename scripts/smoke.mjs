@@ -94,6 +94,15 @@ if (!['today', 'on'].includes(POST_VIDEOS)) {
   console.error(`smoke: cannot read POST_VIDEOS in src/features/feed/postVideos.ts (got ${POST_VIDEOS})`);
   process.exit(2);
 }
+// The tabs' top (TOP_FADE in src/features/topBar/topFade.ts; the demo build draws it for everyone). With '7', the floating
+// top (Dec 15), a tab's title and the line under it (Profile's @handle) are part of the page and take no touch, so a
+// finger on them scrolls the page: the browser never reports them as what is on top there, and they count when drawn.
+const TOP_FADE = /export const TOP_FADE: TopFadeVersion = '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/topBar/topFade.ts'), 'utf8'))?.[1];
+if (!TOP_FADE) {
+  console.error('smoke: cannot read TOP_FADE in src/features/topBar/topFade.ts');
+  process.exit(2);
+}
+const FLOAT_TOP = TOP_FADE === '7';
 /** A post's like button on the Feed: a gallery card's ("Like", "Like, 3"), or For you's clip page's. */
 const FEED_LIKE = NEW_FEED ? /^Like(, \d+)?$/ : /^Like( clip|\. Hold to see who liked it)$/;
 /** A post's comments button on the Feed: a gallery card's ("Comments, 2"), or For you's clip page's. */
@@ -1955,7 +1964,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Profile' });
     },
-    expect: [{ text: 'Edit profile' }, { text: '@you' }],
+    expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
   },
   {
     // Carousel posts (Oct 15): the demo's three-photo post, opened from your grid, moves to its second photo.
