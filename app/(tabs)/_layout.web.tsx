@@ -209,7 +209,9 @@ function TabsLayoutBody() {
   swipes.current = isPhone;
   useEffect(() => {
     if (!TAB_PATHS.includes(pathname)) return;
-    if (lastTab.current === '/discuss' && pathname !== '/discuss') {
+    // Community as one page (DISCUSSIONS_IN_FEED) is left where it was (Dec 16, owner: "the page should remember where
+    // you scrolled"), as the phone's TabsPager does; a bar tap from another tab still opens it on its map.
+    if (lastTab.current === '/discuss' && pathname !== '/discuss' && !DISCUSSIONS_IN_FEED) {
       requestScrollToTop('/discuss', true);
       // Out of sight, as background work: the tab you are going to is drawn first (as the phone's row).
       if (swipes.current && !DISCUSSIONS_IN_FEED) requestSection('/discuss', 'discussions', { background: true });
