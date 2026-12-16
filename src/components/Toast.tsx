@@ -264,9 +264,10 @@ export function Toast() {
   const icon = toast.icon ?? 'checkmark';
   const action = toast.action;
   const open = () => {
-    // A note with nowhere to go is put away by a tap, once read: a short one too, so a tap meant for Back or
-    // a page's header under it ("Copied") is never just swallowed until it times out (Dec 15 sweep).
-    if (!toast.href) { hide('tap'); return; }
+    // A note with nowhere to go is put away by a tap, once read: a long one, and any with no button in it, a short one
+    // too, so a tap meant for Back or a page's header under it ("Copied", "Unblocked") is never just swallowed until it
+    // times out (Dec 15 sweep). One with Undo stays for its button.
+    if (!toast.href) { if (toast.long || (!toast.action && !toast.secondary)) hide('tap'); return; }
     hide('tap');
     goTo(toast.href);
   };

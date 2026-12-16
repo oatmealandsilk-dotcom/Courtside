@@ -22,6 +22,7 @@ import { useApp } from '@/store/AppContext';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { leaveGently } from '@/components/SignOutCurtain';
+import { leaveOnPurpose } from '@/features/guest/leaving';
 import { confirm } from '@/lib/confirm';
 import { replayTour } from '@/features/tour/tourStore';
 import { TOUR_ON } from '@/features/tour/tourSeen';
@@ -291,7 +292,7 @@ export default function Settings() {
         <View style={styles.me}>
           <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={64} />
           <View style={styles.meWords}>
-            <PlayerName userId={currentUser.id} style={styles.meName}>{currentUser.name}</PlayerName>
+            <PlayerName userId={currentUser.id} style={[styles.meName, styles.meNameHit]}>{currentUser.name}</PlayerName>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meHandle}>@{currentUser.handle}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push('/edit-profile')} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.edit, pressed && { opacity: PRESS_DIM }]}>
@@ -319,9 +320,11 @@ export default function Settings() {
               >
                 <View style={styles.lead}>{row.leading ?? <Ionicons name={row.icon} size={20} color={colors.textMuted} />}</View>
                 <View style={[styles.rowBody, index > 0 && styles.rowLine]}>
-                  <View style={styles.rowText}>
-                    {/* A switch's label may take a second line rather than be cut off: it says what the switch does. */}
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel} numberOfLines={row.toggle ? 2 : 1}>{row.label}</Text>
+                  {/* Beside a value, as wide as its words: when the two don't fit (large text), the value gives way
+                      first, cut with …, rather than the label ("Who …" said nothing, sweep Dec 15). */}
+                  <View style={row.value ? styles.rowTextBeside : styles.rowText}>
+                    {/* A label may take a second line rather than be cut off: it says what the row is. */}
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel} numberOfLines={2}>{row.label}</Text>
                     {row.detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{row.detail}</Text> : null}
                   </View>
                   {row.value ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowValue, row.flip && row.value === 'On' && styles.rowValueOn]} numberOfLines={1}>{row.value}</Text> : null}
@@ -342,7 +345,7 @@ export default function Settings() {
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { actions.signOut(); router.replace('/sign-in'); }) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
       <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
@@ -355,6 +358,9 @@ const styleDefinitions = StyleSheet.create({
   me: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.lg },
   meWords: { flex: 1, gap: 2 },
   meName: { ...typography.heading, color: colors.text },
+  // A finger's height to tap (the name's line was all there was, sweep Dec 15), drawn where it was: a name has no
+  // hitSlop, so its box grows and a negative margin takes the room back.
+  meNameHit: { paddingVertical: 11, marginVertical: -11 },
   meHandle: { ...typography.small, color: colors.textMuted },
   edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
@@ -371,9 +377,10 @@ const styleDefinitions = StyleSheet.create({
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11, paddingRight: spacing.lg },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowText: { flex: 1, gap: 1 },
+  rowTextBeside: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', gap: 1 },
   rowLabel: { ...typography.body, color: colors.text },
   rowDetail: { ...typography.small, color: colors.textFaint },
-  rowValue: { ...typography.body, color: colors.textMuted, maxWidth: 140 },
+  rowValue: { ...typography.body, color: colors.textMuted, maxWidth: 140, flexShrink: 1000, minWidth: 0 },
   rowValueOn: { color: colors.brand, ...font('600') },
   logout: { alignItems: 'center', justifyContent: 'center', minHeight: 50 },
   logoutText: { ...typography.body, color: colors.danger },
