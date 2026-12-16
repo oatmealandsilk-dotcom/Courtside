@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -28,6 +28,8 @@ import { courtShareText, hitShareText, postShareText, profileShareText, question
 import { isMapCourtId } from '@/features/places/courtName';
 import { corner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
+import { useFindable } from '@/features/people/findable';
+import { TextAction } from '@/components/plain/Plain';
 
 /**
  * Instagram's Send sheet, CourtSide's way (Oct 22, owner picked B): a
@@ -90,7 +92,9 @@ export default function ShareSheet() {
   const kind: Kind = KINDS.includes(params.kind as Kind) ? (params.kind as Kind) : 'post';
   const id = params.id ?? '';
 
-  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, blockedIds, followingIds, feedGroups, actions } = useApp();
+  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, followingIds, feedGroups, actions } = useApp();
+  // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
+  const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
@@ -171,9 +175,18 @@ export default function ShareSheet() {
   // A post shared to a group only goes only to people in that group: a chat
   // with anyone else is not offered (they could not open it anyway).
   const groupOnly = kind === 'post' ? posts.find((p) => p.id === id)?.groupId : undefined;
-  const members = useMemo(() => (groupOnly ? new Set((feedGroups.find((g) => g.id === groupOnly)?.members ?? []).map((m) => m.id)) : null), [groupOnly, feedGroups]);
-  // Opened before your groups were read (a notification, a link): read them, so its members are listed.
-  useEffect(() => { if (groupOnly && currentUserId && !feedGroups.some((g) => g.id === groupOnly)) void actions.loadFeedGroups().catch(() => undefined); }, [groupOnly, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const group = groupOnly ? feedGroups.find((g) => g.id === groupOnly) : undefined;
+  const members = useMemo(() => (groupOnly ? new Set((group?.members ?? []).map((m) => m.id)) : null), [groupOnly, group]);
+  // Opened before your groups were read (a notification, a link): read them, so its members are listed. Until they
+  // are here the list waits on a wheel, and a read that brings no group says so, with Try again (never "no one").
+  const [groupRead, setGroupRead] = useState<'reading' | 'done' | null>(null);
+  const readGroup = () => {
+    setGroupRead('reading');
+    void actions.loadFeedGroups().catch(() => undefined).finally(() => setGroupRead('done'));
+  };
+  useEffect(() => { if (groupOnly && currentUserId && !feedGroups.some((g) => g.id === groupOnly)) readGroup(); }, [groupOnly, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groupWaiting = !!groupOnly && !group;
+  const groupFailed = groupWaiting && (groupRead === 'done' || !currentUserId);
 
   /**
    * Your chats, newest first: every group you are in, and the people you
@@ -195,12 +208,12 @@ export default function ShareSheet() {
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
       const other = users.find((u) => u.id !== currentUserId && c.participantIds.includes(u.id));
-      if (!other || blockedIds.includes(other.id) || seen.has(other.id)) continue;
+      if (!other || !findable(other) || seen.has(other.id)) continue;
       seen.add(other.id);
       list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
     }
     return list;
-  }, [conversations, users, currentUserId, blockedIds, members]);
+  }, [conversations, users, currentUserId, findable, members]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
   const recentOrder = useRef(new Map<string, number>());
@@ -217,10 +230,10 @@ export default function ShareSheet() {
   const people = useMemo((): Target[] => {
     const inRecent = new Set(recent.map((t) => t.key));
     return users
-      .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && !inRecent.has(`u:${u.id}`) && (!members || members.has(u.id)))
+      .filter((u) => findable(u) && !inRecent.has(`u:${u.id}`) && (!members || members.has(u.id)))
       .sort((a, b) => Number(followingIds.includes(b.id)) - Number(followingIds.includes(a.id)) || a.name.localeCompare(b.name))
       .map((u) => ({ key: `u:${u.id}`, name: u.name, user: u, words: `${u.name} ${u.handle}`.toLowerCase() }));
-  }, [users, currentUserId, blockedIds, followingIds, recent, members]);
+  }, [users, findable, followingIds, recent, members]);
 
   /**
    * What shows: what matches the search, or the top of each list. A chat
@@ -391,9 +404,9 @@ export default function ShareSheet() {
     );
   };
 
-  const nothingFound = !!term && !recentShown.length && !peopleShown.length;
-  // Nobody to send to at all (a new account, or a group-only post in a group of one).
-  const nobody = !term && !recentShown.length && !peopleShown.length;
+  const nothingFound = !groupWaiting && !!term && !recentShown.length && !peopleShown.length;
+  // Nobody to send to at all (a new account, or a group-only post in a group of one, once that group is here).
+  const nobody = !groupWaiting && !term && !recentShown.length && !peopleShown.length;
   const many = selected.length > 1;
   const noteMax = NOTE_MAX * Math.min(fontScale || 1, TextScale.TITLE);
 
@@ -487,6 +500,12 @@ export default function ShareSheet() {
               <View style={styles.grid}>{[...recentShown, ...peopleShown].map(tile)}</View>
               {nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text> : null}
               {nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
+              {groupFailed ? (
+                <View style={styles.groupFailed}>
+                  <Text style={[styles.empty, styles.emptyTight]}>Couldn’t load this group’s members</Text>
+                  <TextAction small label="Try again" onPress={readGroup} />
+                </View>
+              ) : groupWaiting ? <View style={styles.groupFailed}><ActivityIndicator color={colors.textFaint} /></View> : null}
             </View>
           </ScrollView>
           <LinearGradient pointerEvents="none" colors={[`${colors.bg}00`, colors.bg]} style={styles.fade} />
@@ -528,6 +547,8 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.small, lineHeight: 16, color: colors.text, textAlign: 'center', alignSelf: 'stretch' },
   nameOn: { ...font('600') },
   empty: { ...typography.small, color: colors.textFaint, textAlign: 'center', paddingTop: spacing.xl },
+  emptyTight: { paddingTop: 0 },
+  groupFailed: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xl },
   fallback: { ...typography.small, color: colors.textFaint, textAlign: 'center' },
   bar: { paddingTop: spacing.sm, paddingHorizontal: spacing.lg, gap: spacing.md },
   note: {

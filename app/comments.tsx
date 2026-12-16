@@ -33,6 +33,7 @@ import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { webHitArea } from '@/lib/webHitArea';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
@@ -751,7 +752,8 @@ export default function CommentsSheet() {
                 <Text style={styles.replyingText} numberOfLines={1}>
                   Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
+                {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
+                <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={14} onPress={stopReplying} style={webHitArea(14)}>
                   <Ionicons name="close" size={16} color={colors.textMuted} />
                 </Pressable>
               </View>

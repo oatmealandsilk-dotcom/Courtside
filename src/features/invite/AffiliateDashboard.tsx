@@ -16,6 +16,10 @@ import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { webHitArea } from '@/lib/webHitArea';
+
+// The code chip's box on the website: 44 tall round the 30 chip.
+const CODE_HIT = webHitArea(7, 0);
 
 const shortDate = (iso: string) => {
   const at = new Date(iso);
@@ -80,8 +84,12 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
       <View style={styles.card}>
         <View style={styles.cardHead}>
           <Text style={styles.cardTitle}>Your link</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={6} onPress={onCopyCode} style={({ pressed }) => [styles.code, pressed && { opacity: PRESS_DIM }]}>
-            <Text style={styles.codeText} numberOfLines={1}>{copiedCode ? 'Copied' : `code: ${code}`}</Text>
+          {/* The chip drawn inside a box a finger's height to hit (30 was all there was, sweep Dec 15): hitSlop on a phone,
+              padding on the website (which ignores it), so the chip draws exactly where it did. */}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }} onPress={onCopyCode} style={({ pressed }) => [styles.codeHit, CODE_HIT, pressed && { opacity: PRESS_DIM }]}>
+            <View style={styles.code}>
+              <Text style={styles.codeText} numberOfLines={1}>{copiedCode ? 'Copied' : `code: ${code}`}</Text>
+            </View>
           </Pressable>
         </View>
         <Text style={styles.cardLead}>
@@ -374,7 +382,8 @@ const styleDefinitions = StyleSheet.create({
 
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, marginTop: spacing.md },
   link: { ...typography.small, color: colors.text, flex: 1 },
-  code: { height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', maxWidth: '55%' },
+  codeHit: { maxWidth: '55%' },
+  code: { height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   codeText: { ...typography.smallStrong, color: colors.text },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   plainActions: { marginTop: spacing.md },

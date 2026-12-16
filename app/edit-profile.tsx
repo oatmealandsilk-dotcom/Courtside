@@ -88,12 +88,21 @@ export default function EditProfile() {
       setRatingText(now.text);
     }
   }, [prof?.rating, prof?.skillSystem]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What you typed on each scale, kept for coming back to it (sweep Dec 15: UTR and back to NTRP quietly made a saved
+  // 4.0 into 3.5). Only a number that differs from the one saved on that scale: the saved one is always there to come
+  // back to, and shows a change made in Game details meanwhile.
+  const typedOn = useRef<Partial<Record<'NTRP' | 'UTR', string>>>({});
   const changeSystem = (next: 'NTRP' | 'UTR') => {
     if (next === system) return;
     haptics.tap();
+    const saved = shownFor(prof);
+    const savedOn = (s: 'NTRP' | 'UTR') => (saved.system === s && saved.text ? saved.text : undefined);
+    if (ratingText.trim() && ratingText !== savedOn(system)) typedOn.current[system] = ratingText;
+    else delete typedOn.current[system];
     setSystem(next);
-    // A number on one scale means nothing on the other: start from the middle of the new one.
-    setRatingText((next === 'UTR' ? 6 : 3.5).toFixed(1));
+    // A number on one scale means nothing on the other: the new one shows what it last had, or its saved number, and
+    // only with neither the middle of the scale.
+    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (next === 'UTR' ? 6 : 3.5).toFixed(1));
   };
   // Set as Save goes back, so it never asks about what it has just saved.
   const leaving = useRef(false);

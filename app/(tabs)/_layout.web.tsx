@@ -25,6 +25,7 @@ import { colors } from '@/theme';
 import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { askDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
 import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -141,7 +142,7 @@ function TabsLayoutBody() {
     const at = run.base + Math.abs(fraction) * ((fraction > 0 ? run.next : run.prev) - run.base);
     if (!lensSettling.current) { lensFollow(at); return; }
     lensSettling.current = false;
-    lensSettle(at, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300);
+    lensSettle(at, reduceMotionNow() ? 0 : 300);
   };
   const lensRest = () => {
     lensRun.current = null;
@@ -209,7 +210,9 @@ function TabsLayoutBody() {
   swipes.current = isPhone;
   useEffect(() => {
     if (!TAB_PATHS.includes(pathname)) return;
-    if (lastTab.current === '/discuss' && pathname !== '/discuss') {
+    // Community as one page (DISCUSSIONS_IN_FEED) is left where it was (Dec 16, owner: "the page should remember where
+    // you scrolled"), as the phone's TabsPager does; a bar tap from another tab still opens it on its map.
+    if (lastTab.current === '/discuss' && pathname !== '/discuss' && !DISCUSSIONS_IN_FEED) {
       requestScrollToTop('/discuss', true);
       // Out of sight, as background work: the tab you are going to is drawn first (as the phone's row).
       if (swipes.current && !DISCUSSIONS_IN_FEED) requestSection('/discuss', 'discussions', { background: true });

@@ -5,7 +5,8 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { Glass } from '@/components/ui/Glass';
@@ -505,10 +506,13 @@ function TopBar({ name, top, heroH, offsetY }: { name: string; top: number; hero
     <View pointerEvents="box-none" style={[styles.bar, { height: top + BAR_H }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.barGround, ground]} />
       <View pointerEvents="box-none" style={[styles.barRow, { marginTop: top }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}>
-          <Glass radius={19} tint={dark ? colors.surfaceAlt : undefined} style={styles.backGlass}>
-            <Ionicons name="chevron-back" size={21} color={colors.text} style={styles.backGlyph} />
-          </Glass>
+        {/* A press dims the chevron inside the glass, never the glass itself (on an iPhone, glass under a fading parent can turn see-through and stay so). */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={styles.back}>
+          {({ pressed }) => (
+            <Glass radius={19} tint={dark ? colors.surfaceAlt : undefined} style={styles.backGlass}>
+              <Ionicons name="chevron-back" size={21} color={colors.text} style={[styles.backGlyph, pressed && { opacity: PRESS_DIM }]} />
+            </Glass>
+          )}
         </Pressable>
         <Animated.Text numberOfLines={1} style={[styles.barTitle, title]}>{name}</Animated.Text>
         <View style={styles.barEnd} />

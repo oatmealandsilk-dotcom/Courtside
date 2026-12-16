@@ -552,6 +552,9 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     setSelectedCourtId(focus.id);
   }, [focus, courts, courtsLoading, courtsLoads]);
   const toggleCourts = useCallback(() => { setCourtsOn((on) => { if (on) setSelectedCourtId(null); return !on; }); }, []);
+  // The full map's first courts are still on their way (asked for, not back yet): the players pill waits for them
+  // rather than saying "Tap a court to see what's on" just before "3 courts nearby".
+  const courtsComing = !card && courtsOn && courtsLoads === 0 && !!(focus ?? hitAt ?? focusSpot ?? focusPlace ?? (homeKnown ? home : null));
 
   // Courts by name in the map's search: the ones loaded here at once, further
   // ones from our own database a beat later. The still card has no search.
@@ -737,7 +740,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     home, homeKnown, homeView, mePos, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
     place, pickPlace, clearPlace, placeSearch, placeRows: placeCourts.rows, placeLoading: placeCourts.loading, placeFailed: placeCourts.failed, retryPlace: placeCourts.retry,
     courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
-    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts,
+    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts, courtsComing,
   };
 }
 

@@ -54,8 +54,10 @@ const QUOTE_ICON: Partial<Record<Message['kind'], keyof typeof Ionicons.glyphMap
  * it is from someone you blocked, folded away in the chat, so its words stay
  * hidden here too (the inbox's wording).
  */
-export function ReplyQuote({ original, who, mine, onPress, standalone = false, blocked = false, hidden = false }: {
+export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
   original?: Message; who: string; mine: boolean; onPress?: () => void;
+  /** Inside a bubble: the bubble's own hold, so holding the quote opens the message's menu like the rest of it. */
+  onLongPress?: () => void;
   /** Above a photo or voice note rather than inside a bubble: on its own soft card. */
   standalone?: boolean;
   blocked?: boolean;
@@ -73,6 +75,8 @@ export function ReplyQuote({ original, who, mine, onPress, standalone = false, b
       accessibilityLabel={original ? `Replying to ${blocked ? 'someone you blocked' : who}: ${words}. Go to the message` : 'Replying to a message that is gone'}
       disabled={!original || !onPress}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={320}
       hitSlop={4}
       style={({ pressed }) => [styles.quote, ink ? styles.quoteMine : styles.quoteTheirs, standalone && styles.quoteAlone, pressed && { opacity: PRESS_DIM }]}
     >

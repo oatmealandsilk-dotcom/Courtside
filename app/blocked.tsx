@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React from 'react';
+import React, { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -12,6 +12,15 @@ export default function Blocked() {
   const styles = useThemedStyles(styleDefinitions);
   const { users, blockedIds, actions } = useApp();
   const blocked = blockedIds.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
+  // One tap at a time: the row tapped goes, the next slides up under the finger, and a quick second tap took that one
+  // too (sweep Dec 15). A tap within half a second of the last is let go.
+  const lastTap = useRef(0);
+  const once = (go: () => void) => {
+    const now = Date.now();
+    if (now - lastTap.current < 500) return;
+    lastTap.current = now;
+    go();
+  };
 
   return (
     <Screen title="Blocked" compactTitle onBack={() => goBack()}>
@@ -28,7 +37,7 @@ export default function Blocked() {
               <Text style={styles.name}>{user.name}</Text>
               <Text style={styles.handle}>@{user.handle}</Text>
             </View>
-            <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} />
+            <Button label="Unblock" variant="secondary" onPress={() => once(() => actions.toggleBlock(user.id))} />
           </View>
         ))
       )}

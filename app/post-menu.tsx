@@ -104,6 +104,12 @@ const SHEET_MAX_W = 480;
 /** How far down a drag must carry the sheet (or how fast) before letting go closes it. */
 const DRAG_CLOSE_PX = 90;
 const DRAG_CLOSE_SPEED = 0.9;
+/**
+ * A tap this soon after the menu opened is the second half of a quick double tap on •••, not a choice: the sheet is
+ * most of the way up by then (SHEET_SPRING), so it landed on Archive, Mute or Report, or on the dim and shut the menu
+ * (sweep Dec 15). Rows, round buttons and the dim wait this long before they answer.
+ */
+const OPEN_TAP_GUARD_MS = 350;
 
 /**
  * The "…" menu on a post or an Instant: a short sheet that slides up from the
@@ -166,6 +172,9 @@ export default function PostMenu() {
   // rather than running off the top of the screen.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
 
+  // When the menu opened: a tap in its first moment is the rest of the double tap that opened it (OPEN_TAP_GUARD_MS).
+  const openedAt = useRef(Date.now());
+  const justOpened = () => Date.now() - openedAt.current < OPEN_TAP_GUARD_MS;
   // The same rise and fall as every other sheet (Oct 20 sweep): the sheet spring up, a quick ease-in down.
   const rise = useRef(new Animated.Value(1)).current;
   // How far a finger has pulled the sheet down from where it sits.
@@ -182,19 +191,22 @@ export default function PostMenu() {
   const closing = useRef(false);
   // Deleted from here: by the time the sheet goes, the post has left the app, so it is noted as it happens.
   const deleted = useRef(false);
+  // Blocked from here: their posts leave the app at once, as a report's do, so the pages that only showed them go too.
+  const blockedHere = useRef(false);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     // Moves on the tap itself with the dim fading alongside, on every sheet's close.
     setLeaving(true);
-    // Reported from the author's own feed of posts (a post's page): that feed would
-    // only move on to their next post, so it closes too, back to where you came from.
+    // Reported or blocked from the author's own feed of posts (a post's page): that feed would
+    // only move on to their next post, or say "No posts yet", so it closes too, back to where you came from.
     const routes = navigation.getState()?.routes ?? [];
     const under = routes[routes.length - 2];
-    const leaveTheirFeed = reportedNow && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
-    // The post's own page (from a notification or a link), and the post just deleted or reported: nothing is left
-    // on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    const itsPage = !isHit && (deleted.current || reportedNow) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
+    const takenAway = reportedNow || blockedHere.current;
+    const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
+    // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
+    // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
+    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
     const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
     Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
@@ -412,7 +424,7 @@ export default function PostMenu() {
     // Unblocking is one tap; blocking asks first and says what it does.
     dangerRows.push({ key: 'block', icon: 'ban-outline', label: blocked ? `Unblock ${shownName(author)}` : `Block ${shownName(author)}`, danger: !blocked, onPress: () => {
       if (blocked) { actions.toggleBlock(author.id); close(); return; }
-      ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }));
+      ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }));
     } });
   }
   // Admins only (the database refuses anyone else): push a post to the very bottom of everyone's feeds,
@@ -449,7 +461,7 @@ export default function PostMenu() {
       accessibilityHint={row.note}
       accessibilityState={{ disabled: !!row.waiting }}
       disabled={!!row.waiting}
-      onPress={() => { void row.onPress(); }}
+      onPress={() => { if (!justOpened()) void row.onPress(); }}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed, row.waiting && styles.dimmed]}
     >
       {row.icon === 'court'
@@ -475,7 +487,7 @@ export default function PostMenu() {
       <PlainActions style={styles.plainActions}>
         {done.retry ? <TextAction label="Try again" onPress={() => { const again = done.retry; setDone(null); again?.(); }} /> : null}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <TextAction tone="danger" label={`Block ${shownName(author)}`} accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }))} />
+          <TextAction tone="danger" label={`Block ${shownName(author)}`} accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} />
         ) : null}
         <InkButton label="Done" onPress={close} />
       </PlainActions>
@@ -505,7 +517,7 @@ export default function PostMenu() {
         ) : null}
         {/* Instagram's next step after a report: block them too (asked first, as blocking always is). */}
         {reportedNow && author && !blockedIds.includes(author.id) ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Block ${shownName(author)}`} onPress={() => ask(blockQuestion(author, () => { if (!actions.isBlocked(author.id)) actions.toggleBlock(author.id); blockedHere.current = true; close(); }))} style={({ pressed }) => [styles.secondary, styles.blockButton, pressed && styles.pressedButton]}>
             <Text style={[styles.secondaryText, styles.blockText]} numberOfLines={1}>Block {shownName(author)}</Text>
           </Pressable>
         ) : null}
@@ -552,7 +564,7 @@ export default function PostMenu() {
                 accessibilityLabel={tile.spoken}
                 accessibilityState={{ disabled: !!still, busy: !!tile.busy }}
                 disabled={!!still}
-                onPress={() => { void tile.onPress(); }}
+                onPress={() => { if (!justOpened()) void tile.onPress(); }}
                 style={[styles.tile, { width: tileW }]}
               >
                 {({ pressed }) => (
@@ -584,7 +596,7 @@ export default function PostMenu() {
   return (
     <View style={styles.backdrop}>
       <SheetBackdrop leaving={leaving} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={close} style={StyleSheet.absoluteFill} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}

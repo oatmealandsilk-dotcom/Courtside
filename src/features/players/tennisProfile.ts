@@ -15,8 +15,12 @@ export type RatingSystem = PlayerProfile['skillSystem'];
 /** The rating as it is written: "4.0", "10.4", "2". */
 export const ratingText = (p: Pick<PlayerProfile, 'skillSystem' | 'rating'>) => (p.skillSystem === 'ITF' ? String(Math.round(p.rating)) : p.rating.toFixed(1));
 
-/** The colour slot of a court surface, as a key of the palette: indoor courts wear the court green. */
-export const surfaceSlot = (s: SurfacePreference): 'hard' | 'clay' | 'grass' | 'court' => (s === 'indoor' ? 'court' : s);
+/**
+ * The colour slot of a court surface, as a key of the palette: the same surface colours as the courts' own tags
+ * (SurfaceTag's surfaceTint), which every court theme keeps as they are (sweep Dec 15: the theme's own hard, clay and
+ * grass made a hard court purple on London and grass blue on New York). Indoor courts wear the court green.
+ */
+export const surfaceSlot = (s: SurfacePreference): 'surfaceHard' | 'surfaceClay' | 'surfaceGrass' | 'court' => (s === 'indoor' ? 'court' : s === 'hard' ? 'surfaceHard' : s === 'clay' ? 'surfaceClay' : 'surfaceGrass');
 
 export const surfaceWord: Record<SurfacePreference, string> = { hard: 'Hard court', clay: 'Clay court', grass: 'Grass court', indoor: 'Indoor court' };
 

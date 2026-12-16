@@ -938,7 +938,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     if (!g || groupAsking.current) return;
     groupAsking.current = true;
     void latest.current.actions.loadFeedGroupPosts(g, before)
-      .then((next) => { groupNext.current = next; })
+      // A page that didn't come (offline, say) is not the end: the place it started from stays, to ask again.
+      .then((next) => { if (next !== 'failed') groupNext.current = next; })
       .finally(() => { groupAsking.current = false; });
   }, [scope?.groupId]);
   useEffect(() => { if (scope?.groupId) askGroupPage(); }, [scope?.groupId, askGroupPage]);
@@ -1026,8 +1027,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     // the same page, and what is already in the feed is not added twice.
     // Only another account signed in meanwhile lets it go.
     const asker = latest.current.currentUserId;
+    // (Not read, null: nothing to put in; the next swipe near the end asks for the same page again.)
     void latest.current.actions.loadMorePosts().then((fresh) => {
-      if (latest.current.currentUserId !== asker || !fresh.length) return;
+      if (latest.current.currentUserId !== asker || !fresh?.length) return;
       const hidden = new Set([...latest.current.blockedIds, ...latest.current.mutedIds]);
       // The new page is ranked on its own and put in (placeArrivals);
       // nothing already in the feed moves.

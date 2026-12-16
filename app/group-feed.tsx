@@ -45,15 +45,25 @@ function GroupPosts({ groupId }: { groupId: string }) {
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const nextRef = useRef(next);
   nextRef.current = next;
+  // The first page could not be read (offline, say): with nothing here already, said as that with Try again, never as
+  // an empty group (sweep Dec 15).
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    void actions.loadFeedGroupPosts(groupId).then((n) => { if (live) setNext(n); }).catch(() => { if (live) setNext(null); });
+    void actions.loadFeedGroupPosts(groupId).then((n) => {
+      if (!live) return;
+      if (n === 'failed') { setFailed(true); setNext(null); } else { setFailed(false); setNext(n); }
+    }).catch(() => { if (live) setNext(null); });
     return () => { live = false; };
-  }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [groupId, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  const retry = () => { setFailed(false); setNext(undefined); setTries((n) => n + 1); };
   const load = useCallback(async () => {
     const before = nextRef.current;
     if (!before) return;
-    const n = await actions.loadFeedGroupPosts(groupId, before).catch(() => null);
+    const n = await actions.loadFeedGroupPosts(groupId, before).catch(() => 'failed' as const);
+    // An older page that didn't come is not the end of the feed: the next reach of the end asks again.
+    if (n === 'failed') return;
     setNext(n);
   }, [actions, groupId]);
   const paging = useMemo(() => ({ more: !!next, load }), [next, load]);
@@ -65,7 +75,15 @@ function GroupPosts({ groupId }: { groupId: string }) {
   }, [posts, groupId, group, users, currentUserId, followingIds, blockedIds, mutedIds]);
   const name = group?.name ?? 'Group';
   // An empty group: one line, and the two things to do about it (its feed is everything its members post).
-  const emptyPage = (
+  const emptyPage = failed ? (
+    <EmptyState
+      page
+      icon="cloud-offline-outline"
+      title="Couldn’t load this group’s posts"
+      body="Check your connection and try again."
+      action={{ label: 'Try again', onPress: retry }}
+    />
+  ) : (
     <EmptyState
       page
       icon="people-outline"

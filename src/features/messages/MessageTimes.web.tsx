@@ -35,13 +35,7 @@ const CSS = `
 [data-msg-active] [data-msg-time]{transform:translate3d(var(--msg-slide,0px),0,0);will-change:transform,opacity}
 [data-msg-settling] [data-msg-mine],[data-msg-settling] [data-msg-theirs]{transition:transform ${SETTLE_MS}ms ${EASE}}
 [data-msg-settling] [data-msg-time]{transition:transform ${SETTLE_MS}ms ${EASE},opacity ${Math.round(SETTLE_MS * 0.7)}ms ease-out}
-[data-msg-beside]{opacity:0;transition:opacity 140ms ease-out}
-@media (prefers-reduced-motion:reduce){
-[data-msg-active] [data-msg-mine],[data-msg-active] [data-msg-theirs],[data-msg-active] [data-msg-time]{transform:none;will-change:auto}
-[data-msg-time]{visibility:hidden}
-[data-msg-active] [data-msg-beside]{opacity:var(--msg-fade,0);transition:none}
-[data-msg-settling] [data-msg-beside]{transition:opacity 200ms ease-out}
-}`;
+[data-msg-beside]{opacity:0;transition:opacity 140ms ease-out}`;
 
 let installed = false;
 function installStyles() {

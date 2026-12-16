@@ -17,6 +17,7 @@ import { corner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
+import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (features/noBoxes): a plain row on Profile (#15), a plain letter after sign-up (#14). */
@@ -43,6 +44,12 @@ const PLAIN_WELCOME = noBoxes(14);
  * as the guest strip's is (noteAppTap). The phone apps show neither
  * (PhoneAppCard.tsx).
  */
+
+/**
+ * An Android phone's browser (sweep Dec 15): neither card, since the iPhone app can't be installed there (the guest
+ * strip tells Android what there is instead, GetAppBar). A computer and an iPhone or iPad still get them.
+ */
+const onAndroid = () => !isAppleMobileBrowser() && !isDesktopBrowser();
 
 /** An account this new has just signed up. */
 const NEW_MS = 2 * 86_400_000;
@@ -80,7 +87,8 @@ export function PhoneAppRow({ style }: { style?: object }) {
   const none = useNoPhoneApp();
   const [closed, setClosed] = useState(() => !!currentUserId && kept(rowKey(currentUserId)));
   useEffect(() => { setClosed(!!currentUserId && kept(rowKey(currentUserId))); }, [currentUserId]);
-  if (!(none || forced('phone-app')) || closed || !currentUserId) return null;
+  const [android] = useState(onAndroid);
+  if (!((none && !android) || forced('phone-app')) || closed || !currentUserId) return null;
   const close = () => { keep(rowKey(currentUserId)); setClosed(true); };
   if (PLAIN_ROW) {
     // A line on the page between hairlines, not a tinted box: the words, the way there as words, and the ×.
@@ -124,7 +132,8 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
   const none = useNoPhoneApp();
   const joined = currentUser?.joinedAt ? Date.parse(currentUser.joinedAt) : NaN;
   const fresh = Number.isFinite(joined) && Date.now() - joined < NEW_MS;
-  const due = (!!currentUserId && onboardingComplete && none && fresh && !kept(welcomeKey(currentUserId))) || (!!currentUserId && forced('phone-welcome'));
+  const [android] = useState(onAndroid);
+  const due = (!!currentUserId && onboardingComplete && none && !android && fresh && !kept(welcomeKey(currentUserId))) || (!!currentUserId && forced('phone-welcome'));
   const [up, setUp] = useState(false);
   useEffect(() => {
     if (!due || !calm || touring || up) return undefined;
@@ -192,7 +201,9 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, marginTop: -spacing.xs },
   foot: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
   plainRow: { marginTop: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  plainRowClose: { paddingVertical: spacing.sm, paddingLeft: spacing.xs },
+  // A whole 44 x 44 to tap (sweep Dec 15: a browser takes no hitSlop, so it was the 16-point × and little more),
+  // drawn where it was: the margins give back the padding's room.
+  plainRowClose: { padding: 14, marginLeft: spacing.xs - 14, marginRight: -14, marginVertical: spacing.sm - 14 },
   plainRowLink: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   plainSheet: { ...plainSheet },
   plainTitle: { ...plainText.titleLg, paddingRight: spacing.xl },

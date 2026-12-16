@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Wash } from '@/components/Wash';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BirthDateField } from '@/components/BirthDateField';
 import { OldEnoughCheck } from '@/components/OldEnoughCheck';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
@@ -353,6 +353,13 @@ export default function SignIn() {
         if (!birthDate && !(birthBlank && over13)) return;
         // Too young: no account is made, and this phone will not offer one again.
         if (birthDate && yearsOld(birthDate) < 13) { await blockDevice(); setAgeBlocked(true); return; }
+        // The username's check has not answered yet (Create account tapped a moment after typing it): asked once more
+        // now, so one already taken is said under the box, as the check says it, rather than the new account quietly
+        // given another (sweep Dec 15). No answer at all (no connection) goes on as before.
+        if (handleStatus === null) {
+          const now = await remote.handleStatus(cleanHandle).catch(() => null);
+          if (now === 'taken' || now === 'held' || now === 'words' || now === 'invalid') { setHandleStatus(now); return; }
+        }
         // The birthday rides on the new account itself (see auth.signUp), so
         // nothing carried for Apple or Google earlier applies to this one.
         dropCarriedBirthDate();
@@ -408,6 +415,11 @@ export default function SignIn() {
   };
   const chooser = remembered.length > 0 && !sent;
   const welcome = !add && !started && !sent && !chooser && !useAnother;
+  // The website, opened straight onto the form (?mode= from a visitor's Sign up or Log in, a join pop-up): the page
+  // itself fades in as it opens (RouteTransition), so the form does not fade in a second time over it (sweep Dec 15).
+  // Once the welcome has been on screen, the form fades in over it as before.
+  const formWithPage = useRef(WEB && !welcome);
+  if (welcome) formWithPage.current = false;
   // Android's Back goes back a step on this page, the same as its own back
   // buttons: from "Check your inbox" to the form, from "another account" to
   // the saved ones, from the form to the welcome. From there it leaves the app.
@@ -416,12 +428,17 @@ export default function SignIn() {
   // To the form they came from: "Wrong email?" after signing up is Create account again, with what they typed.
   const backToForm = () => { if (sent?.from === 'sign-up') setMode('sign-up'); setLeftInbox(true); setSent(null); setError(null); setNotice(null); };
   // The welcome fading out on the web (see WEB above): kept on screen, untouchable, until its fade ends.
-  const [leaving, setLeaving] = useState(false);
+  // Then it is drawn as nothing for one moment ('hidden') before it goes (sweep Dec 15): its headline and pictures each
+  // leave with a fade of their own, and the browser's copy of each, put in the nearest box on the page, was lifted out
+  // over the form as the welcome went, so the old headline came back as a ghost over the form. Hidden first, a leaving
+  // piece has no box on the page to go to, and nothing shows.
+  const [leaving, setLeaving] = useState<false | 'fading' | 'hidden'>(false);
   const welcomeFade = useSharedValue(1);
   const welcomeFadeStyle = useAnimatedStyle(() => ({ opacity: welcomeFade.value }));
   useEffect(() => {
+    if (leaving === 'hidden') { setLeaving(false); return undefined; }
     if (!leaving) return undefined;
-    const done = setTimeout(() => setLeaving(false), WELCOME_OUT_MS + 40);
+    const done = setTimeout(() => setLeaving('hidden'), WELCOME_OUT_MS + 40);
     return () => clearTimeout(done);
   }, [leaving]);
   // Back to the welcome: it fades in as it is, without replaying its first-visit entrance.
@@ -452,7 +469,7 @@ export default function SignIn() {
   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);
   const begin = (next: Mode) => {
-    if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving(true); }
+    if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving('fading'); }
     setMode(next); setStarted(true); setError(null); setProviderError(null);
   };
   const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Log in';
@@ -494,13 +511,13 @@ export default function SignIn() {
           entering={cameBack ? PAGE_IN : undefined}
           exiting={WEB ? undefined : PAGE_OUT}
           pointerEvents={welcome ? 'auto' : 'none'}
-          style={[StyleSheet.absoluteFill, WEB ? welcomeFadeStyle : null]}
+          style={[StyleSheet.absoluteFill, WEB ? welcomeFadeStyle : null, leaving === 'hidden' ? styles.welcomeGone : null]}
         >
           <Welcome onCreate={() => begin('sign-up')} onLogIn={() => begin('sign-in')} still={cameBack} />
         </Animated.View>
       ) : null}
       {welcome ? null : (
-    <Animated.View key="form" entering={PAGE_IN} exiting={PAGE_OUT} style={StyleSheet.absoluteFill}>
+    <Animated.View key="form" entering={formWithPage.current ? undefined : PAGE_IN} exiting={PAGE_OUT} style={StyleSheet.absoluteFill}>
     <KeyboardScrollContext.Provider value={keyboard.reveal}>
       <Wash height={420} strength={0.85} />
       <ScrollView
@@ -783,6 +800,8 @@ const styleDefinitions = StyleSheet.create({
   ageNote: { ...typography.small, color: colors.danger },
   birthNote: { ...typography.small, fontSize: 12, lineHeight: 17, color: colors.textFaint, marginTop: -spacing.xs },
   root: { flex: 1, backgroundColor: colors.bg },
+  // The website's welcome, faded out, for the moment before it goes (see `leaving`).
+  welcomeGone: { display: 'none' },
   // The top and bottom padding come from useGateSpace, so they clear the status bar and the home bar.
   scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, justifyContent: 'center' },
   column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xxl },

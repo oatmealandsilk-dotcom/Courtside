@@ -1148,7 +1148,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       <View style={[styles.bar, column]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Pressable>
         <View style={styles.barTitle}><View style={styles.ball} /><Text style={styles.barTitleText}>{isVideo ? 'Edit clip' : 'Edit photo'}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Next" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>Next</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next" accessibilityState={{ disabled: busy }} disabled={busy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>Next</Text></Pressable>
       </View>
 
       <View ref={stageRoot} style={styles.stage} onLayout={(e) => { const l = e.nativeEvent.layout; setStageSize((st) => (st.w === l.width && st.h === l.height ? st : { w: l.width, h: l.height })); }}>

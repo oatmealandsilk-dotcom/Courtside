@@ -340,7 +340,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               const active = item.route === activeRoute;
               return (
                 <React.Fragment key={item.route}>
-                {index === 2 && <View style={[styles.createSlot, styles.createAbove]}><Animated.View><Pressable ref={tourCreate} accessibilityRole="button" accessibilityLabel="Create a post" onPress={openCreate} style={styles.createButton}><BrandWash /><Ionicons name="add" size={28} color={colors.brandInk} /></Pressable></Animated.View></View>}
+                {index === 2 && <View style={[styles.createSlot, styles.createAbove]}><Animated.View><Pressable ref={tourCreate} accessibilityRole="button" accessibilityLabel="Create" accessibilityHint="Session, clip, post or thread" onPress={openCreate} style={styles.createButton}><BrandWash /><Ionicons name="add" size={28} color={colors.brandInk} /></Pressable></Animated.View></View>}
                 <FeedHold onHold={item.route === 'index' && onFeedHold ? holdFeedTab : undefined}>
                 <Pressable
                   ref={tourRef(item.route)}
@@ -507,7 +507,8 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
           ref={tourCreate}
           onPress={openCreate}
           accessibilityRole="button"
-          accessibilityLabel="Create a post"
+          accessibilityLabel="Create"
+          accessibilityHint="Session, clip, post or thread"
           style={({ pressed }) => [
             styles.sidebarItem,
             compact && styles.sidebarItemCompact,

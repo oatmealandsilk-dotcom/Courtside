@@ -1,5 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -20,7 +20,7 @@ import { isOpenToHit, laterUntil, tillLabel } from '@/features/players/openToHit
 import { isRoughSpot, type LatLng } from '@/features/players/positions';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { learned, useTip } from '@/features/tips/tips';
-import { show as showToast } from '@/lib/toast';
+import { show as showToast, withdraw as withdrawToast } from '@/lib/toast';
 import { eatClickAfterHold } from '@/lib/eatClick';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
@@ -235,9 +235,15 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
     if (!onLocation) return;
     void Promise.resolve(onLocation()).finally(() => { if (Platform.OS === 'ios') void appleWouldAsk().then(setAppleNext); });
   };
+  // Each tap's turn, and the note "You're open to hit" while it is up: a tap undone by a quicker one (two taps,
+  // the ring back off) never says it, and a note already up is taken back when a later tap turns the ring off.
+  const turn = useRef(0);
+  const upNote = useRef<number | null>(null);
   const flip = () => {
     const next = !up;
+    const tap = ++turn.current;
     haptics.tap();
+    if (!next && upNote.current !== null) { withdrawToast(upNote.current); upNote.current = null; }
     // Up, but not on the map (not checked in, migration 189): say so, with the one tap that fixes it. Only once the ring is really on.
     const noting = next && !checkedIn;
     if (!noting) setTapped(true);
@@ -246,7 +252,8 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         // Its Up to hit button only when that tap would not bring Apple's location question (Apple 5.1.1(iv), Nov 12):
         // a note that slides away may not lead to it. Up to hit itself still asks Apple first.
         const leads = !!onCheckIn && !(await appleWouldAsk());
-        showToast({
+        if (turn.current !== tap) return;
+        upNote.current = showToast({
           title: 'You’re open to hit',
           body: mapWords('Friends see it on the map once you tap Up to hit.', openToHitNote(me)),
           icon: 'navigate-outline',

@@ -37,6 +37,10 @@ const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
  * sibling sheet, Open to hit (opened from the same map), writes its times.
  */
 const timeLabel = (h: number, half = false) => { const d = new Date(); d.setHours(h, half ? 30 : 0, 0, 0); return clockWords(d); };
+/** A start today is offered while it is at least this far ahead (6:30pm still at 6:05pm, with :30 on). */
+const LEAD_MS = 10 * 60_000;
+/** Whether h:00 (or h:30, `half`) today is still far enough ahead to offer. */
+const aheadToday = (h: number, half: boolean) => { const d = new Date(); d.setHours(h, half ? 30 : 0, 0, 0); return d.getTime() >= Date.now() + LEAD_MS; };
 const FORMAT_LABEL: Record<HitRequest['format'], string> = { singles: 'Singles', doubles: 'Doubles', hit: 'Just hitting' };
 
 /**
@@ -62,18 +66,19 @@ export default function NewHit() {
   const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
-  // Late in the evening there is no hour left today: start on tomorrow, and Today is not offered
-  // (picked, it showed no times and kept a 9pm already under way).
-  const todayOpen = HOURS.some((h) => h >= new Date().getHours() + 1);
-  const [day, setDay] = useState(todayOpen ? 0 : 1);
-  // Left open past 9pm on Today: on to tomorrow.
-  useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
-  const nextHour = Math.min(21, Math.max(6, new Date().getHours() + 1));
-  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
-  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
   const [half, setHalf] = useState(false);
+  // Late in the evening there is no time left today: start on tomorrow, and Today is not offered
+  // (picked, it showed no times and kept a 9pm already under way). A time is left while it starts
+  // at least LEAD_MS from now, at :00 or :30 as the switch says.
+  const todayOpen = HOURS.some((h) => aheadToday(h, half));
+  const [day, setDay] = useState(todayOpen ? 0 : 1);
+  // Left open past 9pm on Today: on to tomorrow.
+  useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
+  const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
+  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
+  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
   // "Play here" on a court's page or card: that court is chosen, its map id kept
   // (when it has one) so the hit shows on the court's page.
   const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string }>();
@@ -155,9 +160,10 @@ export default function NewHit() {
   // The rating may arrive a moment after the sheet: default to your level once it does.
   const levelSet = React.useRef(!!rating);
   useEffect(() => { if (rating && !levelSet.current) { levelSet.current = true; setLevel('mine'); } }, [rating]);
-  // Today only offers the hours still ahead, so the first one is the default.
-  const hours = day === 0 ? HOURS.filter((h) => h >= new Date().getHours() + 1) : HOURS;
-  useEffect(() => { if (hours.length && !hours.includes(hour)) setHour(hours[0]); }, [day]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Today only offers the times still ahead (at :00 or :30, as the switch says), so the first one is the default;
+  // the :30 switch can take one off the row too, so the picked time follows it then.
+  const hours = day === 0 ? HOURS.filter((h) => aheadToday(h, half)) : HOURS;
+  useEffect(() => { if (hours.length && !hours.includes(hour)) setHour(hours[0]); }, [day, half]); // eslint-disable-line react-hooks/exhaustive-deps
   const [format, setFormat] = useState<HitRequest['format']>(params.format === 'doubles' || params.format === 'hit' ? params.format : 'singles');
   const [spots, setSpots] = useState(1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
@@ -167,6 +173,9 @@ export default function NewHit() {
   // The hit just posted, so the note after the sheet has gone can offer to send it.
   const posted = useRef<string | null>(null);
   const sentTo = useRef<typeof asked>([]);
+  // The post on its way (Post tapped, no answer yet): the sheet closed meanwhile (X, a drag down) still says how it went.
+  // It comes to '' when it went up, or the words that say why it didn't.
+  const posting = useRef<Promise<string> | null>(null);
 
   const start = new Date(days[day]); start.setHours(hour, half ? 30 : 0, 0, 0);
   const past = start.getTime() < Date.now() - 30 * 60_000;
@@ -198,30 +207,52 @@ export default function NewHit() {
     if (!ready || !where) return;
     setSaving(true);
     setError('');
-    try {
-      const step = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
-      posted.current = await actions.postHit({
-        startsAt: start.toISOString(), place: where, format, spots, note: note.trim() || undefined,
-        levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
-        // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
-        levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
-        ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
-      });
-      sentTo.current = recipients;
-      // Asked or invited: it lands in your chat with each of them, as the hit's own card.
-      if (recipients.length) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
-      setCloseSignal((n) => n + 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t post. Try again.');
+    const going = (async () => {
+      try {
+        const step = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
+        posted.current = await actions.postHit({
+          startsAt: start.toISOString(), place: where, format, spots, note: note.trim() || undefined,
+          levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
+          // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
+          levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
+          ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
+        });
+        sentTo.current = recipients;
+        // Asked or invited: it lands in your chat with each of them, as the hit's own card.
+        if (recipients.length) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
+        return '';
+      } catch (e) {
+        return e instanceof Error ? e.message : 'That didn’t post. Try again.';
+      }
+    })();
+    posting.current = going;
+    const failed = await going;
+    if (posting.current === going) posting.current = null;
+    if (failed) {
+      setError(failed);
       setSaving(false);
+      return;
     }
+    setCloseSignal((n) => n + 1);
   };
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
+  // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
   const done = () => {
     goBack();
-    const id = posted.current;
-    if (!id) return;
+    const going = posting.current;
+    if (!posted.current && going) {
+      void going.then((failed) => {
+        if (failed) showToast({ title: failed, icon: 'alert-circle-outline' });
+        else if (posted.current) noteUp(posted.current);
+      });
+      return;
+    }
+    if (posted.current) noteUp(posted.current);
+  };
+
+  // "Your hit is up" (or "Sent to Sam"), with a way on: Send to a chat, or Open chat.
+  const noteUp = (id: string) => {
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).
     markJustPosted(id);
     const to = sentTo.current;
@@ -245,7 +276,7 @@ export default function NewHit() {
       title: 'Your hit is up',
       // Short enough to sit beside "Send to a chat" on a phone without being cut off.
       // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
-      body: forFriends ? 'Friends who follow you back can see it.' : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
+      body: forFriends ? EVERYONE_FRIENDS_LINE : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
       icon: 'checkmark-circle-outline',
       href: popUp.hitUp(id),
       action: { label: 'Send to a chat', onPress: () => router.push({ pathname: '/share', params: { kind: 'hit-request', id } }) },

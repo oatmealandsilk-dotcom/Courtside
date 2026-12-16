@@ -28,14 +28,14 @@ export default function Payments() {
   const paidBooking = usePaidBooking();
   if (!paidBooking && paid.length === 0) {
     return (
-      <Screen title="Payments" compactTitle onBack={() => goBack()}>
+      <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
         <EmptyState icon="card-outline" title="No payments" body="Coaching on CourtSide is free right now: ask a coach a question, or message a coach from their page." />
       </Screen>
     );
   }
 
   return (
-    <Screen title="Payments" compactTitle onBack={() => goBack()}>
+    <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
       <Text style={styles.lead}>You pay for coaching on Stripe’s own page, so CourtSide never sees or keeps your card. Receipts come from Stripe by email.</Text>
       {paid.length === 0 ? (
         <EmptyState icon="card-outline" title="No payments yet" body="Coaching you book shows up here." />

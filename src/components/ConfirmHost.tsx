@@ -53,6 +53,22 @@ const OUT = POP_OUT;
 const SETTLE_MS = POP_SETTLE_MS;
 /** C: the same question asked again this soon after Apple's sheet was asked for is a double tap, asked once. */
 const APPLE_TWICE_MS = 1000;
+/**
+ * How long an invisible cover stays where the card was once it has gone: the second tap of a double tap on an answer
+ * lands on it, not on the bottom bar or the page the card was over (Dec 15 sweep). Nothing is drawn.
+ */
+const CATCH_MS = 300;
+/** The host's own way to put the cover up (catchSecondTap). */
+let startCatch: ((ms: number) => void) | null = null;
+
+/**
+ * A menu's row was tapped and its sheet is leaving (MenuSheet): the same invisible cover takes the second tap of a double
+ * tap until `leavingMs` (the sheet's own way out) plus CATCH_MS have gone by. A question the row asks shows at once, in
+ * the cover's place.
+ */
+export function catchSecondTap(leavingMs = 0) {
+  startCatch?.(leavingMs + CATCH_MS);
+}
 const TITLE_ID = 'courtside-confirm-title';
 const MESSAGE_ID = 'courtside-confirm-message';
 
@@ -119,6 +135,21 @@ export function ConfirmHost() {
   const openedAt = useRef(0);
   const touchAt = useRef(0);
 
+  // The invisible cover after an answer (CATCH_MS): up, and until when. Never while a question is up, which takes taps itself.
+  const [catching, setCatching] = useState(false);
+  const catchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopCatching = () => {
+    if (catchTimer.current) clearTimeout(catchTimer.current);
+    catchTimer.current = null;
+    setCatching(false);
+  };
+  const catchFor = (ms: number) => {
+    if (live.current || inApple.current) return;
+    if (catchTimer.current) clearTimeout(catchTimer.current);
+    setCatching(true);
+    catchTimer.current = setTimeout(() => { catchTimer.current = null; setCatching(false); }, ms);
+  };
+
   const present = (next: ConfirmOptions) => {
     live.current = next;
     openedAt.current = Date.now();
@@ -154,15 +185,20 @@ export function ConfirmHost() {
         answer('cancel');
       },
     });
-    return () => setConfirmHost(null);
+    startCatch = catchFor;
+    return () => {
+      setConfirmHost(null);
+      startCatch = null;
+      if (catchTimer.current) clearTimeout(catchTimer.current);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The card is gone from view: the next question in line, or nothing.
+  // The card is gone from view: the next question in line, or nothing (but the cover, for a moment).
   const gone = () => {
     if (live.current) return; // a new question came in while this one faded; it is on screen now
     const next = line.current.shift();
     if (next) present(next);
-    else setRequest(null);
+    else { setRequest(null); catchFor(CATCH_MS); }
   };
 
   /** `own`: the safe answer's own row was tapped (its onCancel runs then, never on a tap outside or Escape). */
@@ -219,6 +255,8 @@ export function ConfirmHost() {
     const choices = alsoChoices(q);
     const cancelAt = choices.length + 1;
     const red = [q.destructive, ...choices.map((c) => c.destructive)].flatMap((d, at) => (d ? [at] : []));
+    // The cover would sit over Apple's sheet: it goes, and is not put up again while the sheet is asking (catchFor).
+    stopCatching();
     inApple.current = q;
     appleAt.current = Date.now();
     // The phone's keyboard would stay up under the sheet.
@@ -253,7 +291,7 @@ export function ConfirmHost() {
     // A keyboard in a browser starts on Cancel, so a stray Enter never deletes anything.
     // A screen reader starts on the question, where a double tap does nothing.
     const t = setTimeout(() => {
-      if (Platform.OS === 'web') (cancelRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (Platform.OS === 'web') (cancelRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => clearTimeout(t);
@@ -280,7 +318,17 @@ export function ConfirmHost() {
   const sheetStyle = useAnimatedStyle(() => ({ opacity: PLAIN && !desktop ? Math.min(1, shown.value * 2) : shown.value, transform: [{ translateY: reduce || desktop ? 0 : (1 - shown.value) * RISE_FROM }] }));
   const insets = useSafeAreaInsets();
 
-  if (!request) return null;
+  if (!request) {
+    if (!catching) return null;
+    // The cover: nothing to see or read, just somewhere for a second tap to land. In the same layer the card was in.
+    const cover = <View style={styles.cover} onStartShouldSetResponder={() => true} />;
+    if (Platform.OS === 'ios') return <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{cover}</FullWindowOverlay>;
+    return (
+      <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => undefined}><SwipeArea on={false}>
+        {cover}
+      </SwipeArea></Modal>
+    );
+  }
 
   const web = Platform.OS === 'web';
   // In a browser it is announced as an alert dialog: the question, then the line under it.
@@ -292,7 +340,7 @@ export function ConfirmHost() {
     role: 'alertdialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': request.message ? MESSAGE_ID : undefined,
     tabIndex: -1 as const,
     onFocus: (e: { target: unknown; currentTarget: unknown }) => {
-      if (e.target === e.currentTarget) setTimeout(() => (cancelRef.current as unknown as HTMLElement | null)?.focus?.(), 0);
+      if (e.target === e.currentTarget) setTimeout(() => (cancelRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true }), 0);
     },
   } : {};
   // The session flows' own questions keep today's card (ConfirmOptions.look).
@@ -427,6 +475,7 @@ const desktop = isDesktopBrowser();
 
 const styleDefinitions = StyleSheet.create({
   layer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxl, paddingVertical: spacing.xxxl },
+  cover: { flex: 1 },
   dim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay },
   box: { zIndex: 1, width: '100%', maxWidth: 300, maxHeight: '100%' },
   boxWide: { maxWidth: 400 },

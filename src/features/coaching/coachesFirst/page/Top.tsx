@@ -30,10 +30,12 @@ export function Top({ coach, user }: { coach: Coach; user: User }) {
         <Tappable accessibilityRole="link" accessibilityLabel={`${user.name}’s profile`} onPress={() => openPlayer(user.id, me)}>
           <View aria-hidden><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={88} /></View>
         </Tappable>
-        <View style={styles.facts}>
+        {/* Beside the face while there is room for the widest of the three; at a very large text size (a browser at 200%)
+            they go under it as one block, rather than "Replies in about" running off the screen (Dec 15 sweep). */}
+        <View style={[styles.facts, { flexBasis: FACTS_MIN * scale }]}>
           {coachFacts(coach).map((f) => (
             // Two narrow columns and one as wide as its words; on a narrow phone or at large text the last goes under them.
-            <View key={f.label} accessible accessibilityLabel={`${f.label} ${f.figure}${f.unit ? ` ${f.unit}` : ''}`} style={f.unit ? undefined : [styles.fact, { flexBasis: 50 * scale }]}>
+            <View key={f.label} accessible accessibilityLabel={`${f.label} ${f.figure}${f.unit ? ` ${f.unit}` : ''}`} style={f.unit ? styles.factOwn : [styles.fact, { flexBasis: 50 * scale }]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label} numberOfLines={1}>{f.label}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.figure} numberOfLines={1}>{f.figure}{f.unit ? <Text style={styles.unit}> {f.unit}</Text> : null}</Text>
             </View>
@@ -54,10 +56,15 @@ export function Top({ coach, user }: { coach: Coach; user: User }) {
   );
 }
 
+/** The room the widest of the three facts takes at the usual text size ("Replies in about"). */
+const FACTS_MIN = 100;
+
 const styleDefinitions = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingTop: 6 },
-  facts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm, minWidth: 0, maxWidth: 320 },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20, paddingTop: 6 },
+  facts: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm, minWidth: 0, maxWidth: 320 },
   fact: { flexGrow: 1, flexShrink: 1, paddingRight: spacing.xs },
+  // Never wider than the row: past that its line ends in "…" rather than off the screen.
+  factOwn: { maxWidth: '100%' },
   label: { ...font('400'), fontSize: 12, lineHeight: 16, color: colors.textMuted },
   figure: { ...typography.title, lineHeight: 26, color: colors.text, fontVariant: ['tabular-nums'] },
   unit: { ...font('400'), fontSize: 13, letterSpacing: 0, color: colors.textMuted },

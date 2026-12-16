@@ -5,7 +5,7 @@ import Svg, { ClipPath, Defs, Image as SvgImage, Path, Text as SvgText } from 'r
 
 import { Avatar, tintFor } from '@/components/ui';
 import type { User } from '@/data/types';
-import { colors, font, radius } from '@/theme';
+import { colors, font, inkOn, radius } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 // The rules (who is in, names, mute, the unread badge, event lines, "Seen
@@ -96,17 +96,19 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = false }: { p
   const type = Math.round(small * 0.4);
   // The letter sits a little up and to the left of the back face's middle, clear of the bite.
   const at = small / 2 - small * 0.07;
+  // Its ink by the same rule a single face's initials use (Avatar): dark on a light tint, so it reads on every one.
+  const backFill = tintFor(b.avatarSeed);
   return (
     <View style={{ width: size, height: size }} accessible={false}>
       <Svg width={small} height={small} style={styles.back}>
         <Defs>
           <ClipPath id={clipId}><Path d={shape} /></ClipPath>
         </Defs>
-        <Path d={shape} fill={tintFor(b.avatarSeed)} />
+        <Path d={shape} fill={backFill} />
         {b.avatarUrl ? (
           <SvgImage href={{ uri: b.avatarUrl }} x={0} y={0} width={small} height={small} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
         ) : (
-          <SvgText x={at} y={at + type * 0.36} fontSize={type} fontWeight="700" fontFamily={font('700').fontFamily} fill={colors.onMedia} textAnchor="middle">{letter}</SvgText>
+          <SvgText x={at} y={at + type * 0.36} fontSize={type} fontWeight="700" fontFamily={font('700').fontFamily} fill={inkOn(backFill)} textAnchor="middle">{letter}</SvgText>
         )}
       </Svg>
       <Avatar name={a.name} seed={a.avatarSeed} uri={a.avatarUrl} size={small} style={styles.front} />

@@ -145,6 +145,8 @@ const styleDefinitions = StyleSheet.create({
   ringCopy: { position: 'absolute', top: 0, bottom: 0, right: spacing.md + 1, width: 24, alignItems: 'center', justifyContent: 'center' },
   // Match phone: a card like the courts', a little apart from them above the list.
   autoRow: { marginBottom: spacing.lg },
+  // Under a finger, the tint Settings' rows take.
+  autoPressed: { backgroundColor: colors.surfaceAlt },
   // Its swatch: the court picked and Night, side by side, the two it moves between.
   half: { flex: 1 },
   toggleSpace: { width: TOGGLE.W },
@@ -163,8 +165,22 @@ const AutoDarkRow = memo(function AutoDarkRow({ onChange, styles, fade }: { onCh
   useTheme(); // drawn again with each change of court
   const light = themes[pickedTheme()];
   const night = themes.night;
+  // The whole card is the switch, as Settings' rows are: a press anywhere on it flips it, with the switch's tick, and the
+  // switch drawn in it only shows it (tapping the words did nothing, sweep Dec 15).
+  const flip = () => {
+    const next = !on;
+    (next ? haptics.tap : haptics.untap)();
+    onChange(next);
+  };
   return (
-    <View style={[styles.card, styles.autoRow]}>
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={AUTO_TITLE}
+      accessibilityState={{ checked: on }}
+      aria-checked={on}
+      onPress={flip}
+      style={({ pressed }) => [styles.card, styles.autoRow, pressed && styles.autoPressed]}
+    >
       <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={settingsCard.borderRadius} testID="theme-fade-card" />)} />
       <View style={[styles.swatch, { flexDirection: 'row', borderColor: light.border }]}>
         <View style={[styles.half, { backgroundColor: light.bg }]} />
@@ -174,7 +190,9 @@ const AutoDarkRow = memo(function AutoDarkRow({ onChange, styles, fade }: { onCh
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{AUTO_TITLE}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blurb}>{AUTO_LINE}</Text>
       </View>
-      <Toggle value={on} onChange={onChange} accessibilityLabel={AUTO_TITLE} haptic />
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Toggle value={on} onChange={onChange} accessibilityLabel={AUTO_TITLE} />
+      </View>
       <View pointerEvents="none" style={styles.cardEdge} />
       <FadeSpot store={fade} render={(layers) => layers.map((layer) => {
         const s = remapFor(layer.theme, styleDefinitions);
@@ -189,7 +207,7 @@ const AutoDarkRow = memo(function AutoDarkRow({ onChange, styles, fade }: { onCh
           </FadeCopy>
         );
       })} />
-    </View>
+    </Pressable>
   );
 });
 

@@ -35,15 +35,19 @@ import { useNotHere, useTabQuestions } from './useCoaching';
 export function CoachingTab() {
   useSimTrace('Coaching');
   useTheme();
-  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, actions, isGuest, guestLoaded, error } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, blockedIds, blockedMeIds, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
   const topBarSlim = useTopBarSlim();
   const topFade = useTopFadeOn();
   const notHere = useNotHere();
   const { shown: questions, more } = useTabQuestions();
 
-  // Everyone sees listed coaches, in the order they come.
-  const faces = useMemo(() => (notHere ? [] : coaches.filter((c) => c.listed !== false).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) }))), [notHere, coaches, users]);
+  // Everyone sees listed coaches, in the order they come; never one blocked either way (the owner's blocking rule).
+  const faces = useMemo(() => {
+    if (notHere) return [];
+    const hidden = new Set([...blockedIds, ...blockedMeIds]);
+    return coaches.filter((c) => c.listed !== false && !hidden.has(c.userId)).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) }));
+  }, [notHere, coaches, users, blockedIds, blockedMeIds]);
   const myCoach = coaches.find((c) => c.userId === me);
   const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, me) : null;
   const unanswered = unansweredCount(coachQuestions);

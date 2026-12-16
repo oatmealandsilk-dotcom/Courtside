@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { pagerStep } from '@/lib/pagerGesture';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import * as haptics from '@/lib/haptics';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_MIN_SPIN, PULL_RETURN, WEB_HOME_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
@@ -222,7 +223,8 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
     const to = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
     // Where it will rest is decided here (a finger let go, a jump made in code): the clip being left stops now.
     if (el.clientHeight) headFor(Math.round(to / el.clientHeight), userMoved.current);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.scrollTop = to; el.style.scrollSnapType = 'y mandatory'; commit(el); return; }
+    // (Reduce Motion: the app's own answer, lib/useReducedMotion, since Oct 5 the same motion for everyone; not the browser's.)
+    if (reduceMotionNow()) { el.scrollTop = to; el.style.scrollSnapType = 'y mandatory'; commit(el); return; }
     const started = performance.now();
     const desktop = isDesktopBrowser();
     const duration = desktop ? 350 : 290;

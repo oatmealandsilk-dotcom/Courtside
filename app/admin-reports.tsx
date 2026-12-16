@@ -10,7 +10,9 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
-import type { AdminReport, ReportEvidence, ReportedChat, ReportedItem, ReportedItemKind } from '@/data/remote';
+import { remote, type AdminReport, type ReportEvidence, type ReportedChat, type ReportedItem, type ReportedItemKind } from '@/data/remote';
+import { courtHref } from '@/features/players/courtLink';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { GroupAvatar, groupName } from '@/features/messages/groups';
 import { ChatPhotoImage, PhotoViewer } from '@/features/messages/ChatPhotoViews';
 import { confirm } from '@/lib/confirm';
@@ -104,8 +106,17 @@ const SUSPEND_NOTE = 'They can’t post, comment, reply or message until you uns
  */
 export default function AdminReports() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUser, coachReviews, actions } = useApp();
+  const { users, currentUser, coachReviews, followedCourts, courtRings, actions } = useApp();
   const [tab, setTab] = useState<Tab>('open');
+  // A note on a court opens the court's page, which needs where the court is (its id alone says "This court isn't
+  // available"): from the courts this phone has (followed, lit up), else asked of the server, as a notification opens a
+  // court (notifications/goTo). Not found: the bare link, as before.
+  const openReportedCourt = async (id: ID, otherwise: Href) => {
+    const here = followedCourts?.find((c) => c.courtId === id) ?? courtRings.find((c) => c.courtId === id);
+    const spot = here ?? (isSupabaseConfigured ? await remote.fetchCourtSpot(id).catch(() => null) : null);
+    if (spot) router.push(courtHref({ id, name: spot.name || 'Tennis courts', lat: spot.lat, lng: spot.lng }));
+    else router.push(otherwise);
+  };
   // Null while the first load is on its way; 'failed' when it could not load (never shown as "nothing to review").
   const [reports, setReports] = useState<AdminReport[] | null | 'failed'>(null);
   const [items, setItems] = useState<Record<string, ReportedItem | null>>({});
@@ -291,7 +302,7 @@ export default function AdminReports() {
               accessibilityRole={target ? 'link' : undefined}
               accessibilityLabel={target ? 'Open what was reported' : undefined}
               disabled={!target}
-              onPress={target ? () => router.push(target) : undefined}
+              onPress={target ? () => { if (report.kind === 'court-note' && report.targetId) void openReportedCourt(report.targetId, target); else router.push(target); } : undefined}
               style={({ pressed }) => [styles.target, pressed && target ? styles.targetPressed : null]}
             >
               {report.kind === 'profile' || !item ? (

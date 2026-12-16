@@ -9,6 +9,8 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { Submit } from '@/components/sheet/SheetForm';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { webHitArea } from '@/lib/webHitArea';
+import { TextScale } from '@/theme/textScale';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, spacing, withAlpha, wordmarkFont } from '@/theme';
 import { MOMENTS, MOMENT_H, MOMENT_W, Moment } from './Moments';
@@ -22,6 +24,11 @@ const PLAIN = noBoxes(18);
 
 /** From this width up (a desktop, a tablet) everything is one centred column, rather than the buttons sitting at the foot of a tall window. */
 const WIDE = 768;
+/**
+ * The dots' tap area on the website, which ignores hitSlop: 10 above and below as on a phone, and 3 at each side
+ * (half the gap), so a dot never takes a tap meant for the one beside it. Nothing moves.
+ */
+const DOT_HIT = webHitArea(10, 3);
 /** The moment last shown, so coming back from the form lands on it again. */
 let lastIndex = 0;
 
@@ -207,10 +214,11 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
   const words = (
     <View style={[styles.words, PLAIN && styles.plainWords]}>
       {/* The longest line, unseen, holds the room so the buttons never jump as the lines change. */}
-      <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={1.5} style={[styles.headline, wide && styles.headlineWide, PLAIN && styles.plainHeadline, styles.sizer]}>
+      {/* Both held to the big-text cap for titles (TextScale.TITLE), the shown line and the unseen one that holds its room. */}
+      <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.headline, wide && styles.headlineWide, PLAIN && styles.plainHeadline, styles.sizer]}>
         {MOMENTS.reduce((a, m) => (m.headline.split('\n').length > a.split('\n').length ? m.headline : a), MOMENTS[0].headline as string)}
       </Text>
-      <Animated.Text key={index} entering={FadeIn.duration(420).reduceMotion(ReduceMotion.System)} exiting={leaving} maxFontSizeMultiplier={1.5} style={[styles.headline, wide && styles.headlineWide, PLAIN && styles.plainHeadline, styles.headlineShown, PLAIN && styles.plainShown]} importantForAccessibility="no" accessibilityElementsHidden>
+      <Animated.Text key={index} entering={FadeIn.duration(420).reduceMotion(ReduceMotion.System)} exiting={leaving} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.headline, wide && styles.headlineWide, PLAIN && styles.plainHeadline, styles.headlineShown, PLAIN && styles.plainShown]} importantForAccessibility="no" accessibilityElementsHidden>
         {moment.headline}
       </Animated.Text>
     </View>
@@ -218,7 +226,7 @@ export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => 
   const dots = (
     <View style={[styles.dots, PLAIN && styles.plainLeft]}>
       {MOMENTS.map((m, i) => (
-        <Pressable key={m.headline} onPress={() => go(i, i < index)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Show ${i + 1} of ${MOMENTS.length}`} accessibilityState={{ selected: i === index }}>
+        <Pressable key={m.headline} onPress={() => go(i, i < index)} hitSlop={10} style={DOT_HIT} accessibilityRole="button" accessibilityLabel={`Show ${i + 1} of ${MOMENTS.length}`} accessibilityState={{ selected: i === index }}>
           <Dot on={i === index} />
         </Pressable>
       ))}

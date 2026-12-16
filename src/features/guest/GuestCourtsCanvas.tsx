@@ -33,8 +33,7 @@ export interface GuestCourtsCanvasProps {
 const CSS_ID = 'cs-guest-pin-css';
 const ME_CSS = `.cs-guest-me{width:16px;height:16px;border-radius:999px;box-sizing:border-box;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.3)}
 .cs-guest-me-halo{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:999px;opacity:.22;animation:cs-guest-me 2.4s ease-out infinite;pointer-events:none}
-@keyframes cs-guest-me{0%{transform:scale(.4);opacity:.35}100%{transform:scale(1.25);opacity:0}}
-@media (prefers-reduced-motion:reduce){.cs-guest-me-halo{animation:none}}`;
+@keyframes cs-guest-me{0%{transform:scale(.4);opacity:.35}100%{transform:scale(1.25);opacity:0}}`;
 
 /** The map in `el` as a picture: `streets` (its drawing, copied) with its courts over them where they are now, in the middle of whatever it is put in. */
 function stillOf(el: HTMLElement, streets: HTMLCanvasElement): HTMLElement | null {

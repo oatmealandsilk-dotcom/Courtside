@@ -1047,7 +1047,7 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
   const plusLit = veilBlocks;
   const plus = fresh && PLUS_LOOK === 'icon' ? (
     <View style={[st.slot, st.plusAbove]} key="create">
-      <Pressable disabled={!live} accessible={live} accessibilityRole="button" accessibilityLabel="Create a post" onPress={onCreate} {...PRESS_AT_ONCE} style={st.hit}>
+      <Pressable disabled={!live} accessible={live} accessibilityRole="button" accessibilityLabel="Create" accessibilityHint="Session, clip, post or thread" onPress={onCreate} {...PRESS_AT_ONCE} style={st.hit}>
         <View ref={live ? tourCreate : undefined} style={st.target}>
           <Animated.View style={[st.inner, settle]}>
             <Ionicons name={plusLit ? 'add-circle' : 'add-circle-outline'} size={m.icon} color={plusLit ? litOf('create') : idleIcon} />
@@ -1058,7 +1058,7 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
     </View>
   ) : (
     <View style={[m.split ? st.plusSolo : st.slot, st.plusAbove]} key="create">
-      <Pressable disabled={!live} accessible={live} accessibilityRole="button" accessibilityLabel="Create a post" onPress={onCreate} style={st.hit}>
+      <Pressable disabled={!live} accessible={live} accessibilityRole="button" accessibilityLabel="Create" accessibilityHint="Session, clip, post or thread" onPress={onCreate} style={st.hit}>
         <View ref={live ? tourCreate : undefined} style={[st.plus, { backgroundColor: c.brand }]}>
           <BrandWash radius={m.plusRadius} />
           <Ionicons name="add" size={m.plusIcon} color={c.brandInk} />

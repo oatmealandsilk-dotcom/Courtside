@@ -13,6 +13,9 @@ import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
+import { webHitArea } from '@/lib/webHitArea';
+
+const CHIP_HIT = webHitArea(5, 3);
 
 /** When these words last changed. */
 const UPDATED = 'October 5, 2026';
@@ -212,8 +215,12 @@ export default function Guidelines() {
         {/* Each rule a tap away. */}
         <View style={styles.chips} accessibilityLabel="Jump to a rule">
           {TAKEDOWN_REASONS.map((r) => (
-            <Pressable key={r.code} accessibilityRole="link" onPress={() => jump(r.code, true)} style={({ pressed }) => [styles.chip, r.code === target && styles.chipOn, pressed && styles.pressed]}>
-              <Text style={[styles.chipText, r.code === target && styles.chipTextOn]}>{r.label}</Text>
+            // Each chip in a box a finger's height to hit, half the gap round it (sweep Dec 15): hitSlop on a phone,
+            // padding on the website (which ignores it), so the chips draw exactly where they did.
+            <Pressable key={r.code} accessibilityRole="link" onPress={() => jump(r.code, true)} hitSlop={{ top: 5, bottom: 5, left: 3, right: 3 }} style={({ pressed }) => [CHIP_HIT, pressed && styles.pressed]}>
+              <View style={[styles.chip, r.code === target && styles.chipOn]}>
+                <Text style={[styles.chipText, r.code === target && styles.chipTextOn]}>{r.label}</Text>
+              </View>
             </Pressable>
           ))}
         </View>

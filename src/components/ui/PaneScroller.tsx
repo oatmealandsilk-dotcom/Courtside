@@ -272,7 +272,9 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   const webEl = useRef<HTMLElement | null>(null);
   useWebSettle(() => webEl.current, slimOn, strip);
 
-  const webPull = useCallback((node: ScrollView | null) => {
+  // (Handed the page's own element, webEl: the list form's `scroller` is only a small { scrollTo } handle, with no
+  // element to listen on, so its pull was never wired: Feed's Posts and Activities, Community's friends' activity.)
+  const webPull = useCallback((node: ScrollView | HTMLElement | null) => {
     if (!WEB || !node) return;
     const el = ((node as unknown as { getScrollableNode?: () => unknown }).getScrollableNode?.() ?? node) as unknown as HTMLElement;
     if (!el || typeof el.addEventListener !== 'function' || (el as unknown as { __pullWired?: boolean }).__pullWired) return;
@@ -316,7 +318,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     el.addEventListener('touchcancel', touchEnd);
   }, [gap, disc]);
   const hasRefresh = Boolean(onRefresh);
-  useEffect(() => { if (hasRefresh) webPull(scroller.current); }, [hasRefresh, webPull]);
+  useEffect(() => { if (hasRefresh) webPull(webEl.current ?? scroller.current); }, [hasRefresh, webPull]);
 
   const tick = useCallback(() => haptics.tap(), []);
   const beginPull = useCallback(() => { void refreshNowRef.current(); }, []);
@@ -644,6 +646,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
                 const flat = outer && typeof outer.scrollToOffset !== 'function' ? outer.getNode?.() ?? null : outer;
                 const handle = flat ? ({ scrollTo: ({ y = 0, animated = true }: { y?: number; animated?: boolean } = {}) => flat.scrollToOffset({ offset: y, animated }) } as unknown as ScrollView) : null;
                 webEl.current = webNode(flat);
+                // A list built again (a new element) is wired again; one already wired is left as it is (__pullWired).
+                if (onRefresh) webPull(webEl.current);
                 scroller.current = handle;
                 if (scrollRef) scrollRef.current = handle;
               }}

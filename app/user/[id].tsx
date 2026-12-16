@@ -55,6 +55,9 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
+import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
+import { SwipePressable } from '@/components/SwipePressable';
+import { PRESS_DIM } from '@/theme/press';
 
 // Activity (Oct 24, owner): their posts that carry a hit's or a match's numbers, as on your own profile.
 const TABS = ['Posts', 'Activity', 'Clips', 'Tagged'] as const; // Activity second (Oct 25, owner: yes to All · Activity · Clips · Tagged).
@@ -156,13 +159,15 @@ function UserProfile() {
   // screen down), with the page; the rest once it has slid in, below the screen's edge, so the page
   // never waits on tiles nobody can see yet (the quicker press feel's, like the other grids).
   const firstTiles = (Math.ceil(windowHeight / 2 / Math.max(tileH, 1)) + 1) * 3;
+  // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
+  const floor = useSectionFloor(PAGE_TOP.pushed + SECTION_ROW);
   const grid = (section: (typeof TABS)[number]) => {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
-        <View style={{ minHeight: 320 }}>
+        <View style={{ minHeight: floor }}>
             <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
               {items.map((p, i) => (
-                <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+                <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
                   {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -174,7 +179,7 @@ function UserProfile() {
                   {p.pinned && section !== 'Tagged' ? <TilePin /> : null}
                   {/* Taken down (migration 108): only admins ever see someone else's, dimmed and marked. */}
                   {p.removed ? <TileRemoved /> : null}
-                </Pressable>
+                </SwipePressable>
               ))}
               {/* Still on their way: quiet tiles where they will be, never "none". */}
               {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
@@ -186,8 +191,8 @@ function UserProfile() {
   };
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
-    () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: 320 }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state], // eslint-disable-line react-hooks/exhaustive-deps
+    () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: floor }} />)),
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
@@ -290,7 +295,8 @@ function UserProfile() {
           <LevelPill profile={profile} userId={user.id} />
         </View>
         </>}
-        {!!user.bio && <Text style={[styles.bio, LESS_AI_ROUND2 && styles.bioLeft]}>{user.bio}</Text>}
+        {/* One or the other: under the left look, the centred one's 320 cap stayed on in a browser (its "no cap" is dropped there). */}
+        {!!user.bio && <Text style={LESS_AI_ROUND2 ? styles.bioLeft : styles.bio}>{user.bio}</Text>}
         {!!user.location && <Text style={styles.meta}>{user.location}</Text>}
         {/* Follow and the follower count beside it, drawn together on the tap with taps answering sooner (QuickFollowArea). */}
         <QuickFollowArea userId={user.id} stored={following ? 'following' : requested ? 'requested' : 'none'} onPress={following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id)}>{(quick) => <>
@@ -298,7 +304,7 @@ function UserProfile() {
           {([['followers', user.followers + quick.delta, 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
             <React.Fragment key={which}>
               {i > 0 && <Text style={styles.followDot}>·</Text>}
-              <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={styles.follow}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={({ pressed }) => [styles.follow, pressed && { opacity: PRESS_DIM }]}>
                 <Text style={[styles.followCount, PROFILE_POLISH && styles.followCountPolished]}>{compactNumber(Number(n))}</Text><Text style={styles.meta}> {label}</Text>
               </Pressable>
             </React.Fragment>
@@ -385,10 +391,13 @@ function UserProfile() {
               key={item.label}
               accessibilityRole="button"
               onPress={() => { setMenuOpen(false); item.onPress(); }}
-              style={({ pressed }) => [styles.menuRow, index > 0 && styles.menuBorder, pressed && { backgroundColor: colors.surfaceAlt }]}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: colors.surfaceAlt }]}
             >
               <Ionicons name={item.icon} size={21} color={item.danger ? colors.danger : colors.text} />
-              <Text style={[styles.menuLabel, item.danger && { color: colors.danger }]}>{item.label}</Text>
+              {/* The words own the hairline, so it starts at the label, past the icon, as the phone's own lists do. */}
+              <View style={[styles.menuWords, index > 0 && styles.menuBorder]}>
+                <Text style={[styles.menuLabel, item.danger && { color: colors.danger }]}>{item.label}</Text>
+              </View>
             </Pressable>
           ))}
       </RisingSheet> : null}
@@ -474,24 +483,15 @@ const styleDefinitions = StyleSheet.create({
   },
   grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.md },
   sheetTitle: { ...typography.caption, color: colors.textFaint, textAlign: 'center', paddingBottom: spacing.sm },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: spacing.xl },
+  // The row's padding is the words', so their hairline runs from the label to the sheet's edge; at least the icon's
+  // height (21) inside it, so a row stands exactly as tall as it did.
+  menuWords: { flex: 1, minWidth: 0, minHeight: 21 + spacing.lg * 2, justifyContent: 'center', paddingVertical: spacing.lg, paddingRight: spacing.xl },
   menuBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   menuLabel: { ...typography.body, color: colors.text },
 });
 
 // A link shared outside the app opens here for anyone; signed out, it shows the public look (see SharedPage).
-/**
- * In a browser, the page ignores taps for its first moments: the second tap of a double tap on a face landed on this page
- * as it opened, and opened a second one from it. The phone's own pages are not touched.
- */
-function UserProfilePage() {
-  const [ready, setReady] = useState(Platform.OS !== 'web');
-  useEffect(() => {
-    if (ready) return undefined;
-    const t = setTimeout(() => setReady(true), 400);
-    return () => clearTimeout(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <View style={[{ flex: 1 }, !ready && { pointerEvents: 'none' }]}><UserProfile /></View>;
-}
-
-export default publicRoute('profile', UserProfilePage);
+// (In a browser, the second tap of a double tap on a face no longer lands on this page as it opens: every page just
+// opened takes no taps while it slides in, RouteTransition.web.)
+export default publicRoute('profile', UserProfile);

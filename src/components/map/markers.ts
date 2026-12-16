@@ -125,7 +125,6 @@ export const LIT_CSS = `
 .cs-lit-run.cs-lit-3 .cs-lit-ground{animation-duration:1.7s}
 @keyframes cs-lit-ground{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.9);opacity:0}}
 .cs-still .cs-lit-run [class*="cs-lit-"]{animation:none!important}
-@media (prefers-reduced-motion:reduce){.cs-lit-run [class*="cs-lit-"]{animation:none!important}}
 `;
 
 /**
@@ -137,7 +136,6 @@ const TODAY_CSS = `
 .cs-today-glow{animation:cs-today 7s ease-in-out infinite alternate}
 @keyframes cs-today{0%{opacity:.5}100%{opacity:1}}
 .cs-still .cs-today-glow{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-today-glow{animation:none}}
 `;
 /** How much smaller a court played on today is drawn zoomed out (below FAR_ZOOM): as a lit one, where a quiet court goes to .72. */
 export const PLAYED_FAR = 0.84;
@@ -150,7 +148,6 @@ const PLAYED_CSS = `
 .cs-played .cs-today-glow{animation-name:cs-played}
 @keyframes cs-played{0%{opacity:.68}100%{opacity:1}}
 .cs-still .cs-played .cs-today-glow{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-played .cs-today-glow{animation:none}}
 .cs-far .cs-court.cs-played{transform:scale(${PLAYED_FAR})}
 .cs-far .cs-court.cs-played:active{transform:scale(.79)}
 .cs-far .cs-court.cs-played .cs-hits{scale:1.19;translate:-1px -1px}
@@ -180,9 +177,9 @@ const PLAYED_CSS = `
  * gives the face one small pop (JUST_OPEN_CLASS, put on for a moment by
  * the pin engine): a pin that appears already open, or is redrawn, never pops.
  * Off, it all eases back; the ring's ends go square as it unwinds, so it
- * never leaves a round dot behind. With Reduce Motion on (the system's
- * setting, or "cs-still" on the map, which the phone sets from its own),
- * only fades: the ring appears whole, the halo stays still.
+ * never leaves a round dot behind. With Reduce Motion on ("cs-still" on the
+ * map, set from the app's one switch, lib/useReducedMotion, which since
+ * Oct 5 says no everywhere), only fades: the ring appears whole, the halo stays still.
  *
  * "cs-nn" on a player's pin: their name makes way for a face or a name
  * beside it (pinEngine's names()), fading out, and back as you zoom in.
@@ -208,6 +205,7 @@ export const MAP_PIN_CSS = `
 .cs-far .cs-lit .cs-hits{scale:1.19}
 .cs-pin{transition:transform .15s ease-out}
 .cs-pin:active{transform:scale(.94)}
+.cs-reach::before{content:"";position:absolute;top:-11px;right:-11px;bottom:-11px;left:-11px}
 .cs-disc{position:relative;flex:none}
 .cs-halo-wrap{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;pointer-events:none}
 .cs-open .cs-halo-wrap{opacity:1}
@@ -241,7 +239,6 @@ export const MAP_PIN_CSS = `
 .cs-quiet .cs-in{animation:cs-drop .26s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-drop{0%{opacity:0;translate:0 -4px}100%{opacity:1;translate:0 0}}
 .cs-still .cs-quiet .cs-in{animation-name:cs-fade-in}
-@media (prefers-reduced-motion:reduce){.cs-quiet .cs-in{animation-name:cs-fade-in}}
 .cs-short .cs-ago{display:none}
 .cs-hitdot{display:none;position:absolute;left:-1px;top:-1px;width:11px;height:11px;border-radius:999px;border:2px solid;box-sizing:border-box;z-index:2;pointer-events:none}
 .cs-hit .cs-hitdot{display:block}
@@ -257,7 +254,6 @@ export const MAP_PIN_CSS = `
 @keyframes cs-grow{0%{opacity:.4;scale:.74}100%{opacity:1;scale:1}}
 .cs-still .cs-pf{transition:none;animation-name:cs-fade-in}
 .cs-still .cs-spring{animation:none}
-@media (prefers-reduced-motion:reduce){.cs-pf{transition:none;animation-name:cs-fade-in}.cs-move.cs-spring{animation:none;transition:translate .4s cubic-bezier(.2,.8,.2,1),transform .15s ease-out}}
 ${LIT_CSS}${PLAYED_TODAY_GLOW ? TODAY_CSS : ''}${PLAYED_TODAY_GLOW && playedLook() !== 'today' ? PLAYED_CSS : ''}`;
 
 /**
@@ -408,7 +404,11 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
   const fill = on ? tone : colors.bg;
   const glyph = on ? (closed ? colors.bg : tint === colors.court ? colors.brandInk : colors.bg) : closed ? colors.textMuted : tint;
   const edge = on ? `2px solid ${colors.bg}` : `1.5px solid ${tone}`;
-  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
+  // A quiet court (nothing on, not picked) is a 22 point square: an unseen ring about 10 wide round it (cs-reach, its ::before,
+  // 11 out from inside its edge, drawn nothing, moving nothing) takes a tap just off it too. Only these: quiet courts sit under every other pin and gather well
+  // before their rings could meet, while courts with something on may stand 4 apart (LIT_GAP), where a ring would take the next one's taps.
+  const reach = !on && !live && !glowOnly && !day;
+  return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}${reach ? ' cs-reach' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
 }
 
 

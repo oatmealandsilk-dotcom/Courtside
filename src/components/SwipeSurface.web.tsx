@@ -1,8 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { withTiming, type SharedValue } from 'react-native-reanimated';
+import { Easing, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useResponsive } from '@/lib/useResponsive';
 import { SwipeArea, dropPressLooks } from '@/features/navigation/swipePress';
 import { isPageSwipeLocked } from '@/features/navigation/swipeLock';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
+import { noteSwipeLanding } from '@/features/navigation/swipeLanding';
 
 export interface SwipeSurfaceProps {
   children: React.ReactNode;
@@ -129,18 +131,35 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
       previewEl.current.style.transform = `translate3d(calc(${direction * 100}% + ${direction * gap + start.current.lastX - start.current.x}px),0,0)`;
     }
   }, [dragging, direction]);
+  // While a page slides in beside this one, the surface is as tall as the taller of the two, as the phone's pager is:
+  // the one coming in was cut off at the height of the one leaving, and the rest of it popped in once it had landed
+  // (Dec 15 sweep: AI coach's This week). Its own height again once still. A surface that fills the height it is
+  // given (the tabs) already gives the preview all of it.
+  useLayoutEffect(() => {
+    const el = surface.current;
+    if (!el || fill) return;
+    const incoming = dragging ? previewEl.current?.firstElementChild as HTMLElement | null | undefined : null;
+    el.style.minHeight = incoming ? `${Math.max(content.current?.offsetHeight ?? 0, incoming.offsetHeight)}px` : '';
+  }, [dragging, direction, fill]);
 
   const settle = (commit: boolean, next: 1 | -1) => {
     const width = surface.current?.clientWidth ?? 1;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
+    const reduced = reduceMotionNow();
     settling.current = true;
     if (commit) latest.current.onCommit?.(next);
     else latest.current.onDragTo?.(null);
     latest.current.onProgress?.(commit ? next : 0);
-    if (progress) progress.value = withTiming(commit ? next : 0, { duration: reduced ? 0 : SETTLE_MS });
+    // On the pages' own curve (EASE), so the underline glides with them rather than trailing (sweep Dec 15).
+    if (progress) progress.value = withTiming(commit ? next : 0, { duration: reduced ? 0 : SETTLE_MS, easing: Easing.bezier(0.22, 0.61, 0.36, 1) });
     place(commit ? -next * (width + gap) : 0, !reduced);
     timer.current = setTimeout(() => {
       if (!commit) return release();
+      // Exactly in place before the page it brought in takes over: the slide can still be a pixel short when the time
+      // is up, and the page then landed a pixel off what the preview showed (Dec 15 sweep: x 17, then 16).
+      place(-next * (width + gap), false);
+      // The slide was the move: the change of page adds no fade on top (swipeLanding).
+      noteSwipeLanding();
       latest.current.onSwipe(next);
       // Hold until the destination has rendered (settledKey changes), with a
       // ceiling so a page that never changes the key still lets go.

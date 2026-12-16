@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+import { Easing } from 'react-native-reanimated';
+
 /*
  * How every pop-up sheet rises and closes (Oct 20 sweep: "Log it, the map
  * cards and the post menu each slide in at their own speed, so some feel
@@ -16,3 +19,17 @@ export const SHEET_CLOSE_CURVE = [0.4, 0, 1, 1] as const;
 /** The page behind dims in this long as the sheet rises, and brightens this long as it closes. */
 export const SHEET_DIM_IN_MS = 260;
 export const SHEET_DIM_OUT_MS = 210;
+
+/*
+ * The curves things arrive and leave on (an entering or exiting animation's .easing()), sweep Dec 15. A browser plays
+ * those as CSS, which takes a cubic-bezier only: a curve built from others, as Easing.out(Easing.cubic) is, has no form
+ * a browser knows, and the website played every such arrival in a straight line, with a warning each time. So on the
+ * website they are the same curves as cubic-bezier points; on the phone, exactly the curves they have always been.
+ */
+const WEB = Platform.OS === 'web';
+/** Ease-out: quick, then settling (Easing.out(Easing.cubic)). */
+export const EASE_OUT = WEB ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.cubic);
+/** Ease-in: a soft start, for something leaving (Easing.in(Easing.quad)). */
+export const EASE_IN = WEB ? Easing.bezier(0.11, 0, 0.5, 0) : Easing.in(Easing.quad);
+/** Ease-out with a small overshoot that settles back, for a ring or a badge popping in (Easing.out(Easing.back(1.4))). */
+export const EASE_OUT_BACK = WEB ? Easing.bezier(0.34, 1.56, 0.64, 1) : Easing.out(Easing.back(1.4));

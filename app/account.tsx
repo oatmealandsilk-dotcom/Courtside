@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { webHitArea } from '@/lib/webHitArea';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { BrandMark } from '@/components/BrandMark';
 import { Wash } from '@/components/Wash';
@@ -11,13 +12,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Button, Field, Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { formatDate } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { confirm } from '@/lib/confirm';
+import { leaveOnPurpose, stayedSignedIn } from '@/features/guest/leaving';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { usePaidBooking } from '@/features/coaching/bookings';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -79,20 +80,34 @@ export default function AccountCentre() {
     else showToast({ title: words, icon: 'alert-circle-outline', long: true });
   };
   const openSheet = (next: Sheet) => { setError(''); setSheet(next); };
-  const run = async (work: () => Promise<void>, done: string) => {
+  // The pop-up last opened, still drawn while it fades away: emptied the moment it closed, its words went first and a
+  // blank band faded after them (sweep Dec 15). The next one opened takes its place.
+  const lastSheet = useRef<Sheet>(null);
+  if (sheet) lastSheet.current = sheet;
+  const shownSheet = sheet ?? lastSheet.current;
+  const run = async (work: () => Promise<void>, done?: string) => {
     const from = sheet;
     setBusy(true);
     setError('');
     try {
       await work();
       setSheet(null);
-      say(done);
+      if (done) say(done);
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.', from);
     } finally {
       setBusy(false);
     }
   };
+  // Log out everywhere and Delete account end on another page, so what they did is said there, as a toast: said here,
+  // on a page already gone, it never showed (sweep Dec 15). On the website that page lands without the guest check
+  // asking to join first (features/guest/leaving).
+  const leave = (to: string, work: () => Promise<void>, done: string) => run(async () => {
+    leaveOnPurpose(to);
+    try { await work(); } catch (err) { stayedSignedIn(); throw err; }
+    router.replace(to);
+    showToast({ title: done });
+  });
 
   // Link Google. On a phone the Google sheet has already closed (linked or
   // not) by the time this resolves, so the row and the line under the title
@@ -132,25 +147,23 @@ export default function AccountCentre() {
       a.download = `courtside-${currentUser?.handle ?? 'me'}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      say('Your data is downloading.');
+      // A toast, where it is seen: the notice line sits above the Profile card, out of view from this row (sweep Dec 15).
+      showToast({ title: 'Your data is downloading.', icon: 'download-outline' });
       return;
     }
-    if (Platform.OS === 'android') {
-      // Android's plain share sends only words: the whole file pasted into a
-      // message, and for a big account too long for Android to hand over at
-      // all. So it goes as a file, the way a post's original does (Oct 5).
-      try {
-        const file = new File(Paths.cache, `courtside-${currentUser?.handle ?? 'me'}.json`);
-        if (file.exists) file.delete();
-        file.create();
-        file.write(data);
-        await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'My CourtSide data' });
-      } catch {
-        fail('Your data could not be prepared. Try again in a moment.');
-      }
-      return;
+    // A phone shares it as a file. Android's plain share sends only words: the
+    // whole file pasted into a message, and for a big account too long for
+    // Android to hand over at all. An iPhone's sent the words and a broken link
+    // with them (sweep Dec 15). So it goes as a file, the way a post's original does (Oct 5).
+    try {
+      const file = new File(Paths.cache, `courtside-${currentUser?.handle ?? 'me'}.json`);
+      if (file.exists) file.delete();
+      file.create();
+      file.write(data);
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'My CourtSide data' });
+    } catch {
+      fail('Your data could not be prepared. Try again in a moment.');
     }
-    await shareOutside('My CourtSide data', data);
   };
 
   const row = (icon: keyof typeof Ionicons.glyphMap, label: string, detail?: string, onPress?: () => void, danger = false, index = 0) => (
@@ -164,7 +177,9 @@ export default function AccountCentre() {
     >
       <View style={styles.lead}><Ionicons name={icon} size={19} color={danger ? colors.danger : colors.textMuted} /></View>
       <View style={[styles.rowBody, index > 0 && styles.rowBorder]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={1}>{label}</Text>
+        {/* With large text the label may take a second line, and the value beside it gives way first (cut with …):
+            it was the label that was cut, so the row no longer said what it was (sweep Dec 15). */}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[detail ? styles.rowLabelBeside : styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={2}>{label}</Text>
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail} numberOfLines={1}>{detail}</Text> : null}
         {onPress ? <Ionicons name="chevron-forward" size={15} color={colors.textFaint} /> : null}
       </View>
@@ -206,7 +221,7 @@ export default function AccountCentre() {
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
         {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', !known ? undefined : hasGoogle ? 'Connected' : 'Link', known && !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
         {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
-        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => run(async () => { await actions.signOutEverywhere(); router.replace('/sign-in'); }, 'Logged out everywhere.') }), false, 3)}
+        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere.') }), false, 3)}
       </View>
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
@@ -235,7 +250,7 @@ export default function AccountCentre() {
           <Pressable accessibilityLabel="Close" onPress={() => !busy && setSheet(null)} style={StyleSheet.absoluteFill} />
           <View style={[styles.sheet, { paddingBottom: sheetBottom }]}>
             <Wash height={240} strength={0.8} />
-            {sheet === 'password' ? (
+            {shownSheet === 'password' ? (
               <>
                 <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
@@ -245,7 +260,7 @@ export default function AccountCentre() {
                 </View>
               </>
             ) : null}
-            {sheet === 'email' ? (
+            {shownSheet === 'email' ? (
               <>
                 <SheetTitle title="Change email" line="We send a link to the new address; the change lands when you tap it." lines={2} onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
@@ -255,14 +270,14 @@ export default function AccountCentre() {
                 </View>
               </>
             ) : null}
-            {sheet === 'delete' ? (
+            {shownSheet === 'delete' ? (
               <>
                 <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => run(async () => { await actions.deleteAccount(); router.replace('/'); }, 'Account deleted.')} full />
+                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted.')} full />
                 </View>
               </>
             ) : null}
@@ -370,7 +385,8 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
                 <PasswordFields password={password} again={again} onPassword={setPassword} onAgain={setAgain} onSubmit={() => { void save(); }} />
                 {error ? <Text style={styles.error}>{error}</Text> : null}
                 <Submit page label="Update password" busy={busy} disabled={!ok} onPress={() => { void save(); }} />
-                <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={8} style={{ alignSelf: 'center' }}>
+                {/* A finger's height to hit, drawn where it was: hitSlop on a phone, padding on the website (which ignores it). */}
+                <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
                   <Text style={styles.notNow}>Cancel</Text>
                 </Pressable>
               </View>
@@ -401,7 +417,9 @@ const styleDefinitions = StyleSheet.create({
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingVertical: 10, paddingRight: spacing.md },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowLabel: { ...typography.body, fontSize: 15, color: colors.text, flex: 1 },
-  rowDetail: { ...typography.small, fontSize: 14, color: colors.textFaint, maxWidth: '55%' },
+  // Beside a value: as wide as its words, so the value is what shrinks when the two don't fit (rowDetail's flexShrink).
+  rowLabelBeside: { ...typography.body, fontSize: 15, color: colors.text, flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  rowDetail: { ...typography.small, fontSize: 14, color: colors.textFaint, maxWidth: '55%', flexShrink: 1000, minWidth: 0 },
   backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24), paddingTop: spacing.lg, paddingBottom: spacing.xxl, maxWidth: 520, width: '100%', alignSelf: 'center', overflow: 'hidden' },
   sheetBody: { padding: spacing.lg, gap: spacing.lg },

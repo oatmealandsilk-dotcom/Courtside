@@ -3,11 +3,12 @@ import { useSoundMuted } from '@/features/feed/sound';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as haptics from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { Easing, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassFill, liquidGlass } from '@/components/ui/Glass';
 import { useRestKey } from '@/components/ui/restMotion';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 
 import { ClipVideo } from './ClipVideo';
@@ -24,6 +25,12 @@ import { STAGE_ON_ANDROID } from '@/features/feed/commentStage';
 import { StageChromeContext } from '@/features/feed/useStageMotion';
 import { TopBandContext } from '@/features/feed/topBand';
 import { usePageHeading } from '@/features/feed/pageLeaving';
+
+/**
+ * A tap this soon after the player opened is the second half of the quick double tap that opened it from a Feed card,
+ * not a pause: it is let go, so the clip keeps playing (sweep Dec 15: it opened paused). The same in a browser.
+ */
+const OPEN_TAP_MS = 300;
 
 /**
  * The play badge and the "2×" pill: a quick zoom and fade in (160 ms) and out
@@ -178,6 +185,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const [muted, setMuted] = useSoundMuted();
   const lastTap = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // When this player opened (OPEN_TAP_MS).
+  const openedAt = useRef(Date.now());
   // Swiped away or covered, a pause is forgotten; held still under a page
   // opened over the comments stage, a pause the viewer chose is kept.
   useEffect(() => { if (!active && !onStage) setPaused(false); }, [active, onStage]);
@@ -220,7 +229,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // grows in from its middle and shrinks away instead, never changing its
   // opacity, and its glass is only drawn while it is there at all.
   // With Reduce Motion on it only fades (a grow and shrink is a zoom): it is
-  // still glass at rest, and a plain fill only while it fades.
+  // still glass at rest, and a plain fill only while it fades. (The app's own answer, lib/useReducedMotion: since
+  // Oct 5 every phone gets the same motion, the owner's "all animation should look like the one on my phone".)
   const reduceMotion = useReducedMotion();
   const glassDisc = !!discInk && liquidGlass;
   const growDisc = glassDisc && !reduceMotion;
@@ -246,6 +256,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   const tap = () => {
     // The lift of a swipe back on a page that moved in (it follows the finger), not a tap (features/motion/moveIn).
     if (moveInSwallowsTap()) return;
+    // The rest of the double tap that opened it (OPEN_TAP_MS).
+    if (Date.now() - openedAt.current < OPEN_TAP_MS) return;
     // One tap plays or pauses, two likes. The pause waits out the double-tap
     // window, or every like would also stop the video.
     const now = Date.now();

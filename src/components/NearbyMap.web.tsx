@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MapCardFailed, MapCardLoading } from '@/components/map/MapLoadState';
+import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { STYLE } from '@/components/map/look';
 import type { NearbyMapProps } from '@/components/NearbyMap.types';
 import { useStartMapHold } from '@/features/feed/warmup';
@@ -134,7 +135,8 @@ function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { height: 330, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
+  // As tall as the map's own card (cardFit), so nothing under it moves when the map takes over.
+  card: { height: CARD_HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
   fill: { flex: 1, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
   title: { ...typography.bodyStrong, color: colors.text, textAlign: 'center' },
   body: { ...typography.small, color: colors.textMuted, textAlign: 'center' },

@@ -135,7 +135,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     // The focus where it belongs (as ConfirmHost): a keyboard on Not now, so a stray Enter never says yes;
     // a screen reader on the question.
     const focus = setTimeout(() => {
-      if (Platform.OS === 'web') (notNowRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (Platform.OS === 'web') (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => { clearTimeout(up); clearTimeout(focus); };
@@ -205,7 +205,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     // Tab never walks out into the page beneath: focus that leaves the card comes back to Not now.
     const onFocus = (e: FocusEvent) => {
       const box = boxRef.current as unknown as HTMLElement | null;
-      if (box && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.();
+      if (box && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);

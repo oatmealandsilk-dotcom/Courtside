@@ -2,7 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -29,6 +29,8 @@ import { shownName } from '@/features/people/shownName';
 
 /** The topic word's tap area on the website (hitSlop does nothing there): about 36 px tall, drawn where it was. */
 const TOPIC_HIT = webHitArea(10, 8, { pushedRight: true });
+/** A window narrower than this squeezes the footer (`tight`): every phone at its usual display size is at least 320. */
+const TIGHT_BELOW = 320;
 
 export const TOPIC_META: Record<QuestionTopic, { label: string; tint: string; icon: keyof typeof Ionicons.glyphMap }> = {
   gear: { label: 'Gear', tint: colors.clay, icon: 'pricetag-outline' },
@@ -90,6 +92,12 @@ function QuestionCardInner({
   const actions = useActions();
   // The bookmark is drawn from the tap itself, the app's own redraw following behind (useAhead).
   const { shown: savedNow, send: sendSave } = useAhead(`sq:${question.id}`, saved);
+  // Its replies here and, for one carried in from outside, the ones it came with.
+  const replies = question.answerIds.length + (question.source?.replies ?? 0);
+  // Narrower than a phone at its usual size (the website zoomed to 150%, a 320pt phone set to a bigger display): the
+  // footer's buttons sit closer and give up the room kept for a first count, so Save stays on screen (sweep Dec 15: at
+  // 268 it ran 49 past the edge). 320 and wider: exactly as before.
+  const tight = useWindowDimensions().width < TIGHT_BELOW;
 
   // Taps that answer sooner (pressV2's TAP_FAST, admins first): the card's press look goes to the screen on its own,
   // then the thread is built. A quick tap (lifted before the look's wait was up) asked for both together, and the look
@@ -124,7 +132,9 @@ function QuestionCardInner({
         ) : null}
         {/* The hand-made look (Oct 24): the topic is a muted word on this line, not a ringed pill; still a tap to its threads. */}
         {LESS_AI_DISCUSS ? (
-          <SwipePressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={8} style={({ pressed }) => [{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT, pressed && { opacity: PRESS_DIM }]}>
+          // On the website its own tap area (TOPIC_HIT) is the reach: no hitSlop there too, which SwipePressable would draw
+          // as a second reach round it (WebHitSlop).
+          <SwipePressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={({ pressed }) => [{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT, pressed && { opacity: PRESS_DIM }]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.footerText}>{meta.label}{brandCorner ? '' : ` · ${relativeTime(question.createdAt)}${question.editedAt ? ' · Edited' : ''}`}</Text>
           </SwipePressable>
         ) : brandCorner ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.footerText, { marginLeft: 'auto' }]}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>}
@@ -141,20 +151,21 @@ function QuestionCardInner({
         </SwipePressable>
       </View>}
 
-      <View style={styles.footer}>
-        <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} />
+      <View style={[styles.footer, tight && styles.footerTight]}>
+        <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} compact={tight} />
 
+        {/* What a screen reader says is the number on screen (replies from outside counted too), in the right word: "1 reply". */}
         <Tappable
-          accessibilityLabel={`${question.answerIds.length} replies`}
+          accessibilityLabel={replies === 1 ? '1 reply' : `${replies} replies`}
           onPress={onPress ?? (() => undefined)}
-          style={[styles.action, styles.counted]}
+          style={[styles.action, styles.counted, tight && styles.actionTight, tight && styles.countedTight]}
         >
           <Ionicons name="chatbubble-outline" size={20} color={colors.text} />
-          {LESS_AI_DISCUSS && !(question.answerIds.length + (question.source?.replies ?? 0)) ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{question.answerIds.length + (question.source?.replies ?? 0)}</Text>}
+          {LESS_AI_DISCUSS && !replies ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{replies}</Text>}
         </Tappable>
 
         {onShare ? (
-          <Tappable accessibilityLabel="Share this discussion" onPress={onShare} style={[styles.action, styles.counted]}>
+          <Tappable accessibilityLabel="Share this discussion" onPress={onShare} style={[styles.action, styles.counted, tight && styles.actionTight, tight && styles.countedTight]}>
             <Ionicons name="arrow-redo-outline" size={20} color={colors.text} />
             {LESS_AI_DISCUSS && !question.shares ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{question.shares ?? 0}</Text>}
           </Tappable>
@@ -166,7 +177,7 @@ function QuestionCardInner({
           <Tappable
             accessibilityLabel={savedNow ? 'Remove from saved' : 'Save this discussion'}
             onPress={() => sendSave((on) => !on, onToggleSave)}
-            style={styles.action}
+            style={[styles.action, tight && styles.actionTight]}
           >
             <Ionicons
               name={savedNow ? 'bookmark' : 'bookmark-outline'}
@@ -201,6 +212,10 @@ const styleDefinitions = StyleSheet.create({
   // The hand-made look hides a zero reply or share count, so those two keep room for a one-digit count (56):
   // the first one fills that room and never moves the buttons beside it.
   counted: LESS_AI_DISCUSS ? { minWidth: 56 } : {},
+  // Narrow (see `tight`): no gap between the footer's parts, 6 each side in place of 10, a count's room 44 (a finger's width).
+  footerTight: { gap: 0 },
+  actionTight: { paddingHorizontal: 6 },
+  countedTight: LESS_AI_DISCUSS ? { minWidth: 44 } : {},
   actionLabel: { ...typography.smallStrong, color: colors.text },
   sourceBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.surfaceAlt },
   sourceText: { ...typography.caption, color: colors.textMuted, letterSpacing: 0 },

@@ -35,6 +35,7 @@ import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { useAnswerSeen } from '@/features/coaching/coachesFirst/seen';
+import { withWebReach } from '@/components/WebHitSlop';
 import { shownName } from '@/features/people/shownName';
 
 /**
@@ -83,7 +84,10 @@ export default function CoachQuestionDetail() {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void askFor(); });
     return () => sub.remove();
   }, [askFor]);
-  const refresh = isDesktopBrowser() ? undefined : askFor;
+  // The replies' order is worked out again after a pull to refresh (see `order` below).
+  const [sorted, setSorted] = useState(0);
+  const pull = useCallback(() => askFor().then(() => setSorted((n) => n + 1)), [askFor]);
+  const refresh = isDesktopBrowser() ? undefined : pull;
   // Not held yet is not gone: it waits for that answer too.
   // (One posted from here was on the page before the server had it: nothing to wait for.)
   const loading = stillLoading || (looked !== round && !coachQuestionAskedHere(String(id)));
@@ -91,18 +95,26 @@ export default function CoachQuestionDetail() {
   // delete, so it leaves as it was instead of flashing "gone" on the way out.
   const shown = useRef<{ question: CoachQuestion; replies: CoachReply[] } | null>(null);
   const leaving = useRef(false);
+  // The most helpful reply first, worked out as the page opens (again once its own load is in) and after a pull to
+  // refresh, then kept for the visit: a Helpful tap changes its count in place, and never moves another coach's reply
+  // under the finger. A reply that comes in meanwhile goes after them.
+  const order = useRef<{ key: string; ids: string[] } | null>(null);
 
   const found = coachQuestions.find((q) => q.id === id);
   const jump = useJumpTo(at, !!found);
   if (found) {
+    // One hidden by the asker's Hidden words (migration 117) shows only to the coach who wrote it;
+    // the asker finds it under "Hidden replies" at the end.
+    const listed = found.replyIds
+      .map((rid) => coachReplies.find((r) => r.id === rid))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r) && shownInList(r!, r!.coachUserId, currentUserId));
+    const byHelpful = (a: CoachReply, b: CoachReply) => b.helpfulBy.length - a.helpfulBy.length;
+    const key = `${sorted}:${looked === round ? 1 : 0}`;
+    if (order.current?.key !== key) order.current = { key, ids: [...listed].sort(byHelpful).map((r) => r.id) };
+    const place = new Map(order.current.ids.map((rid, i) => [rid, i]));
     shown.current = {
       question: found,
-      // One hidden by the asker's Hidden words (migration 117) shows only to the coach who wrote it;
-      // the asker finds it under "Hidden replies" at the end.
-      replies: found.replyIds
-        .map((rid) => coachReplies.find((r) => r.id === rid))
-        .filter((r): r is NonNullable<typeof r> => Boolean(r) && shownInList(r!, r!.coachUserId, currentUserId))
-        .sort((a, b) => b.helpfulBy.length - a.helpfulBy.length),
+      replies: listed.sort((a, b) => (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity) || byHelpful(a, b)),
     };
   }
   const view = found || leaving.current ? shown.current : null;
@@ -112,7 +124,7 @@ export default function CoachQuestionDetail() {
     const unposted = shown.current?.question.authorId === currentUserId && coachQuestionAskedHere(String(id));
     const kept = unposted && peekUnsentCoachQuestion(currentUserId)?.draft === false;
     return (
-      <Screen title="Question" compactTitle onBack={() => goBack()} onRefresh={refresh}>
+      <Screen title="Question" compactTitle onBack={() => goBack('/coaches')} onRefresh={refresh}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
           : unposted
@@ -197,7 +209,7 @@ export default function CoachQuestionDetail() {
     <Screen
       title="Ask a coach"
       compactTitle
-      onBack={() => goBack()}
+      onBack={() => goBack('/coaches')}
       scrollRef={jump.scrollRef}
       onRefresh={refresh}
       right={mine || signedIn ? (
@@ -253,7 +265,7 @@ export default function CoachQuestionDetail() {
           </Reanimated.View>
           {question.authorId === currentUserId && replies.length ? (
             <Pressable accessibilityRole="button" accessibilityLabel={question.resolved ? 'Reopen the question' : 'This answered it'} onPress={() => actions.resolveCoachQuestion(question.id)} hitSlop={8} style={{ marginLeft: 'auto' }}>
-              <Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('700') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>
+              {withWebReach(<Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('700') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>, 8)}
             </Pressable>
           ) : null}
         </View>
@@ -299,6 +311,13 @@ export default function CoachQuestionDetail() {
             {reply.removed ? <RemovedNote removed={reply.removed} quiet item={{ kind: 'coach-reply', id: reply.id, authorId: reply.coachUserId }} /> : null}
 
             <View style={styles.replyActions}>
+              {reply.coachUserId === currentUserId ? (
+                // Your own reply: its count, as words, never a button (Report is not offered on it either).
+                <View accessible accessibilityLabel={`Helpful · ${reply.helpfulBy.length}`} style={styles.helpful}>
+                  <Ionicons name="thumbs-up-outline" size={16} color={colors.textMuted} />
+                  <Text style={styles.meta}>Helpful · {reply.helpfulBy.length}</Text>
+                </View>
+              ) : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={helpful ? 'Remove helpful' : 'Mark as helpful'}
@@ -306,6 +325,7 @@ export default function CoachQuestionDetail() {
                 hitSlop={ACTION_REACH}
                 style={styles.helpful}
               >
+                {withWebReach(<>
                 <Ionicons
                   name={helpful ? 'thumbs-up' : 'thumbs-up-outline'}
                   size={16}
@@ -314,7 +334,9 @@ export default function CoachQuestionDetail() {
                 <Text style={[styles.meta, helpful && { color: colors.brand }]}>
                   Helpful · {reply.helpfulBy.length}
                 </Text>
+                </>, ACTION_REACH)}
               </Pressable>
+              )}
               {coach ? (
                 <Pressable
                   accessibilityRole="link"
@@ -322,14 +344,18 @@ export default function CoachQuestionDetail() {
                   hitSlop={ACTION_REACH}
                   style={styles.helpful}
                 >
+                  {withWebReach(<>
                   <Ionicons name="person-circle-outline" size={16} color={colors.info} />
                   <Text style={[styles.meta, { color: colors.info }]}>Coach’s page</Text>
+                  </>, ACTION_REACH)}
                 </Pressable>
               ) : null}
               {signedIn && reply.coachUserId !== currentUserId ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="Report this reply" onPress={() => reportReply(reply)} hitSlop={8} style={[styles.helpful, { marginLeft: 'auto' }]}>
+                  {withWebReach(<>
                   <Ionicons name="flag-outline" size={15} color={colors.textMuted} />
                   <Text style={styles.meta}>Report</Text>
+                  </>, 8)}
                 </Pressable>
               ) : null}
             </View>

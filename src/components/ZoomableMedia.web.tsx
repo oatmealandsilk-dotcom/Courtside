@@ -1,4 +1,8 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { Easing, withTiming, type SharedValue } from 'react-native-reanimated';
+
+/** The backdrop's fade as the picture is swiped away (its CSS: 220ms ease-out), for the viewer's bars over it. */
+const FADE_OUT = { duration: 220, easing: Easing.out(Easing.quad) };
 
 export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number }
 export interface ZoomableMediaHandle { close: () => void }
@@ -15,6 +19,8 @@ export interface ZoomableMediaProps {
    * scrolls the row.
    */
   dismissOn?: 'sideways' | 'down';
+  /** The viewer's own bars over the picture, 1 shown: taken to 0 alongside the backdrop as it is swiped away (ZoomableMedia.tsx). */
+  chrome?: SharedValue<number>;
 }
 
 /**
@@ -26,7 +32,7 @@ export interface ZoomableMediaProps {
  * sliding two fingers then moves around the picture, and pinching back out
  * or a double-click returns it to normal.
  */
-export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, dismissOn = 'sideways' }, ref) {
+export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, dismissOn = 'sideways', chrome }, ref) {
   const down = dismissOn === 'down';
   useImperativeHandle(ref, () => ({ close: () => onDismiss?.() }), [onDismiss]);
   const box = useRef<HTMLDivElement>(null);
@@ -167,6 +173,7 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
             el.style.opacity = '0.35';
           }
           if (box.current) { box.current.style.transition = 'background-color 220ms ease-out'; box.current.style.backgroundColor = 'rgba(0,0,0,0)'; }
+          if (chrome) chrome.value = withTiming(0, FADE_OUT);
           setTimeout(onDismiss, 230);
           return;
         }
@@ -180,6 +187,7 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
             el.style.opacity = '0.35';
           }
           if (box.current) { box.current.style.transition = 'background-color 220ms ease-out'; box.current.style.backgroundColor = 'rgba(0,0,0,0)'; }
+          if (chrome) chrome.value = withTiming(0, FADE_OUT);
           setTimeout(onDismiss, 230);
           return;
         }

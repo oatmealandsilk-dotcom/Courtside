@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -14,9 +15,10 @@ const SIDE = 8;
 
 /**
  * The two ways to reach a coach: the free public question, and a message. The line under them says the question is for
- * every coach (the app has no way to ask only one).
+ * every coach (the app has no way to ask only one). `messaging`: Message is checking with the server, as a player's
+ * page's Message shows it (its spinner, in the word's colour), and a tap meanwhile does nothing.
  */
-export function Pair({ first, onAsk, onMessage }: { first: string; onAsk: () => void; onMessage: () => void }) {
+export function Pair({ first, onAsk, onMessage, messaging = false }: { first: string; onAsk: () => void; onMessage: () => void; messaging?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width, scale } = useLine();
   // A long first name would not fit beside the word; the page's title has it.
@@ -31,8 +33,11 @@ export function Pair({ first, onAsk, onMessage }: { first: string; onAsk: () => 
           </Tappable>
         </View>
         <View style={styles.half}>
-          <Tappable accessibilityLabel={named} onPress={onMessage} style={styles.button}>
-            <Text {...oneLine(TextScale.TITLE)} style={styles.word}>{fits ? named : 'Message'}</Text>
+          <Tappable accessibilityLabel={named} onPress={onMessage} disabled={messaging} style={styles.button}>
+            <View style={styles.inner}>
+              {messaging ? <CourtSpinner size={15} ink={colors.text} /> : null}
+              <Text {...oneLine(TextScale.TITLE)} {...(messaging ? { numberOfLines: 1 } : null)} style={[styles.word, styles.shrink]}>{fits ? named : 'Message'}</Text>
+            </View>
           </Tappable>
         </View>
       </View>
@@ -46,6 +51,8 @@ const styleDefinitions = StyleSheet.create({
   half: { flex: 1 },
   button: { height: 44, borderRadius: 22, paddingHorizontal: SIDE, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   go: { backgroundColor: colors.brand },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
+  shrink: { flexShrink: 1 },
   word: { ...font('600'), fontSize: SIZE, letterSpacing: -0.2, color: colors.text },
   goWord: { color: colors.brandInk },
   fine: { ...typography.small, lineHeight: 18, color: colors.textMuted, paddingTop: spacing.sm },

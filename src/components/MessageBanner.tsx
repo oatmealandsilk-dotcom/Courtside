@@ -21,6 +21,7 @@ import { popUp } from '@/features/notifications/whereTo';
 import { useCurtainDown } from '@/features/feed/warmup';
 import { useTourBusy } from '@/features/tour/tourStore';
 import * as haptics from '@/lib/haptics';
+import { chatUnderSheet } from '@/lib/goBack';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
@@ -106,8 +107,9 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const { conversations, users, posts, currentUserId, currentUser, blockedIds, actions } = useApp();
   const [q, dispatch] = useReducer(bannerReducer, emptyQueue);
 
-  // The chat on screen: its thread, or its details page.
-  const openChat = pathname === '/messages/group' ? routeId ?? null : pathname.startsWith('/messages/') ? pathname.slice('/messages/'.length) : null;
+  // The chat on screen: its thread, or its details page, or the thread under a sheet opened from it (the court
+  // picker, Forward, Set court), which is still that chat on screen (Dec 15 sweep).
+  const openChat = pathname === '/messages/group' ? routeId ?? null : pathname.startsWith('/messages/') ? pathname.slice('/messages/'.length) : chatUnderSheet();
   const onInbox = pathname === '/messages';
   // Whether a banner can be seen at all. Not under the splash curtain, which
   // would hide it until its four seconds ran out, nor the tutorial.
@@ -215,8 +217,9 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   useEffect(() => { if (writing && onScreen.current) dismiss(); }, [writing, dismiss]);
 
   // In from above the screen, by moving only: never a fade, as it is glass (no opacity on any
-  // parent of a Glass, Oct 17). Far enough up that its shadow is off the screen too.
-  const y = useSharedValue(0);
+  // parent of a Glass, Oct 17). Far enough up that its shadow is off the screen too. Out of sight
+  // from the start, so the very first one never shows in place for a frame before it drops in.
+  const y = useSharedValue(-400);
   /** Only a clock for the flick's exit; it draws nothing. */
   const shown = useSharedValue(0);
   /**
@@ -235,7 +238,10 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const top = isPhone ? 6 : spacing.lg;
   const [cardHeight, setCardHeight] = useState(0);
   const away = -(insets.top + top + Math.max(cardHeight, 100) + 40);
-  const reaching = !!view && !q.leaving && cardHeight > 0;
+  // Kept while one hands over to the next waiting its turn (the gap between them too), so a note under it stays put
+  // instead of gliding up and back down (Dec 15 sweep).
+  const handingOver = q.leaving && q.waiting.length > 0;
+  const reaching = cardHeight > 0 && (handingOver || (!!view && !q.leaving));
   useEffect(() => { setBannerReach(reaching ? top + cardHeight : 0); }, [reaching, top, cardHeight]);
   useEffect(() => () => setBannerReach(0), []);
 

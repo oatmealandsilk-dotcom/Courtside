@@ -2,7 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
-import { router } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -242,14 +242,14 @@ export default function PickLocation() {
   const choose = (value: string, court?: TaggedCourt) => {
     if (me) rememberPlace(me, value, court);
     picker.current?.onPick(value, court);
-    router.back();
+    goBack();
   };
   const tag = (c: Court) => choose(c.name, { id: c.id, name: c.name, lat: c.lat, lng: c.lng });
   // Return picks a court or place named exactly what was typed ("Raleigh" is
   // the city, not The Raleigh Raquet Club); else the top row: the first
   // court, else the first place, else what was typed.
   const submit = () => {
-    if (!typed) { router.back(); return; }
+    if (!typed) { goBack(); return; }
     const sameCourt = typedCourts.find((r) => plain(r.c.name) === key);
     const samePlace = hits.find((h) => plain(h.title) === key || plain(h.value) === key);
     if (sameCourt) tag(sameCourt.c);
@@ -269,7 +269,7 @@ export default function PickLocation() {
   );
 
   return (
-    <Screen title="Add location" compactTitle scroll={false} bar={false} onBack={() => router.back()}>
+    <Screen title="Add location" compactTitle scroll={false} bar={false} onBack={() => goBack()}>
       <View style={styles.search}>
         <Ionicons name="search" size={17} color={colors.textFaint} />
         <TextBox

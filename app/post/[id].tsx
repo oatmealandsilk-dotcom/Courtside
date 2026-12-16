@@ -53,6 +53,9 @@ function PostDetail() {
   const post = posts.find((p) => p.id === id);
   // The reel's clips, fixed once (a like or a page arriving never reshuffles them): reel.tsx's `of` rule.
   const reelIds = useRef<{ id: string; ids: string[] } | null>(null);
+  // Which of your pages it opens on, fixed once per post: archiving or unarchiving it from its own menu right here keeps
+  // the page you are on (the card leaves it), rather than swapping your Posts page for your Archived one or back.
+  const setFor = useRef<{ key: string; set: 'own' | 'archived' } | null>(null);
   // 'gone' only when the server says it is not there for you; 'failed' when it could not be asked (offline), with Try again.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
 
@@ -72,6 +75,8 @@ function PostDetail() {
   // An archived post is only ever yours to see, and it opens among your archived
   // ones: your feed of live posts leaves it out, and used to open the newest instead.
   const archivedMine = !!post?.archived && post.authorId === currentUserId;
+  if (post && setFor.current?.key !== viewer) setFor.current = { key: viewer, set: archivedMine ? 'archived' : 'own' };
+  const set = setFor.current?.key === viewer ? setFor.current.set : archivedMine ? 'archived' : 'own';
   const clip = !!post && isClipPost(post) && (!post.removed || post.authorId === currentUserId);
   if (!post || (post.archived && !archivedMine)) {
     const words = (
@@ -105,7 +110,7 @@ function PostDetail() {
         </View>
       );
     }
-    return <PersonPosts userId={post.authorId} set={archivedMine ? 'archived' : 'own'} start={post.id} />;
+    return <PersonPosts userId={post.authorId} set={set} start={post.id} />;
   }
   if (isGuest) {
     return (
@@ -114,7 +119,7 @@ function PostDetail() {
       </View>
     );
   }
-  return <Redirect href={{ pathname: '/posts/[userId]', params: { userId: post.authorId, post: post.id, set: archivedMine ? 'archived' : 'own' } }} />;
+  return <Redirect href={{ pathname: '/posts/[userId]', params: { userId: post.authorId, post: post.id, set } }} />;
 }
 
 // A link shared outside the app opens here for anyone; signed out, it shows the public look (see SharedPage).
