@@ -1,4 +1,5 @@
--- CourtSide · undo of migration 20261215000240: the server as migrations 206, 207 and 189 left it.
+-- CourtSide · undo of migration 20261215000240: the server as migrations 206, 207 and 189 left it (teens' kept exact
+-- spots blanked, so the old map shows them at a rough area again).
 --
 -- Run it in the Supabase SQL editor as one piece. All-or-nothing; safe to run more than once.
 -- What it does: map_players, court_right_now and court_people_you_follow come back exactly as before; map_people,
@@ -13,7 +14,8 @@ do $$
 begin
   if not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.map_players(double precision, double precision, double precision, double precision)') and md5(p.prosrc) in ('a3e8a997caddd9b6b2d7dbd18b508bbd', '16609abeec95b432a3ec6262d632bc86'))
      or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.court_right_now(text[])') and md5(p.prosrc) in ('c05ea0ed98e78b06611205fe5392f9e9', 'c462c9ff3b1e6811fbf8a53b43905c1a'))
-     or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.court_people_you_follow(text[])') and md5(p.prosrc) in ('e505835359acc887f5cae8c6e82b81a6', 'dd81c1b2750c4a286c4562c202fc60ae')) then
+     or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.court_people_you_follow(text[])') and md5(p.prosrc) in ('e505835359acc887f5cae8c6e82b81a6', 'dd81c1b2750c4a286c4562c202fc60ae'))
+     or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.check_in_on_map(double precision, double precision, text, timestamp with time zone)') and md5(p.prosrc) in ('d1efc1e9dafb0446172bcdc2ceff0e42', 'eda7ffc3ad7de9d6696420db3be87d7b')) then
     raise exception 'Undo 240 stopped before changing anything: a function changed since migration 240. Ask Claude to look.';
   end if;
 end $$;
@@ -168,6 +170,87 @@ $$;
 revoke all on function public.court_people_you_follow(text[]) from public, anon;
 grant execute on function public.court_people_you_follow(text[]) to authenticated, service_role;
 
+create or replace function public.check_in_on_map(p_lat double precision, p_lng double precision,
+                                                  p_city text default null, p_until timestamptz default null)
+returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  st public.user_state;
+  prev public.exact_spots;
+  sharing boolean;
+  shown boolean;
+  ends timestamptz;
+  stamp bigint := floor(extract(epoch from now()))::bigint;
+  -- About 250 m: how far outside a recent square you may go and keep it (as mark_last_seen did).
+  m_lat constant double precision := 0.00225;
+  m_lng double precision;
+  e record;
+  b record;
+  pick_i integer;
+  pick_j integer;
+  keep jsonb := '[]'::jsonb;
+  rough record;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  -- (NaN counts as larger than any number, so it fails these too.)
+  if p_lat is null or p_lng is null or not (abs(p_lat) <= 90) or not (abs(p_lng) <= 180) then raise exception 'where?'; end if;
+  if exists (select 1 from public.profiles where id = me and suspended_at is not null) then raise exception 'suspended'; end if;
+  select * into st from public.user_state where user_id = me;
+  -- A yes to "Can friends see your check-ins?" first; a teen's must be their own (map_answered_at).
+  if coalesce(st.map_visibility, '') not in ('nearby', 'mutuals')
+     or (not public.known_adult(me) and not public.minor_shares_spot(me)) then
+    raise exception 'ask_first';
+  end if;
+  ends := least(greatest(coalesce(p_until, now() + interval '2 hours'), now() + interval '15 minutes'), now() + interval '16 hours');
+
+  select * into prev from public.exact_spots where user_id = me for update;
+  -- Exact only for a known adult; a teen's friends see their rough area (migration 78).
+  sharing := public.known_adult(me);
+  shown := coalesce(st.show_activity, true);
+  m_lng := m_lat / greatest(cos(radians(p_lat)), 0.2);
+  -- The rough square, as mark_last_seen chose it: a recent one you are in or near, else the one you are in now.
+  for e in
+    select (x->>'i')::integer as i, (x->>'j')::integer as j, (x->>'t')::bigint as t
+    from jsonb_array_elements(coalesce(prev.cells, '[]'::jsonb)) with ordinality as a(x, n)
+    order by n
+  loop
+    continue when e.t is null or e.t < stamp - 30 * 86400;
+    if pick_i is null then
+      select * into b from public.map_cell_box(me, e.i, e.j);
+      if p_lat between b.lat0 - m_lat and b.lat1 + m_lat and p_lng between b.lng0 - m_lng and b.lng1 + m_lng then
+        pick_i := e.i; pick_j := e.j;
+        continue;
+      end if;
+    end if;
+    if jsonb_array_length(keep) < 7 then keep := keep || jsonb_build_array(jsonb_build_object('i', e.i, 'j', e.j, 't', e.t)); end if;
+  end loop;
+  if pick_i is null then select c.ci, c.cj into pick_i, pick_j from public.map_cell(me, p_lat, p_lng) c; end if;
+  keep := jsonb_build_array(jsonb_build_object('i', pick_i, 'j', pick_j, 't', stamp)) || keep;
+  select * into rough from public.map_rough(me, pick_i, pick_j, (now() at time zone 'utc')::date);
+
+  insert into public.exact_spots (user_id, lat, lng, court_id, seen_at, cells)
+  values (me,
+    case when sharing then round(p_lat::numeric, 4)::double precision end,
+    case when sharing then round(p_lng::numeric, 4)::double precision end,
+    case when sharing then public.court_at(p_lat, p_lng) end,
+    now(), keep)
+  on conflict (user_id) do update
+    set lat = excluded.lat, lng = excluded.lng, court_id = excluded.court_id, seen_at = excluded.seen_at, cells = excluded.cells;
+  insert into public.last_seen (user_id, lat, lng, city, seen_at, show_activity, visibility, until)
+  values (me, rough.lat, rough.lng, left(nullif(btrim(p_city), ''), 80),
+    case when shown then now() else public.coarse_day(now()) end, shown, st.map_visibility, ends)
+  on conflict (user_id) do update
+    set lat = excluded.lat, lng = excluded.lng, city = excluded.city, seen_at = excluded.seen_at,
+        show_activity = excluded.show_activity, visibility = excluded.visibility, until = excluded.until;
+  return ends;
+end $$;
+revoke all on function public.check_in_on_map(double precision, double precision, text, timestamp with time zone) from public, anon;
+grant execute on function public.check_in_on_map(double precision, double precision, text, timestamp with time zone) to authenticated, service_role;
+
+-- A teen's exact spot, kept while flag:teen-exact was on: blanked (their rough square stays), as 189 keeps them.
+update public.exact_spots x set lat = null, lng = null, court_id = null
+ where (x.lat is not null or x.court_id is not null) and not public.known_adult(x.user_id);
 alter policy "who sees a spot" on public.last_seen
   using ((user_id = auth.uid()) or private.spot_shown_to_you(user_id));
 
@@ -180,13 +263,14 @@ drop function if exists public.guard_map_share();
 alter table public.user_state drop column if exists map_share_v;
 alter table public.user_state drop column if exists map_share_at;
 delete from public.server_settings
- where key in ('flag:map-people', 'flag-people:map-people', 'map-off:court-checkins', 'map-off:alerts', 'map-off:regulars');
+ where key in ('flag:map-people', 'flag-people:map-people', 'map-off:court-checkins', 'map-off:alerts', 'map-off:regulars', 'flag:teen-exact');
 
 do $$
 begin
   if md5((select prosrc from pg_proc where oid = to_regprocedure('public.map_players(double precision, double precision, double precision, double precision)'))) is distinct from '16609abeec95b432a3ec6262d632bc86'
      or md5((select prosrc from pg_proc where oid = to_regprocedure('public.court_right_now(text[])'))) is distinct from 'c462c9ff3b1e6811fbf8a53b43905c1a'
      or md5((select prosrc from pg_proc where oid = to_regprocedure('public.court_people_you_follow(text[])'))) is distinct from 'dd81c1b2750c4a286c4562c202fc60ae'
+     or md5((select prosrc from pg_proc where oid = to_regprocedure('public.check_in_on_map(double precision, double precision, text, timestamp with time zone)'))) is distinct from 'eda7ffc3ad7de9d6696420db3be87d7b'
      or to_regprocedure('public.map_people(double precision, double precision, double precision, double precision)') is not null
      or to_regprocedure('public.set_map_sharing(boolean)') is not null then
     raise exception 'Undo 240 did not come out as written. Nothing changed.';

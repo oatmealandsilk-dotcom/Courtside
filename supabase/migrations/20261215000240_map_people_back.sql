@@ -16,8 +16,14 @@
 --     (guard_map_share). So every old yes, from before people came off the map or since, counts for nothing here,
 --     and an old app can never put anyone on the new map.
 --  2. The new map (map_people) sends you only friends who follow each other with you, who said that new yes, with a
---     spot they shared after saying it, while it lasts (the rules of map_players, migration 189 to 206: a teen's
---     friends see a rough area, an adult's their court or exact spot). Nothing shared before the yes ever comes back.
+--     spot they shared after saying it, while it lasts (the rules of map_players, migration 189 to 206: their court
+--     or exact spot). Nothing shared before the yes ever comes back.
+--  2b. Under 18 too (the owner, Dec 15: "friends can see exact spot like Snapchat"): a teen's friends who follow each
+--     other with them see their court or exact spot, as an adult's do, still never a stranger. Behind its own switch,
+--     flag:teen-exact ('on'); to put teens back to a rough area (about 1 km) for everyone at once, one line:
+--       update public.server_settings set value = 'off', updated_at = now() where key = 'flag:teen-exact';
+--     (check_in_on_map keeps a teen's exact spot only while it is on and they have said the new yes; map_people shows
+--     a teen's exact spot only while it is on.)
 --  3. Older apps keep map_players, but now get anyone else at their rough area only (they draw nobody on a map; Open
 --     to hit needs no more), and the last_seen table itself is readable only by its owner (no other way round).
 --  4. "Show me on the map" off takes you off every friend's map at once: your pin, exact spot and recent rough
@@ -37,14 +43,14 @@
 --     If anything ever goes wrong, 'off' takes everyone off every map at once, with no app update:
 --       update public.server_settings set value = 'off', updated_at = now() where key = 'flag:map-people';
 --
--- Left as they are: check_in_on_map, check_out_of_map, check_in_at_court, set_map_visibility, every alert, Flyby,
+-- Left as they are: check_out_of_map, check_in_at_court, set_map_visibility, every alert, Flyby,
 -- open hits, every other table and grant. Who can see whom is unchanged: friends who follow each other only, never a
 -- stranger, at any age; blocking and muting as before.
 
 begin;
 
 -- ------------------------------------------------------------------ 0. check
--- The three functions this file replaces are exactly as migrations 206, 207 and 189 left them (the md5 of each body),
+-- The four functions this file replaces are exactly as migrations 206, 207 and 189 left them (the md5 of each body),
 -- or already as this file makes them (a re-run), and everything it leans on is in.
 do $$
 declare
@@ -54,7 +60,8 @@ begin
     from (values
       ('public.map_players(double precision, double precision, double precision, double precision)', '16609abeec95b432a3ec6262d632bc86', 'a3e8a997caddd9b6b2d7dbd18b508bbd'),
       ('public.court_right_now(text[])', 'c462c9ff3b1e6811fbf8a53b43905c1a', 'c05ea0ed98e78b06611205fe5392f9e9'),
-      ('public.court_people_you_follow(text[])', 'dd81c1b2750c4a286c4562c202fc60ae', 'e505835359acc887f5cae8c6e82b81a6')
+      ('public.court_people_you_follow(text[])', 'dd81c1b2750c4a286c4562c202fc60ae', 'e505835359acc887f5cae8c6e82b81a6'),
+      ('public.check_in_on_map(double precision, double precision, text, timestamp with time zone)', 'eda7ffc3ad7de9d6696420db3be87d7b', 'd1efc1e9dafb0446172bcdc2ceff0e42')
     ) as w(sig, was, now_is)
    where not exists (select 1 from pg_proc p where p.oid = to_regprocedure(w.sig) and md5(p.prosrc) in (w.was, w.now_is));
   if bad is not null then
@@ -119,7 +126,8 @@ insert into public.server_settings (key, value) values
   ('flag:map-people', 'admins'),
   ('map-off:court-checkins', 'on'),
   ('map-off:alerts', 'on'),
-  ('map-off:regulars', 'on')
+  ('map-off:regulars', 'on'),
+  ('flag:teen-exact', 'on')
 on conflict (key) do nothing;
 -- The App Review demo accounts see people as admins do while flag:map-people is 'admins' (only if both are found).
 insert into public.server_settings (key, value)
@@ -224,6 +232,8 @@ AS $function$
       kc.id as kid, kc.name as kname, kc.lat as klat, kc.lng as klng, k.until as kuntil,
       c.id as cid, c.name as cname, c.lat as clat, c.lng as clng,
       case
+        -- A teen's court or exact spot only while flag:teen-exact is on (migration 240); off, their rough area.
+        when not sh.mine and not public.known_adult(sh.user_id) and not public.flag_on_for('teen-exact', sh.user_id) then 'approx'
         when x.lat is null then 'approx'
         -- Their spot as fresh as the check-in is long: 2 hours, or up to 4 when they chose longer (migration 204).
         when kc.id is not null and x.seen_at > now() - greatest(interval '2 hours', k.until - k.created_at)
@@ -440,6 +450,88 @@ $$;
 revoke all on function public.court_people_you_follow(text[]) from public, anon;
 grant execute on function public.court_people_you_follow(text[]) to authenticated, service_role;
 
+-- ------------------------------------------------------------------ 6b. a teen's spot (flag:teen-exact)
+-- (As 189 left it, but a teen who said the new yes keeps their exact spot while flag:teen-exact is on.)
+create or replace function public.check_in_on_map(p_lat double precision, p_lng double precision,
+                                                  p_city text default null, p_until timestamptz default null)
+returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  st public.user_state;
+  prev public.exact_spots;
+  sharing boolean;
+  shown boolean;
+  ends timestamptz;
+  stamp bigint := floor(extract(epoch from now()))::bigint;
+  -- About 250 m: how far outside a recent square you may go and keep it (as mark_last_seen did).
+  m_lat constant double precision := 0.00225;
+  m_lng double precision;
+  e record;
+  b record;
+  pick_i integer;
+  pick_j integer;
+  keep jsonb := '[]'::jsonb;
+  rough record;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  -- (NaN counts as larger than any number, so it fails these too.)
+  if p_lat is null or p_lng is null or not (abs(p_lat) <= 90) or not (abs(p_lng) <= 180) then raise exception 'where?'; end if;
+  if exists (select 1 from public.profiles where id = me and suspended_at is not null) then raise exception 'suspended'; end if;
+  select * into st from public.user_state where user_id = me;
+  -- A yes to "Can friends see your check-ins?" first; a teen's must be their own (map_answered_at).
+  if coalesce(st.map_visibility, '') not in ('nearby', 'mutuals')
+     or (not public.known_adult(me) and not public.minor_shares_spot(me)) then
+    raise exception 'ask_first';
+  end if;
+  ends := least(greatest(coalesce(p_until, now() + interval '2 hours'), now() + interval '15 minutes'), now() + interval '16 hours');
+
+  select * into prev from public.exact_spots where user_id = me for update;
+  -- Exact for a known adult; for a teen too (owner, Dec 15: "friends can see exact spot like Snapchat") once they
+  -- have said this version's yes, while the server's flag:teen-exact is on (migration 240). Otherwise a teen's
+  -- friends see their rough area (migration 78).
+  sharing := public.known_adult(me) or (public.flag_on_for('teen-exact', me) and private.shares_on_map(me));
+  shown := coalesce(st.show_activity, true);
+  m_lng := m_lat / greatest(cos(radians(p_lat)), 0.2);
+  -- The rough square, as mark_last_seen chose it: a recent one you are in or near, else the one you are in now.
+  for e in
+    select (x->>'i')::integer as i, (x->>'j')::integer as j, (x->>'t')::bigint as t
+    from jsonb_array_elements(coalesce(prev.cells, '[]'::jsonb)) with ordinality as a(x, n)
+    order by n
+  loop
+    continue when e.t is null or e.t < stamp - 30 * 86400;
+    if pick_i is null then
+      select * into b from public.map_cell_box(me, e.i, e.j);
+      if p_lat between b.lat0 - m_lat and b.lat1 + m_lat and p_lng between b.lng0 - m_lng and b.lng1 + m_lng then
+        pick_i := e.i; pick_j := e.j;
+        continue;
+      end if;
+    end if;
+    if jsonb_array_length(keep) < 7 then keep := keep || jsonb_build_array(jsonb_build_object('i', e.i, 'j', e.j, 't', e.t)); end if;
+  end loop;
+  if pick_i is null then select c.ci, c.cj into pick_i, pick_j from public.map_cell(me, p_lat, p_lng) c; end if;
+  keep := jsonb_build_array(jsonb_build_object('i', pick_i, 'j', pick_j, 't', stamp)) || keep;
+  select * into rough from public.map_rough(me, pick_i, pick_j, (now() at time zone 'utc')::date);
+
+  insert into public.exact_spots (user_id, lat, lng, court_id, seen_at, cells)
+  values (me,
+    case when sharing then round(p_lat::numeric, 4)::double precision end,
+    case when sharing then round(p_lng::numeric, 4)::double precision end,
+    case when sharing then public.court_at(p_lat, p_lng) end,
+    now(), keep)
+  on conflict (user_id) do update
+    set lat = excluded.lat, lng = excluded.lng, court_id = excluded.court_id, seen_at = excluded.seen_at, cells = excluded.cells;
+  insert into public.last_seen (user_id, lat, lng, city, seen_at, show_activity, visibility, until)
+  values (me, rough.lat, rough.lng, left(nullif(btrim(p_city), ''), 80),
+    case when shown then now() else public.coarse_day(now()) end, shown, st.map_visibility, ends)
+  on conflict (user_id) do update
+    set lat = excluded.lat, lng = excluded.lng, city = excluded.city, seen_at = excluded.seen_at,
+        show_activity = excluded.show_activity, visibility = excluded.visibility, until = excluded.until;
+  return ends;
+end $$;
+revoke all on function public.check_in_on_map(double precision, double precision, text, timestamp with time zone) from public, anon;
+grant execute on function public.check_in_on_map(double precision, double precision, text, timestamp with time zone) to authenticated, service_role;
+
 -- ------------------------------------------------------------------ 7. check again
 do $$
 declare
@@ -448,9 +540,10 @@ begin
   select string_agg(w.sig, ', ') into bad
     from (values
       ('public.map_players(double precision, double precision, double precision, double precision)', 'a3e8a997caddd9b6b2d7dbd18b508bbd'),
-      ('public.map_people(double precision, double precision, double precision, double precision)', 'fc48a85c8cf6af4ba51b126ff389a59d'),
+      ('public.map_people(double precision, double precision, double precision, double precision)', 'b2fcbf8bab737fdc4bdf19a23c7be23c'),
       ('public.court_right_now(text[])', 'c05ea0ed98e78b06611205fe5392f9e9'),
-      ('public.court_people_you_follow(text[])', 'e505835359acc887f5cae8c6e82b81a6')
+      ('public.court_people_you_follow(text[])', 'e505835359acc887f5cae8c6e82b81a6'),
+      ('public.check_in_on_map(double precision, double precision, text, timestamp with time zone)', 'd1efc1e9dafb0446172bcdc2ceff0e42')
     ) as w(sig, m)
    where not exists (select 1 from pg_proc p where p.oid = to_regprocedure(w.sig) and md5(p.prosrc) = w.m and p.prosecdef);
   if bad is not null then
@@ -463,6 +556,8 @@ begin
      or has_function_privilege('anon', 'public.map_players(double precision, double precision, double precision, double precision)', 'execute')
      or has_function_privilege('anon', 'public.court_right_now(text[])', 'execute')
      or has_function_privilege('anon', 'public.court_people_you_follow(text[])', 'execute')
+     or has_function_privilege('anon', 'public.check_in_on_map(double precision, double precision, text, timestamp with time zone)', 'execute')
+     or not has_function_privilege('authenticated', 'public.check_in_on_map(double precision, double precision, text, timestamp with time zone)', 'execute')
      or has_function_privilege('authenticated', 'private.map_off_covers(text)', 'execute')
      or has_function_privilege('authenticated', 'private.shares_on_map(uuid)', 'execute')
      or has_function_privilege('authenticated', 'public.guard_map_share()', 'execute') then
@@ -471,7 +566,8 @@ begin
   if not exists (select 1 from pg_trigger where tgrelid = 'public.user_state'::regclass and tgname = 'guard_map_share' and not tgisinternal)
      or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'last_seen' and policyname = 'who sees a spot'
                     and replace(qual, ' ', '') = '(user_id=auth.uid())')
-     or (select value from public.server_settings where key = 'flag:map-people') is null then
+     or (select value from public.server_settings where key = 'flag:map-people') is null
+     or (select value from public.server_settings where key = 'flag:teen-exact') is null then
     raise exception 'Migration 240 stopped: the settings guard, the last_seen rule or the switch came out wrong. Nothing changed.';
   end if;
 end $$;
@@ -481,5 +577,5 @@ commit;
 notify pgrst, 'reload schema';
 
 -- Read-only, to look afterwards:
--- select key, value from public.server_settings where key like 'flag%map-people' or key like 'map-off:%';
+-- select key, value from public.server_settings where key like 'flag%map-people' or key = 'flag:teen-exact' or key like 'map-off:%';
 -- select count(*) filter (where map_share_v = 2 and map_visibility = 'mutuals') as sharing from public.user_state;

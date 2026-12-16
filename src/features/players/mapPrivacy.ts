@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { learned as learnedTip } from '@/features/tips/tips';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 
 import type { CourtAccess, MapVisibility, User } from '@/data/types';
-import { isDemo } from '@/features/activity/flags';
+import { isDemo, knownTennisFlags, tennisFlags } from '@/features/activity/flags';
 import { notKnownAdult } from '@/features/players/age';
 import { mapWords } from '@/features/players/mapPeople';
 
@@ -44,10 +44,27 @@ export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: strin
  */
 export const SHOW_ME = 'Show me on the map';
 
+/**
+ * Whether a teen's friends see their spot (owner, Dec 15: "friends can see exact spot like Snapchat"), as the server's
+ * flag:teen-exact says (migration 240; 'off' there puts every teen back to a rough area, about 1 km, and these words
+ * follow). On until the server says otherwise.
+ */
+export function useTeenExact(me: string | null): boolean {
+  const [exact, setExact] = useState(() => knownTennisFlags(me)?.teenExact ?? true);
+  useEffect(() => {
+    let live = true;
+    void tennisFlags(me).then((f) => { if (live) setExact(f.teenExact); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [me]);
+  return exact;
+}
+
 /** What the switch does, said under it: who sees you, only when you share, and what off does. */
-export const showMeLine = (teen: boolean): string => (teen
+export const showMeLine = (teen: boolean, teenExact = true): string => (teen && !teenExact
   ? 'Only friends who follow you back see your rough area, only when you tap to share. Off: you’re on no map.'
-  : 'Friends who follow you back see your spot, only when you tap to share. Off: you’re on no map.');
+  : teen
+    ? 'Only friends who follow you back see your spot, only when you tap to share. Off: you’re on no map.'
+    : 'Friends who follow you back see your spot, only when you tap to share. Off: you’re on no map.');
 
 /**
  * The yes on the first ask, "Let friends see you're up to hit?" ("Let friends

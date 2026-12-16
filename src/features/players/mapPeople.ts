@@ -13,7 +13,7 @@ import { iosBuild } from '@/lib/splashLook';
  * should be up as well and light it up").
  *
  * 'on': as before Dec 6: friends who follow each other with you on the map at the spot they last shared, with how long
- * ago, exactly for adults (a teen's friends see a rough area, as before), the Community map card with them, faces on a
+ * ago, exactly (a teen's too while the server's flag:teen-exact is on, migration 240), the Community map card with them, faces on a
  * lit court, "Light it up" at a court, open hits with who posted them, and the words that say so. On top of that, since
  * Dec 15: nobody is on any map until they turn "Show me on the map" on in this version (a yes given before, to older
  * words, does not count: migration 240, enforced by the server), and one tap turns it off again (Settings → Privacy,

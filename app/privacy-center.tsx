@@ -9,7 +9,7 @@ import { Screen, Toggle } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { openLegal } from '@/lib/legal';
-import { SHOW_ME, askWhoSeesYou, canChooseVisibility, onTeenMap, saidYes, showMeLine, visibilityLabel } from '@/features/players/mapPrivacy';
+import { SHOW_ME, askWhoSeesYou, canChooseVisibility, onTeenMap, saidYes, showMeLine, useTeenExact, visibilityLabel } from '@/features/players/mapPrivacy';
 import { audienceValue } from '@/features/activity/autoLogSharing';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
@@ -22,6 +22,7 @@ import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 export default function PrivacyCentre() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, blockedIds, mutedIds, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
+  const teenExact = useTeenExact(currentUser?.id ?? null);
   // City boards (migration 196), admins first, once the database has the switch. Your sessions count for your city
   // either way; off, nobody sees your name or clips there. A teen too (migration 197; owner, Oct 28: "Ok it shows
   // mutual"): a teen is named only to friends who follow each other with them, never to anyone else, and can say no.
@@ -51,7 +52,7 @@ export default function PrivacyCentre() {
             <Ionicons name={saidYes(mapVisibility) ? 'location-outline' : 'eye-off-outline'} size={19} color={colors.textMuted} />
             <View style={{ flex: 1, gap: 1 }}>
               <Text style={styles.rowLabel}>{SHOW_ME}</Text>
-              <Text style={styles.rowDetail}>{showMeLine(onTeenMap(currentUser, teenMap))}</Text>
+              <Text style={styles.rowDetail}>{showMeLine(onTeenMap(currentUser, teenMap), teenExact)}</Text>
             </View>
             <Toggle value={saidYes(mapVisibility)} onChange={(on) => { void actions.setMapVisibility(on ? 'mutuals' : 'none'); }} accessibilityLabel={SHOW_ME} />
           </View>

@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import type { MapVisibility, User } from '@/data/types';
-import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou } from '@/features/players/mapPrivacy';
+import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou, useTeenExact } from '@/features/players/mapPrivacy';
 import { checkInEnds, clock } from '@/features/players/checkIn';
 import { BIRTHDAY_OPENS_IT, ageUnknown } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
@@ -95,6 +95,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
   const reduce = useReducedMotion();
   const { actions, currentUser, teenMap } = useApp();
   const teen = onTeenMap(currentUser, teenMap);
+  const teenExact = useTeenExact(currentUser?.id ?? null);
   const friends = useFriendsBack();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -242,7 +243,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
             {friends.length ? <Faces people={friends} /> : null}
             <Text ref={titleRef} nativeID={TITLE_ID} accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} {...EVEN} style={[styles.cardTitle, PLAIN && styles.plainTitle, EVEN_WEB]}>{askTitle(upToHit)}</Text>
             {/* Apple 5.1.2(i) / 5.1.1: who sees you (only friends who follow you back), only when you tap or share, and that it ends by itself. */}
-            <Text nativeID={LINE_ID} {...EVEN} style={[styles.cardLine, PLAIN && styles.plainLine, EVEN_WEB]}>{askLine(upToHit, teen, ageUnknown(currentUser))}</Text>
+            <Text nativeID={LINE_ID} {...EVEN} style={[styles.cardLine, PLAIN && styles.plainLine, EVEN_WEB]}>{askLine(upToHit, teen, ageUnknown(currentUser), teenExact)}</Text>
           </ScrollView>
           {PLAIN ? (
             <View>
@@ -308,13 +309,13 @@ function endsWords(now: Date = new Date()): string {
  * re-ask): only friends who follow you back, only when you share, and it ends
  * by itself, each on its own clock. A teen's line is their rule, only friends
  * who follow you back and only the rough area (no birthday on file: the same
- * rule, said why), and that it ends by itself. Each one says who sees you,
+ * rule, said why; their spot while the server's flag:teen-exact is on, owner Dec 15), and that it ends by itself. Each one says who sees you,
  * and that no one else does.
  */
-function askLine(upToHit: boolean, teen: boolean, noBirthday: boolean): string {
+function askLine(upToHit: boolean, teen: boolean, noBirthday: boolean, teenExact = true): string {
   // People on the map (mapPeople): the yes stays until you turn it off, so where that is comes last.
   const off = mapPeopleOn ? ' Turn it off any time in Privacy.' : '';
-  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see your rough area. Ends by itself.${off}`;
+  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see ${mapPeopleOn && teenExact ? 'your spot' : 'your rough area'}. Ends by itself.${off}`;
   if (upToHit) return `Only friends who follow you back, only when you tap. Ends by itself ${endsWords()}.${off}`;
   return `Only friends who follow you back, only when you share. Ends by itself.${off}`;
 }
@@ -412,13 +413,14 @@ export function Faces({ people, words, label, lines }: { people: User[]; /** Sai
 function TeenNotice() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, teenMap } = useApp();
+  const teenExact = useTeenExact(currentUser?.id ?? null);
   if (!onTeenMap(currentUser, teenMap)) return null;
   return (
     <View style={styles.notice} accessibilityRole="text">
       <Ionicons name="shield-checkmark-outline" size={18} color={colors.brand} />
       <View style={styles.noticeWords}>
         <Text style={styles.noticeText}>{TEEN_NOTICE}</Text>
-        <Text style={styles.noticeSmall}>Under 18, only people you follow who follow you back can see you, and only your rough area.</Text>
+        <Text style={styles.noticeSmall}>{mapPeopleOn && teenExact ? 'Under 18, only people you follow who follow you back can see you. Strangers never can.' : 'Under 18, only people you follow who follow you back can see you, and only your rough area.'}</Text>
         {/* No birthday given (it is optional since Oct 17): say what adding one opens up. */}
         {ageUnknown(currentUser) ? <Text style={styles.noticeSmall}>{BIRTHDAY_OPENS_IT}</Text> : null}
       </View>
