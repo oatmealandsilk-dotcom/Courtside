@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -68,8 +68,9 @@ export function CoachingTab() {
   // A visitor with no coach to show yet (only public adults' pages show signed out): the way in, in the page, in place
   // of the box and of "No coaches yet".
   const join = isGuest && !faces.length;
-  // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
-  const slimTop = useSlimTopOn();
+  // The slim top (topBarLook 'slim', on a phone), and the floating top (topFade '7'): the same three as round glass buttons.
+  const floatTop = useFloatTopOn();
+  const slimTop = useSlimTopOn() || floatTop;
 
   return (
     <Screen
@@ -79,7 +80,7 @@ export function CoachingTab() {
       slimTop={topBarSlim} fadeTop={topFade}
       slimRowHold={!isGuest}
       onRefresh={isDesktopBrowser() ? undefined : actions.refresh}
-      right={isGuest ? <GuestSignIn /> : slimTop ? (
+      right={isGuest ? <GuestSignIn floating={floatTop} /> : slimTop ? (
         <>
           <NotificationButton round />
           <InboxButton variant="round" coaching />

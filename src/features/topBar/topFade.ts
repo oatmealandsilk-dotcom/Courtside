@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { TOP_BAR_SLIM } from './topBarLook';
 
@@ -19,18 +21,25 @@ import { TOP_BAR_SLIM } from './topBarLook';
  *  - '4' Soft blur: one light blur behind the top, a gentle fade below it.
  *  - '5' Clear fade: almost solid behind the words, then a long slow fade from the green line down.
  *
+ * And one that is not a recipe (Dec 15, owner: the page basically full screen, the fade taking up very little room and
+ * feeling part of the app; his screenshot of another app is a quality bar only, never a look to copy):
+ *  - '7' Floating: the title (and the Feed's section words) are part of the page and scroll away with it; only the
+ *    page's own buttons stay, each in a 44 pt round of glass on the title's line, over a thin frost behind the clock
+ *    that is gone by just under them. The Feed's words come back onto that line after a short scroll up. Drawn by
+ *    Screen (its float layer) and FloatTop, not by TopFade.
+ *
  * TOP_FADE_FOR says who gets it: 'admins' to try it, then 'everyone' (the demo, with no Supabase, always shows it).
  * Undo: set TOP_FADE to 'off' and ship an update. (TOP_BAR_LOOK, in topBarLook, is another switch: with 'slim' on, this
  * one stands down.) Only on a phone-sized screen; a computer keeps today's top.
  */
-export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5';
+export type TopFadeVersion = 'off' | '1' | '2' | '3' | '4' | '5' | '7';
 export const TOP_FADE: TopFadeVersion = '5';
 export const TOP_FADE_FOR: 'admins' | 'everyone' = 'admins';
 
-const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5'];
+const VERSIONS: readonly TopFadeVersion[] = ['off', '1', '2', '3', '4', '5', '7'];
 /**
- * The version drawn. The demo website only (no Supabase) can be shown another with ?topfade=1 … 5 in its address, so the
- * five can be pictured from one build; the real app and website always draw TOP_FADE.
+ * The version drawn. The demo website only (no Supabase) can be shown another with ?topfade=1 … 5 or 7 in its address,
+ * so each can be pictured from one build; the real app and website always draw TOP_FADE.
  */
 export const TOP_FADE_NOW: TopFadeVersion = (() => {
   if (Platform.OS !== 'web' || isSupabaseConfigured || typeof window === 'undefined') return TOP_FADE;
@@ -50,7 +59,9 @@ export interface FadeRecipe { stops: FadeStop[]; blur?: { height: number; intens
 export const RECIPE_STATUS = 62;
 export const RECIPE_TOP = 175;
 const s = (pairs: [number, number][]): FadeStop[] => pairs.map(([y, a]) => ({ y, a }));
-export const TOP_FADE_RECIPES: Record<Exclude<TopFadeVersion, 'off'>, FadeRecipe> = {
+/** The versions drawn from a recipe (TopFade): all but 'off' and '7' (Floating, Screen's own float layer). */
+export type RecipeVersion = Exclude<TopFadeVersion, 'off' | '7'>;
+export const TOP_FADE_RECIPES: Record<RecipeVersion, FadeRecipe> = {
   '1': { stops: s([[0, 0.96], [44, 0.96], [62, 0.85], [175, 0.85], [181, 0.762], [187, 0.425], [193, 0.088], [199, 0]]) },
   '2': { stops: s([[0, 0.96], [44, 0.96], [64, 0.7], [160, 0.7], [166, 0.694], [172, 0.659], [178, 0.586], [184, 0.478], [190, 0.35], [196, 0.222], [202, 0.114], [208, 0.041], [214, 0.006], [220, 0]]) },
   '3': { stops: s([[0, 0.96], [44, 0.96], [62, 0.88], [118, 0.82], [136, 0.66], [142, 0.654], [148, 0.622], [154, 0.552], [160, 0.45], [166, 0.33], [172, 0.21], [178, 0.108], [184, 0.038], [190, 0.006], [196, 0]]) },
@@ -74,6 +85,37 @@ export function useTopFadeOn(): boolean {
   if (TOP_FADE_NOW === 'off' || TOP_BAR_SLIM) return false;
   const reach = TOP_FADE_FOR as 'admins' | 'everyone';
   return reach === 'everyone' || !isSupabaseConfigured || !!currentUser?.isAdmin;
+}
+
+/**
+ * Whether this account gets the floating top ('7') on this screen: one of the four tabs on a phone-sized screen (the
+ * page itself still checks it is not bled or slim). Its buttons are then the round glass ones.
+ */
+export function useFloatTopOn(): boolean {
+  const on = useTopFadeOn();
+  const { isPhone } = useResponsive();
+  return on && TOP_FADE_NOW === '7' && isPhone;
+}
+
+/**
+ * What a tab's scrollers tell the floating top ('7', Screen's): how far down the page (or the section on show) is, pull
+ * strip left out. A page of sections (PaneScroller) writes it from the section on show; null everywhere else.
+ */
+export interface FloatTop { y: SharedValue<number> }
+export const FloatTopContext = createContext<FloatTop | null>(null);
+export function useFloatTop(): FloatTop | null {
+  return useContext(FloatTopContext);
+}
+
+/**
+ * What a row drawn over the floating top needs (Discover's section words): the title's line (the round buttons' middle),
+ * the round buttons' width, where the page's own row starts under the title, and the status bar's height (all points
+ * from the top of the phone).
+ */
+export interface FloatRow { rowMid: number; rightW: number; belowY: number; status: number }
+export const FloatRowContext = createContext<FloatRow | null>(null);
+export function useFloatRow(): FloatRow | null {
+  return useContext(FloatRowContext);
 }
 
 /** How tall the faded top is over a page that runs up under it (0: none, the page starts under today's top). */

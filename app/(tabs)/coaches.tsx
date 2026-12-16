@@ -1,5 +1,5 @@
 import { useSimTrace } from '@/lib/simTrace';
-import { useTopFadeOn } from '@/features/topBar/topFade';
+import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { asTabRoute } from '@/features/navigation/tabFocus';
@@ -47,8 +47,9 @@ function Coaching() {
   const topFade = useTopFadeOn();
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
-  // The slim top (topBarLook 'slim', on a phone): the same three as round glass buttons.
-  const slimTop = useSlimTopOn();
+  // The slim top (topBarLook 'slim', on a phone), and the floating top (topFade '7'): the same three as round glass buttons.
+  const floatTop = useFloatTopOn();
+  const slimTop = useSlimTopOn() || floatTop;
   // Where the box sits on screen, so the question page can grow out of it.
   const askPill = useRef<View>(null);
   // The first time a new player opens Coaching, a tip over the box (Oct 5: it
@@ -79,7 +80,7 @@ function Coaching() {
   const shown = coaches.filter((c) => c.listed !== false);
 
   return (
-    <Screen memoryKey="coaches" title="Coaching" wash slimTop={topBarSlim} fadeTop={topFade} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn /> : slimTop ? <>
+    <Screen memoryKey="coaches" title="Coaching" wash slimTop={topBarSlim} fadeTop={topFade} slimRowHold={!isGuest} onRefresh={isDesktopBrowser() ? undefined : actions.refresh} right={isGuest ? <GuestSignIn floating={floatTop} /> : slimTop ? <>
           <NotificationButton round />
           <InboxButton variant="round" coaching />
           <TopRoundIcon icon="search" label="Search coaches and players" onPress={() => router.push({ pathname: '/search', params: { scope: 'coaches' } })} />

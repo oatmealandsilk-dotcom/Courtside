@@ -27,8 +27,9 @@ import { useBarInset } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
-import { TopFadeContext } from '@/features/topBar/topFade';
+import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
+import { FloatFrost } from '@/features/topBar/FloatTop';
 import { COLLAPSE, PillGlass, ROUND, ROUND_GAP, SlimBackdrop, SlimRowContext, SlimTopContext, TodayRowHold, clamp01, ease, useWebSettle, webNode, type SlimTop } from '@/features/topBar/TopBar';
 
 
@@ -44,6 +45,8 @@ const IOS = Platform.OS === 'ios';
 const WEB_PLAIN_PULL = REFRESH_NEW && Platform.OS === 'web';
 /** How long after a page is built its pull disc is (see discIn): past a page's slide in. */
 const DISC_AFTER_MS = 600;
+/** The floating top (topFade '7'): the title fades between these points of scroll as it goes in under the clock. */
+const FLOAT_TITLE_FADE = [8, 50] as const;
 // Roughly how far a page coasts after letting go, per point-per-millisecond of speed, at the normal slowing.
 const COAST = 499;
 
@@ -193,6 +196,14 @@ interface Props {
    */
   fadeTop?: boolean;
   fadeRow?: ReactNode;
+  /**
+   * With `fadeTop` and topFade '7' (the floating top): how far down the page is, when the page works it out itself
+   * (Discover, following a swipe between its sections, each with its own place). Left out: from the page's own scroller,
+   * or the section on show (PaneScroller).
+   */
+  floatY?: SharedValue<number>;
+  /** With '7': drawn over the frost (under the round buttons), placed by what FloatRowContext tells it (Discover's words). */
+  floatOver?: ReactNode;
 }
 
 /**
@@ -245,6 +256,8 @@ const ScreenBody = React.memo(function ScreenBody({
   slimRowHold = false,
   fadeTop = false,
   fadeRow,
+  floatY,
+  floatOver,
 }: Props & { routeKey: string }) {
   // The simulator's tap timing (tapTiming): the page's first draw committed (its slide starts from here).
   useLayoutEffect(() => { tapPage(routeKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -276,6 +289,10 @@ const ScreenBody = React.memo(function ScreenBody({
   // Where the page's content starts under it (the whole top, measured), the title's size, the round buttons' width.
   // The faded top (topFade): over the page, today's top exactly; the page's room under it is its height.
   const fade = fadeTop && isPhone && !bled && !slim;
+  // The floating top (topFade '7', Dec 15): a faded top whose title is part of the page and scrolls away with it, the
+  // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
+  // The page's room under the top (fadeH) and its start are exactly the faded top's.
+  const float = fade && TOP_FADE_NOW === '7';
   const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
@@ -296,6 +313,11 @@ const ScreenBody = React.memo(function ScreenBody({
   // The sheet that keeps the open top readable: there as the page moves under it, gone once the top is slim.
   const slimCover = useDerivedValue(() => (1 - slimP.value) * (topCover ? topCover.value : clamp01(slimY.value / 8)));
   const slimCtx = React.useMemo<SlimTop | null>(() => (slim ? { height: topH, p: slimP, y: slimY } : null), [slim, topH, slimP, slimY]);
+  // The floating top: how far down the page is (its own scroller's, or the section on show's: FloatTopContext), unless
+  // the page says (floatY).
+  const floatOwnY = useSharedValue(float && scroll ? initial.current : 0);
+  const floatPageY = floatY ?? floatOwnY;
+  const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY } : null), [float, floatY, floatOwnY]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);
@@ -528,6 +550,7 @@ const ScreenBody = React.memo(function ScreenBody({
       scrollY.value = y;
       if (offsetY) offsetY.value = y;
       if (slim && scroll) { slimY.value = y - strip; slimP.value = clamp01((y - strip) / COLLAPSE); }
+      if (float && scroll) floatOwnY.value = y - strip;
       if (strip > 0) {
         gap.value = strip - y;
         // The line counts only under a finger: a fling or a bounce never ticks.
@@ -643,7 +666,7 @@ const ScreenBody = React.memo(function ScreenBody({
     try { await pullFetch(work); } finally { busy.current = false; setNativeSpinning(false); }
   }, []);
   const nativeControl = NATIVE_PULL && onRefresh
-    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : slim ? topH : undefined} />
+    ? <RefreshControl refreshing={nativeSpinning} onRefresh={() => { void nativeRefresh(); }} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} progressViewOffset={bled ? insets.top : slim ? topH : float ? fadeH : undefined} />
     : undefined;
 
   // "Top" is just under the pull-to-refresh strip: landing on the strip by a
@@ -805,6 +828,41 @@ const ScreenBody = React.memo(function ScreenBody({
     </View>
   ) : null;
 
+  // ---- The floating top (topFade '7'), over the page. ----
+  // The title moves up with the page, 1:1 (never down: a pull leaves it where it is, the spinner showing under it), and
+  // the frost slides in over it; the buttons never move. Going in under the clock it fades as well (plain words: there is
+  // no glass in it), so it dissolves into the frost rather than sitting there as a big blurred word.
+  const floatTitleMove = useAnimatedStyle(() => {
+    const y = Math.max(0, floatPageY.value);
+    return { opacity: 1 - clamp01((y - FLOAT_TITLE_FADE[0]) / (FLOAT_TITLE_FADE[1] - FLOAT_TITLE_FADE[0])), transform: [{ translateY: -Math.min(y, fadeH + 80) }] };
+  });
+  const floatRow = React.useMemo<FloatRow>(() => ({ rowMid, rightW, belowY, status: insets.top }), [rowMid, rightW, belowY, insets.top]);
+  const floatLayer = float ? (
+    <>
+      {/* The title, its line under it (Profile's @handle) and the room of a row of the page's own (fadeRow): part of the
+          page, so it takes no touch; a screen reader still reads the title. */}
+      <Reanimated.View testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+        <View style={{ paddingTop: insets.top }}>
+          <View style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
+            <View style={styles.headerText}>
+              <View style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
+              {subtitle ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.subtitle}>{subtitle}</Text> : null}
+            </View>
+            {/* Where the buttons are (they float over this, in their rounds), so a long title keeps clear of them; and
+                today's height of the row where today's buttons made it taller than the title (slimRowHold). */}
+            <View style={{ width: rightW, alignItems: 'flex-end' }}>{slimRowHold ? <TodayRowHold /> : null}</View>
+          </View>
+          {fadeRow ? <View onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y); if (y !== belowY) setBelowY(y); }}>{fadeRow}</View> : null}
+        </View>
+      </Reanimated.View>
+      <FloatFrost status={insets.top} lineBottom={rowMid + ROUND / 2} titleTop={insets.top + HEADER_TOP} y={floatPageY} />
+      {floatOver ? <FloatRowContext.Provider value={floatRow}>{floatOver}</FloatRowContext.Provider> : null}
+      {right ? (
+        <View pointerEvents="box-none" style={[styles.slimRight, { top: rowMid - ROUND / 2 }]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== rightW) setRightW(w); }}>{right}</View>
+      ) : null}
+    </>
+  ) : null;
+
   const main = (
     <View style={[padded && styles.padded, { paddingBottom: (scroll && !fill ? spacing.xxxl : 0) + room, flex: showRail || !scroll ? 1 : undefined, flexGrow: fill ? 1 : undefined }]}>
       {children}
@@ -828,6 +886,7 @@ const ScreenBody = React.memo(function ScreenBody({
     <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
     <SlimTopContext.Provider value={slimCtx}>
     <TopFadeContext.Provider value={fade ? fadeH : 0}>
+    <FloatTopContext.Provider value={floatCtx}>
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: bled || slim || fade ? 0 : isPhone ? insets.top : wideNative ? Math.max(insets.top, spacing.sm) : spacing.sm }]}
       // A scrolling page moves the box itself; a fixed page lifts everything.
@@ -917,7 +976,8 @@ const ScreenBody = React.memo(function ScreenBody({
         </View>
       )}
       {slimLayer}
-      {fade ? (
+      {floatLayer}
+      {fade && !float ? (
         <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
           <TopFade status={insets.top} top={fadeH} />
           <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
@@ -934,6 +994,7 @@ const ScreenBody = React.memo(function ScreenBody({
         </Reanimated.View>
       ) : null}
     </KeyboardAvoidingView>
+    </FloatTopContext.Provider>
     </TopFadeContext.Provider>
     </SlimTopContext.Provider>
     </PageWashContext.Provider>
