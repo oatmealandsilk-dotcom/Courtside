@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 import { Directory, File, Paths } from 'expo-file-system';
 
@@ -77,6 +78,10 @@ export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw
   const { theme } = useTheme();
   const key = thumbKey(theme, lat, lng, width, height, zoom);
   const look = useMemo(() => thumbLook(lookFor(themes[theme])), [theme]);
+  // A picture kept from before (this session, or in the cache folder from an earlier one) shows at once; one that
+  // arrives while the card is up fades in over the stand-in, which stays under it until the picture covers it (taking
+  // it away first showed the card's ground through the fade). Read before `shot`, so a kept one is there in the first frame.
+  const kept = useMemo(() => shots.has(key) || !!fromDisk(key), [key]);
   const shot = useSyncExternalStore(queue.subscribe, () => shots.get(key) ?? null, () => null);
   // Checked once per spot: kept from before, or into the line to be drawn.
   useEffect(() => {
@@ -87,16 +92,30 @@ export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw
     queue.join(key);
     return () => { if (!shots.has(key)) { queue.leave(key); jobs.delete(key); } };
   }, [key, draw]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The picture fades in over the stand-in once it has loaded, never popping.
-  const [shown, setShown] = useState(false);
-  useEffect(() => { setShown(false); }, [shot]);
+  const [shownShot, setShownShot] = useState<string | null>(null);
+  const shown = !!shot && shownShot === shot;
   useEffect(() => { onShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
       {!shown ? <ThumbStandIn look={look} seed={key} /> : null}
-      {shot ? <Image source={{ uri: shot }} onLoad={() => setShown(true)} fadeDuration={180} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      {shot ? <ThumbPicture key={shot} uri={shot} instant={kept} onShown={() => setShownShot(shot)} /> : null}
     </View>
+  );
+}
+
+/** The picture itself: at once (`instant`), or faded in over 180 ms once it has loaded. `onShown` once it covers the stand-in. */
+function ThumbPicture({ uri, instant, onShown }: { uri: string; instant: boolean; onShown: () => void }) {
+  const fade = useSharedValue(instant ? 1 : 0);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const loaded = () => {
+    if (instant) { fade.value = 1; onShown(); return; }
+    fade.value = withTiming(1, { duration: 180 }, (done) => { if (done) runOnJS(onShown)(); });
+  };
+  return (
+    <Reanimated.View style={[StyleSheet.absoluteFill, fadeStyle]}>
+      <Image source={{ uri }} onLoad={loaded} fadeDuration={0} style={StyleSheet.absoluteFill} resizeMode="cover" />
+    </Reanimated.View>
   );
 }
 

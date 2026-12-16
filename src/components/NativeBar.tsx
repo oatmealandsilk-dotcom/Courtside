@@ -361,7 +361,7 @@ export const NativeBar = React.memo(function NativeBar({
   items.forEach((item, index) => {
     if (index === 2) {
       screens.push(
-        <Tabs.Screen key={CREATE_KEY} screenKey={CREATE_KEY} preventNativeSelection tabBarItemAccessibilityLabel="Create a post"
+        <Tabs.Screen key={CREATE_KEY} screenKey={CREATE_KEY} preventNativeSelection tabBarItemAccessibilityLabel="Create"
           specialEffects={noEffects} ios={{ standardAppearance: appearance, scrollEdgeAppearance: appearance }} />,
       );
     }
@@ -432,8 +432,8 @@ export const NativeBar = React.memo(function NativeBar({
           <Pressable accessible={false} importantForAccessibility="no" onPress={onVeil} style={StyleSheet.absoluteFill} />
         </Animated.View>
         {/* Our solid round +, over the middle of Apple's capsule (its place there is a tab that never opens). A screen reader
-            reads that place of Apple's bar as "Create a post" (and opening it opens the Create box, onPrevented), so this one is
-            left out of what it reads: otherwise VoiceOver said "Create a post" twice in a row. */}
+            reads that place of Apple's bar as "Create" (and opening it opens the Create box, onPrevented), so this one is
+            left out of what it reads: otherwise VoiceOver said "Create" twice in a row. */}
         <View pointerEvents="box-none" style={[styles.plusRow, { top: (capsule - NEW_BAR.plus) / 2 }]}>
           <Pressable accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden onPress={onCreate} hitSlop={6}>
             <View ref={tourCreate} style={[styles.plus, { backgroundColor: c.brand }]}>

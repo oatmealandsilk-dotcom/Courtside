@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { EASE_OUT } from '@/theme/motion';
 
 import { Avatar } from '@/components/ui';
 import { WrappedCard } from '@/components/WrappedCard';
@@ -190,7 +191,7 @@ export default function Wrapped() {
           </Pressable>
         </View>
       ) : (
-        <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(Easing.out(Easing.cubic))} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>
+        <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(EASE_OUT)} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>
           {slide.content ?? (
             <>
               {slide.extra}

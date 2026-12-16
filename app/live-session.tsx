@@ -3,6 +3,7 @@ import { brandBoxShadow } from '@/theme/fillMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -84,7 +85,7 @@ export default function LiveSessionPage() {
   const dismissed = () => {
     if (next.current === 'log') openLiveLog('replace');
     else if (next.current === 'start') router.replace('/start-session');
-    else router.back();
+    else goBack();
   };
 
   // Opened cold (a reload on this page) before the phone's copy is read: a moment's wait.

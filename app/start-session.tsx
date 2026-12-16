@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -199,7 +200,7 @@ export default function StartSession() {
     showToast({ title: 'Couldn’t start the session', body: 'Try Start again in a moment.', icon: 'alert-circle-outline' });
     return false;
   };
-  const dismissed = () => (next.current === 'live' ? router.replace('/live-session') : router.back());
+  const dismissed = () => (next.current === 'live' ? router.replace('/live-session') : goBack());
   // The session as the store last has it, for a start whose check-in threw.
   const going = useRef(liveSession);
   going.current = liveSession;

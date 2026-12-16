@@ -89,7 +89,7 @@ import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLo
 import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useAndroidBack } from '@/lib/androidBack';
-import { SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
+import { EASE_OUT, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
 import { usePostSteps } from '@/features/compose/postFlow';
@@ -150,8 +150,14 @@ const RISE_SPRING = { ...SHEET_SPRING, overshootClamping: true } as const;
 /** How long it takes to slide back down when closed with nothing added (a sheet's own close). */
 const AWAY_MS = SHEET_CLOSE_MS;
 const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed(); };
+/**
+ * The post and clip form's room at its foot, over the Screen's own (48 and the home strip): the Share dock as it is
+ * drawn there (LogDock: its fade 26, the button 54 and 8 under it, no streak line), so scrolled to the end the last row
+ * sits just above the fade. The dock keeps the home strip under it too, so that part is already the Screen's.
+ */
+const SHARE_DOCK_ROOM = 26 + 54 + 8 - spacing.xxxl;
 /** Each choice in the Create box arrives a moment after the one above it. */
-const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(Easing.out(Easing.cubic));
+const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(EASE_OUT);
 /** choose → library → form, with back always stepping one page left. */
 type Stage = 'choose' | 'library' | 'edit' | 'form';
 /**
@@ -438,9 +444,14 @@ function Compose() {
   const stageBack = useRef<() => boolean>(() => false);
   useAndroidBack(() => stageBack.current());
   // The website: the browser's Back (Android's back gesture there, Safari's edge swipe) takes the same step back once a
-  // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. Nothing picked,
-  // the session-log page and a hit leave as before.
-  useBrowserBack(() => (!logMode && mode !== 'hit' && !!media && (stage === 'edit' || stage === 'form') ? stageBack.current() : false));
+  // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. A session's post
+  // with words, a title or a photo added and not saved asks "Discard post?" first, as its ×. Nothing picked or added,
+  // and a hit, leave as before.
+  useBrowserBack(() => {
+    if (mode === 'hit') return false;
+    if (logMode) return added && !busy && !ticked ? stageBack.current() : false;
+    return !!media && (stage === 'edit' || stage === 'form') ? stageBack.current() : false;
+  });
   const [mode, setMode] = useState<Mode>(isHit ? 'hit' : params.mode === 'story' ? 'story' : entering || trimming ? 'clip' : 'post');
   const [media, setMedia] = useState<PickedMedia | null>(isHit ? { uri: shotUri as string, label: 'Instant', kind: 'photo', thumbnailUrl: shotUri as string, orientation: 'portrait' } : null);
   // A session's post goes where its picture goes (owner, Oct 2): with a video
@@ -583,12 +594,16 @@ function Compose() {
   // arriving surface showed blank for a moment), and finish fading in the
   // same frame it first draws (useLayoutEffect, before the screen paints).
   const contentIn = useSharedValue(handed && !calm ? HAND_IN_FROM : 1);
+  // The rows' own glide (LinearTransition, as a row opens or closes) starts once the page is up: before that, the
+  // post's preview drawing in slid every row under it down while the page was still rising.
+  const [rowsMove, setRowsMove] = useState(false);
+  const rowsGlide = rowsMove ? LinearTransition.duration(220) : undefined;
   const risen = useRef(false);
   useLayoutEffect(() => {
     if (!logMode || risen.current) return;
     risen.current = true;
-    if (calm) { sheetIn.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }); return; }
-    riseY.value = withSpring(0, RISE_SPRING);
+    if (calm) { sheetIn.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }, (ok) => { if (ok) runOnJS(setRowsMove)(true); }); return; }
+    riseY.value = withSpring(0, RISE_SPRING, (ok) => { if (ok) runOnJS(setRowsMove)(true); });
     if (handed) contentIn.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logMode]);
@@ -673,6 +688,10 @@ function Compose() {
   // Saved, and by which button: the moment plays on that button (a tick, the streak rolling up) before the page goes.
   const [ticked, setTicked] = useState<false | 'log' | 'share'>(false);
   const [logError, setLogError] = useState('');
+  // Save privately (or Keep private) stays on the foot for the whole save: the session turns "logged" partway
+  // through, which took that button away under the tick and stretched Post across.
+  const justLogShown = useRef(!openedLog || autoOpen);
+  if (!busy && !checking && !ticked) justLogShown.current = !openedLog || autoOpen;
   /*
    * "+ Add calories & heart rate" (Oct 8, owner: "yes add it"): on a timed
    * session with no tracker only (a tracker's own numbers win), folded away
@@ -715,8 +734,9 @@ function Compose() {
   const [stepAt, setStepAt] = useState(0);
   const [cropAt, setCropAt] = useState<number | null>(null);
   const originals = useRef(new Map<string, PickedMedia>());
-  // Step 2's post preview: the page's full width.
-  const [stepW, setStepW] = useState(0);
+  // Step 2's post preview: the page's full width. Known from the window before the first frame (a phone's sheet has no
+  // side lines), so the preview is there as the page rises; measuring it (stepBleed's onLayout) only corrects it.
+  const [stepW, setStepW] = useState(() => (windowW <= SHEET_MAX ? windowW : SHEET_MAX - 2));
   const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
   // While a step slides in over the whole phone screen, the step it leaves keeps its ground under it (black from step 1,
   // the page from step 2), so the page behind the post (Community, the Feed) never shows between the two. Only for
@@ -1534,9 +1554,12 @@ function Compose() {
   // Round 2 (owner, Dec 14: "make the post so that it looks like the real post how it would"): with a picture, step 2's
   // top IS the post as the feed will draw it (GalleryStepPreview), its words typed in place, several photos a carousel.
   // `empty`: the new looks' place for the photo (sessionPhotoLook A and B), in the picture's own frame until there is one.
+  // On a session's post, the × beside Edit takes off the picture shown, as the post's own top did (LogComposerTop): with
+  // more photos the next one moves up; alone, the post is back to having none.
+  const removeShown = (at: number) => { if (album.length) { removePhoto(at); return; } setMedia(null); setPicked(null); setEdit({}); };
   const stepPreview = (words: React.ReactNode, empty?: React.ReactNode) => (stepPost && currentUser ? (
     <View style={styles.stepBleed} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== stepW) setStepW(w); }}>
-      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} startAt={stepAt} empty={empty} /> : null}
+      {stepW ? <GalleryStepPreview post={stepPost} author={currentUser} width={stepW} writing={words} onEdit={media ? toPhotos : undefined} onRemove={logMode && media ? removeShown : undefined} startAt={stepAt} empty={empty} /> : null}
     </View>
   ) : null);
   const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
@@ -1937,7 +1960,7 @@ function Compose() {
             </View>}
             {autoOpen ? (
               // Logged for you (migration 185), seen by whoever the player chose (migration 193). What it was can still change.
-              <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logChips}>
+              <Reanimated.View layout={rowsGlide} style={styles.logChips}>
                 <Text style={styles.autoNote}>
                   {`Logged for you · ${seenByLine(autoSeen)} `}
                   {autoLogSharing ? (
@@ -1965,7 +1988,7 @@ function Compose() {
               // Logged already ("Post it"): what it was is said; a tennis session with no score can still get one.
               addScoreTo ? <AddScore sessionId={addScoreTo} style={styles.addScore} /> : null
             ) : (
-              <Reanimated.View layout={LinearTransition.duration(220)} style={[styles.logChips, newPage && styles.logChipsNew]}>
+              <Reanimated.View layout={rowsGlide} style={[styles.logChips, newPage && styles.logChipsNew]}>
                 {newPage ? (
                   <SegmentedControl calm radio accessibilityLabel="What it was" segments={kinds} value={kind} onChange={(k) => { setKind(k); if (k !== 'match') setWon(null); }} />
                 ) : <Chips value={kind} onChange={(k) => { if (!k) return; setKind(k); if (k !== 'match') setWon(null); }} options={kinds} />}
@@ -1986,7 +2009,7 @@ function Compose() {
               </Reanimated.View>
             )}
             {opened?.type === 'tracker' && !openedLog ? (
-              <Reanimated.View layout={LinearTransition.duration(220)} style={styles.lengthBox}>
+              <Reanimated.View layout={rowsGlide} style={styles.lengthBox}>
                 <TrackedLength
                   minutes={logMinutes ?? opened.activity.minutes}
                   // From Finish (your tracker's copy of the live session): the clock's time is what goes in, "from your timer", not "edited".
@@ -2000,7 +2023,7 @@ function Compose() {
               </Reanimated.View>
             ) : liveOnly && liveMins ? (
               // From Finish with no tracker: the clock's time, one line, with Edit (pauses are already left out).
-              <Reanimated.View layout={LinearTransition.duration(220)} style={styles.lengthBox}>
+              <Reanimated.View layout={rowsGlide} style={styles.lengthBox}>
                 <TrackedLength
                   minutes={logMinutes ?? liveMins}
                   trackerMinutes={liveMins}
@@ -2014,7 +2037,7 @@ function Compose() {
             ) : null}
             {/* Optional, folded away (Oct 8, owner): calories and average heart rate, a timed session with no tracker only. */}
             {canType ? (
-              <Reanimated.View layout={LinearTransition.duration(220)} style={styles.manualStats}>
+              <Reanimated.View layout={rowsGlide} style={styles.manualStats}>
                 <ManualStats
                   open={statsOpen}
                   onOpen={(next) => { setStatsOpen(next); setStatsAsked(0); }}
@@ -2028,7 +2051,7 @@ function Compose() {
             ) : null}
             {/* Your tracker's copy of this live session is in your log already: saving this too would count the game twice. */}
             {liveOnly && liveTwins.logged ? <Text style={styles.twiceNote}>{`This session is already in your log, from ${fromWho(liveTwins.logged)}. Saving it again counts it twice.`}</Text> : null}
-            <Reanimated.View layout={LinearTransition.duration(220)} style={styles.logRows}>
+            <Reanimated.View layout={rowsGlide} style={styles.logRows}>
               {whoRow}
               {opened?.type === 'tracker' ? (
                 <HealthShareRow line={!!whoRow} activity={numbersOf(opened) ?? {}} choice={health} onChoice={setHealth} label={newPage ? 'Heart rate and calories' : undefined} />
@@ -2090,7 +2113,7 @@ function Compose() {
             />
           ) : (
             <LogDock
-              canJustLog={!openedLog || autoOpen}
+              canJustLog={justLogShown.current}
               busy={busy ?? (checking ? 'share' : null)}
               ticked={ticked}
               error={logError}
@@ -2154,6 +2177,8 @@ function Compose() {
         <Screen
           title={mode === 'clip' || openedClip ? 'New clip' : mode === 'post' ? 'New post' : mode === 'story' ? 'New story' : 'New Instant'}
           compactTitle
+          // No tab bar over this page: no room is kept for one.
+          bar={false}
           onBack={formBack}
           right={keysUp ? <Button label={shareLabel} size="sm" onPress={submit} disabled={shareOff || checking} /> : undefined}
         >
@@ -2341,7 +2366,7 @@ function Compose() {
               </>
             )}
           </View>
-          <View style={{ height: DOCK_ROOM + insets.bottom }} />
+          <View style={{ height: SHARE_DOCK_ROOM }} />
         </Screen>
         {/* Step 2's caption (PostWriting): the @ names just over the keyboard, so the words being typed never move. */}
         {steps ? <MentionDock mentioning={mentioning} /> : null}

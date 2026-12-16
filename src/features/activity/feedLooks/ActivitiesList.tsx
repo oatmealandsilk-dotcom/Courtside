@@ -1253,7 +1253,7 @@ function stepQuiet(node: View | null) {
   (node as unknown as HTMLElement).setAttribute?.('inert', '');
 }
 
-export function GalleryStepPreview({ post, author, width, writing, onEdit, startAt = 0, empty }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; startAt?: number; empty?: React.ReactNode }) {
+export function GalleryStepPreview({ post, author, width, writing, onEdit, onRemove, startAt = 0, empty }: { post: Post; author: User; width: number; writing: React.ReactNode; onEdit?: (at: number) => void; onRemove?: (at: number) => void; startAt?: number; empty?: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
   const computer = width >= GALLERY.phoneUnder;
   const column = computer ? GALLERY.column : width;
@@ -1275,11 +1275,21 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, start
         // A clip: no play mark (the feed plays it by itself, with none), so Edit has the corner.
         <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} bare={ig} plays={clip} /></View>
       )}
-      {onEdit ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={clip ? 'Edit the clip' : many ? `Edit photo ${shownAt + 1}` : 'Edit the photo'} hitSlop={8} onPress={() => onEdit(shownAt)} style={({ pressed }) => [styles.stepEdit, pressed && { opacity: PRESS_DIM }]}>
-          <Ionicons name="crop" size={15} color={colors.onMedia} />
-          <Text style={styles.stepEditText} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Edit</Text>
-        </Pressable>
+      {/* Edit, and on a session's post a × beside it that takes the picture shown off (as the post's own top had). */}
+      {onEdit || onRemove ? (
+        <View style={styles.stepTools}>
+          {onEdit ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={clip ? 'Edit the clip' : many ? `Edit photo ${shownAt + 1}` : 'Edit the photo'} hitSlop={8} onPress={() => onEdit(shownAt)} style={({ pressed }) => [styles.stepEdit, pressed && { opacity: PRESS_DIM }]}>
+              <Ionicons name="crop" size={15} color={colors.onMedia} />
+              <Text style={styles.stepEditText} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Edit</Text>
+            </Pressable>
+          ) : null}
+          {onRemove ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={clip ? 'Remove the clip' : many ? `Remove photo ${shownAt + 1}` : 'Remove the photo'} hitSlop={8} onPress={() => onRemove(shownAt)} style={({ pressed }) => [styles.stepRemove, pressed && { opacity: PRESS_DIM }]}>
+              <Ionicons name="close" size={16} color={colors.onMedia} />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   ) : empty ? (
@@ -3336,7 +3346,9 @@ const styleDefinitions = StyleSheet.create({
   cardWriting: { overflow: 'visible' },
   cardPictureOnly: { paddingTop: 0 },
   // Posting as steps' preview (GalleryStepPreview): Edit on the picture, the caption under it.
-  stepEdit: { position: 'absolute', top: spacing.md, right: spacing.md, height: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 15, backgroundColor: colors.overlay },
+  stepTools: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stepEdit: { height: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 15, backgroundColor: colors.overlay },
+  stepRemove: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   stepEditText: { ...font('600'), fontSize: 13, lineHeight: 17, color: colors.onMedia },
   // headingTweaks 2D: the lead card with its picture first (right under the band), the header a little under it.
   cardPictureFirst: { paddingTop: 0 },

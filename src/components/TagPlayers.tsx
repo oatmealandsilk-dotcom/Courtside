@@ -8,6 +8,7 @@ import { FormRow } from '@/components/FormRow';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useMentionCandidates } from '@/features/mentions/useMentionCandidates';
 import { useApp } from '@/store/AppContext';
+import { TAGS_MAX } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -36,7 +37,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   label?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users } = useApp();
+  const { users, actions } = useApp();
   const candidates = useMentionCandidates();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -44,9 +45,14 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   const matches = open ? candidates(query, 8) : [];
   const close = () => { setOpen(false); setQuery(''); };
   const search = useRef<TextInput>(null);
+  // As in "Who you played": a teen's account takes tags only from people it follows (this phone's quick answer; the
+  // server is asked about each name listed, so a lock can show a moment later). And a post holds at most 20 people.
+  const lockedFor = (id: string) => !!actions.tagHint(id);
+  const full = tagged.length >= TAGS_MAX;
   const tag = (id: string) => {
-    haptics.tap();
     const adding = !tagged.includes(id);
+    if (adding && (full || lockedFor(id))) return;
+    haptics.tap();
     onChange(adding ? [...tagged, id] : tagged.filter((t) => t !== id));
     // The box empties for the next name, and keeps the keyboard (owner, Oct 20: "after you @ someone,
     // the search thing should clear ... That way multi searching for tag is easier"). Untagging keeps it.
@@ -82,17 +88,22 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   ) : null;
   const results = matches.map(({ user, reason }) => {
     const on = tagged.includes(user.id);
+    // Greyed with a lock: can't be tagged by you. Greyed alone: the post already tags 20 people.
+    const lockedOut = !on && lockedFor(user.id);
+    const off = !on && (lockedOut || full);
     return (
-      <Pressable key={user.id} accessibilityRole="button" accessibilityState={{ checked: on }} accessibilityLabel={on ? `Untag ${user.name}` : `Tag ${user.name}`} onPress={() => tag(user.id)} style={styles.tagResult}>
-        <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={32} />
-        <View style={{ flex: 1 }}>
+      <Pressable key={user.id} disabled={off} accessibilityRole="button" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={on ? `Untag ${user.name}` : lockedOut ? `${user.name}, can’t be tagged` : `Tag ${user.name}`} onPress={() => tag(user.id)} style={styles.tagResult}>
+        <View style={off && styles.dim}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={32} /></View>
+        <View style={[{ flex: 1 }, off && styles.dim]}>
           <Text style={styles.tagName}>{user.name}</Text>
-          <Text style={styles.tagHandle}>@{user.handle}{reason ? ` · ${reason}` : ''}</Text>
+          <Text style={styles.tagHandle}>@{user.handle}{lockedOut ? ' · Can’t be tagged' : reason ? ` · ${reason}` : ''}</Text>
         </View>
-        <View style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>
+        {lockedOut ? <View style={styles.lockBox}><Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} /></View>
+          : <View style={[styles.check, on && styles.checkOn, off && styles.dim]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
       </Pressable>
     );
   });
+  const fullNote = full && matches.length ? <Text style={[styles.tagHandle, styles.fullNote]}>{`A post can tag up to ${TAGS_MAX} people.`}</Text> : null;
   const empty = !matches.length ? <Text style={styles.tagHandle}>{query ? 'No one by that name.' : 'Start typing a name.'}</Text> : null;
   if (variant === 'row') {
     if (!open) {
@@ -112,6 +123,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
         {chips}
         <View style={styles.resultsBox}>
           <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={styles.resultsInner}>
+            {fullNote}
             {results}
             {empty}
           </ScrollView>
@@ -140,6 +152,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
       {chips}
       {open ? (
         <View style={styles.tagSearch}>
+          {fullNote}
           {results}
           {empty}
         </View>
@@ -164,6 +177,9 @@ const styleDefinitions = StyleSheet.create({
   tagResult: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
   tagName: { ...typography.smallStrong, color: colors.text },
   tagHandle: { ...typography.small, color: colors.textMuted },
+  dim: { opacity: 0.45 },
+  lockBox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  fullNote: { paddingVertical: 6 },
   // The open row: the search, the chips, then at most 240 of names that scroll.
   rowBlock: { gap: spacing.sm, paddingVertical: spacing.sm },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
