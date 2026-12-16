@@ -47,6 +47,13 @@ const DIM_IN = FadeIn.duration(380).easing(RISE);
 const DIM_OUT = FadeOut.duration(220).easing(FALL);
 const SHEET_IN = SlideInDown.duration(380).easing(RISE);
 const SHEET_OUT = SlideOutDown.duration(220).easing(FALL);
+/**
+ * A tap on the dim closes the letter only once it has been up a moment (sweep Dec 15): the second tap of a quick double
+ * tap on a like or "I'm in" landed on the dim and closed it again at once. The ×, Escape and its buttons answer at once.
+ */
+const DIM_GUARD_MS = 400;
+/** Setup's own pages: a new account goes through them by itself, so a visitor joining from one is brought back to nothing. */
+const SETUP_PAGES = ['/onboarding', '/birthday'];
 const TITLE_ID = 'join-plain-title';
 const LINE_ID = 'join-plain-line';
 /** A browser evens out a wrapped line, so a sentence never ends on one word alone (as auto-log-ask and AlertsWhyHost do). */
@@ -109,11 +116,14 @@ function useLetterFocus(ask: JoinAsk, box: React.RefObject<View | null>) {
  * one tap); or the page they are on, which is "here" only when it has its own address. A tab's own page
  * is not: the Feed's clip is not in its address, so it would open at the top.
  */
-function comeBack(ask: JoinAsk, pathname: string): { href: string; back: boolean } {
+function comeBack(ask: JoinAsk, pathname: string): { href: string | null; back: boolean } {
   const search = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.search.replace(/([?&])(ref|r)=[^&]*/g, '$1').replace(/[?&]+$/, '') : '';
   const here = `${pathname}${search}`;
   if (ask.target) return { href: ask.target.href, back: true };
   if (ask.post) return { href: `/post/${encodeURIComponent(ask.post.id)}`, back: true };
+  // A setup page (a visitor there from an old link): the new account is taken through setup anyway, and then on into
+  // the app as any new account is; brought back here after that, it would open setup a second time.
+  if (SETUP_PAGES.includes(pathname)) return { href: null, back: false };
   return { href: here, back: !isTabPage(pathname) && /^\/[a-z]/.test(pathname) };
 }
 
@@ -151,11 +161,18 @@ export function JoinPlain({ ask }: { ask: JoinAsk }) {
   const { href, back } = comeBack(ask, pathname);
   const copy = plainCopy(ask, back);
   const dimmed = !overDimmingSheet(pathname, panel);
+  // When the touch on the dim began (DIM_GUARD_MS): one that began in the letter's first moments is let go.
+  const dimTouch = useRef(0);
+  const dimTap = () => {
+    const began = dimTouch.current >= ask.at ? dimTouch.current : Date.now();
+    if (began - ask.at < DIM_GUARD_MS) return;
+    closeJoinSheet();
+  };
 
   const go = async (create: boolean) => {
     const label = `Make a free account to ${ask.what}`;
     // An open hit's I'm in is joined for them on the way to a new account, as the peek's is.
-    await rememberShareTarget(href, ask.target && create ? ask.target.joinHit : undefined, { label, host: ask.target?.host });
+    if (href) await rememberShareTarget(href, ask.target && create ? ask.target.joinHit : undefined, { label, host: ask.target?.host });
     closeJoinSheet();
     router.push({ pathname: '/sign-in', params: { mode: create ? 'create' : 'sign-in' } });
   };
@@ -167,7 +184,7 @@ export function JoinPlain({ ask }: { ask: JoinAsk }) {
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View entering={DIM_IN} exiting={DIM_OUT} style={[StyleSheet.absoluteFill, dimmed && styles.dim]}>
         {/* A tap outside closes it; the × is the button for the keyboard and screen readers. */}
-        <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={closeJoinSheet} />
+        <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPressIn={() => { dimTouch.current = Date.now(); }} onPress={dimTap} />
       </Animated.View>
       <Animated.View entering={SHEET_IN} exiting={SHEET_OUT} style={[styles.sheet, column ? { left: column.left, width: column.width } : styles.sheetFull, { paddingBottom: (column ? 0 : insets.bottom) + spacing.xl }]}>
         <View ref={box} accessibilityViewIsModal onAccessibilityEscape={closeJoinSheet} style={styles.focusBox} {...a11y}>

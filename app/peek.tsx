@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -35,6 +35,8 @@ const PLAIN_BAR = noBoxes(12);
 
 /** Further than this, a hit is "further away", not "near you". */
 const NEAR_KM = 40;
+/** How long after the ask opens that a tap on its dim is let go (JoinPrompt): a double tap's second. */
+const DIM_GUARD_MS = 400;
 
 /** "today at 6pm", "tomorrow at 9am", "on Sat at 9am": for one sentence. */
 function whenInWords(startsAt: string): string {
@@ -305,12 +307,23 @@ function HitCard({ hit, index, onJoin }: { hit: PeekHit; index: number; onJoin: 
 function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () => void; onGo: (create: boolean) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
+  // A tap on the dim closes the ask only once it has been up a moment (sweep Dec 15): the second tap of a quick double
+  // tap on "I'm in" landed on the dim and closed it again at once. The × and "Not now" close it at once, as does Escape.
+  const openedAt = useRef(0);
+  const dimTouch = useRef(0);
+  const open = !!hit;
+  useLayoutEffect(() => { if (open) openedAt.current = Date.now(); }, [open]);
+  const dimTap = () => {
+    const began = dimTouch.current >= openedAt.current ? dimTouch.current : Date.now();
+    if (began - openedAt.current < DIM_GUARD_MS) return;
+    onClose();
+  };
   // The guest Join sheet's own rise and fall, the dim following it.
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {hit ? (
       <Animated.View key="dim" entering={DIM_IN} exiting={DIM_OUT} style={[StyleSheet.absoluteFill, styles.dim]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Not now" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Not now" style={StyleSheet.absoluteFill} onPressIn={() => { dimTouch.current = Date.now(); }} onPress={dimTap} />
       </Animated.View>
       ) : null}
       {hit ? (

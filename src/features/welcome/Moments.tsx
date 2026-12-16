@@ -127,7 +127,8 @@ function SessionMoment() {
   return (
     <View style={stylesStatic.center}>
       <Animated.View entering={FadeInUp.duration(520).springify().damping(16)}>
-        <SessionCard session={SESSION} width={300} aspect={300 / 372} play={play} people={[]} showSource={false} eyebrow="PRACTICE · TODAY" />
+        {/* Held at its start until it counts ('wait'): with false it showed the final numbers for a moment, then snapped to 0. */}
+        <SessionCard session={SESSION} width={300} aspect={300 / 372} play={play ? true : 'wait'} people={[]} showSource={false} eyebrow="PRACTICE · TODAY" />
       </Animated.View>
     </View>
   );

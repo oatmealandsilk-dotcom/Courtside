@@ -26,11 +26,13 @@ import { replaceWithStart } from '@/features/navigation/startTab';
 import { handleFromText, isWaitlistCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
 import { FOUND_VIA, guessFoundVia } from '@/features/onboarding/foundVia';
 import { campaignThisVisit } from '@/features/guest/campaignLabel';
+import { openJoinSheet } from '@/features/guest/joinAsk';
 import type { InviteCodeResult, MyInviter } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useGateSpace } from '@/lib/useGateSpace';
+import { webHitArea } from '@/lib/webHitArea';
 import Reanimated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
@@ -136,6 +138,25 @@ const FOUND_VIA_STEP: number = 1;
 
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
+/** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
+const STEP_GUARD_MS = 400;
+/** What the "Join CourtSide to …" pop-up says to a visitor with no account who taps Continue, Finish or Skip here (askToJoin). */
+const JOIN_TO = 'set up your profile';
+
+/*
+ * Bigger tap areas for the small words under the rating and "Invited by someone?" (sweep Dec 15), with nothing moving:
+ * 44 tall where they reach no other control. A phone grows a button's reach with hitSlop; the website ignores that, so
+ * there padding grows the button and an equal negative margin takes the room back (as webHitArea does).
+ * "Not sure?" (setup) sits 6 under the rating's boxes, so it reaches only a little up and the rest down, where only words
+ * are (the levels it opens lie over that reach, and take their own taps). The other setup page's "Not sure?" has 16 of
+ * air above and below. "Invited by someone?" is 32 tall already (a phone adds 8 around it): 44 on the website.
+ */
+const NOT_SURE_SLOP = { top: 8, bottom: 20, left: 8, right: 8 };
+const NOT_SURE_HIT = Platform.OS === 'web' ? { paddingTop: 6, marginTop: -6, paddingBottom: 22, marginBottom: -22, paddingHorizontal: 8, marginHorizontal: -8 } : null;
+const OLD_NOT_SURE_SLOP = { top: 14, bottom: 14, left: 8, right: 8 };
+const OLD_NOT_SURE_HIT = webHitArea(14, 8);
+const INVITE_HIT = Platform.OS === 'web' ? { minHeight: 44, marginVertical: -6, paddingHorizontal: 8, marginHorizontal: -8 } : null;
+
 /**
  * Changing answers already saved (Game details, the AI coach's setup, the
  * profile's "finish setting up"): opened before the app has the account (a
@@ -161,7 +182,7 @@ export default function Onboarding() {
 
 function OnboardingSteps() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded } = useApp();
+  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded, isGuest } = useApp();
   // The progress bar sits a calm step below the status bar; the buttons clear the home bar.
   const space = useGateSpace();
   // The box you tap is scrolled clear of the keyboard, on every step. Android:
@@ -192,6 +213,17 @@ function OnboardingSteps() {
   const skipped = useRef<Set<SetupStep>>(new Set());
   // Set as Finish is pressed, so the account becoming set up here is never taken for one that already was (below).
   const leaving = useRef(false);
+  // Continue, Finish and Skip move on once (sweep Dec 15): the second tap of a quick double tap landed on the next
+  // step's own button (Continue had become Finish) and finished setup with "Your game" never seen. A tap while one is
+  // still on its way (an invite code being checked) or in the first moments after the step changed is let go, as the
+  // app's other double-tap guards do. Back is never held up.
+  const movedAt = useRef(0);
+  const moving = useRef(false);
+  const settling = () => moving.current || Date.now() - movedAt.current < STEP_GUARD_MS;
+  const moveTo = (to: number) => { movedAt.current = Date.now(); setStep(to); };
+  // A visitor with no account (the website, signed out, here from an old link): nothing on this page can be saved, so
+  // Continue, Finish and Skip open the usual "Join CourtSide" pop-up instead, and the page stays as it is (sweep Dec 15).
+  const askToJoin = () => { if (!isGuest) return false; openJoinSheet(JOIN_TO); return true; };
 
   const existing = currentUser?.profile;
   const [name, setName] = useState(currentUser?.name ?? '');
@@ -471,6 +503,7 @@ function OnboardingSteps() {
   }, [skillSystem, rating, playStyle, handedness, backhand, fitnessLevel, surface, sessionsPerWeek, yearsPlaying, startedYear, goalOne, tournamentName, tournamentDays, location, existing, savedTournament]);
 
   const finish = () => {
+    if (leaving.current || settling() || askToJoin()) return;
     leaving.current = true;
     haptics.commit();
     if (currentUser && (name.trim() !== currentUser.name || location.trim() !== currentUser.location)) {
@@ -508,18 +541,25 @@ function OnboardingSteps() {
   // AI coach's setup skipping its last step (Calendar) finishes it, rather
   // than landing on a Review page that is not one of its steps and loops back.
   const skipStep = () => {
+    if (settling() || askToJoin()) return;
     const key = STEPS[step].skip;
     if (key) skipped.current.add(key);
     const nextStep = order[position + 1];
     if (nextStep === undefined) { finish(); return; }
-    setStep(nextStep);
+    moveTo(nextStep);
   };
   const next = async () => {
-    if (step === 0 && asksInviter && !(await claimCode())) return;
-    if (step === FOUND_VIA_STEP) sendFoundVia();
-    const key = STEPS[step].skip;
-    if (key) skipped.current.delete(key);
-    setStep(order[position + 1] ?? step + 1);
+    if (settling() || askToJoin()) return;
+    moving.current = true;
+    try {
+      if (step === 0 && asksInviter && !(await claimCode())) return;
+      if (step === FOUND_VIA_STEP) sendFoundVia();
+      const key = STEPS[step].skip;
+      if (key) skipped.current.delete(key);
+      moveTo(order[position + 1] ?? step + 1);
+    } finally {
+      moving.current = false;
+    }
   };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
@@ -638,7 +678,7 @@ function OnboardingSteps() {
         </View>
         <View style={styles.v2NoteRow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={8} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
           </Pressable>
         </View>
@@ -674,7 +714,7 @@ function OnboardingSteps() {
       ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={styles.v2InviteLink}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2QuietLink}>Invited by someone?</Text>
             </Pressable>
           )}
@@ -815,7 +855,7 @@ function OnboardingSteps() {
               </View>
               <View style={styles.noteRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : 'Add your rating to continue.'}</Text>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={8} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
                 </Pressable>
               </View>

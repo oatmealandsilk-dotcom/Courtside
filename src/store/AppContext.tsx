@@ -83,6 +83,7 @@ import { knownOpen, notKnownAdult, type AgeSource, type Openness, type OpennessM
 import type { TeenMap } from '@/features/players/mapPrivacy';
 import { placeFor } from '@/features/players/positions';
 import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
+import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/features/onboarding/setupUnsaved';
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
@@ -3512,7 +3513,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   keepCopyRef.current = keepCopy;
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
-  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); }, []);
+  // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
+  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3664,6 +3666,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // How posts have been watched (and which you have seen, on any phone), for the feed's deal:
       // asked afresh alongside the load, not after it. The feed waits for it before dealing from the top.
       void loadFeedScores({ force: true, userId: me });
+      // Setup's answers this device still holds because the server never took them (setupUnsaved), read alongside.
+      const setupKept = readSetupUnsaved(me);
       for (let attempt = 0; ; attempt += 1) {
         keptThen = settingsKept.current;
         if (attempt) began = { state: stateRef.current, held: heldNow(stateRef.current, doing.current, draftChats.current, Date.now()) };
@@ -3679,6 +3683,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           await new Promise((r) => setTimeout(r, 700 * 2 ** attempt));
         }
       }
+      // The server says this account is not set up, and this device holds its setup answers (a save that failed, sweep
+      // Dec 15): the answers are laid over that, so setup is not run again, and are sent again (below, by themselves).
+      // The server set up meanwhile (another phone, a later save that went through): it has them, and they go here.
+      const heldSetup = await setupKept;
+      const serverSelf = heldSetup ? data.users.find((u) => u.id === me) : undefined;
+      if (heldSetup && serverSelf?.profile.onboardedAt) void forgetSetupUnsaved(me);
+      else if (heldSetup && serverSelf) data = { ...data, users: data.users.map((u) => (u.id === me ? { ...u, profile: { ...u.profile, ...heldSetup } } : u)) };
       const snap = snapshotIds.current;
       // A list did not come: what the saved copy put of it on screen stays, still to be told apart by the next load.
       snapshotIds.current = data.questions && data.notifications && data.tips && data.coachQuestions ? null : snap;
@@ -4527,16 +4538,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const was = profileUnsaved.current;
     const unsaved = { me: me!, patch: { ...(was?.me === me ? was.patch : {}), ...patch } };
     profileUnsaved.current = unsaved;
+    // The save that sets the account up is also kept on this device until the server has it (setupUnsaved): put away
+    // unsaved, it is not let go like any other change, or the next open would run setup again (sweep Dec 15).
+    if (patch.onboardedAt) void keepSetupUnsaved(me!, patch);
     // A later change carries this one as well: then that one is the one to send, and to speak up.
     const mine = () => profileUnsaved.current === unsaved && stateRef.current.currentUserId === me;
+    // Whether what went last said the account is set up (then, once it is in, the copy kept for setup can go).
+    let sentSetUp = false;
     const send = async () => {
       const self = stateRef.current.users.find((u) => u.id === me);
       if (!self) return 'failed' as const;
-      return remote.saveProfile(me!, { profile: { ...self.profile, ...unsaved.patch } }).catch(() => 'failed' as const);
+      const profile = { ...self.profile, ...unsaved.patch };
+      sentSetUp = !!profile.onboardedAt;
+      return remote.saveProfile(me!, { profile }).catch(() => 'failed' as const);
     };
     void (async () => {
       let r = await send();
       if (r === 'failed' && mine()) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); if (mine()) r = await send(); }
+      if (r !== 'failed' && sentSetUp) void forgetSetupUnsaved(me!);
       if (!mine()) return;
       if (r !== 'failed') { profileUnsaved.current = null; unsavedMine.current?.again.delete('profile'); return; }
       sayUnsaved(me!, 'profile', {
@@ -4559,6 +4578,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [patchCurrentUser, savePlayerProfile],
   );
+  // Setup's answers this device still holds for the account (setupUnsaved, sweep Dec 15): sent again as the app opens
+  // and each time it comes back to the front, quietly (no note: the account already works here), until the server has
+  // them. A profile save still on its way carries them itself, and speaks up itself. What is on screen now is newer
+  // than the held answers wherever the two differ (a later change), so it goes over them.
+  const setupResending = useRef(false);
+  useEffect(() => {
+    if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive) || setupResending.current) return;
+    const me = currentUserForLive;
+    setupResending.current = true;
+    void (async () => {
+      try {
+        const held = await readSetupUnsaved(me);
+        if (!held || profileUnsaved.current?.me === me || stateRef.current.currentUserId !== me) return;
+        // (Only for an account this device shows as set up: one going through setup again saves as it finishes.)
+        const self = stateRef.current.users.find((u) => u.id === me);
+        if (!self?.profile.onboardedAt) return;
+        const profile: PlayerProfile = { ...held, ...self.profile };
+        const r = await remote.saveProfile(me, { profile }).catch(() => 'failed' as const);
+        if (r !== 'failed') void forgetSetupUnsaved(me);
+      } finally {
+        setupResending.current = false;
+      }
+    })();
+  }, [remoteLoaded, currentUserForLive, liveEpoch]);
 
   // Your name, bio and town on their way to the server: how many changes are, and what it was last known to have. An
   // older one that failed never goes out, or back, over a newer one.
