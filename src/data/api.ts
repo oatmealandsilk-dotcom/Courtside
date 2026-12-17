@@ -33,6 +33,8 @@ import { DEMO_FOLLOWERS, DEMO_FOLLOWING, DEMO_MAP_ALERTS } from './mock/courtLif
 import { demoSessionTagNotifications, demoSessionTags, demoSessions } from './mock/sessions';
 import { DEMO_COURT_REGULARS, DEMO_COURT_WINS, DEMO_FLYBY } from './mock/strava';
 import { demoRatingChecks } from './mock/ratingChecks';
+import { DEMO_MERCH } from './mock/merch';
+import { parseMerch } from '@/features/merch/parse';
 import { DEMO_BOARD_CITIES, DEMO_BOARD_EVENTS, DEMO_BOARD_PLACES, DEMO_ACTIVE_COURTS, DEMO_CITY_CLIPS, DEMO_PLAYER_SESSIONS, DEMO_PLAY_LOG, type DemoBoardCity } from './mock/cityBoard';
 import { FILL_TO, MIN_PLAYERS, boardEnd, monthAfter, rankRows } from '@/features/cityBoard/board';
 import { isAllTime } from '@/features/cityBoard/flag';
@@ -98,6 +100,7 @@ import type {
   User,
   ID,
   FoundVia,
+  MerchItem,
 } from './types';
 
 // The stand-in delay that makes loading states real in the demo. With a real
@@ -1596,4 +1599,46 @@ export async function markAutoLogAskReady(): Promise<void> {
   } catch {
     /* best effort */
   }
+}
+
+/* ------------------------------------------------------- Merch (243) ------------------------------------------------------- */
+
+/**
+ * The demo's own asks for the Merch page, read as the app opens (signing in moves to another page) and kept for the
+ * visit: ?merch=none (no pieces: the ☰ row and the page gone) and ?merchimg=<a folder on this machine> (the mockups
+ * drawn from there, for pictures of the page). Never with a database.
+ */
+function demoMerchAsk(): { none: boolean; pictures: string | null } {
+  const plain = { none: false, pictures: null };
+  if (supabase) return plain;
+  try {
+    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return plain;
+    const asked = new URLSearchParams(window.location.search);
+    if (asked.get('merch') === 'none') window.sessionStorage.setItem('courtside-demo-merch', 'none');
+    const img = asked.get('merchimg');
+    if (img && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(img)) window.sessionStorage.setItem('courtside-demo-merchimg', img);
+    return { none: window.sessionStorage.getItem('courtside-demo-merch') === 'none', pictures: window.sessionStorage.getItem('courtside-demo-merchimg') };
+  } catch {
+    return plain;
+  }
+}
+demoMerchAsk();
+
+/**
+ * The Merch page's pieces (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"): the list
+ * typed into server_settings under 'merch', read through merch_items() (migration 243; the shelf itself stays
+ * private). [] when there is none, it is empty or not a list, or on a database a migration behind: the page and
+ * its ☰ row then stay away. Null when it could not be asked (offline): the last answer is kept.
+ *
+ * The demo answers with the mockups' eight pieces (mock/merch), or none with ?merch=none (demoMerchAsk).
+ */
+export async function fetchMerch(): Promise<MerchItem[] | null> {
+  if (supabase) {
+    const { data, error } = await supabase.rpc('merch_items');
+    if (error) return noSuchFunction(error) ? [] : null;
+    return parseMerch(data);
+  }
+  const { none, pictures } = demoMerchAsk();
+  if (none) return delay([]);
+  return delay(DEMO_MERCH.map(({ picture, ...item }) => ({ ...item, imageUrl: pictures ? `${pictures.replace(/\/$/, '')}/${picture}.jpg` : undefined })));
 }

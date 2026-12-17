@@ -72,6 +72,7 @@ import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/secti
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
 import { WashBand } from '@/components/tennis/makeover/SoftWash';
+import { useMerch } from '@/features/merch/merch';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -366,7 +367,8 @@ function InboxTip({ eligible, live, style, slim = false }: { eligible: boolean; 
 }
 /**
  * ☰ at the top of your profile: a small menu under it with Groups (and how
- * many are asking to join the ones you run), Theme and Settings. A brand dot
+ * many are asking to join the ones you run), Theme, Merch (only once the
+ * server has pieces for you: features/merch) and Settings. A brand dot
  * on the ☰ while someone is asking, or while Theme is new to you (Oct 24,
  * owner: "just have a dot on the 3 lines … once they change it or go into the
  * tab the noti goes away": opening the Theme page clears it, app/theme.tsx).
@@ -415,7 +417,9 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   };
   const close = () => setAt(null);
   const gone = useCallback(() => setUp(false), []);
-  const go = (path: '/groups' | '/theme' | '/settings') => { close(); router.push(path); };
+  // Merch (Dec 17): its row only once the server has pieces for this account (MERCH_FOR, features/merch).
+  const merch = !!useMerch().items?.length;
+  const go = (path: '/groups' | '/theme' | '/merch' | '/settings') => { close(); router.push(path); };
   // Android: a message that arrives while the menu is open shows as the phone's own alert, not under it (see modalOpen).
   useModalOpenWhile(up);
   const place = at ?? last.current;
@@ -446,6 +450,10 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
           {themeNew ? <View style={styles.rowDot} /> : null}
           <ThemeTile name={theme} />
         </Pressable>
+        {merch ? <Pressable accessibilityRole="menuitem" accessibilityLabel="Merch" onPress={() => go('/merch')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
+          <Ionicons name="shirt-outline" size={20} color={colors.text}/>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Merch</Text>
+        </Pressable> : null}
         <Pressable accessibilityRole="menuitem" accessibilityLabel="Settings" onPress={() => go('/settings')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
           <Ionicons name="settings-outline" size={20} color={colors.text}/>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Settings</Text>

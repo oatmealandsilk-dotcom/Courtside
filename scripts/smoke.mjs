@@ -2781,6 +2781,36 @@ const STEPS = [
     },
   },
   {
+    // Merch (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; src/features/merch), admins
+    // only for now (MERCH_FOR), so every step above saw the ☰ menu exactly as before. The demo's player made an admin
+    // (?admin=1): Profile → ☰ → Merch shows the pieces two to a row; a piece opens its sheet, where the other colour
+    // can be picked and Buy waits (it is not tapped: on the website it opens the print partner in a new tab).
+    name: 'merch',
+    title: 'Merch (admin): ☰ → Merch, a piece\'s sheet, its colours and Buy',
+    async run(page) {
+      await openSignedIn(page, '/sign-in?admin=1');
+      await page.tap({ label: 'Profile' });
+      await page.waitFor({ text: 'Edit profile' });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: 'Merch' });
+      await page.waitFor({ label: 'Hoodie, Green, $55' }, 20000);
+      await page.tap({ label: 'Hoodie, Green, $55' });
+      await page.waitForStill({ text: 'Buy' });
+      // The demo ships no pictures: each colour shows its own court card, named for the piece and colour.
+      await page.waitFor({ text: 'Hoodie · Green' });
+      await page.tap({ label: 'Cream' });
+    },
+    expect: [{ text: 'Hoodie · Cream' }, { label: 'Green' }, { text: 'Buy' }, { text: 'Made to order and shipped by our print partner. US shipping only.' }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Buy' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Edit profile' });
+      // Admin no more for anything after this: the next visit starts as everyone else does.
+      await page.eval("sessionStorage.removeItem('courtside-demo-admin')");
+    },
+  },
+  {
     // "Connect your watch" (Oct 28, owner: "Auto log should be very pushed hard"). A player with nothing connected
     // (?new=1): the card is at the top of Activities; Not now puts it away (for two days, then it comes back).
     name: 'connect-card',
