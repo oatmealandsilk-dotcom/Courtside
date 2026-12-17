@@ -29,11 +29,11 @@ import { useApp } from '@/store/AppContext';
  */
 export type CourtActionsLook = 'today' | 'A' | 'B' | 'C';
 
-/** Which look ships. 'today' until the owner picks one. */
-export const COURT_ACTIONS_LOOK = 'today' as CourtActionsLook;
+/** Which look ships. Dec 17, owner: "B two main buttons is good". Undo: 'today'. */
+export const COURT_ACTIONS_LOOK = 'B' as CourtActionsLook;
 
 /** Who gets COURT_ACTIONS_LOOK: admin accounts first (the owner's phone), or everyone. */
-export const COURT_ACTIONS_FOR = 'admins' as 'admins' | 'everyone';
+export const COURT_ACTIONS_FOR = 'everyone' as 'admins' | 'everyone';
 
 /*
  * The simulator's pictures (simDriver, demo builds only): "courtactions look=A" shows that look until the app closes.

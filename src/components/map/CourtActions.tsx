@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -17,6 +17,8 @@ import { TextScale, buttonShape, colors, oneLine, spacing, typography } from '@/
 
 /** The court card's one main button: a little taller than a page's (44), since it is the card's one thing to do. */
 const MAIN_H = 48;
+/** What sits beside the main button's words: its padding (12 each side in B) and the hit glyph with its gap. */
+const MAIN_CHROME = 12 * 2 + 18 + 8;
 /** The round buttons under it in C, and their word. */
 const TILE_DISC = 40;
 
@@ -47,13 +49,23 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   const post = () => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng });
   const go = () => directionsTo(court);
   const measured = onHeight ? (e: LayoutChangeEvent) => onHeight(Math.ceil(e.nativeEvent.layout.height)) : undefined;
+  // B's half-width button says "Schedule a hit" where "Schedule a hit here" would have to shrink past 85% to fit (a
+  // 375pt phone, a bigger Text Size), so it is never cut short with "…" and never much smaller than I'm playing here
+  // beside it. Measured: the words at their own width (hidden, below), and the button's room for them.
+  const [fit, setFit] = useState({ words: 0, button: 0 });
+  const fitTo = (key: 'words' | 'button') => (e: LayoutChangeEvent) => {
+    const w = Math.ceil(e.nativeEvent.layout.width);
+    setFit((was) => (was[key] === w ? was : { ...was, [key]: w }));
+  };
+  const short = look === 'B' && fit.words > 0 && fit.button > 0 && fit.words * 0.85 > fit.button - MAIN_CHROME;
+  const scheduleWords = short ? 'Schedule a hit' : 'Schedule a hit here';
 
   const schedule = closed ? null : (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4}
+    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
       style={({ pressed }) => [styles.main, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
       <BrandWash radius={buttonShape.radius} curve />
       <HitGlyph size={18} color={colors.brandInk} />
-      <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.mainText}>Schedule a hit here</Text>
+      <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.mainText}>{scheduleWords}</Text>
     </Pressable>
   );
   // I'm playing here as a button: today's tint and its green dot (a spinner while it asks).
@@ -90,7 +102,14 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
     return (
       <View style={styles.block} onLayout={measured}>
         <PlayingHereNote p={p} access={access} />
+        {/* Alone (a members-only court has no Schedule; once you're here, no I'm playing here), the one left is full width. */}
         {schedule || playing ? <View style={styles.row}>{schedule}{playing}</View> : null}
+        {/* "Schedule a hit here" at its own width, never seen or read out (see short). */}
+        {schedule ? (
+          <View pointerEvents="none" style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.mainText} onLayout={fitTo('words')}>Schedule a hit here</Text>
+          </View>
+        ) : null}
         <View style={styles.smallRow}>
           <SmallRound icon="car-outline" label="Directions" a11y={`Directions to ${court.name}`} role="link" onPress={go} />
           {mapCourt ? <SmallRound icon="videocam-outline" label="Post" a11y={`Post a photo or clip from ${court.name}`} onPress={post} /> : null}
@@ -144,6 +163,7 @@ const styleDefinitions = StyleSheet.create({
   pressed: { transform: [{ scale: PRESS_SHRINK }] },
   // The main button: the brand's fill, its soft top edge (BrandWash) and the page's one shadow (DESIGN.md, Lift).
   main: { minHeight: MAIN_H, marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow },
+  measure: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'flex-start', opacity: 0 },
   mainInRow: { flex: 1, minWidth: 0, marginHorizontal: 0, paddingHorizontal: 12 },
   mainText: { ...typography.smallStrong, fontSize: buttonShape.label, color: colors.brandInk, flexShrink: 1 },
   // I'm playing here, in today's tint with its green dot.
