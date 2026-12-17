@@ -17,7 +17,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -44,9 +44,9 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/CourtsNear';
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
-import { DISCOVER, HOME_FEED, MAP_OVERLAY } from '@/features/community/communityMapLook';
+import { DISCOVER, HOME_FEED, MAP_OVERLAY, WEB_ACTIVITY, WEB_COMMUNITY_ACTIVITY } from '@/features/community/communityMapLook';
 import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
-import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
+import { ACTIVITY_ORDER, FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, OPEN_TO_HIT_CALM, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
 import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
@@ -944,6 +944,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     ...(!NEAR_YOU_OFF && (nearPlayers.length || townNear.length) ? [{ key: 'near', after: HOME_SLOT_AFTER.near, node: nearSection() }] : []),
     ...(newPlayers.length ? [{ key: 'new', after: HOME_SLOT_AFTER.new, node: <View>{newSection()}</View> }] : []),
   ] : NO_SLOTS;
+  // The website's Community (communityMapLook's WEB_COMMUNITY_ACTIVITY, Dec 17, owner: "i mean like hwen im scrolling on
+  // comp there are no activities or psots"): the page as it was, then the iPhone's friends' activity under it (HomePane).
+  // The list form for every signed-in account (never a guest's page), so the page is never built again when the
+  // activity turns on; the activity itself for those the switch reaches (the demo: everyone), never mid-search.
+  const webList = WEB_ACTIVITY && !isGuest;
+  const webFeedOn = webList && !!currentUser && (WEB_COMMUNITY_ACTIVITY === 'everyone' || !isSupabaseConfigured || !!currentUser.isAdmin)
+    && !search && !(pictureOnly && previewSection !== 'players');
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
   const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={{ gap: HEAD_GAP }}>
         {/* Cancel beside the box while you search, the way iPhone search boxes do: one tap clears it, puts the keyboard away and brings the map back (Oct 5, owner: "there should be an easier way to exit here"). */}
@@ -1106,6 +1113,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !HOME_FEED && (nearPlayers.length || townNear.length) ? nearSection() : null}
         {search || HOME_FEED ? null : newSection()}
+        {/* The website's Community (WEB_COMMUNITY_ACTIVITY): the friends' activity comes next, under its name. */}
+        {pane === 'players' && webFeedOn ? <ActivityTitle /> : null}
       </View> : (
         // Discussions (features/community/DiscussionsSection: split out on Nov 28 so the iPhone's Discover tab can show it
         // without a second copy of this page), exactly as before.
@@ -1127,8 +1136,20 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       slots={homeSlots}
     >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
   ) : null;
-  // Find Players as a page of its own: the iPhone's list above, or a plain scroller (the website's).
-  const playersPane = homePane ?? (
+  // The website's Community (WEB_COMMUNITY_ACTIVITY): the same list, its head the page exactly as it was (no rows of its
+  // own among the activity; People you may know stays in the head, the activity's follow block there).
+  const webPane = !HOME_FEED && webList ? (
+    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column}
+      feedOn={webFeedOn} paused={!!previewSection || section !== 'players'}
+      follow={null}
+      followAbove={!!pymk}
+      farDown
+      followLeaving={false}
+      slots={NO_SLOTS}
+    >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
+  ) : null;
+  // Find Players as a page of its own: the iPhone's list above, the website's (webPane), or a plain scroller.
+  const playersPane = homePane ?? webPane ?? (
     <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>
   );
   return (
@@ -1262,10 +1283,20 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * `feedOn` false (a search, a guest, a picture of the other section): the head alone. `paused` (another section on
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
+ * The website's Community has the same list under its own sections (WEB_COMMUNITY_ACTIVITY, Dec 17): its head is the
+ * whole page as it was, with no rows of its own among the activity (`slots` none) and People you may know where it was,
+ * in the head (`followAbove`).
  */
-function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
-  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
-  leadFlush: boolean;
+function HomePane({ feedOn, paused, follow, followAbove = false, farDown = false, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+  /**
+   * People you may know is in the page's head (the website's Community), so it is the follow block there: a new player's
+   * start is left out of the activity while it shows, as on the iPhone, where People you may know takes the start's place.
+   */
+  followAbove?: boolean;
+  /** The activity starts a few screens down, under the website's sections: no clip got ready before it is near (useGalleryInPage's `farDown`). */
+  farDown?: boolean;
+  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). Left out: no head of that kind (the website's). */
+  leadFlush?: boolean;
   /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
   followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
@@ -1274,7 +1305,7 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
-  const start = useMemo(() => follow ?? (showStart ? <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={sessions} shown={startShown} onTop /> : null), [follow, showStart, nearCount, sessions, startShown]);
+  const start = useMemo(() => follow ?? (showStart && !followAbove ? <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={sessions} shown={startShown} onTop /> : null), [follow, followAbove, showStart, nearCount, sessions, startShown]);
   // The posts are in: the store's own, not just the phone's copy from last time (the page's rows past them can show).
   const postsIn = ready && (remoteLoaded || !isSupabaseConfigured);
   // People you may know under the first activity with a photo or clip (headingTweaks 4A; only People you may know, never
@@ -1304,13 +1335,29 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   }, [leavingNow]);
   // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down; 7 'one':
   // at most one row between two pictures.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush });
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: ACTIVITY_ORDER.picturesFirst, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: ACTIVITY_ORDER.weekly, spaced: ACTIVITY_ORDER.spaced, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush, farDown });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (Its posts for the "Friends' activity" heading in the head, one page: HomeListContext.)
   return <HomeListContext.Provider value={list}><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</HomeListContext.Provider>;
+}
+
+/**
+ * The website's Community (WEB_COMMUNITY_ACTIVITY): "Friends' activity", the name of what comes under the page's sections,
+ * in the page's own section-title look (as Near you, New on CourtSide). On a computer it keeps to the gallery's column
+ * (a phone's width, centred, its words on the cards' left edge); on a phone-size window, the page's margins.
+ */
+function ActivityTitle() {
+  const styles = useThemedStyles(styleDefinitions);
+  const { width } = useWindowDimensions();
+  const computer = width >= GALLERY.phoneUnder;
+  return (
+    <View style={[styles.activityTitle, computer && styles.activityTitleColumn]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.playersTitle}>Friends’ activity</Text>
+    </View>
+  );
 }
 
 /** How many friends' faces the "Friends' activity" heading shows. */
@@ -1448,6 +1495,9 @@ const styleDefinitions = StyleSheet.create({
   mapStandIn: { height: CARD_HEIGHT, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   playersHead: { gap: 3, paddingTop: spacing.sm },
   playersTitle: { ...typography.title, color: colors.text },
+  // The website's Community: "Friends' activity" over the activity (ActivityTitle), the room of a section title above it.
+  activityTitle: { paddingTop: spacing.lg },
+  activityTitleColumn: { width: '100%', maxWidth: GALLERY.column, alignSelf: 'center', paddingHorizontal: spacing.lg },
   playersBody: { ...typography.small, color: colors.textMuted },
   player: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: -spacing.lg, paddingLeft: spacing.lg },
   playerPressed: { backgroundColor: colors.surfaceAlt },

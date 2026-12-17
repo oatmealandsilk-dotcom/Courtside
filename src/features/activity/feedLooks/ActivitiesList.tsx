@@ -2026,6 +2026,12 @@ interface GalleryFeedArgs {
   paging?: GalleryPaging;
   /** The page's own empty note, shown only when it has no posts at all (with none, the gallery's own, about friends). */
   empty?: GalleryEmpty;
+  /**
+   * The rows start far down the page, under a tall head of the page's own (the website's Community, under its sections:
+   * communityMapLook's WEB_COMMUNITY_ACTIVITY): the list never opens at its top, so its first clip is not got ready
+   * before any of its rows has come near the screen (no player made, no opening fetched for a clip a few screens down).
+   */
+  farDown?: boolean;
 }
 
 /** Where a gallery's older posts come from, when not the whole app's feed (useGalleryFeed's `paging`). */
@@ -2039,7 +2045,7 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, farDown = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const scoreFirst = useScoreLook();
@@ -2623,7 +2629,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     });
   };
   /** The list's first clip, before any has played in it (Dec 14): fetched as soon as the posts are in, not a moment after. */
-  const firstDue = () => POST_VIDEOS_ON && shownAt.current.id === null;
+  // (Never for a list far down its page, `farDown`: its top is not what opens on screen.)
+  const firstDue = () => POST_VIDEOS_ON && !farDown && shownAt.current.id === null;
   /**
    * (INSTANT) The clip card to make ahead: the next clip past `from` the way the list is going (the first clip on screen,
    * with no main card), on screen or within AHEAD_ROWS rows of it.
@@ -3109,7 +3116,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow, farDown = false }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -3163,9 +3170,11 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   empty?: GalleryEmpty;
   /** Told which of the page's items are mostly on screen (their keys), each time that changes. */
   onShow?: (keys: string[]) => void;
+  /** The rows start far down the page, under a tall head (useGalleryFeed's `farDown`: the website's Community). */
+  farDown?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty, farDown });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);

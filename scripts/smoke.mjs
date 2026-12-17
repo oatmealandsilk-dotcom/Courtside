@@ -588,10 +588,20 @@ const PAGE_HELPERS = String.raw`
     },
     /** Scrolls the first drawn match into the middle of the screen, as a thumb would; false while there is none. */
     reveal(spec) {
-      const el = candidates(spec).find((e) => {
+      const drawn = candidates(spec).filter((e) => {
         const r = e.getBoundingClientRect();
         return r.width >= 2 && r.height >= 2 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       });
+      // The same words in a tab kept drawn under the one on show (Community's friends' activity has the Feed's
+      // Activities' posts too, Dec 17): the match in the page on show first, the one whose scroller is on top.
+      const inShownPage = (e) => {
+        let s = e.parentElement;
+        while (s && !(s.scrollHeight > s.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+        if (!s) return true;
+        const hit = topAt(s.getBoundingClientRect());
+        return !!hit && (s.contains(hit) || hit.contains(s));
+      };
+      const el = drawn.find(inShownPage) || drawn[0];
       if (!el) return false;
       el.scrollIntoView({ block: 'center' });
       return true;

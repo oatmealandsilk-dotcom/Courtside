@@ -84,3 +84,27 @@ export const HOME_FEED = MAP_OVERLAY && HOME_LOOK === 'map-feed';
  * the Feed's place. The iPhone (and any phone build) only, never the website.
  */
 export const DISCOVER = HOME_FEED && APP_LAYOUT === 'discover';
+
+/**
+ * The website's Community: the friends' activity under its sections (Dec 17, owner, scrolling app.courtsidebase.com's
+ * Community on his computer: "i mean like hwen im scrolling on comp there are no activities or psots", "on the ommunity
+ * tab"; of the page's top, which stays exactly as it is: "im liking this if you dont rly have anyone in your area or
+ * follow anyone"). The iPhone's Community is one list, its map and Open to hit then the friends' activity (HOME_FEED);
+ * the website's stopped after its sections. With this on, the website's Community (signed in, not a guest, not while
+ * searching) goes on under its sections, every one where it is and as it looks, into the same friends' activity as the
+ * iPhone's: the same list (discuss.tsx's HomePane: the gallery and the "friends played" rows, the same posts, rules and
+ * order, a new player's start), in the page's column, older pages coming in as you scroll. People you may know stays in
+ * the page's top on the website, so the activity has no second follow block (as the iPhone's, which has it once). The
+ * map overlay stays the phone's (MAP_OVERLAY).
+ *
+ *   'everyone'  every signed-in account.
+ *   'admins'    admin accounts only, to try it (the demo website shows it to everyone).
+ *   'off'       the website's Community exactly as before: its sections, then nothing.
+ *
+ * Only this line changes it; going back is 'off' and shipping the website (no store build, no database change).
+ */
+export type WebActivityReach = 'admins' | 'everyone' | 'off';
+export const WEB_COMMUNITY_ACTIVITY = 'everyone' as WebActivityReach;
+
+/** The website's Community has the friends' activity under its sections (for those WEB_COMMUNITY_ACTIVITY reaches). */
+export const WEB_ACTIVITY = Platform.OS === 'web' && !HOME_FEED && WEB_COMMUNITY_ACTIVITY !== 'off';

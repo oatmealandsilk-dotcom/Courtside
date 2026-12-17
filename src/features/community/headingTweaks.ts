@@ -337,3 +337,14 @@ function alivePreview(): AliveLook | null {
 
 /** The card alive's look here: the iPhone's Community card only (never Android, never the website). */
 export const MAP_ALIVE: AliveLook = DISCOVER && Platform.OS === 'ios' ? alivePreview() ?? MAP_ALIVE_LOOK : 'today';
+
+/**
+ * The friends' activity's order as the iPhone's Community has it (3C the newest picture first, 5B a week's photo-less
+ * sessions as one drop-down, 7 'one' at most one row between two pictures), for the website's Community too
+ * (communityMapLook's WEB_COMMUNITY_ACTIVITY, Dec 17), where DISCOVER is off and the flags above are 'today': there the
+ * lines above, as the iPhone ships them. On the iPhone, exactly the flags above. (2D, the first card picture first, is
+ * not here: it is for the card right under Open to hit, which the website's first card is not.)
+ */
+export const ACTIVITY_ORDER = DISCOVER
+  ? { picturesFirst: PICTURES_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS }
+  : { picturesFirst: HEADING_TWEAK_GAP === 'C', weekly: WEEK_BUNDLE_LOOK === 'B', spaced: PHOTO_SPACING === 'one' };
