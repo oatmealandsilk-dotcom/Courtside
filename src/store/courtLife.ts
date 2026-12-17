@@ -8,7 +8,7 @@ import { tapFastOn } from '@/features/navigation/pressV2';
 import { MAP, popUp } from '@/features/notifications/whereTo';
 import { atCourtFor } from '@/features/places/courtReach';
 import { notKnownAdult } from '@/features/players/age';
-import { dayKey, playedSince } from '@/features/places/playedToday';
+import { dayKey, litDaysFor, playedSince } from '@/features/places/playedToday';
 import { saidYes } from '@/features/players/mapPrivacy';
 import type { LatLng } from '@/features/players/positions';
 import { getPosition } from '@/lib/geo';
@@ -416,8 +416,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     const me = stateRef.current.currentUserId;
     if (!ids.length || !me) return;
     const now = new Date();
-    // Today and yesterday in one question (playedSince).
-    const since = playedSince(now);
+    // Today, yesterday and (LIT_DAYS, admins first) the days before, in one question (playedSince).
+    const since = playedSince(now, litDaysFor(stateRef.current.users.find((u) => u.id === me)));
     const day = dayKey(now);
     const s = stateRef.current;
     const rows = live(me) ? await remote.fetchCourtsToday(ids, since, day).catch(() => null) : demoToday(ids, s.posts, s.hitRequests, seeing(s), since, day);
