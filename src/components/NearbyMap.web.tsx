@@ -83,7 +83,7 @@ const WebMap = lazy(() => loadMap().then((m) => {
 
 export function NearbyMap(props: NearbyMapProps) {
   return (
-    <Suspense fallback={<StandIn expanded={!!props.expanded} height={props.cardHeight} edge={!!props.edge} holdCurtain={props.holdCurtain !== false} />}>
+    <Suspense fallback={<StandIn expanded={!!props.expanded} height={props.cardHeight} holdCurtain={props.holdCurtain !== false} />}>
       <WebMap {...props} />
     </Suspense>
   );
@@ -94,22 +94,22 @@ export function NearbyMap(props: NearbyMapProps) {
  * page, it holds the opening curtain too (see warmup), handing over to the
  * map itself; it looks just as the card does while its map loads after.
  */
-function StandIn({ expanded, height, edge, holdCurtain }: { expanded: boolean; height?: number; edge: boolean; holdCurtain: boolean }) {
+function StandIn({ expanded, height, holdCurtain }: { expanded: boolean; height?: number; holdCurtain: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   useStartMapHold(holdCurtain && !expanded);
   return (
-    <View style={expanded ? styles.fill : [styles.card, height ? { height } : null, edge && styles.cardEdge]}>
+    <View style={expanded ? styles.fill : [styles.card, height ? { height } : null]}>
       {expanded ? <CourtSpinner size={24} /> : <MapCardLoading />}
     </View>
   );
 }
 
-function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) {
+function MapUnavailable({ expanded, onBack, cardHeight }: NearbyMapProps) {
   const styles = useThemedStyles(styleDefinitions);
   // The still card says it as the phone's does; a tap loads the page again (the engine comes with it).
   if (!expanded) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={() => window.location.reload()} style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={() => window.location.reload()} style={[styles.card, cardHeight ? { height: cardHeight } : null]}>
         <MapCardFailed />
       </Pressable>
     );
@@ -137,8 +137,6 @@ function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) 
 const styleDefinitions = StyleSheet.create({
   // As tall as the map's own card (cardFit), so nothing under it moves when the map takes over.
   card: { height: CARD_HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
-  // The iPhone's Community card (edge; the website's Community in its layout, WEB_COMMUNITY_LOOK 'phone'): square, to the column's edges.
-  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   fill: { flex: 1, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.xl },
   title: { ...typography.bodyStrong, color: colors.text, textAlign: 'center' },
   body: { ...typography.small, color: colors.textMuted, textAlign: 'center' },

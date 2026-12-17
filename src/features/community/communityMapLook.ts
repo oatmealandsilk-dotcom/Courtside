@@ -71,8 +71,8 @@ export const MAP_OVERLAY = Platform.OS !== 'web' && APP_LAYOUT !== 'today' && CO
  *               'now'.)
  *
  * Only this line changes it; going back is an over-the-air update (no database change, no new native code). Never on
- * the website (MAP_OVERLAY is the phone's only): there Find Players is exactly as before, unless WEB_COMMUNITY_LOOK
- * (below) gives the website's Community this same page.
+ * the website (MAP_OVERLAY is the phone's only): there Find Players is exactly as before, unless WEB_COMMUNITY_ORDER
+ * (below) gives the website's Community this page's order under its own top.
  */
 export type HomeLook = 'map-feed' | 'map';
 export const HOME_LOOK = 'map-feed' as HomeLook;
@@ -87,27 +87,25 @@ export const HOME_FEED = MAP_OVERLAY && HOME_LOOK === 'map-feed';
 export const DISCOVER = HOME_FEED && APP_LAYOUT === 'discover';
 
 /**
- * The website's Community takes the iPhone's Community layout itself (Dec 17, owner, scrolling the website's Community on
- * his computer: "i mean like hwen im scrolling on comp there are no activities or psots", "on the ommunity tab"; then, of
- * the website: "For community on computer it should be  same layout as phone. Unless you disagre").
+ * The website's Community in the iPhone's order (Dec 17, owner, scrolling the website's Community on his computer: "i
+ * mean like hwen im scrolling on comp there are no activities or psots"; then: "when you scroll from under the map, you
+ * should see a couple pictures and then the leaderboard and then etc., which is the exact same as a phone", and of the
+ * page's top: "the same pages are short layout should still be the same as before like the landscape").
  *
- *   'phone'  signed in (never a guest's page, which stays as it is), the website's Community is the iPhone's (DISCOVER,
- *            with every headingTweaks line as the iPhone ships it): the search box, the map card as large as the
- *            iPhone's (square to the page's edges, the town's name big in its middle, Up to hit on it; a tap opens the
- *            website's full map, as today), Open to hit right under it, then the friends' activity (the gallery and the
- *            "friends played" rows: the same posts, rules and order), with People you may know, Open hits, the courts,
- *            the city board and New on CourtSide as occasional rows among it in the iPhone's places, and a new
- *            player's start as on the iPhone. On a computer all of it keeps to the column the website's Feed uses (a
- *            phone's width, centred); in a phone-size window, the window's width. What exists only in the iPhone app
- *            stays its own: Apple's glass, haptics, the map card coming alive with courts (headingTweaks MAP_ALIVE,
- *            iPhone only) and its move-in to the full map.
- *   'off'    the website's Community exactly as it was before: its sections one under another, then nothing.
+ *   'iphone'  signed in (never a guest's page, which stays as it is): the top of the website's Community exactly as it
+ *             was (its title, the search box, the map card at its size, Open to hit under it), and under that the
+ *             iPhone's Community list itself: the friends' activity (the gallery and the "friends played" rows: the
+ *             same posts, rules and order, headingTweaks' lines as the iPhone ships them), with Open hits, People you
+ *             may know, the courts, the city board and New on CourtSide as rows among it in the iPhone's places, and a
+ *             new player's start as on the iPhone. The page keeps the website's width; the gallery's cards keep the
+ *             width the website's Feed gives them, centred.
+ *   'off'     the website's Community exactly as it was before: its sections one under another, then nothing.
  *
  * Only this line changes it; going back is 'off' and shipping the website (no store build, no database change). The
  * iPhone is exactly as it is whatever this says.
  */
-export type WebCommunityLook = 'phone' | 'off';
-export const WEB_COMMUNITY_LOOK = 'phone' as WebCommunityLook;
+export type WebCommunityOrder = 'iphone' | 'off';
+export const WEB_COMMUNITY_ORDER = 'iphone' as WebCommunityOrder;
 
-/** The website's Community takes the iPhone's layout (WEB_COMMUNITY_LOOK 'phone'): the website only, never the iPhone. */
-export const WEB_PHONE_COMMUNITY = Platform.OS === 'web' && !HOME_FEED && WEB_COMMUNITY_LOOK === 'phone';
+/** The website's Community in the iPhone's order (WEB_COMMUNITY_ORDER 'iphone'): the website only, never the iPhone. */
+export const WEB_IPHONE_ORDER = Platform.OS === 'web' && !HOME_FEED && WEB_COMMUNITY_ORDER === 'iphone';

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { DISCOVER, WEB_PHONE_COMMUNITY } from '@/features/community/communityMapLook';
+import { DISCOVER, WEB_IPHONE_ORDER } from '@/features/community/communityMapLook';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
@@ -84,8 +84,9 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              is one short row of people, so a second copy would show the same faces. Who is suggested (the teen rules
  *              with it) is exactly today's.
  *
- * The iPhone's Community only (DISCOVER), and the website's Community when it takes the iPhone's layout
- * (communityMapLook's WEB_COMMUNITY_LOOK 'phone', Dec 17): every other page is exactly as it is whatever these say.
+ * The iPhone's Community only (DISCOVER), and, for what its list shows and in what order (2 to 7), the website's
+ * Community in the iPhone's order (communityMapLook's WEB_COMMUNITY_ORDER 'iphone', Dec 17): every other page is exactly
+ * as it is whatever these say.
  * Going live is setting a line here and shipping an over-the-air update (no database change, no new native code).
  */
 export type MapTweak = 'today' | 'A' | 'B' | 'AB' | 'C';
@@ -241,21 +242,23 @@ const pick = <T extends string>(item: string, line: T, allowed: readonly T[]): T
 
 const MAP = pick<MapTweak>('1', HEADING_TWEAK_MAP, ['today', 'A', 'B', 'AB', 'C']);
 /**
- * Where the lines here apply: the iPhone's Community (DISCOVER), and the website's when it takes the iPhone's layout
- * (communityMapLook's WEB_COMMUNITY_LOOK 'phone', Dec 17, owner: "For community on computer it should be  same layout as
- * phone"), so both are the same page. (MAP_ALIVE below stays the iPhone's own.)
+ * Where the lines about the list under the map apply (2 to 7: what it shows and in what order): the iPhone's Community
+ * (DISCOVER), and the website's in the iPhone's order (communityMapLook's WEB_COMMUNITY_ORDER 'iphone', Dec 17, owner:
+ * "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then etc., which is
+ * the exact same as a phone"). The map and the page's top (1, 8, 9, MAP_ALIVE) stay the iPhone's own: the website keeps
+ * its top as it was.
  */
-const HERE = DISCOVER || WEB_PHONE_COMMUNITY;
+const HERE = DISCOVER || WEB_IPHONE_ORDER;
 
 /** 1A: the town label in the top middle of the Community map. */
-export const LABEL_MIDDLE = HERE && (MAP === 'A' || MAP === 'AB');
+export const LABEL_MIDDLE = DISCOVER && (MAP === 'A' || MAP === 'AB');
 /** 1B (and 1C): the Community map centred on the town its name says. */
-export const MAP_ON_TOWN = HERE && (MAP === 'B' || MAP === 'AB' || MAP === 'C');
+export const MAP_ON_TOWN = DISCOVER && (MAP === 'B' || MAP === 'AB' || MAP === 'C');
 /**
  * 1C: the town you're in, its name big in the middle like the old map: Cary if you're in Cary, Raleigh if you're in
  * Raleigh (the map centred toward that town's middle, never more than CARD_REACH_MILES from you).
  */
-export const MAP_OLD_MIDDLE = HERE && MAP === 'C';
+export const MAP_OLD_MIDDLE = DISCOVER && MAP === 'C';
 const FACES = HERE ? pick<FourWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C', 'D']) : 'today';
 const GAP = HERE ? pick<ThreeWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B', 'C']) : 'today';
 /** 2A (and 2B): the "Friends' activity" row without its faces. */
@@ -287,9 +290,9 @@ const SPACING = HERE ? pick<PhotoSpacing>('7', PHOTO_SPACING, ['today', 'one']) 
 /** 7 'one': at most one row between two photos (the rows without a picture there as one drop-down, the extras spaced out). */
 export const ONE_BETWEEN_PHOTOS = SPACING === 'one';
 /** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge straight into the first photo. */
-export const OPEN_TO_HIT_CALM = HERE && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
+export const OPEN_TO_HIT_CALM = DISCOVER && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
 /** 9 (TOP_TIGHT) 'on': the room under the title and between the search box and the map tightened, for the map. */
-export const TOP_TIGHT_ON = HERE && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';
+export const TOP_TIGHT_ON = DISCOVER && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';
 
 /*
  * The Community map card alive (Nov 30, owner, of the iPhone's Community card: "The preview of the map on the community

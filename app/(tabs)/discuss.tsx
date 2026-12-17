@@ -17,7 +17,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -44,7 +44,7 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/CourtsNear';
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
-import { DISCOVER, HOME_FEED, MAP_OVERLAY, WEB_PHONE_COMMUNITY } from '@/features/community/communityMapLook';
+import { DISCOVER, HOME_FEED, MAP_OVERLAY, WEB_IPHONE_ORDER } from '@/features/community/communityMapLook';
 import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
@@ -116,13 +116,6 @@ const HOME_HITS_SHOWN = 2;
  * else between two pictures, one every SPACE_EVERY pictures.)
  */
 const HOME_SLOT_AFTER = { hits: 5, courts: 9, board: 13, near: 17, new: 21 } as const;
-/**
- * The website's Community in the iPhone's layout (communityMapLook's WEB_COMMUNITY_LOOK 'phone') on a computer, in a
- * phone's column (GALLERY.column): the map at most this tall, an iPhone's (the map on a 6.3" iPhone Pro, 402 wide, with
- * Open to hit and the first photo under it, Dec 17), so a tall window never makes it a tall strip; a shorter window,
- * shorter, as on a smaller iPhone (never under HEADING_MAP_MIN).
- */
-const WEB_MAP_MOST = 447;
 /** The iPhone's first page (HOME_FEED): Open to hit's room under the map, above and below its rows (8 above, 2 below, as the approved big-map picture). */
 const HOME_STRIP_PAD = { top: spacing.sm, bottom: 2 } as const;
 /**
@@ -203,12 +196,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
   const { questions, users, currentUserId, currentUser, blockedIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
-  // The iPhone's Community layout (HOME_FEED, one page: DISCOVER) here: the iPhone, or the website's Community signed in
-  // with communityMapLook's WEB_COMMUNITY_LOOK 'phone' (Dec 17, owner: "For community on computer it should be  same
-  // layout as phone"). A guest's page on the website is never it: that stays exactly as it was.
-  const webPhone = WEB_PHONE_COMMUNITY && !isGuest;
-  const home = HOME_FEED || webPhone;
-  const onePage = DISCOVER || webPhone;
+  // The iPhone's Community list under the map (HOME_FEED: the friends' activity with the page's parts as rows among it):
+  // the iPhone's, or under the website's own top, signed in, with communityMapLook's WEB_COMMUNITY_ORDER 'iphone' (Dec
+  // 17, owner: "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then
+  // etc., which is the exact same as a phone"). Only the order under the map: the website's top (the search box, the
+  // map card at its size, Open to hit) stays exactly as it was, so everything about the iPhone's top below keeps to
+  // HOME_FEED. A guest's page on the website is never it: that stays exactly as it was.
+  const home = HOME_FEED || (WEB_IPHONE_ORDER && !isGuest);
   const topBarSlim = useTopBarSlim();
   const topFade = useTopFadeOn();
   // The floating top (topFade '7', on a phone): the same three buttons in round glass, as with the slim top.
@@ -531,7 +525,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const pymkClose = pymk?.close;
   const pymkLeft = pymk?.left;
   const homeFollow = useMemo(() => (home && pymkCards && pymkFollow && pymkHide && pymkClose && pymkLeft
-    ? <View style={styles.homeFollow}><PeopleYouMayKnow model={{ cards: pymkCards, follow: pymkFollow, hide: pymkHide, close: pymkClose, left: pymkLeft }} inFeed /></View>
+    ? <View style={styles.homeFollow}><PeopleYouMayKnow model={{ cards: pymkCards, follow: pymkFollow, hide: pymkHide, close: pymkClose, left: pymkLeft }} inFeed={HOME_FEED} /></View>
     : null), [home, pymkCards, pymkFollow, pymkHide, pymkClose, pymkLeft, styles]);
   // Not now (or the x on its last person): the follow block folds shut in the activity, then goes (PeopleYouMayKnow).
   const homeFollowLeaving = !!pymk?.leaving;
@@ -636,7 +630,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const barTop = useBarTop();
   // The iPhone's first page (HOME_FEED): Open to hit is never over the map, but the page's first row right under it,
   // whatever the card shows (Apple 5.1.2(i): see communityMapLook).
-  const stripOn = (MAP_OVERLAY || home) && showUpToday && (home || !mapCityless);
+  const stripOn = MAP_OVERLAY && showUpToday && (HOME_FEED || !mapCityless);
   // The iPhone's first page (HOME_FEED): a tall map (Nov 28, owner: "that map should be larger, its more like a square"),
   // from under the search box down to Open to hit, which sits just above the bar; the activity starts below the first
   // screen (useHomeMap). Never under the card's own height ("The map should still be large though"). Each part
@@ -644,11 +638,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // changes height for it), the whole strip, and what else sits under it in the head ("You're early"…, with its gap).
   // While "You're early" / "Bring your friends" is up, that card's button is what must show: the map and Open to hit
   // then take the card's height together, as the map with Open to hit over its foot did, so the card sits where it did.
-  // The website's Community in the iPhone's layout on a computer (a window as wide as GALLERY.phoneUnder or wider): the
-  // column the website's Feed uses for its cards, a phone's width, centred (DiscoverTab's cardColumn); in a phone-size
-  // window, the window's width.
-  const { width: windowW } = useWindowDimensions();
-  const webColumn = webPhone && windowW >= GALLERY.phoneUnder ? GALLERY.column : undefined;
   const [homeStripH, setHomeStripH] = useState(0);
   const [homeRowsH, setHomeRowsH] = useState(0);
   const [homeUnder, setHomeUnder] = useState(0);
@@ -664,13 +653,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // design/home-discover): the heading is the last thing above the bar, so the prompt coming up must never push it behind
   // the glass; the map gives up the prompt's room instead (the page below it stays where it was). And no gap above the
   // bar: the heading's own padding is its gap, as in the picture.
-  const headingWanted = onePage && !!currentUser && !isGuest;
+  const headingWanted = DISCOVER && !!currentUser && !isGuest;
   // The heading's own height, measured; its room is that and the column's gap above it (none under a calm Open to hit
   // with nothing between it and the activity, OPEN_TO_HIT_POLISH: that room is Open to hit's own padding there).
   const [headingH, setHeadingH] = useState(0);
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
-  const homeUnderWanted = home && ((!!currentUser && !stripOn) || early || friendsEarly);
+  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
   const homeUnderOn = homeUnderWanted && !search;
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
@@ -681,8 +670,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const calmFoot = OPEN_TO_HIT_CALM && HEADING_NONE && stripOn && !homeUnderWanted;
   const footGap = calmFoot ? 0 : HEAD_GAP;
   const headingRoom = headingH > 0 ? headingH + footGap - (calmFoot ? GALLERY.band : 0) : 0;
-  const homeMap = useHomeMap(home && !!currentUser, {
-    rows: !stripOn ? 0 : onePage ? homeStripH : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
+  const homeMap = useHomeMap(HOME_FEED && !!currentUser, {
+    rows: !stripOn ? 0 : DISCOVER ? homeStripH : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
     strip: stripOn ? homeStripH : 0,
     stripKnown: (!stripOn || (homeStripH > 0 && homeRowsH > 0)) && (!headingWanted || headingRoom > 0),
     under: homeUnder,
@@ -692,11 +681,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     paneTop: HOME_PANE_TOP,
     // (headingTweaks 3B: the map HEADING_PEEK shorter, its least height too, so on every iPhone the first activity's face
     // and name show above the bar on the first screen.)
-    ...(onePage ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
-    // (The website's Community on a computer, in a phone's column: never taller than an iPhone's map, WEB_MAP_MOST.)
-    ...(webColumn ? { most: WEB_MAP_MOST } : null),
+    ...(DISCOVER ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
   });
-  useEffect(() => { if (home && !homeUnderOn && !search) setHomeUnder(0); }, [home, homeUnderOn, search]);
+  useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
   // the activity starts at the screen's foot and its first card's words are never cut by the glass bar. Where it ends is
   // where the activity starts in the page (`feedTop`, from the column's top).
@@ -778,7 +765,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // never faded), its top corners rounded as the pills are, down under the bar; no hairline, no shadow. A list over the map,
   // never pins or places on it. "You're at <court>? Light it up" (AT_COURT_PROMPT) comes on the same panel, above the title,
   // so it shows without scrolling as it did under the card.
-  const mapStrip = stripOn && currentUser && !home ? (
+  const mapStrip = stripOn && currentUser && !HOME_FEED ? (
     <View style={[styles.mapStrip, { paddingBottom: stripFoot }]}>
       <MapGlass radius={0} dense style={styles.mapStripFill} />
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== stripRows) setStripRows(h); }}>
@@ -793,12 +780,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // 5.1.2(i)), on the page's own ground, edge to edge as the map is, the map's hairline between. The same small row as
   // over the map, faces and first names, the line beside its title carrying the town ("5 free in Los Angeles":
   // belowMap); "You're at <court>? Light it up" at its top. Its height is measured on its own.
-  const homeStrip = home && stripOn && currentUser ? (
+  const homeStrip = HOME_FEED && stripOn && currentUser ? (
     <View collapsable={false} style={[styles.homeStrip, calmFoot && styles.homeStripCalm]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeStripH) setHomeStripH(h); }}>
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
         {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
-        <UpToday compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={onePage} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -989,7 +976,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : TOP_TIGHT_ON && onePage ? styles.mapTight : null} onLayout={home ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(home ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
           : search ? null : <View style={styles.mapStandIn} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
@@ -1009,7 +996,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
           // them room above the bar.
-          const block = home ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
+          const block = HOME_FEED ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
           // Community as one page (DISCOVER): the "Friends' activity" heading under them, the last thing above the bar,
           // then the page's own ground down to the screen's foot (headingFoot), where the activity starts. Never mid-search
           // (the results follow the box).
@@ -1136,9 +1123,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const column = isPhone ? undefined : LAYOUT.soloColumn;
   // The iPhone's first page: one list, the search, the map and Open to hit its head, the friends' activity under them
   // (one page, DISCOVER: with the "Friends' activity" heading between, just above the bar).
-  // (The website's Community in this layout, WEB_COMMUNITY_LOOK 'phone': the same list, in the Feed's column on a computer.)
+  // (The website's Community in the iPhone's order, WEB_COMMUNITY_ORDER 'iphone': the same list under the website's own
+  // top, in the page's column.)
   const homePane = home ? (
-    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={webPhone ? webColumn : column} onViewHeight={homeMap.onPaneHeight}
+    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
       top={HOME_PANE_TOP === PANE_TOP ? undefined : HOME_PANE_TOP}
       feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
       leadFlush={calmFoot}
@@ -1148,8 +1136,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       slots={homeSlots}
     >{pictureOnly && previewSection !== 'players' ? null : content('players')}</HomePane>
   ) : null;
-  // Find Players as a page of its own: the iPhone's list above (the website's too, signed in, with WEB_COMMUNITY_LOOK
-  // 'phone'), or a plain scroller (the website's otherwise).
+  // Find Players as a page of its own: the iPhone's list above (the website's too, signed in, with WEB_COMMUNITY_ORDER
+  // 'iphone'), or a plain scroller (the website's otherwise).
   const playersPane = homePane ?? (
     <PaneScroller key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={MAP_OVERLAY ? tallMap.onPaneHeight : undefined}>{pictureOnly && previewSection !== 'players' ? null : content('players')}</PaneScroller>
   );
@@ -1159,7 +1147,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} slimRowHold={!isGuest}
       title="Community"
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
-      headerBelow={TOP_TIGHT_ON && onePage ? TOP_TIGHT_BELOW : undefined}
+      headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
       right={isGuest ? <GuestSignIn floating={floatTop} /> : (topBarSlim && isPhone) || floatTop ? <>
         {/* The slim top (topBarLook 'slim', on a phone) and the floating top: the same three as round glass buttons. */}
         <NotificationButton round />
@@ -1326,7 +1314,7 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   }, [leavingNow]);
   // (headingTweaks 5B: a week whose sessions without a picture clearly outnumber those with one, as one drop-down; 7 'one':
   // at most one row between two pictures.)
-  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush, playsOnlyInFront: WEB_PHONE_COMMUNITY });
+  const feed = useGalleryInPage({ posts: list, rollup: true, nearCount, near: nearAuthors, paused: paused || !feedOn, postsIn, start, slots, startAfterPicture: PYMK_AFTER_PICTURE && !!follow, fewFollowsFirst: PYMK_INSTAGRAM && !!follow, picturesFirst: PICTURES_FIRST, leadIn: postsIn && nearIn, leadPictureFirst: LEAD_PICTURE_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS, startLeaving: leavingNow, onStartGone: follow ? followGone : undefined, startCame: follow ? undefined : followWent, leadFlush, playsOnlyInFront: WEB_IPHONE_ORDER, partsWidth: WEB_IPHONE_ORDER ? pane.column : undefined });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { reopen(); } } : undefined), [onRefresh, reopen]);
   const rows: PaneList<InPageRow> = { data: feedOn ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: feedOn ? feed.onEndReached : undefined, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };

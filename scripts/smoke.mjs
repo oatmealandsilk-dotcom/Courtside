@@ -65,16 +65,17 @@ if (!['today', 'off'].includes(COMMUNITY_THREADS)) {
   process.exit(2);
 }
 const ONE_COMMUNITY = NEW_FEED && COMMUNITY_THREADS === 'off';
-// Whether the website's Community is the iPhone's own layout (WEB_COMMUNITY_LOOK in src/features/community/communityMapLook.ts;
-// Dec 17, owner: "For community on computer it should be  same layout as phone"): 'phone', Open hits is a row among the
-// friends' activity showing two hits, the rest behind "See all N open hits", with no "Schedule a hit" box (a hit is
-// scheduled from a court, as on the iPhone); 'off', the website's Community as before.
-const COMMUNITY_LOOK = /WEB_COMMUNITY_LOOK = '(\w+)' as WebCommunityLook/.exec(fs.readFileSync(path.join(ROOT, 'src/features/community/communityMapLook.ts'), 'utf8'))?.[1];
-if (!['phone', 'off'].includes(COMMUNITY_LOOK)) {
-  console.error(`smoke: cannot read WEB_COMMUNITY_LOOK in src/features/community/communityMapLook.ts (got ${COMMUNITY_LOOK})`);
+// Whether the website's Community has the iPhone's order under its map (WEB_COMMUNITY_ORDER in
+// src/features/community/communityMapLook.ts; Dec 17, owner: "when you scroll from under the map, you should see a couple
+// pictures and then the leaderboard and then etc., which is the exact same as a phone"): 'iphone', Open hits is a row
+// among the friends' activity showing two hits, the rest behind "See all N open hits", with no "Schedule a hit" box (a
+// hit is scheduled from a court, as on the iPhone), and the city board a row further down; 'off', as before.
+const COMMUNITY_ORDER = /WEB_COMMUNITY_ORDER = '(\w+)' as WebCommunityOrder/.exec(fs.readFileSync(path.join(ROOT, 'src/features/community/communityMapLook.ts'), 'utf8'))?.[1];
+if (!['iphone', 'off'].includes(COMMUNITY_ORDER)) {
+  console.error(`smoke: cannot read WEB_COMMUNITY_ORDER in src/features/community/communityMapLook.ts (got ${COMMUNITY_ORDER})`);
   process.exit(2);
 }
-const PHONE_COMMUNITY = COMMUNITY_LOOK === 'phone';
+const PHONE_COMMUNITY = COMMUNITY_ORDER === 'iphone';
 /** Community on its map page, signed in: its search box (one page, nothing over it), or "Find Players" in its row. */
 const ON_COMMUNITY = ONE_COMMUNITY ? { label: 'Search players, courts or places' } : { text: 'Find Players' };
 // Several photos on a session's post too, with "Add more photos" from the first one on (SEVERAL_PHOTOS_EVERYWHERE in
@@ -179,8 +180,8 @@ async function openSignedIn(page, address) {
   await page.waitFor(ON_COMMUNITY, 45000);
 }
 /**
- * The hit sheet with no court picked yet ("Choose where to play"). Community's "Schedule a hit" box; with Community as the
- * iPhone's (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the
+ * The hit sheet with no court picked yet ("Choose where to play"). Community's "Schedule a hit" box; with Community in the
+ * iPhone's order (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the
  * demo's), its "Find someone to play", then Change where.
  */
 async function openHitSheet(page) {
@@ -196,7 +197,7 @@ async function openHitSheet(page) {
   await page.tap({ label: 'Change where: Bellwood Recreation Center' }, 20000);
 }
 /**
- * Community's city board ("Cities this month"…). With Community as the iPhone's (PHONE_COMMUNITY) it is a row well
+ * Community's city board ("Cities this month"…). With Community in the iPhone's order (PHONE_COMMUNITY) it is a row well
  * down the friends' activity, which draws only the rows near the screen: the page is scrolled down, as a thumb would,
  * until the board is drawn, then brought into view.
  */
@@ -2462,7 +2463,7 @@ const STEPS = [
     name: 'flexible-hit',
     title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
-      // (Community as the iPhone's, PHONE_COMMUNITY: two open hits show, Rosa's among the rest behind "See all".)
+      // (Community in the iPhone's order, PHONE_COMMUNITY: two open hits show, Rosa's among the rest behind "See all".)
       if (PHONE_COMMUNITY) {
         await page.reveal({ text: /^See all \d+ open hits$/ }, 20000);
         await page.tap({ text: /^See all \d+ open hits$/ });
