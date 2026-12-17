@@ -2036,6 +2036,18 @@ interface GalleryFeedArgs {
   paging?: GalleryPaging;
   /** The page's own empty note, shown only when it has no posts at all (with none, the gallery's own, about friends). */
   empty?: GalleryEmpty;
+  /**
+   * In a browser, its clip players only while its own tab is the one in front: none at all with another tab over it, not
+   * even for the moment a list behind usually keeps them (the website's Community in the iPhone's order: the Feed's
+   * own lists play behind it, and a browser keeps two players at most).
+   */
+  playsOnlyInFront?: boolean;
+  /**
+   * The page's own parts among the posts (its follow block here; useGalleryInPage's slots) as wide as this, the page's
+   * column, rather than the cards' width: the website's Community in the iPhone's order, whose sections keep the page's
+   * width as they had before, the posts keeping the width the website's Feed gives them, centred.
+   */
+  partsWidth?: number;
 }
 
 /** Where a gallery's older posts come from, when not the whole app's feed (useGalleryFeed's `paging`). */
@@ -2049,7 +2061,7 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false, partsWidth }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const scoreFirst = useScoreLook();
@@ -2850,7 +2862,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const renderRow = useCallback((r: Row, gap: React.ReactNode = null, joinedHere = true) => {
     if (r.kind === 'start') {
       const block = (
-        <View style={[styles.column, { maxWidth: cardW }, r === rows[0] && !inPage ? null : styles.startInList]}>
+        <View style={[styles.column, { maxWidth: partsWidth ?? cardW }, r === rows[0] && !inPage ? null : styles.startInList]}>
           {start !== undefined ? start : <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={posts.length} shown={!paused} onTop />}
           {gap}
         </View>
@@ -2874,13 +2886,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       : undefined;
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
-        <CardPlayContext.Provider value={cardPlay}>
+        <CardPlayContext.Provider value={playsOnlyInFront && WEB && !focused ? null : cardPlay}>
           <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} follow={follow} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
         </CardPlayContext.Provider>
         {gap}
       </View>
     );
-  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
+  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, partsWidth, computer, styles, rows, nearCount, posts.length, paused, playsOnlyInFront, focused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -3130,7 +3142,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow, playsOnlyInFront = false, partsWidth }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -3184,9 +3196,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   empty?: GalleryEmpty;
   /** Told which of the page's items are mostly on screen (their keys), each time that changes. */
   onShow?: (keys: string[]) => void;
+  /** In a browser, clip players only while its tab is in front (useGalleryFeed's `playsOnlyInFront`: the website's Community). */
+  playsOnlyInFront?: boolean;
+  /** The page's parts (the slots, the follow block) as wide as this, the page's column (useGalleryFeed's `partsWidth`). */
+  partsWidth?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty, playsOnlyInFront, partsWidth });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -3343,7 +3359,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
         <View>
           {item.key === headGapKey ? <View style={[styles.column, { maxWidth: cardW }]}><PostGap overPicture={item.key === leadRow} /></View> : null}
           {item.kind === 'feed' ? renderRow(item.row, under, runs.has(item.key)) : (
-            <View style={[styles.column, { maxWidth: cardW }]}>
+            <View style={[styles.column, { maxWidth: item.kind === 'slot' ? partsWidth ?? cardW : cardW }]}>
               {item.kind === 'slot' ? <View style={styles.slot}>{item.node}</View> : quiet}
               {under}
             </View>
@@ -3352,13 +3368,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       );
     }
     // In the gallery's column, as its cards are (on a wide screen, a phone's width).
-    const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: cardW }, styles.slot]}>{item.node}</View> : quiet;
+    const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: partsWidth ?? cardW }, styles.slot]}>{item.node}</View> : quiet;
     // (leadFlush) The first row lifted by its band, which is clipped away: the head's ground runs straight into it. Every
     // row is held the same way (plain holders, flattened away), so a row becoming or ceasing to be the first is only
     // restyled, never built again.
     const lead = leadFlush && index === 0;
     return <View style={lead ? styles.leadClip : null}><View style={lead ? styles.leadLift : null}>{row}</View></View>;
-  }, [renderRow, styles, quiet, end, cardW, leadFlush, gaps, runs, headGapKey, leadRow, overPictureKey]);
+  }, [renderRow, styles, quiet, end, cardW, partsWidth, leadFlush, gaps, runs, headGapKey, leadRow, overPictureKey]);
   const keyExtractor = useCallback((item: InPageRow) => item.key, []);
   // The list's end reached while the page is not on show (Discussions in front, say) asks for nothing, but the list
   // never says it again for the same length: it is kept, and asked for as the page comes back on show.
