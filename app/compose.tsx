@@ -214,7 +214,8 @@ export default function ComposeRoute() {
 }
 
 function ToLogSheet() {
-  useEffect(() => { router.replace('/log-session'); }, []);
+  // A reload on a live session's Finish once it was saved or thrown away: never "Let your watch log it" first there (nudged=1, features/activity/sessionNudge).
+  useEffect(() => { router.replace({ pathname: '/log-session', params: { nudged: '1' } }); }, []);
   return null;
 }
 

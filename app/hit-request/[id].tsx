@@ -106,7 +106,7 @@ function WhosIn({ hit }: { hit: HitRequest }) {
   const total = joinedCount(hit);
   const unnamed = Math.max(0, total - joined.length);
   const left = Math.max(0, hit.spots - total);
-  const rows = [...(author ? [{ user: author, role: 'Posted the hit' }] : []), ...joined.map((user) => ({ user, role: 'In' }))];
+  const rows = [...(author ? [{ user: author, role: 'Scheduled the hit' }] : []), ...joined.map((user) => ({ user, role: 'In' }))];
   if (!rows.length) return null;
   return (
     <View>

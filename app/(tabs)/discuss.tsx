@@ -793,17 +793,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* The way to post one (Oct 7): a field at the top of the list, not a small link beside
           the title. With nothing open and a public court close by, it starts the hit at that
           court; then the note under it says what happens next ("Pick a time" when the court
-          is already picked). "Post a hit", not just "Post", for a screen reader: a post
+          is already picked). "Schedule a hit" (Dec 16, owner: "Schedule a hit"), for a screen reader: a post
           elsewhere is a photo or clip. */}
       {(() => {
         const court = !listedHits.length ? promptCourt : null;
         const who = hitsForFriends ? 'Friends who follow you' : 'Players';
         return (
           <PostHitField
-            label={court ? `Play at ${labelOf(court)}?` : 'Looking for a hit?'}
-            accessibilityLabel={court ? `Post a hit at ${labelOf(court)}` : 'Post a hit'}
+            label={court ? `Play at ${labelOf(court)}?` : 'Schedule a hit'}
+            accessibilityLabel={court ? `Schedule a hit at ${labelOf(court)}` : 'Schedule a hit'}
             onPress={() => (court ? playHere({ id: court.id, name: labelOf(court), lat: court.lat, lng: court.lng }) : router.push('/hit-request/new'))}
-            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Post a time and place'}. ${who} can tap I’m in, and a chat opens to sort out the rest.`}
+            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Schedule a time and place'}. ${who} can tap I’m in, and a chat opens to sort out the rest.`}
           />
         );
       })()}
@@ -828,7 +828,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   );
   // The iPhone's first page (HOME_FEED): Open hits as one row among the activity, read the way its rows read: the first
   // two hits on hairlines (not cards inside a section inside a feed), then one full-width row that opens the rest in
-  // place (the ones further away after them, under a small label). No "Looking for a hit?" box here: Up to hit on the
+  // place (the ones further away after them, under a small label). No "Schedule a hit" box here: Up to hit on the
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
   const homeHitsRow = () => {

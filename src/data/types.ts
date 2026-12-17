@@ -104,6 +104,45 @@ export interface PlayerProfile {
   gear?: { racket?: string; strings?: string; tension?: string; shoes?: string };
   constraints: Constraint[];
   tournaments: TournamentEntry[];
+  /**
+   * Set by the server (migration 241) when this player's rating is above the line (features/players/ratingProof) and
+   * no admin has approved it yet: the number is left off their profile, and the app shows none for them (never the
+   * 3.0 an empty profile would read as).
+   */
+  ratingCheck?: boolean;
+  /** Your own open rating check, laid on from your own row as the app loads. Never anyone else's, never saved. */
+  ratingClaim?: RatingClaim;
+  /** Your own rating an admin approved, when it is above the line: going back to it needs no new link. Never saved. */
+  ratingApproved?: { skillSystem: SkillSystem; rating: number };
+  /**
+   * A UTR or USTA profile link, sent once with the save that needs it. The server files it for an admin and never
+   * keeps it on the profile; the app never keeps it here either.
+   */
+  ratingProofLink?: string;
+}
+
+/**
+ * Where your own rating's check stands (migration 241): waiting for your link, waiting for an admin, or turned
+ * down (the admin's note says why; a new link starts it again).
+ */
+export interface RatingClaim {
+  status: 'needs_link' | 'pending' | 'declined';
+  link?: string;
+  note?: string;
+}
+
+/** One rating waiting for an admin (Settings → Admin → Ratings), from rating_checks_for_review (migration 241). */
+export interface RatingCheckEntry {
+  userId: ID;
+  name: string;
+  handle: string;
+  system: SkillSystem;
+  rating: number;
+  link?: string;
+  status: 'needs_link' | 'pending';
+  submittedAt?: string;
+  /** The number approved before, when there is one: the claim is a change from it. */
+  approved?: { system: SkillSystem; rating: number };
 }
 
 /* --------------------------------- Users --------------------------------- */

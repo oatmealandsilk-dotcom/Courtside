@@ -20,6 +20,7 @@ import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
 import { withWebReach } from '@/components/WebHitSlop';
+import { asLink, isUstaLink, isUtrLink } from '@/features/players/ratingProof';
 
 const SPECIALTIES: { value: CoachSpecialty; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'serve', label: 'Serve', icon: 'arrow-up-circle-outline' },
@@ -46,15 +47,8 @@ const STEPS: { title: string; lead?: string }[] = [
 
 const ABOUT_MIN = 40;
 
-/** "app.utrsports.net/profiles/123" and "https://…" both become a full link. */
-const asLink = (raw: string) => {
-  const s = raw.trim();
-  if (!s) return '';
-  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
-};
-// A UTR profile lives on utrsports.net; an NTRP rating on usta.com.
-const isUtrLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*utrsports\.net\/\S+/i.test(asLink(raw));
-const isUstaLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*usta\.com\/\S*/i.test(asLink(raw));
+// The link checks a high rating's proof uses too (features/players/ratingProof): a UTR profile lives on utrsports.net;
+// an NTRP rating on usta.com.
 
 interface Resume { uri: string; name: string; mimeType?: string }
 /** An application still being filled in, the page it is on included. */

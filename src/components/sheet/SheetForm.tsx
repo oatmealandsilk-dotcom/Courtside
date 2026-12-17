@@ -225,16 +225,29 @@ export function ChipStrip<T extends string | number>({ options, value, onChange,
  * in grey, saying what is missing; once pressed it stays green and turns a
  * small wheel while it works, saying what it is doing ("Signing in…").
  */
-export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner, page = false }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number; /** A whole page's main button, not a sheet's (the sign-in form, the reset-password page): it keeps today's green, as no board shows it in ink. */ page?: boolean }) {
+export function Submit({ label, onPress, disabled = false, busy = false, waiting, busyLabel, short = false, radius: corner, page = false, onWaiting, done = false }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; waiting?: string; busyLabel?: string; /** A page's button height (44), for a small pop-up card rather than a sheet. */ short?: boolean; /** Its corner, when a small card it sits in has a tighter one than a button's own (buttonShape.radius). */ radius?: number; /** A whole page's main button, not a sheet's (the sign-in form, the reset-password page): it keeps today's green, as no board shows it in ink. */ page?: boolean;
+  /**
+   * While it waits (`disabled`, not busy), a tap is not lost: it shows what is missing (the hit form's look E scrolls to
+   * the court or the time and marks it). It still looks waiting; without this a waiting button takes no taps, as before.
+   */
+  onWaiting?: () => void;
+  /** It went through: a tick before the label ("Scheduled · Tomorrow 6pm"), in the ready look, taking no more taps (the hit form's look E). */
+  done?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
+  // Waiting with somewhere to send you: pressable, and says what it does.
+  const guides = disabled && !busy && !!onWaiting;
+  const press = guides ? onWaiting! : onPress;
+  const shut = off && !guides;
+  const hint = guides ? 'Shows what is still missing' : undefined;
   const pathname = usePathname();
+  if (done) return <SubmitDone label={label} />;
   // No boxes: today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
   // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
         {busy ? (
           <View style={styles.submitRow}>
             <ActivityIndicator size="small" color={colors.bg} />
@@ -247,7 +260,7 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
     );
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={({ pressed }) => [styles.submit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.submitOn, styles.submitBusy] : off ? styles.submitOff : styles.submitOn, pressed && !off && { transform: [{ scale: 0.99 }] }]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.submitOn, styles.submitBusy] : off ? styles.submitOff : styles.submitOn, pressed && (!off || guides) && { transform: [{ scale: 0.99 }] }]}>
       {busy ? (
         <View style={styles.submitRow}>
           <ActivityIndicator size="small" color={colors.brandInk} />
@@ -260,6 +273,23 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
         </>
       )}
     </Pressable>
+  );
+}
+
+/** Submit once it went through: the ready look with a tick before its words, a moment before the sheet goes. */
+function SubmitDone({ label }: { label: string }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const pathname = usePathname();
+  const plain = noBoxes(42) && !KEEP_SUBMIT.test(pathname);
+  const ink = plain ? colors.bg : colors.brandInk;
+  return (
+    <View accessible accessibilityRole="button" accessibilityState={{ disabled: true }} accessibilityLabel={label} accessibilityLiveRegion="polite"
+      style={[styles.submit, plain ? [styles.plainSubmit, styles.plainSubmitOn] : styles.submitOn]}>
+      <View style={styles.submitRow}>
+        <Ionicons name="checkmark-circle" size={20} color={ink} />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, { color: ink }]}>{label}</Text>
+      </View>
+    </View>
   );
 }
 

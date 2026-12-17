@@ -9,6 +9,8 @@ import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
 const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/auto-log', '/first-move']);
+// "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
+AUTH.add('/watch-nudge');
 /**
  * See-through sheets over the current page. The page underneath stays put,
  * so animating the content here would make it flash behind the sheet.
@@ -100,7 +102,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // The app's own answer (lib/useReducedMotion: since Oct 5 every phone gets the same motion), not the browser's.
     if (reduceMotionNow()) return giveTaps;
     if (!wentBack && key.endsWith(':grow')) return giveTaps;
-    if (SHEETS.has(pathname) || SHEETS.has(beforePath)) return giveTaps;
+    // "Let your watch log it" takes a session sheet's place before it has shown (sessionNudge): it still fades in.
+    if ((SHEETS.has(pathname) || SHEETS.has(beforePath)) && pathname !== '/watch-nudge') return giveTaps;
     // Back to Community from another tab: its page never left (the map stays built, Oct 19), so it is
     // simply there, with no fade up from 0.65 in front of what is already drawn (Oct 21).
     if (tabToTab && pathname === '/discuss') return giveTaps;

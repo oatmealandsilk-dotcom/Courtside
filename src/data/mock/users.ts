@@ -116,6 +116,8 @@ const demoUsers: User[] = [
     profile: {
       skillSystem: 'UTR',
       rating: 10.4,
+      // Above the line and not checked yet (migration 241; mock/ratingChecks): nobody sees her number until an admin approves it.
+      ratingCheck: true,
       playStyle: 'all-court',
       handedness: 'right',
       backhand: 'one-handed',

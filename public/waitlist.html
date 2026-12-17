@@ -73,11 +73,12 @@
     // Facebook"): courtsidebase.com/?ref=fb&go=app counts the visit and an app tap for fb, then goes
     // right on to the iPhone app, so a post can link to the app and still be counted.
     var goApp = (params.get('go') || '').trim().toLowerCase() === 'app';
-    // The iPhone app, in this one place for this page. Keep it the same as IPHONE_APP_URL in
-    // src/features/guest/joinAsk.ts (the auto-tester checks they match). Once Apple approves the
-    // app, switch both to the App Store link, and here add &ct=<label> to it (ct=fb for this
-    // link) so App Store Connect counts installs per link too.
-    var APP_URL = 'https://testflight.apple.com/join/21UJPuny';
+    // The iPhone app on the App Store (since Dec 16; TestFlight before), in this one place for this
+    // page. Keep it the same as IPHONE_APP_URL in src/features/guest/joinAsk.ts (the auto-tester
+    // checks they match). App Store Connect would count installs per link only with a campaign
+    // link (pt=<provider token>&ct=<label>, from App Store Connect → Analytics → Campaigns): not
+    // added yet, so the taps are counted here, as before.
+    var APP_URL = 'https://apps.apple.com/us/app/courtside-tennis-community/id6816828306';
     var notes = [];
 
     // 1. Count the visit (and, for go=app, the app tap), each once a day per label from this
