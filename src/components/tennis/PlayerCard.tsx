@@ -132,7 +132,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: colors.border }, pressed && styles.quietPressed]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
-        {wash ? <WashBand bleed={spacing.lg} /> : null}
+        {wash ? <WashBand bleed={spacing.lg} surface={surfaceOf(p)} /> : null}
         <View style={styles.headRow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: colors.text }]}>Tennis profile</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

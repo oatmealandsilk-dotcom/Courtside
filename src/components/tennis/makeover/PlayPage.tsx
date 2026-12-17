@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import type { User } from '@/data/types';
 import { lastSessions, levelWords, monthCompare, monthHours, thisWeek, weekSentence } from '@/features/players/makeover/facts';
-import { shortLength, weekDays } from '@/features/players/tennisProfile';
+import { shortLength, surfaceOf, weekDays } from '@/features/players/tennisProfile';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { useApp } from '@/store/AppContext';
@@ -48,7 +48,7 @@ export function PlayPage({ user }: { user: User }) {
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
           like before"): no card; its fade runs on into the room under the button, so nothing below it moves. */}
       <View style={styles.week}>
-      <WashBand bleed={spacing.lg} below={spacing.xl} />
+      <WashBand bleed={spacing.lg} below={spacing.xl} surface={surfaceOf(user.profile)} />
       <Section title="This week" first>
         {week.times ? (
           <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>
