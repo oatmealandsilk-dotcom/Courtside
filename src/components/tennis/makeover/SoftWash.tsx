@@ -5,7 +5,7 @@ import Svg, { Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } 
 import { WASHES } from '@/components/Wash';
 import type { SurfacePreference } from '@/data/types';
 import { mixHex } from '@/features/activity/zones';
-import { tennisWash, type TennisWash } from '@/features/players/makeover/tennisWashLook';
+import { tennisWash, type TennisWash, type WashColour } from '@/features/players/makeover/tennisWashLook';
 import { surfaceSlot } from '@/features/players/tennisProfile';
 import { useTheme, type ThemeName } from '@/theme/ThemeProvider';
 import { colors, pageIsDark } from '@/theme';
@@ -73,11 +73,12 @@ export function WashBand(props: BandProps) {
   const look = tennisWash();
   if (look === 'plain') return null;
   if (look === 'today') return <TodayBand {...props} />;
-  return <LookBand {...props} look={look} />;
+  if (look.startsWith('today-')) return <TodayBand {...props} hue={look.slice('today-'.length) as WashColour} />;
+  return <LookBand {...props} look={look as Exclude<TennisWash, 'today' | `today-${WashColour}`>} />;
 }
 
-/** Today's band: the veil and the light, as it shipped (Dec 16). */
-function TodayBand({ bleed, below = 0, rise = 0.26, fall = 0.6 }: BandProps) {
+/** Today's band: the veil and the light, as it shipped (Dec 16); `hue` swaps only its two colours (Dec 17). */
+function TodayBand({ bleed, below = 0, rise = 0.26, fall = 0.6, hue, surface }: BandProps & { hue?: WashColour }) {
   const { theme } = useTheme();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(0);
@@ -85,8 +86,9 @@ function TodayBand({ bleed, below = 0, rise = 0.26, fall = 0.6 }: BandProps) {
   const feather = width > 0 && window.width - width > 2;
   // The court's name is part of every id: iOS keeps a gradient by its id and would not repaint one whose colours
   // changed under the same name (as components/Wash found).
-  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}`;
-  const t = tones();
+  const colour = hue ? colourOf(hue, surface) : 'green';
+  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}${colour}`;
+  const t = colour === 'green' ? tones() : hueTones(colour);
   const top = rise * 100 + 14;
   return (
     <View
@@ -140,7 +142,7 @@ const BUMP = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((t) => ({ at: t, a: Mat
 interface Light { x: number; y: number; rx: number; ry: number; color: string; alpha: number }
 
 /** A palette colour, made a light: its hue and strength kept, at the lightness given, so a tint of it stays clean. */
-function lit(hex: string, lightness: number, most = 0.8): string {
+function lit(hex: string, lightness: number, most = 0.8, least = 0.3): string {
   const h = hex.replace('#', '');
   if (!/^[0-9a-f]{6}$/i.test(h)) return hex;
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -148,7 +150,7 @@ function lit(hex: string, lightness: number, most = 0.8): string {
   const l0 = (max + min) / 2;
   const s0 = d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1));
   const hue = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  const s = Math.min(most, Math.max(0.3, s0));
+  const s = Math.min(most, Math.max(least, s0));
   const c = (1 - Math.abs(2 * lightness - 1)) * s;
   const x = c * (1 - Math.abs((hue % 2) - 1));
   const m = lightness - c / 2;
@@ -165,6 +167,55 @@ function tintedPage(): boolean {
   if (!/^[0-9a-f]{6}$/i.test(h)) return false;
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
   return Math.max(r, g, b) - Math.min(r, g, b) > 8;
+}
+
+/*
+ * Today's band in other colours (Dec 17, owner, of the options: "idk i liked how our old graident was.in terms of like
+ * the positioning. give more colors"). The band's shape, place, spread and strength stay exactly today's; only its two
+ * colours change: the veil, a pale tint at about today's mint's lightness, and the light, the colour itself kept as
+ * faint as today's green. Each colour comes from the theme's own (its hard-court blue, clay, sun, rose, link blue,
+ * bright green, muted ink), so Night gets its own darker version. On the four city courts the band keeps the city's
+ * own colour, as today: that colour is the reason to pick the court, and a second hue on a tinted page goes grey.
+ */
+
+/** The colour a hue is drawn in: 'court' is the player's court (blue hard, clay, today's green for grass or indoor). */
+function colourOf(hue: WashColour, surface?: SurfacePreference): Exclude<WashColour, 'court'> | 'green' {
+  if (tintedPage()) return 'green';
+  if (hue !== 'court') return hue;
+  return surface === 'hard' ? 'hard' : surface === 'clay' ? 'clay' : 'green';
+}
+
+/**
+ * Each colour: its theme colour; the veil's lightness and saturation on a light page; and on a dark one, lightness,
+ * saturation and, where it differs from today's, the veil's and light's strengths. A warm tint laid on a near-black
+ * page reads as brown or olive, so at night Clay leans red and is laid thinner, Sunset leans rose, and Sand is only a
+ * faint lift of the page.
+ */
+function hueSpec(hue: Exclude<WashColour, 'court'>): { key: string; light: [number, number]; dark: [number, number, number?, number?] } {
+  switch (hue) {
+    case 'hard': return { key: colors.hard, light: [0.915, 0.38], dark: [0.6, 0.42] };
+    case 'clay': return {
+      key: mixHex(colors.clay, colors.sun, 0.15), light: [0.905, 0.5],
+      dark: [0.56, 0.6, 0.13, 0.1],
+    };
+    case 'sand': return { key: mixHex(colors.sun, colors.clay, 0.35), light: [0.905, 0.42], dark: [0.85, 0.1, 0.07, 0.06] };
+    case 'sky': return { key: mixHex(colors.hard, colors.link, 0.5), light: [0.945, 0.85], dark: [0.62, 0.6] };
+    case 'lilac': return { key: mixHex(colors.hard, colors.rose, 0.55), light: [0.93, 0.42], dark: [0.64, 0.4] };
+    case 'sunset': return { key: mixHex(colors.clay, colors.rose, 0.3), light: [0.925, 0.65], dark: [0.6, 0.5, 0.14, 0.11] };
+    case 'mint': return { key: mixHex(colors.brandBright, colors.hard, 0.3), light: [0.925, 0.5], dark: [0.6, 0.42] };
+    case 'slate': return { key: colors.textMuted, light: [0.925, 0.14], dark: [0.62, 0.12] };
+  }
+}
+
+/** A hue's veil and light, at today's strengths: the veil as strong as today's mint, the light as faint as its green. */
+function hueTones(hue: Exclude<WashColour, 'court'>) {
+  const { key, light, dark } = hueSpec(hue);
+  if (pageIsDark()) {
+    const sand = hue === 'sand';
+    const c = lit(sand ? colors.text : hue === 'clay' ? mixHex(key, colors.rose, 0.2) : hue === 'sunset' ? mixHex(key, colors.rose, 0.4) : key, dark[0], dark[1], dark[1]);
+    return { veil: c, veilFull: dark[2] ?? 0.16, light: c, lightFull: dark[3] ?? 0.12 };
+  }
+  return { veil: lit(key, light[0], light[1], light[1]), veilFull: 0.85, light: lit(key, 0.3, Math.max(0.12, light[1]), Math.min(0.5, light[1])), lightFull: 0.055 };
 }
 
 /*
