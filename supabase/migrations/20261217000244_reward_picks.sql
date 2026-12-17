@@ -2,7 +2,8 @@
 -- (Dec 17, owner: "And each tier people should be able to switch for
 -- something. So tier 1 they can get a regular shirt or performance tee or
 -- cap, and tier two same and then 3 and 4 is joggers hoodie etc they can make
--- an exchange"; then the steps themselves: "25,50,75").
+-- an exchange"; then the steps themselves: "25,50,75", and "75 is sweapants
+-- and ambassador").
 --
 -- NOT APPLIED. The lead applies it, through the owner's normal ship path for
 -- database changes. Run it in the Supabase SQL editor as one piece. It is
@@ -18,11 +19,11 @@
 --
 --   1. affiliate_reward_picks, a small table: one row per affiliate per
 --      reward step (25, 50 and 75 counted players). Each row is what they
---      picked for that step: the item (a tee, a performance tee, a cap, a
---      hoodie, joggers), the colour (cream or court green), the size, when
---      they picked it, and when it was sent. (At 75 the Ambassador badge and
---      the Ambassador-only piece come whatever they pick; the row is the
---      one more piece they chose.) The gear is still sent by hand;
+--      picked for that step: the item (a tee, a performance tee or a cap at
+--      25, the hoodie at 50, the sweatpants at 75), the colour (cream or
+--      court green), the size, when they picked it, and when it was sent.
+--      (The Ambassador badge at 75 is not a row: it comes with the step.)
+--      The gear is still sent by hand;
 --      "sent" is the owner pressing Mark sent on Admin → Invites.
 --
 --      Which items each step offers is the app's list, not this table's
@@ -84,7 +85,7 @@ create table if not exists public.affiliate_reward_picks (
   affiliate_id uuid not null references public.profiles(id) on delete cascade,
   -- The step, in counted players. To add or move a step, change this list and the app's REWARDS together.
   tier int not null constraint affiliate_reward_picks_tier check (tier in (25, 50, 75)),
-  -- The app's item id ('tee', 'performance-tee', 'cap', 'hoodie', 'joggers'): only its shape is checked here.
+  -- The app's item id ('tee', 'performance-tee', 'cap', 'hoodie', 'sweatpants'): only its shape is checked here.
   item text not null constraint affiliate_reward_picks_item check (item ~ '^[a-z][a-z0-9-]{1,31}$'),
   -- 'cream' or 'green' today; the shape only, so a new colour is an app change.
   colour text not null constraint affiliate_reward_picks_colour check (colour ~ '^[a-z][a-z0-9-]{1,31}$'),

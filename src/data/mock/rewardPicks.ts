@@ -6,8 +6,9 @@ import { CURRENT_USER_ID, users } from './users';
 /**
  * Reward picks in the demo (migration 244), so the pick sheet and Admin →
  * Invites can be looked at without a database. The demo player starts with
- * none (with ?reached=1 their first step is reached, so their
- * Invites page shows Choose); another affiliate, made up, has picked at three
+ * none (with ?reached=1 their first step is reached, ?reached=2 the second,
+ * ?reached=3 all three, so their Invites page shows Choose); another
+ * affiliate, made up, has picked at three
  * steps: the first one sent, two waiting to be sent. Never anyone's real picks.
  */
 export const DEMO_PICKER = 'u-sam';
@@ -16,7 +17,7 @@ export function demoRewardPicksSeed(): RewardPick[] {
   return [
     { affiliateId: DEMO_PICKER, tier: 25, item: 'performance-tee', colour: 'green', size: 'L', pickedAt: isoDaysAgo(30), sentAt: isoDaysAgo(26) },
     { affiliateId: DEMO_PICKER, tier: 50, item: 'hoodie', colour: 'cream', size: 'M', pickedAt: isoDaysAgo(9) },
-    { affiliateId: DEMO_PICKER, tier: 75, item: 'joggers', colour: 'green', size: 'L', pickedAt: isoDaysAgo(1) },
+    { affiliateId: DEMO_PICKER, tier: 75, item: 'sweatpants', colour: 'green', size: 'L', pickedAt: isoDaysAgo(1) },
   ];
 }
 

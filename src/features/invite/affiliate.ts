@@ -6,7 +6,7 @@ import type { Invitee, InviteeMissing } from '@/data/types';
  * The affiliate deal as the partners were given it (the one-page flyer,
  * Oct 6; gear changed Dec 17): $1 for every real player, paid every week;
  * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), the
- * Ambassador badge and an Ambassador-only piece at 75, and a shoutout on
+ * Ambassador badge with the sweatpants at 75, and a shoutout on
  * @courtsidebase for the month's #1. The gear is sent by hand; the page shows
  * how close someone is and, once a step is reached, what they picked
  * (RewardPicks, migration 244).
@@ -17,7 +17,7 @@ import type { Invitee, InviteeMissing } from '@/data/types';
  * 244), its names and its sizes. Which pieces a step offers is REWARDS'
  * `choices` below, nowhere else.
  */
-export type RewardItemId = 'tee' | 'performance-tee' | 'cap' | 'hoodie' | 'joggers';
+export type RewardItemId = 'tee' | 'performance-tee' | 'cap' | 'hoodie' | 'sweatpants';
 
 /** Clothes come XS to XXL; the cap is one size ('one-size', as the server keeps it). */
 export const CLOTHES_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
@@ -40,7 +40,7 @@ export const REWARD_ITEMS: Record<RewardItemId, RewardItem> = {
   'performance-tee': { id: 'performance-tee', name: 'Performance tee', inList: 'performance tee', sizes: CLOTHES_SIZES },
   cap: { id: 'cap', name: 'Cap', inList: 'cap', sizes: [ONE_SIZE] },
   hoodie: { id: 'hoodie', name: 'Hoodie', inList: 'hoodie', sizes: CLOTHES_SIZES },
-  joggers: { id: 'joggers', name: 'Joggers', inList: 'joggers', sizes: CLOTHES_SIZES },
+  sweatpants: { id: 'sweatpants', name: 'Sweatpants', inList: 'sweatpants', sizes: CLOTHES_SIZES },
 };
 
 /** Every piece comes in the brand's two colours (the server keeps the id). */
@@ -55,7 +55,7 @@ export interface Reward {
   at: number;
   /** The pieces to pick from, in the order shown (REWARD_ITEMS' ids). One piece: they pick only its colour and size. */
   choices: readonly RewardItemId[];
-  /** What comes with it whatever they pick ("Ambassador badge + an Ambassador-only piece"). */
+  /** What comes with it whatever they pick ("Ambassador badge"). */
   extra?: string;
   /** Its name on its row: "Pick one: CourtSide tee, performance tee or cap", "Hoodie". */
   name: string;
@@ -75,8 +75,9 @@ export const choiceWords = (choices: readonly RewardItemId[]) =>
 
 /**
  * The steps and what each offers (owner, Dec 17: "25,50,75", three steps in
- * place of 20/40/75/100; before that, "tier 1 they can get a regular shirt or
- * performance tee or cap … they can make an exchange"). To move a piece to
+ * place of 20/40/75/100, then "75 is sweapants and ambassador"; before that,
+ * "tier 1 they can get a regular shirt or performance tee or cap … they can
+ * make an exchange"). To move a piece to
  * another step, change `choices` here only: the rows, the pick sheet and
  * Admin → Invites all read it, and the server keeps only the piece's id (its
  * steps, 25, 50 and 75, are migration 244's tier check).
@@ -84,16 +85,8 @@ export const choiceWords = (choices: readonly RewardItemId[]) =>
 export const REWARDS: readonly Reward[] = [
   { at: 25, choices: ['tee', 'performance-tee', 'cap'], name: choiceWords(['tee', 'performance-tee', 'cap']), next: 'first pick', icon: 'shirt-outline' },
   { at: 50, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the colour and size', next: 'hoodie', icon: 'gift-outline' },
-  // The top step: the badge and a piece only Ambassadors get (its design to come), and one more of anything.
-  {
-    at: 75,
-    choices: ['joggers', 'tee', 'performance-tee', 'cap', 'hoodie'],
-    extra: 'Ambassador badge + an Ambassador-only piece',
-    name: 'Ambassador badge + an Ambassador-only piece',
-    note: 'and pick one more: joggers or any item',
-    next: 'Ambassador badge',
-    icon: 'ribbon-outline',
-  },
+  // The top step: sweatpants, and the Ambassador badge with them.
+  { at: 75, choices: ['sweatpants'], extra: 'Ambassador badge', name: 'Sweatpants + Ambassador badge', note: 'pick the colour and size', next: 'sweatpants and Ambassador badge', icon: 'ribbon-outline' },
 ];
 
 /** A size as said: "M", or "one size". */

@@ -29,7 +29,7 @@ export function AdminRewardPicks({ picks, busy, onMarkSent }: {
       <Text style={styles.head}>Gear picks</Text>
       {[...picks].sort((a, b) => a.tier - b.tier).map((p) => {
         const line = `${p.tier}: ${pickWords(p, true)}`;
-        // What goes in the parcel whatever they picked (the top step's badge and Ambassador-only piece).
+        // What comes with it whatever they picked (the top step's Ambassador badge).
         const extra = REWARDS.find((r) => r.at === p.tier)?.extra;
         const saving = busy === pickKey(p);
         return (

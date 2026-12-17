@@ -18,7 +18,8 @@ import { REWARDS, REWARD_COLOURS, REWARD_ITEMS, ONE_SIZE, pickWords, type Reward
  * Reward picks on an affiliate's Invites page (migration 244; owner, Dec 17:
  * "each tier people should be able to switch for something. So tier 1 they
  * can get a regular shirt or performance tee or cap, and tier two same and
- * then 3 and 4 is joggers hoodie etc they can make an exchange").
+ * then 3 and 4 is joggers hoodie etc they can make an exchange"; the steps
+ * since: "25,50,75", and "75 is sweapants and ambassador").
  *
  * A step they have reached and not picked for shows Choose on its row: a
  * small sheet with the pieces that step offers (REWARDS' choices), the colour
@@ -69,13 +70,13 @@ export function useRewardPicks(counted: number): RewardPicks {
   return { picks, of, choose: setOpen, sheet };
 }
 
-/** A reached step's name on its row: what they picked, else the choice ("Pick one: hoodie or joggers"). */
+/** A reached step's name on its row: what they picked, else the choice ("Pick one: CourtSide tee, performance tee or cap", "Hoodie"). */
 export const stepTitle = (r: Reward, pick: RewardPick | undefined) => (pick ? pickWords(pick) : r.name);
 
 /**
  * The line under it: "50 players · pick the colour and size" before they pick;
  * once picked, "25 players · your pick" or "· sent", with what comes with it
- * whatever they picked ("plus the Ambassador badge + an Ambassador-only piece").
+ * whatever they picked ("plus the Ambassador badge").
  */
 export function stepNote(r: Reward, pick: RewardPick | undefined): string {
   const after = pick ? [r.extra ? `plus the ${r.extra}` : '', pick.sentAt ? 'sent' : 'your pick'] : [r.note ?? ''];
@@ -177,7 +178,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{`Your reward at ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-          {`${r.extra ? `You get the ${r.extra}. ` : ''}${single ? `Pick your ${REWARD_ITEMS[r.choices[0]].inList}’s colour and size` : r.extra ? 'Pick one more' : 'Pick one'}. You can change it until it’s sent.`}
+          {`${single ? `${REWARD_ITEMS[r.choices[0]].name}${r.extra ? `, with the ${r.extra}` : ''}: pick the colour and size` : `Pick one${r.extra ? `; the ${r.extra} comes with it` : ''}`}. You can change it until it’s sent.`}
         </Text>
 
         {single ? null : (

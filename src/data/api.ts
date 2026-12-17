@@ -304,14 +304,15 @@ export async function fetchMyAffiliate(me: ID): Promise<AffiliateStats | null> {
  * Demo build in a browser: `?reached=1` (kept for the tab) makes the demo
  * player's count 27, past the first reward step, so the Invites page offers
  * Choose (migration 244's pick); `?reached=2` makes it 52, past the hoodie
- * step too. The numbers move together (paid stays, the rest is owed).
+ * step too, and `?reached=3` 77, every step. The numbers move together (paid
+ * stays, the rest is owed).
  * `?reached=0` turns it back.
  */
 function demoReached(): number {
   try {
     if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return 0;
     const asked = new URLSearchParams(window.location.search).get('reached');
-    if (asked === '1' || asked === '2') window.sessionStorage.setItem('courtside-demo-reached', asked);
+    if (asked === '1' || asked === '2' || asked === '3') window.sessionStorage.setItem('courtside-demo-reached', asked);
     if (asked === '0') window.sessionStorage.removeItem('courtside-demo-reached');
     return Number(window.sessionStorage.getItem('courtside-demo-reached')) || 0;
   } catch {
@@ -324,7 +325,7 @@ if (!supabase) demoReached();
 function demoReach(stats: AffiliateStats): AffiliateStats {
   const level = demoReached();
   if (!level) return stats;
-  const qualified = Math.max(stats.qualified, level === 2 ? 52 : 27);
+  const qualified = Math.max(stats.qualified, [0, 27, 52, 77][level] ?? 27);
   const owed = qualified - stats.paid;
   return { ...stats, qualified, owed, owedCents: owed * stats.rateCents, earnedCents: qualified * stats.rateCents };
 }
