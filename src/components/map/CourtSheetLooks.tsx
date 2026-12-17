@@ -24,11 +24,12 @@ import { courtSurfaceWord } from '@/features/places/courtSurface';
 import type { CourtSheetLook } from '@/features/places/courtSheetLook';
 import { usePlayingHere } from '@/features/places/playingHere';
 import { useCourtHits } from '@/features/places/useCourtHits';
+import { useQuickHit, type QuickPosted } from '@/components/map/QuickHit';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
 import { useHitsNear, type HitNear } from '@/features/places/useHitsNear';
 import { notKnownAdult } from '@/features/players/age';
 import { isClosedCourt, type Court } from '@/features/players/courts';
-import { openCourt, openCourtReel, playHere, postFromCourt, sendCourtToChat } from '@/features/players/courtLink';
+import { openCourt, openCourtReel, playHereParams, postFromCourt, sendCourtToChat } from '@/features/players/courtLink';
 import { formatMiles } from '@/features/players/geo';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import { onTeenMap } from '@/features/players/mapPrivacy';
@@ -85,7 +86,23 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   // The middle scrolls past about 60% of the screen, as today's card does, so the pin and the chips stay in sight.
   const middleMax = Math.max(180, Math.round(windowH * 0.6) - 170);
 
-  const post = () => playHere(place);
+  // Post a hit here: the quick step on the card itself (QuickHit); its More options, the full hit sheet with this court.
+  const [scheduling, setScheduling] = useState(false);
+  const [posted, setPosted] = useState<QuickPosted | null>(null);
+  const post = () => { setPosted(null); setScheduling(true); };
+  // The full hit sheet keeps the game picked here (its ?format=); the time can't go along (it has no time to start on).
+  const fullSheet = (format?: HitRequest['format']) => { setScheduling(false); router.push({ pathname: '/hit-request/new', params: { ...playHereParams(place), ...(format && format !== 'singles' ? { format } : {}) } }); };
+  const quickHit = useQuickHit({ place, here: hits, onCancel: () => setScheduling(false), onMore: fullSheet,
+    onPosted: (p) => { setScheduling(false); setPosted(p); if (look === 'C') setTab('play'); } });
+  const quick = scheduling && !closed;
+  // Posted: one line saying so above the list, where the new hit's row now is (tinted while the card is open).
+  const postedLine = posted && hits.some((h) => h.id === posted.id) ? (
+    <View style={styles.postedLine} accessibilityLiveRegion="polite">
+      <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedText} numberOfLines={2}>Posted · {posted.when}<Text style={styles.postedQuiet}>{friendsOnly ? '  Friends who follow you see it' : '  Players nearby can see it'}</Text></Text>
+    </View>
+  ) : null;
+  const fresh = posted?.id;
   const head = (
     <View style={styles.headRow}>
       <Pressable accessibilityRole="link" accessibilityLabel={`Open ${court.name}'s page`} onPress={() => openCourt(place)} style={({ pressed }) => pressed && styles.dim}>
@@ -135,7 +152,8 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.section} accessibilityRole="header">Open hits here <Text style={styles.sectionCount}>· {hits.length}</Text></Text>
               <TextAction small tone="brand" label="Post a hit" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} />
             </View>
-            {hits.slice(0, HERE_ROWS).map((h, i) => <HitRow key={h.id} hit={h} first={i === 0} />)}
+            {postedLine}
+            {hits.slice(0, HERE_ROWS).map((h, i) => <HitRow key={h.id} hit={h} first={i === 0} fresh={h.id === fresh} />)}
             {seeAll}
           </View>
         ) : (
@@ -160,7 +178,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   } else if (look === 'B') {
     middle = (
       <>
-        {closed ? null : hits.length ? <NextHit hits={hits} onPost={post} courtName={court.name} /> : (
+        {closed ? null : hits.length ? <>{postedLine}<NextHit key={fresh ?? 'next'} hits={hits} first={fresh} onPost={post} courtName={court.name} /></> : (
           <View style={styles.empty}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heroEmpty} accessibilityRole="header">No open hits here yet</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyBody}>Post a time. Anyone nearby can see it and join.</Text>
@@ -181,7 +199,8 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
         ) : (
           <View>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.section, styles.sectionAlone]} accessibilityRole="header">{hits.length ? <>Here <Text style={styles.sectionCount}>· {hits.length}</Text></> : 'No open hits here yet'}</Text>
-            {hits.slice(0, HERE_ROWS).map((h, i) => <HitRow key={h.id} hit={h} first={i === 0} />)}
+            {postedLine}
+            {hits.slice(0, HERE_ROWS).map((h, i) => <HitRow key={h.id} hit={h} first={i === 0} fresh={h.id === fresh} />)}
             {seeAll}
           </View>
         )}
@@ -206,12 +225,15 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
     ) : <QuietPills court={court} access={access} closed={closed} mapCourt={mapCourt} extras={extras} />;
   }
 
+  // Post a hit here, open: the quick step is the card's middle, and its own Post hit is the foot.
+  if (quick) { middle = quickHit.body; foot = quickHit.foot; }
+
   return (
     <GestureDetector gesture={pull.gesture}>
       <Animated.View style={[styles.sheet, pull.style]}>
         <View style={styles.grabber} />
         {head}
-        {look === 'C' ? <Tabs tab={tab} onTab={setTab} hits={closed ? 0 : hits.length} /> : null}
+        {look === 'C' && !quick ? <Tabs tab={tab} onTab={setTab} hits={closed ? 0 : hits.length} /> : null}
         <GHScrollView style={{ maxHeight: middleMax, flexGrow: 0 }} contentContainerStyle={styles.middle} showsVerticalScrollIndicator={false} bounces={false}>
           {middle}
         </GHScrollView>
@@ -264,12 +286,12 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
 }
 
 /** One open hit as a row on a hairline: when, then what (and where, for one at another court), and I'm in at its end. */
-function HitRow({ hit, away, first = false }: { hit: HitRequest; away?: HitNear; first?: boolean }) {
+function HitRow({ hit, away, first = false, fresh = false }: { hit: HitRequest; away?: HitNear; first?: boolean; fresh?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { what } = useHitWords(hit);
   const when = hitShort(hit.startsAt);
   return (
-    <View style={[styles.row, !first && styles.rowRule]}>
+    <View style={[styles.row, !first && styles.rowRule, fresh && styles.rowFresh]}>
       <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${[when, away ? `${away.spot.name}, ${formatMiles(away.miles)}` : null, what].filter(Boolean).join(', ')}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.rowWords, pressed && styles.dim]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowWhen} numberOfLines={1}>{when}{away ? <Text style={styles.rowWhere}>{`  ${away.spot.name}`}</Text> : null}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowWhat} numberOfLines={1}>{away ? `${formatMiles(away.miles)} · ${what}` : what}</Text>
@@ -280,9 +302,10 @@ function HitRow({ hit, away, first = false }: { hit: HitRequest; away?: HitNear;
 }
 
 /** B: the soonest hit here, big, with I'm in across the card; the other times as chips that bring theirs up. */
-function NextHit({ hits, onPost, courtName }: { hits: HitRequest[]; onPost: () => void; courtName: string }) {
+function NextHit({ hits, first, onPost, courtName }: { hits: HitRequest[]; first?: string; onPost: () => void; courtName: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const [pick, setPick] = useState(hits[0].id);
+  // Just posted: yours is the one shown, so the card shows what went up.
+  const [pick, setPick] = useState(first && hits.some((h) => h.id === first) ? first : hits[0].id);
   const hit = hits.find((h) => h.id === pick) ?? hits[0];
   const { what } = useHitWords(hit);
   return (
@@ -449,6 +472,11 @@ const styleDefinitions = StyleSheet.create({
   // A hit as a row: rows on hairlines, never boxes.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginLeft: spacing.lg, paddingRight: spacing.lg, minHeight: 58, paddingVertical: spacing.sm },
   rowRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // The hit just posted from this card: a faint wash of the brand, so the eye finds it.
+  rowFresh: { backgroundColor: colors.brandDim, marginLeft: 0, paddingLeft: spacing.lg, borderTopColor: 'transparent' },
+  postedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: 32 },
+  postedText: { ...typography.bodyStrong, fontSize: 15, color: colors.text, flexShrink: 1 },
+  postedQuiet: { ...typography.small, color: colors.textMuted },
   rowWords: { flex: 1, minWidth: 0, gap: 2, justifyContent: 'center', minHeight: 44 },
   rowWhen: { ...typography.bodyStrong, color: colors.text },
   rowWhere: { ...font('400'), color: colors.textMuted },
