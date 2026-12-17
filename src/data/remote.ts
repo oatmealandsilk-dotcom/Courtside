@@ -4403,7 +4403,7 @@ export const remote = {
   },
 
   /**
-   * The trackers function on the server (Fitbit, Oura, Polar; migration 69):
+   * The trackers function on the server (Fitbit, Oura, Polar, COROS; migrations 69 and 234):
    * status (which are set up), start (their sign-in page, or {on: false}),
    * finish (this phone collects a sign-in), sync and disconnect.
    */

@@ -12,7 +12,7 @@ import { localDay } from '@/features/practice/stats';
  * comes back to the front. Apple Health can only be read on the phone, so
  * the phone reads it and hands each workout to the server; WHOOP lives on
  * WHOOP's servers, so the phone asks ours to look (at most hourly — WHOOP's
- * own alert usually arrives first). Fitbit, Oura and Polar (migration 69)
+ * own alert usually arrives first). Fitbit, Oura, Polar and COROS (migrations 69, 234)
  * are asked of the server the same way, at most hourly each (and, since
  * Oct 24, the server also looks for them by itself twice an hour and sends the
  * alert: trackers /sync-all, migration 184; this look stays quiet). The server

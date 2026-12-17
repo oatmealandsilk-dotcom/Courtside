@@ -2,8 +2,8 @@ import { remote } from '@/data/remote';
 import { supabase } from '@/lib/supabase';
 import type { TrackerId } from '@/data/types';
 
-/** The trackers the server's trackers function signs in to (migration 69). Here so the store can use them without importing a hook. */
-export const TRACKERS: TrackerId[] = ['fitbit', 'oura', 'polar'];
+/** The trackers the server's trackers function signs in to (migration 69; COROS migration 234). Here so the store can use them without importing a hook. */
+export const TRACKERS: TrackerId[] = ['fitbit', 'oura', 'polar', 'coros'];
 export const isTracker = (p: string): p is TrackerId => (TRACKERS as string[]).includes(p);
 
 /**
@@ -12,7 +12,7 @@ export const isTracker = (p: string): p is TrackerId => (TRACKERS as string[]).i
  * The server decides, per source: 'flag:tennis-apple' and 'flag:tennis-whoop'
  * in server_settings are 'off', 'admins' (only admin accounts, for testing)
  * or 'on' (migration 58); 'flag:tennis-fitbit', '-oura' and '-polar' the
- * same (migration 69). They ship 'off', and a database without migration
+ * same (migration 69), and 'flag:tennis-coros' (migration 234). They ship 'off', and a database without migration
  * 58 has no such switches at all, so until one is turned on nothing new
  * shows anywhere in the app.
  *
@@ -45,10 +45,10 @@ const RECHECK_MS = 5 * 60 * 1000;
  * hidden everywhere until it is put in (features/stories/instantsSwitch).
  * Hidden in the demo too.
  */
-export type TennisFlags = { apple: boolean; whoop: boolean; fitbit: boolean; oura: boolean; polar: boolean; workoutsApple: boolean; workoutsWhoop: boolean; courtKings: boolean; instants: boolean };
-export const NO_FLAGS: TennisFlags = { apple: false, whoop: false, fitbit: false, oura: false, polar: false, workoutsApple: false, workoutsWhoop: false, courtKings: false, instants: false };
+export type TennisFlags = { apple: boolean; whoop: boolean; fitbit: boolean; oura: boolean; polar: boolean; coros: boolean; workoutsApple: boolean; workoutsWhoop: boolean; courtKings: boolean; instants: boolean };
+export const NO_FLAGS: TennisFlags = { apple: false, whoop: false, fitbit: false, oura: false, polar: false, coros: false, workoutsApple: false, workoutsWhoop: false, courtKings: false, instants: false };
 const OFF = NO_FLAGS;
-const DEMO: TennisFlags = { apple: true, whoop: true, fitbit: true, oura: true, polar: true, workoutsApple: true, workoutsWhoop: true, courtKings: false, instants: false };
+const DEMO: TennisFlags = { apple: true, whoop: true, fitbit: true, oura: true, polar: true, coros: true, workoutsApple: true, workoutsWhoop: true, courtKings: false, instants: false };
 
 /** The last answer, per account. `failed`: the server could not be asked, and OFF stands in for it. */
 type Known = { me: string; flags: TennisFlags; at: number; failed: boolean };
@@ -64,7 +64,7 @@ export function knownTennisFlags(me: string | null): TennisFlags | null {
   return known && known.me === me ? known.flags : null;
 }
 
-const toFlags = (f: Record<string, boolean>): TennisFlags => ({ apple: f['tennis-apple'] === true, whoop: f['tennis-whoop'] === true, fitbit: f['tennis-fitbit'] === true, oura: f['tennis-oura'] === true, polar: f['tennis-polar'] === true, workoutsApple: f['workouts-apple'] === true, workoutsWhoop: f['workouts-whoop'] === true, courtKings: f['court-kings'] === true, instants: f.instants === true });
+const toFlags = (f: Record<string, boolean>): TennisFlags => ({ apple: f['tennis-apple'] === true, whoop: f['tennis-whoop'] === true, fitbit: f['tennis-fitbit'] === true, oura: f['tennis-oura'] === true, polar: f['tennis-polar'] === true, coros: f['tennis-coros'] === true, workoutsApple: f['workouts-apple'] === true, workoutsWhoop: f['workouts-whoop'] === true, courtKings: f['court-kings'] === true, instants: f.instants === true });
 
 /** The server's answer, kept for a few minutes; `usable` says whether a kept one will do. */
 function ask(me: string, usable: (k: Known) => boolean): Promise<Known> {

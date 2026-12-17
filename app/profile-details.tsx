@@ -497,7 +497,7 @@ function Health() {
   if (!latest) {
     // Nothing to show yet. A tracker already linked says so, instead of offering to connect one
     // (Oct 24: a player with Fitbit linked was told to connect a tracker, then told it was connected).
-    // Recovery and sleep come from WHOOP and Apple Health; Fitbit, Oura and Polar bring sessions only.
+    // Recovery and sleep come from WHOOP and Apple Health; Fitbit, Oura, Polar and COROS bring sessions only.
     const wearable = integrations.find((i) => i.connected && i.category === 'wearable');
     const other = integrations.find((i) => i.connected && i.category === 'activity' && i.readsWorkouts);
     const appleElsewhere = wearable?.provider === 'apple-health' && Platform.OS !== 'ios';

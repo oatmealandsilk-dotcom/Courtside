@@ -28,8 +28,8 @@ export type SessionPick =
 
 /**
  * Whether the server has this kind of session switched on for a tracker's
- * source: tennis by its source's switch (migrations 58 and 69: WHOOP, Apple
- * Health, Fitbit, Oura, Polar), any other workout by 'workouts-apple'
+ * source: tennis by its source's switch (migrations 58, 69 and 234: WHOOP,
+ * Apple Health, Fitbit, Oura, Polar, COROS), any other workout by 'workouts-apple'
  * (migration 107) or 'workouts-whoop' (migration 135): only Apple Health and
  * WHOOP send those.
  */
@@ -145,6 +145,7 @@ export function sourceWord(a: Pick<DetectedActivity, 'source' | 'device'>): stri
     case 'fitbit': return 'Fitbit';
     case 'oura': return 'Oura';
     case 'polar': return 'Polar';
+    case 'coros': return 'COROS';
     default: return 'Health Connect';
   }
 }

@@ -59,6 +59,12 @@ export const providerSetup: Record<IntegrationProvider, ProviderSetup> = {
     docsUrl: 'https://www.polar.com/accesslink-api/',
     todo: 'Live through the trackers function (migration 69) once its keys are set: tennis sessions only.',
   },
+  coros: {
+    provider: 'coros',
+    authMethod: 'oauth2',
+    docsUrl: 'https://support.coros.com/hc/en-us/articles/53181766856724-Partner-API-Access',
+    todo: 'Live through the trackers function (migration 234) once COROS approves CourtSide for its Partner API and the keys are set: tennis sessions only. COROS shares its API docs only after approval, so the addresses marked "CONFIRM" in supabase/functions/trackers are checked then.',
+  },
   garmin: {
     provider: 'garmin',
     authMethod: 'oauth2',
@@ -87,6 +93,7 @@ export const INTEGRATION_CATALOG: readonly Integration[] = [
   { provider: 'fitbit', label: 'Fitbit', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
   { provider: 'oura', label: 'Oura', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
   { provider: 'polar', label: 'Polar', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
+  { provider: 'coros', label: 'COROS', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
   // No connection of its own: on an iPhone it comes in through Apple Health.
   { provider: 'garmin', label: 'Garmin', category: 'activity', connected: false, provides: ['Tennis sessions'] },
   { provider: 'cronometer', label: 'Cronometer', category: 'nutrition', connected: false, provides: ['Calories', 'Protein', 'Carbs', 'Fat'] },

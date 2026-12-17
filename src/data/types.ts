@@ -427,8 +427,8 @@ export type HealthShareKey = 'hr' | 'zones' | 'strain' | 'kcal';
 /** Where a post's session numbers came from, for its label. */
 export type StatsSource = 'whoop' | 'apple-watch' | 'apple-health' | 'health-connect' | TrackerId;
 
-/** The trackers the server's trackers function signs in to (migration 69): tennis sessions only. */
-export type TrackerId = 'fitbit' | 'oura' | 'polar';
+/** The trackers the server's trackers function signs in to (migration 69; COROS migration 234): tennis sessions only. */
+export type TrackerId = 'fitbit' | 'oura' | 'polar' | 'coros';
 
 export interface PlayerStats {
   sessionsLogged: number;

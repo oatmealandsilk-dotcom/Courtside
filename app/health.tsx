@@ -40,6 +40,8 @@ const ABOUT: Partial<Record<Integration['provider'], { icon: keyof typeof Ionico
   fitbit: { icon: 'watch-outline', line: 'Tennis sessions and your heart rate during them.', how: 'Log in once with the Google account your Fitbit uses. Tennis you record shows up here.' },
   oura: { icon: 'ellipse-outline', line: 'Tennis workouts and your heart rate during them.', how: 'Log in to Oura once. Tennis it records shows up here.' },
   polar: { icon: 'stopwatch-outline', line: 'Tennis sessions and their heart rate.', how: 'Log in to Polar Flow once. Tennis you record shows up here.' },
+  // COROS (migration 234): the same as Polar. Its row shows only once COROS has given CourtSide keys and its switch is on.
+  coros: { icon: 'speedometer-outline', line: 'Tennis sessions and their heart rate.', how: 'Log in to COROS once. Tennis you record on your watch shows up here.' },
   garmin: {
     icon: 'navigate-outline',
     line: 'Tennis activities and their heart rate.',
@@ -60,7 +62,7 @@ function syncedWhen(iso: string): string {
 /** The name a row shows, where it differs from the source's own label. */
 const NAME: Partial<Record<Integration['provider'], string>> = { 'apple-health': 'Apple Watch' };
 /** The trackers list, in this order; everything else (food) goes below it. */
-const TRACKER_ROWS: Integration['provider'][] = ['whoop', 'apple-health', 'fitbit', 'oura', 'polar', 'garmin'];
+const TRACKER_ROWS: Integration['provider'][] = ['whoop', 'apple-health', 'fitbit', 'oura', 'polar', 'coros', 'garmin'];
 
 /** Apple Health and WHOOP once every workout is switched on for them on the server (migrations 107 and 135; owner, Oct 5). */
 const ABOUT_WORKOUTS: Partial<Record<Integration['provider'], { line: string; how: string }>> = {
@@ -126,7 +128,7 @@ export default function Health() {
   const allOn = (i: Integration) => workouts(i.provider) && !!i.readsAllWorkouts;
   /** What turning on (or off) means for this row: "tennis sessions", or "workouts" (every workout: what Connect turns on, too). */
   const what = (i: Integration) => (workouts(i.provider) && (!i.connected || !i.readsWorkouts || i.readsAllWorkouts) ? 'workouts' : 'tennis sessions');
-  // Fitbit, Oura and Polar: open once the server has their keys and their switch is on.
+  // Fitbit, Oura, Polar and COROS: open once the server has their keys and their switch is on.
   const trackers = useTrackerStatus();
   // "Start a Tennis workout on your Apple Watch and it logs itself" (or Fitbit's): under its row until a tennis session comes in.
   const watchTip = useWatchTip();
@@ -213,7 +215,7 @@ export default function Health() {
   const askWhoop = () => confirm({ ...askWithSharing(WHOOP_WORKOUTS_ASK, sharingWhoop), confirmLabel: 'Turn on', onConfirm: () => run('whoop', 'workouts', true) });
 
   // Once WHOOP's switch is on, disconnecting it also removes what it sent (the server does), so ask first.
-  // Fitbit, Oura and Polar always remove their tennis sessions on disconnect.
+  // Fitbit, Oura, Polar and COROS always remove their tennis sessions on disconnect.
   const disconnect = (provider: Integration['provider']) => (isTracker(provider)
     ? confirm({
       title: `Disconnect ${integrations.find((i) => i.provider === provider)?.label ?? 'this tracker'}?`,

@@ -1332,7 +1332,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   reportWorkoutsFromAlert: (list: { id: string; startedAt: string; endedAt: string }[]) => Promise<ID[]>;
   /**
    * Asks the source for workouts (Apple Health's sheet, or WHOOP's, Fitbit's,
-   * Oura's or Polar's sign-in again), then turns tennis sessions on for it.
+   * Oura's, Polar's or COROS's sign-in again), then turns tennis sessions on for it.
    * `workouts` (Apple Health or WHOOP; the person said yes to "Workouts from
    * Apple Health" or "from WHOOP"): every other workout as well (migrations
    * 107 and 135). WHOOP already reading tennis needs no second sign-in: the
@@ -2009,7 +2009,7 @@ const MAP_COPY_BRIDGE_MS = 8000;
 
 const isRefusal = (result: string): result is GroupRefusal | 'failed' => ['blocked', 'teen', 'full', 'not-admin', 'words', 'failed'].includes(result);
 
-// In a browser, WHOOP's tennis sign-in (and Fitbit's, Oura's or Polar's) comes
+// In a browser, WHOOP's tennis sign-in (and Fitbit's, Oura's, Polar's or COROS's) comes
 // back in its own small window (?whoop=pending, ?tracker=…): that window
 // hands the address to the one that opened it, which collects the sign-in
 // (connectWhoop, connectTracker). A tracker's every answer goes back
@@ -10851,13 +10851,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return true;
     }
     if (provider === 'whoop') { await remote.whoop('sync'); return true; }
-    // Fitbit, Oura, Polar: "Sync now" looks back 30 days for tennis (a server from before Oct 24 looks back a week).
+    // Fitbit, Oura, Polar, COROS: "Sync now" looks back 30 days for tennis (a server from before Oct 24 looks back a week).
     if (isTracker(provider)) { await remote.trackers('sync', { provider, days: 30 }); return true; }
     return false;
   }, []);
 
   /**
-   * Fitbit's, Oura's or Polar's sign-in, through the server's trackers
+   * Fitbit's, Oura's, Polar's or COROS's sign-in, through the server's trackers
    * function (migration 69), the same way as WHOOP's tennis sign-in: the
    * server sends the browser to the tracker, the tracker sends it back, and
    * the sign-in waits until this phone, signed in as you, collects it. So a
@@ -11277,7 +11277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       tennis = opts.tennis === true && (f.whoop || f.workoutsWhoop);
       filed = await connectWhoop(tennis, tennis && opts.workouts === true && f.workoutsWhoop);
     } else if (isTracker(provider)) {
-      // Fitbit, Oura and Polar connect only for tennis sessions.
+      // Fitbit, Oura, Polar and COROS connect only for tennis sessions.
       await connectTracker(provider);
       tennis = true;
     } else if (provider === 'cronometer' || provider === 'myfitnesspal') {

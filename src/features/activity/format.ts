@@ -17,8 +17,8 @@ import { shownName } from '@/features/people/shownName';
 /**
  * What the tracker itself called the session: "Tennis" only because the
  * tracker labelled it tennis (WHOOP's sport name, Apple's Tennis workout,
- * Fitbit's, Oura's or Polar's own activity type; the server files nothing
- * else, migrations 58 and 69), otherwise the tracker's own sport name as it
+ * Fitbit's, Oura's, Polar's or COROS's own activity type; the server files
+ * nothing else, migrations 58, 69 and 234), otherwise the tracker's own sport name as it
  * gave it ("Functional fitness"). Never a time of day: "Lunchtime tennis"
  * named something the tracker never said.
  */
@@ -42,7 +42,7 @@ export function detectedNote(a: DetectedActivity, now = Date.now()): string {
     : null;
   const who = a.source === 'whoop' ? 'your WHOOP'
     : a.source === 'apple-health' ? (/^Watch[0-9]+,[0-9]+$/.test(a.device ?? '') ? 'your Apple Watch' : 'Apple Health')
-    : a.source === 'fitbit' ? 'your Fitbit' : a.source === 'oura' ? 'your Oura Ring' : a.source === 'polar' ? 'your Polar' : 'your tracker';
+    : a.source === 'fitbit' ? 'your Fitbit' : a.source === 'oura' ? 'your Oura Ring' : a.source === 'polar' ? 'your Polar' : a.source === 'coros' ? 'your COROS' : 'your tracker';
   return `${[isTennisActivity(a) ? null : workoutName(a.sport), day, length].filter(Boolean).join(' · ')} · from ${who}`;
 }
 
@@ -86,7 +86,7 @@ export function activityStart(a: Pick<DetectedActivity, 'startedAt'>, now = new 
 
 /** Which label a session's numbers carry: an Apple Watch only when the workout says it was saved by one. */
 export function statsSourceOf(a: Pick<DetectedActivity, 'source' | 'device'>): StatsSource {
-  if (a.source === 'whoop' || a.source === 'fitbit' || a.source === 'oura' || a.source === 'polar') return a.source;
+  if (a.source === 'whoop' || a.source === 'fitbit' || a.source === 'oura' || a.source === 'polar' || a.source === 'coros') return a.source;
   if (a.source === 'apple-health') return /^Watch[0-9]+,[0-9]+$/.test(a.device ?? '') ? 'apple-watch' : 'apple-health';
   return 'health-connect';
 }
@@ -104,6 +104,7 @@ export function sourceLabel(s: StatsSource): string {
     case 'fitbit': return 'From Fitbit';
     case 'oura': return 'From Oura';
     case 'polar': return 'From Polar';
+    case 'coros': return 'From COROS';
     default: return 'From Health Connect';
   }
 }
@@ -117,6 +118,7 @@ export function fromWho(a: DetectedActivity): string {
     case 'fitbit': return 'your Fitbit';
     case 'oura': return 'your Oura Ring';
     case 'polar': return 'your Polar';
+    case 'coros': return 'your COROS';
     default: return 'your tracker';
   }
 }

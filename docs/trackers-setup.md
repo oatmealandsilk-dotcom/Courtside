@@ -1,12 +1,15 @@
-# Fitbit, Oura and Polar: setting them up
+# Fitbit, Oura, Polar and COROS: setting them up
 
-CourtSide can now pick up tennis sessions from Fitbit, Oura and Polar the way
-it already does from WHOOP: you record tennis on your tracker, and it shows up
-in CourtSide as "Tennis detected", ready to log in one tap.
+CourtSide can now pick up tennis sessions from Fitbit, Oura, Polar and COROS
+the way it already does from WHOOP: you record tennis on your tracker, and it
+shows up in CourtSide as "Tennis detected", ready to log in one tap.
 
 Until a tracker has its keys and its switch is on, the app does not list it
 at all (since Oct 4, so Apple's review sees nothing half-built). Nothing
-breaks. You can set up one, two or all three, in any order.
+breaks. You can set up one, two, three or all four, in any order.
+
+COROS (added Dec 16) is different from the other three: COROS has to approve
+CourtSide first (section 4), and only then does it hand over its codes.
 
 ## Words used here
 
@@ -29,8 +32,9 @@ breaks. You can set up one, two or all three, in any order.
 
 You: create each developer app (it needs your login and agreeing to their
 terms), then paste its two codes into Supabase. Claude: everything else, which
-is running the database change (migration 69) and switching on the server
-part (the "trackers" function). Claude does those only when you say go.
+is running the database change (migration 69, and 234 for COROS) and switching
+on the server part (the "trackers" function). Claude does those only when you
+say go.
 
 ---
 
@@ -231,7 +235,54 @@ Scope CourtSide asks for (automatic): `accesslink.read_all`.
 
 **Supabase secret names:** `POLAR_CLIENT_ID` and `POLAR_CLIENT_SECRET`.
 
-## 4. Garmin: nothing to set up
+## 4. COROS (needs COROS's approval first)
+
+**Why:** so COROS lets CourtSide read tennis recorded on a COROS watch (the
+Tennis mode came to PACE 3, PACE Pro, NOMAD, APEX 2, APEX 2 Pro, VERTIX 2 and
+VERTIX 2S in COROS's July 2025 update).
+
+**What is different:** Fitbit, Oura and Polar let you register yourself.
+COROS does not: its "Partner API" (the way other apps read COROS workouts) is
+for companies it approves, and it shares its technical guide only after
+approving. COROS asks for a registered company, a technical contact, a user
+base, and standard security and privacy. It publishes no fees and no review
+time. The plain-English steps for Robert, with an answer for every question
+COROS asks, are in `~/Desktop/CourtSide-COROS-Setup.txt`.
+
+1. Read COROS's page: https://support.coros.com/hc/en-us/articles/53181766856724-Partner-API-Access
+2. Fill in COROS's application form, linked from
+   https://support.coros.com/hc/en-us/articles/17085887816340-Submit-an-API-Application
+3. Also email **api@coros.com** with the company details, a technical contact,
+   and the redirect URL, pasted exactly:
+   `https://auth.courtsidebase.com/functions/v1/trackers/callback/coros`
+4. When COROS approves, it sends a **Client ID** and a **Client Secret** (it may
+   call them an "application ID" and "key"), plus its API guide. Paste the two
+   codes into Supabase (section 6). Send the guide to Claude.
+
+**Supabase secret names:** `COROS_CLIENT_ID` and `COROS_CLIENT_SECRET`.
+Optional, for testing on COROS's test server first: `COROS_API_HOST` =
+`https://opentest.coros.com` (delete it to go live).
+
+**Before anyone but admins sees COROS (for Claude):** COROS's guide is private
+until approval, so every COROS address and field in the code comes from public
+but unofficial sources. They are all in one block,
+`supabase/functions/trackers/workouts.ts` → `COROS`, marked "CONFIRM against
+COROS's API docs after approval": the sign-in, key, refresh and deauthorize
+addresses, the scope, the workout list (`/v2/coros/sport/list`, at most 30
+days an ask), the answer's shape (`result` `'0000'`), the codes that mean a
+refused key, the Tennis code (`tennisSportTypes`, `tennisModes`), the time
+zone unit and the field names in `CorosWorkout`. Check each against the
+guide, then record one real tennis session on a COROS watch with an admin
+account. If it does not come in as Tennis, the crash checks show
+`[trackers] coros nothing kept … other workouts: <mode>/<subMode>×1`: that
+code is Tennis's, so put it in `tennisModes`. Until then, a COROS workout
+only **named** tennis comes in asking "Was this tennis?" (never logged by
+itself), and nothing else does. Also check that COROS's tennis lands in Apple
+Health as Tennis (COROS app → Profile → Settings → 3rd Party Apps → Data
+Sync → Apple Health): if it lands as "Other", take `'coros'` out of
+`WRITES_TO_APPLE_HEALTH` in `index.ts`, so the server sends the alert.
+
+## 5. Garmin: nothing to set up
 
 Garmin's own connection needs a business application to Garmin, so it is not
 included. On an iPhone, Garmin already works: in the Garmin Connect app, open
@@ -240,7 +291,7 @@ tennis then comes in with Apple Watch's. The app says this on Garmin's row.
 
 ---
 
-## 5. Paste the codes into Supabase
+## 6. Paste the codes into Supabase
 
 **Why:** the server needs the codes to talk to each tracker, and they must
 never be inside the app itself.
@@ -258,16 +309,21 @@ never be inside the app itself.
 | Oura    | `OURA_CLIENT_SECRET`   | Oura's Client Secret     |
 | Polar   | `POLAR_CLIENT_ID`      | Polar's Client ID        |
 | Polar   | `POLAR_CLIENT_SECRET`  | Polar's Client Secret    |
+| COROS   | `COROS_CLIENT_ID`      | COROS's Client ID        |
+| COROS   | `COROS_CLIENT_SECRET`  | COROS's Client Secret    |
 
 Leave out any tracker you have not set up: it simply stays hidden.
 
 Then tell Claude "trackers keys are in".
 
-## 6. Who sees it (Claude does this part)
+## 7. Who sees it (Claude does this part)
 
 Each tracker has an on/off switch on the server, the same kind WHOOP has:
-`flag:tennis-fitbit`, `flag:tennis-oura`, `flag:tennis-polar`. When migration
-69 runs, each starts as whatever WHOOP's is at that moment. Today that means
+`flag:tennis-fitbit`, `flag:tennis-oura`, `flag:tennis-polar`, and
+`flag:tennis-coros` (migration 234). When migration 69 runs, each of the first
+three starts as whatever WHOOP's is at that moment; COROS's starts as
+**admins only** (or off, when Polar's is off) whatever the others are, until
+its addresses are confirmed (section 4). Today that means
 **admins only**, so you can test with your own tracker before anyone else
 sees it. When you are happy, Claude turns a tracker on for everyone with:
 
@@ -279,11 +335,15 @@ update server_settings set value = 'on', updated_at = now() where key = 'flag:te
 
 1. Run `supabase/migrations/20261003000069_trackers.sql` in the SQL editor
    (safe to run more than once), then its read-only checks at the bottom.
+   For COROS, also `supabase/migrations/20261216000234_coros_tracker.sql`
+   (after 220 if 220 is going in: see its header; undo:
+   `supabase/rollback/234_undo.sql`). Not needed before COROS approves.
 2. Deploy the function: `supabase functions deploy trackers --no-verify-jwt`
    (like `whoop`: the trackers' redirects carry no app token; the function
    checks the player's token itself on start, finish, sync and disconnect).
 3. Check `https://auth.courtsidebase.com/functions/v1/trackers/status` shows
-   `{"on": true}` for each tracker whose keys are in.
+   `{"on": true}` for each tracker whose keys are in (`coros` too, once its
+   keys are in).
 4. If the function ever needs a different callback address, set the secret
    `TRACKERS_CALLBACK_BASE` (default
    `https://auth.courtsidebase.com/functions/v1/trackers`) and change the
@@ -342,11 +402,12 @@ How it works:
 - The one-time 30-day catch-up (connections from before the 30-day first
   look, with nothing kept yet) runs from whichever comes first, this or the
   app. Done once: the "nothing kept" note marks it, for every tracker.
-- One session, one alert with Apple Health: Polar Flow and Oura can save
-  their sessions into Apple Health, and the iPhone alerts for tennis there
-  itself. So for a player who also reads tennis from Apple Health, an Oura or
-  Polar session is filed quietly by the server. (Fitbit does not write to
-  Apple Health, so it keeps its server alert.)
+- One session, one alert with Apple Health: Polar Flow, Oura and COROS can
+  save their sessions into Apple Health, and the iPhone alerts for tennis
+  there itself. So for a player who also reads tennis from Apple Health, an
+  Oura, Polar or COROS session is filed quietly by the server. (Fitbit does
+  not write to Apple Health, so it keeps its server alert. COROS: confirm with
+  one real session, section 4.)
 - Alerts: only for sessions of **20 minutes or more** (owner, Oct 24: "I like
   only sessions over 20"). This is in the database (migration 183,
   `send_activity_pushes`), so it covers WHOOP's alerts too. Shorter sessions

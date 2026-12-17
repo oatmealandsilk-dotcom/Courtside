@@ -108,7 +108,7 @@ export default function Settings() {
   } };
   // The tennis-session alert switch shows only once a tracker is connected and sending sessions
   // (Oct 15, owner: "Only show once it connects tracker"; before, everyone saw "From WHOOP"), and
-  // says which: WHOOP, Fitbit, Oura, Polar (migration 58 and the trackers function), and on an
+  // says which: WHOOP, Fitbit, Oura, Polar, COROS (migration 58 and the trackers function), and on an
   // iPhone Apple Health, which puts up its own alert after each workout (build 15,
   // features/health/workoutWatch) and obeys the same switch.
   const tennis = useTennisFlags();

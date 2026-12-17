@@ -1,17 +1,22 @@
-// CourtSide ↔ Fitbit, Oura and Polar — one Supabase Edge Function for all three.
+// CourtSide ↔ Fitbit, Oura, Polar and COROS — one Supabase Edge Function for all four.
 // Fitbit goes through Google's Health API since Oct 10, 2026 (owner, Oct 10:
 // "Also can we make fibit work too"): Fitbit's own Web API shuts on Oct 30,
 // 2026, and a Fitbit now signs in with the Google account it belongs to.
+// COROS since Dec 16 (owner: "corous needs to be another build we add for like
+// linking health tracker"), through COROS's Partner API, which COROS opens
+// only after approving CourtSide: its addresses are in workouts.ts's COROS
+// block, marked "CONFIRM against COROS's API docs after approval".
 //
 // Each tracker only brings in tennis sessions, the same way WHOOP's do
 // (migration 58): its tennis workouts are read and filed with
 // record_activity, so the same checks, the same duplicate rule (the same
 // match from two trackers files one alert) and the same 30 days apply.
 // A tracker whose keys are not in the server's secrets yet answers
-// {on: false}, and the app shows it as "Coming soon".
+// {on: false}, and the app does not list it at all (Oct 4: no "Coming soon"
+// rows for Apple's review to find).
 //
 // Paths:
-//   /status             — which trackers are set up: {fitbit: {on}, oura: {on}, polar: {on}}
+//   /status             — which trackers are set up: {fitbit: {on}, oura: {on}, polar: {on}, coros: {on}}
 //   /start              — (signed-in) {provider, back}: the tracker's sign-in page,
 //                         good for ten minutes. {on: false} when it is not set up
 //                         or its switch is off for this person
@@ -49,12 +54,15 @@
 //           (the trackers' redirects carry no app token; /start, /finish,
 //            /sync and /disconnect check the person's token themselves;
 //            /sync-all checks the scheduler's secret).
-//           Run migration 69 first; 183 and 184 for the hourly run.
+//           Run migration 69 first; 183 and 184 for the hourly run; 234 for COROS.
 // Secrets:  FITBIT_CLIENT_ID / FITBIT_CLIENT_SECRET (a Google Cloud OAuth
 //           client of type "Web application", with the Google Health API
 //           switched on), OURA_CLIENT_ID / OURA_CLIENT_SECRET,
-//           POLAR_CLIENT_ID / POLAR_CLIENT_SECRET.
-//           Any pair left out keeps that tracker "Coming soon".
+//           POLAR_CLIENT_ID / POLAR_CLIENT_SECRET,
+//           COROS_CLIENT_ID / COROS_CLIENT_SECRET (COROS's Client ID and
+//           Secret, after it approves CourtSide; COROS_API_HOST, optional,
+//           points at COROS's test server instead).
+//           Any pair left out keeps that tracker hidden in the app.
 // Redirect URL to give each tracker:
 //           https://auth.courtsidebase.com/functions/v1/trackers/callback/<provider>
 //           (TRACKERS_CALLBACK_BASE overrides the part before /callback).
@@ -65,6 +73,7 @@ import {
   fitbitCounts, fitbitFromOtherApp, fitbitSession, type FitbitExercise,
   ouraIsTennis, ouraSession, type OuraBeat, type OuraWorkout,
   polarIsTennis, polarSession, type PolarExercise,
+  COROS, corosCounts, corosKeyRefused, corosKind, corosList, corosOk, corosSays, corosSession,
 } from './workouts.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
@@ -75,7 +84,7 @@ const redirectFor = (p: ProviderId) => `${BASE}/callback/${p}`;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const NAME: Record<ProviderId, string> = { fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' };
+const NAME: Record<ProviderId, string> = { fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar', coros: 'COROS' };
 
 /** Each tracker's addresses and how it signs in. */
 type Config = {
@@ -86,6 +95,10 @@ type Config = {
   basic: boolean;
   /** More for the sign-in page's address, when the tracker needs it. */
   extra?: Record<string, string>;
+  /** Where a refresh goes, when not to `token` (COROS). */
+  refresh?: string;
+  /** How long before a key runs out it is refreshed (COROS's 30-day keys: days early, so a missed hour never loses one). */
+  refreshEarlyMs?: number;
   id: string; secret: string;
 };
 const env = (k: string) => (Deno.env.get(k) ?? '').trim();
@@ -97,6 +110,8 @@ const env = (k: string) => (Deno.env.get(k) ?? '').trim();
 const FITBIT_WORKOUTS = 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly';
 const FITBIT_HEART = 'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly';
 const GOOGLE_HEALTH = 'https://health.googleapis.com/v4/users/me';
+/** COROS's server: its live one, or its test server while COROS_API_HOST says so. */
+const COROS_HOST = (env('COROS_API_HOST') || COROS.host).replace(/\/+$/, '');
 const CONFIG: Record<ProviderId, Config> = {
   // FITBIT_CLIENT_ID / FITBIT_CLIENT_SECRET now hold a Google Cloud OAuth client's (docs/trackers-setup.md).
   // A refresh key comes only with access_type=offline, and on a second sign-in (after Disconnect) only when
@@ -108,6 +123,12 @@ const CONFIG: Record<ProviderId, Config> = {
   },
   oura: { auth: 'https://cloud.ouraring.com/oauth/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'workout heartrate', pkce: false, basic: false, id: env('OURA_CLIENT_ID'), secret: env('OURA_CLIENT_SECRET') },
   polar: { auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', pkce: false, basic: true, id: env('POLAR_CLIENT_ID'), secret: env('POLAR_CLIENT_SECRET') },
+  // Every COROS address comes from workouts.ts's COROS block (CONFIRM against COROS's API docs after approval).
+  coros: {
+    auth: `${COROS_HOST}${COROS.authorize}`, token: `${COROS_HOST}${COROS.token}`, refresh: `${COROS_HOST}${COROS.refresh}`, scope: COROS.scope,
+    pkce: false, basic: false, refreshEarlyMs: 3 * 86_400_000,
+    id: env('COROS_CLIENT_ID'), secret: env('COROS_CLIENT_SECRET'),
+  },
 };
 const isSetUp = (p: ProviderId) => !!(CONFIG[p].id && CONFIG[p].secret);
 
@@ -160,15 +181,21 @@ async function tokenCall(p: ProviderId, form: Record<string, string>): Promise<{
   const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (c.basic) headers.authorization = 'Basic ' + btoa(`${c.id}:${c.secret}`);
   const body = new URLSearchParams(c.basic ? form : { ...form, client_id: c.id, client_secret: c.secret });
+  const refreshing = form.grant_type === 'refresh_token';
   let res: Response;
-  try { res = await fetch(c.token, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) }); } catch (e) { console.error(`[trackers] ${p} token`, e); return { ok: false, error: 'network' }; }
+  try { res = await fetch(refreshing && c.refresh ? c.refresh : c.token, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) }); } catch (e) { console.error(`[trackers] ${p} token`, e); return { ok: false, error: 'network' }; }
   const t = await res.json().catch(() => ({})) as Record<string, unknown>;
   if (res.ok && typeof t.access_token === 'string') return { ok: true, t };
-  // Google (for Fitbit), Oura and Polar say {error}; {errors: [{errorType}]} was Fitbit's own API.
+  // COROS's refresh may lengthen the key it has rather than send a new one: just {result: '0000'} (CONFIRM after approval).
+  if (p === 'coros' && refreshing && res.ok && t.result != null && corosOk(t)) return { ok: true, t };
+  // Google (for Fitbit), Oura and Polar say {error}; {errors: [{errorType}]} was Fitbit's own API; COROS {result, message}.
   const errs = (t.errors as { errorType?: string }[] | undefined) ?? [];
-  return { ok: false, error: String(t.error ?? errs[0]?.errorType ?? res.status) };
+  return { ok: false, error: String(t.error ?? errs[0]?.errorType ?? (p === 'coros' && t.result != null ? corosSays(t) : res.status)) };
 }
 const expiry = (t: Record<string, unknown>) => (typeof t.expires_in === 'number' && t.expires_in > 0 ? new Date(Date.now() + t.expires_in * 1000).toISOString() : null);
+/** When a new (or lengthened) key runs out: COROS's always does, after COROS.keyDays when its answer does not say. */
+const expiryFor = (p: ProviderId, t: Record<string, unknown>) =>
+  expiry(t) ?? (p === 'coros' ? new Date(Date.now() + COROS.keyDays * 86_400_000).toISOString() : null);
 
 /** Tennis sessions on or off for this person's tracker (the app offers to turn them on again when off). */
 const setReadsWorkouts = (uid: string, p: ProviderId, on: boolean) =>
@@ -233,13 +260,15 @@ const tokenRow = async (uid: string, p: ProviderId) => (await admin.from('tracke
  * lasted eight). Tennis is turned off only when the tracker says the refresh
  * key is dead (Google: "invalid_grant", which is also what a Google project
  * still in Testing says after 7 days), never on a network error. Polar's keys
- * do not run out.
+ * do not run out. COROS's last 30 days and are refreshed 3 days early
+ * (refreshEarlyMs): if that early refresh fails, the key still works meanwhile.
+ * COROS's refresh may lengthen the same key rather than send a new one.
  */
 async function tokensFor(uid: string, p: ProviderId, stale?: string): Promise<{ access: string; member: string | null } | null> {
   for (let i = 0; i < 6; i += 1) {
     const row = await tokenRow(uid, p);
     if (!row) return null;
-    const fresh = !row.expires_at || Date.parse(row.expires_at) - Date.now() > 60_000;
+    const fresh = !row.expires_at || Date.parse(row.expires_at) - Date.now() > (CONFIG[p].refreshEarlyMs ?? 60_000);
     if (row.access_token !== stale && fresh) return { access: row.access_token, member: row.member_id };
     if (!row.refresh_token) {
       // Nothing to refresh with (Polar): a refused key means signing in again.
@@ -254,19 +283,23 @@ async function tokensFor(uid: string, p: ProviderId, stale?: string): Promise<{ 
     const r = await tokenCall(p, { grant_type: 'refresh_token', refresh_token: cur.refresh_token! });
     if (!r.ok) {
       await unlock(uid, p);
-      if (r.error === 'invalid_grant' || r.error === 'invalid_token') {
+      if (r.error === 'invalid_grant' || r.error === 'invalid_token' || (p === 'coros' && COROS.keyRefused.some((code) => r.error.startsWith(`${code} `) || r.error === code))) {
         const now = await tokenRow(uid, p);
         if (now && now.refresh_token !== cur.refresh_token) continue;
         await setReadsWorkouts(uid, p, false);
+        return null;
       }
-      return null;
+      // Refreshed early (COROS) and the old key has time left: it still works.
+      const left = cur.expires_at ? Date.parse(cur.expires_at) - Date.now() : 0;
+      return cur.access_token !== stale && left > 60_000 ? { access: cur.access_token, member: cur.member_id } : null;
     }
     const t = r.t;
+    const access = typeof t.access_token === 'string' ? t.access_token : cur.access_token;
     await admin.from('tracker_tokens').update({
-      access_token: t.access_token, refresh_token: typeof t.refresh_token === 'string' ? t.refresh_token : cur.refresh_token,
-      expires_at: expiry(t), refresh_lock_until: null, updated_at: new Date().toISOString(),
+      access_token: access, refresh_token: typeof t.refresh_token === 'string' ? t.refresh_token : cur.refresh_token,
+      expires_at: expiryFor(p, t), refresh_lock_until: null, updated_at: new Date().toISOString(),
     }).match({ user_id: uid, provider: p });
-    return { access: String(t.access_token), member: cur.member_id };
+    return { access, member: cur.member_id };
   }
   return null;
 }
@@ -484,7 +517,73 @@ async function polarTennis(uid: string, since: Date): Promise<Found> {
   return out;
 }
 
-const FIND: Record<ProviderId, (uid: string, since: Date) => Promise<Found>> = { fitbit: fitbitTennis, oura: ouraTennis, polar: polarTennis };
+/**
+ * One GET from COROS's API as this person. COROS takes the key and the
+ * person's COROS id (openId, kept as member_id) in the address rather than a
+ * header, and may say no with a 200 and its own result code. A refused key is
+ * refreshed once and the call tried again; refused twice, the player must
+ * connect again (`refused`). Anything else is `why`, for the report.
+ */
+async function corosGet(uid: string, path: string, q: Record<string, string>): Promise<{ ok: true; body: unknown } | { ok: false; refused: boolean; why: string }> {
+  let t = await tokensFor(uid, 'coros');
+  if (!t) return { ok: false, refused: false, why: 'no working key (COROS refused the refresh, or the keys are gone)' };
+  const openId = t.member;
+  if (!openId) return { ok: false, refused: true, why: 'no COROS id kept for this player' };
+  for (let i = 0; i < 2; i += 1) {
+    let res: Response;
+    try {
+      res = await fetch(`${COROS_HOST}${path}?${new URLSearchParams({ ...q, token: t.access, openId })}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+    } catch (e) { return { ok: false, refused: false, why: `network ${String(e).slice(0, 80)}` }; }
+    const body = await res.json().catch(() => null) as unknown;
+    if (res.ok && body != null && corosOk(body)) return { ok: true, body };
+    const refusedKey = res.status === 401 || res.status === 403 || corosKeyRefused(body);
+    if (!refusedKey) return { ok: false, refused: false, why: `${res.status} ${corosSays(body)}` };
+    // Refused twice (a fresh key too): the player must connect again. No fresh key (a refresh that failed):
+    // reported, and tennis left on, as for Fitbit (only a refresh key COROS calls dead turns it off, tokensFor).
+    if (i === 1) return { ok: false, refused: true, why: `${res.status} ${corosSays(body)}` };
+    const again = await tokensFor(uid, 'coros', t.access);
+    if (!again) return { ok: false, refused: false, why: `key refused (${res.status} ${corosSays(body)}), and no fresh key` };
+    t = again;
+  }
+  return { ok: false, refused: true, why: 'key refused twice' };
+}
+
+/** A day as COROS asks for it: "20261216" (UTC; every window is a day wider on each side). */
+const ymd = (ms: number) => day(new Date(ms)).replace(/-/g, '');
+
+async function corosTennis(uid: string, since: Date): Promise<Found> {
+  const out: Found = { sessions: [], tennisIds: new Set(), complete: false, refused: false };
+  const skipped: Record<string, number> = {};
+  out.skipped = skipped;
+  // COROS answers at most COROS.windowDays days at a time: a 30-day look is two asks.
+  const from = since.getTime() - 86_400_000;
+  const to = Date.now() + 86_400_000;
+  const all: ReturnType<typeof corosList> = [];
+  for (let a = from; a <= to; a += COROS.windowDays * 86_400_000) {
+    const b = Math.min(to, a + (COROS.windowDays - 1) * 86_400_000);
+    const r = await corosGet(uid, COROS.list, { startDate: ymd(a), endDate: ymd(b) });
+    if (!r.ok) {
+      console.error('[trackers] coros list', r.why);
+      if (r.refused) out.refused = true; else out.failed = `list ${r.why}`;
+      return out;
+    }
+    all.push(...corosList(r.body));
+  }
+  const seen = new Set<string>();
+  for (const w of all) {
+    // Anything else is only counted, by its code, so a sync that keeps nothing says what it saw.
+    if (!corosCounts(w)) { const k = corosKind(w).slice(0, 60); skipped[k] = (skipped[k] ?? 0) + 1; continue; }
+    const s = corosSession(w);
+    if (!s || seen.has(s.ext)) continue;
+    seen.add(s.ext);
+    out.tennisIds.add(s.ext);
+    if (Date.parse(s.payload.ended_at) >= since.getTime()) out.sessions.push(s);
+  }
+  out.complete = true;
+  return out;
+}
+
+const FIND: Record<ProviderId, (uid: string, since: Date) => Promise<Found>> = { fitbit: fitbitTennis, oura: ouraTennis, polar: polarTennis, coros: corosTennis };
 
 /**
  * Only a session this long or longer may buzz the lock screen (owner, Oct 24:
@@ -504,7 +603,8 @@ const longEnough = (s: Session) => (Date.parse(s.payload.ended_at) - Date.parse(
  * session, at any hour, not when switched off, not when it ended over 12
  * hours ago). Since migration 185 a Tennis session of 20 minutes or more is
  * logged privately on the server ("Tennis logged"); a Fitbit Sport session
- * carries `unsure` and asks "Was this tennis?" instead. A session already filed, by either,
+ * (or a COROS one only named tennis) carries `unsure` and asks "Was this
+ * tennis?" instead. A session already filed, by either,
  * is never alerted again (record_activity upserts by the tracker's own id,
  * and note_detected_activity answers 'already' once notified_at is set).
  * A session the tracker no longer lists as tennis (deleted, or changed) is
@@ -539,8 +639,9 @@ async function syncTennis(uid: string, p: ProviderId, hours: number, alerts = fa
   // that kept nothing: say so, for every tracker, and what it did list
   // (Fitbit), so "my sessions don't show" has an answer without the server's
   // log. None at all means another Google account, or a watch not synced to
-  // its app yet. This note is also what marks the one-time catch-up as done
-  // (catchUpDue), so Oura and Polar get it too.
+  // its app yet. COROS's lists every other workout's code ("23/2×1"), which is
+  // how Tennis's own code is seen on a real session. This note is also what
+  // marks the one-time catch-up as done (catchUpDue), so Oura and Polar get it too.
   if (hours >= 7 * 24 && filed === 0) {
     const other = found.skipped ? Object.entries(found.skipped) : null;
     const tag = `[trackers] ${p} nothing kept`;
@@ -588,7 +689,11 @@ async function revoke(uid: string, p: ProviderId) {
       await googleRevoke(row.refresh_token ?? row.access_token);
     } else if (p === 'oura') {
       await fetch(`https://api.ouraring.com/oauth/revoke?${new URLSearchParams({ access_token: row.access_token })}`, { signal: t }).then((r) => r.body?.cancel());
-    } else if (row.member_id) {
+    } else if (p === 'coros') {
+      // COROS's deauthorize (workouts.ts's COROS block: CONFIRM after approval).
+      await fetch(`${COROS_HOST}${COROS.revoke}?${new URLSearchParams({ token: row.access_token })}`, { method: 'POST', signal: t, headers: { accept: 'application/json' } }).then((r) => r.body?.cancel());
+    } else if (p === 'polar' && row.member_id) {
+      // Polar only: COROS keeps a member_id too, and its keys must never go to Polar.
       await fetch(`https://www.polaraccesslink.com/v3/users/${encodeURIComponent(row.member_id)}`, { method: 'DELETE', signal: t, headers: { authorization: `Bearer ${row.access_token}` } }).then((r) => r.body?.cancel());
     }
   } catch { /* best effort */ }
@@ -599,7 +704,7 @@ async function revoke(uid: string, p: ProviderId) {
 // own, with the app closed. pg_cron calls /sync-all once an hour (migration
 // 184); before this the trackers were read only when the app opened.
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-/** Players synced at the same time: gentle on Google's, Oura's and Polar's rate limits. */
+/** Players synced at the same time: gentle on Google's, Oura's, Polar's and COROS's rate limits. */
 const SYNC_ALL_AT_ONCE = 4;
 /** No new player is started after this; the run's wall-clock limit is 150 s (400 s on a paid plan). */
 const SYNC_ALL_BUDGET_MS = 100_000;
@@ -613,6 +718,14 @@ const SYNC_ALL_FRESH_MS = 25 * 60_000;
 const PAGE = 1000;
 /** The phone's own look: the last 36 hours. */
 const SYNC_ALL_HOURS = 36;
+/**
+ * The trackers whose apps save tennis into Apple Health, so the iPhone alerts
+ * for it itself (syncAll). COROS: its app saves workouts to Apple Health
+ * (support.coros.com, "Connecting Apple Health with COROS App"); CONFIRM with
+ * one real COROS tennis session that it lands there as Tennis, not Other. If
+ * it lands as Other, take 'coros' out of this list, so the server alerts.
+ */
+const WRITES_TO_APPLE_HEALTH = new Set<ProviderId>(['oura', 'polar', 'coros']);
 
 /**
  * The header pg_cron sends, checked against the Vault secret
@@ -641,17 +754,17 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 /**
- * Every connection that reads tennis (Fitbit, Oura, Polar, set up on the
- * server, with keys), longest since a sync first, each given the usual
+ * Every connection that reads tennis (Fitbit, Oura, Polar, COROS, set up on
+ * the server, with keys), longest since a sync first, each given the usual
  * 36-hour look with alerts on (or its one 30-day catch-up, catchUpDue). One
  * player's failure never stops the rest: it is reported once (app_errors,
  * screen 'trackers', at most every 24 hours).
  *
- * One session, one alert: Polar Flow and Oura can save their sessions into
- * Apple Health, where the iPhone's own watcher (modules/workout-watch) alerts
- * for any tennis workout at once. For a player who also reads tennis from
- * Apple Health, an Oura or Polar session is filed quietly here, and the
- * phone's alert stands in. (Fitbit does not write to Apple Health.)
+ * One session, one alert: Polar Flow, Oura and COROS can save their sessions
+ * into Apple Health (WRITES_TO_APPLE_HEALTH), where the iPhone's own watcher
+ * (modules/workout-watch) alerts for any tennis workout at once. For a player
+ * who also reads tennis from Apple Health, their session is filed quietly
+ * here, and the phone's alert stands in. (Fitbit does not write to Apple Health.)
  */
 async function syncAll(): Promise<{ players: number; done: number; failed: number; left: number }> {
   const t0 = Date.now();
@@ -666,7 +779,7 @@ async function syncAll(): Promise<{ players: number; done: number; failed: numbe
         .order('last_synced_at', { ascending: true, nullsFirst: true }).order('user_id').order('provider').range(a, b)),
       allRows<{ user_id: string; provider: string }>((a, b) => admin.from('tracker_tokens').select('user_id, provider').in('provider', live)
         .order('user_id').order('provider').range(a, b)),
-      live.some((p) => p !== 'fitbit')
+      live.some((p) => WRITES_TO_APPLE_HEALTH.has(p))
         ? allRows<{ user_id: string }>((a, b) => admin.from('health_connections').select('user_id').eq('provider', 'apple-health').eq('reads_workouts', true)
           .order('user_id').range(a, b))
         : Promise.resolve([]),
@@ -684,7 +797,7 @@ async function syncAll(): Promise<{ players: number; done: number; failed: numbe
       const c = todo[next++];
       try {
         const hours = (await catchUpDue(c.user_id, c.provider)) ? LOOK_BACK_DAYS * 24 : SYNC_ALL_HOURS;
-        await syncTennis(c.user_id, c.provider, hours, !(c.provider !== 'fitbit' && onPhone.has(c.user_id)), true);
+        await syncTennis(c.user_id, c.provider, hours, !(WRITES_TO_APPLE_HEALTH.has(c.provider) && onPhone.has(c.user_id)), true);
         tally.done += 1;
       } catch (e) {
         tally.failed += 1;
@@ -728,9 +841,12 @@ Deno.serve(async (req) => {
     const t = r.t;
     const answer: Answer = {
       access_token: String(t.access_token), refresh_token: typeof t.refresh_token === 'string' ? t.refresh_token : null,
-      expires_at: expiry(t), scope: typeof t.scope === 'string' ? t.scope : null,
-      member: p === 'polar' && t.x_user_id != null ? String(t.x_user_id) : null,
+      expires_at: expiryFor(p, t), scope: typeof t.scope === 'string' ? t.scope : null,
+      // The tracker's own id for the player: Polar's x_user_id, COROS's openId (every COROS call needs it).
+      member: p === 'polar' && t.x_user_id != null ? String(t.x_user_id)
+        : p === 'coros' && t.openId != null && String(t.openId).length <= 100 ? String(t.openId) : null,
     };
+    if (p === 'coros' && !answer.member) { console.error('[trackers] coros: no openId'); return go('failed'); }
     if (p === 'fitbit') {
       // A sign-in that cannot be used is handed straight back to Google.
       const drop = async (result: string) => { await googleRevoke(answer.refresh_token ?? answer.access_token); return go(result); };

@@ -21,5 +21,5 @@ export const lengthTile = (m: number) => ({
 
 /** The tracker's short name, as on its "from WHOOP" line and "Use WHOOP's time". */
 export function trackerName(a: DetectedActivity) {
-  return ({ whoop: 'WHOOP', 'apple-watch': 'Watch', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' } as Partial<Record<ReturnType<typeof statsSourceOf>, string>>)[statsSourceOf(a)] ?? 'Health';
+  return ({ whoop: 'WHOOP', 'apple-watch': 'Watch', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar', coros: 'COROS' } as Partial<Record<ReturnType<typeof statsSourceOf>, string>>)[statsSourceOf(a)] ?? 'Health';
 }

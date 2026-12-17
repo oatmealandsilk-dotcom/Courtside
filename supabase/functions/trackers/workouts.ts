@@ -1,10 +1,10 @@
-// Fitbit (through Google's Health API since Oct 10), Oura and Polar workouts,
-// and what of each CourtSide keeps. Pure, so Node can test it too. Every
-// tracker's tennis session becomes the same payload WHOOP's does
-// (record_activity, migrations 58 and 69).
+// Fitbit (through Google's Health API since Oct 10), Oura, Polar and COROS
+// (Dec 16) workouts, and what of each CourtSide keeps. Pure, so Node can test
+// it too. Every tracker's tennis session becomes the same payload WHOOP's does
+// (record_activity, migrations 58, 69 and 234).
 
-export type ProviderId = 'fitbit' | 'oura' | 'polar';
-export const PROVIDERS: ProviderId[] = ['fitbit', 'oura', 'polar'];
+export type ProviderId = 'fitbit' | 'oura' | 'polar' | 'coros';
+export const PROVIDERS: ProviderId[] = ['fitbit', 'oura', 'polar', 'coros'];
 export const isProvider = (p: unknown): p is ProviderId => typeof p === 'string' && (PROVIDERS as string[]).includes(p);
 
 /** What record_activity checks and stores. Missing numbers are null; nothing else is sent. */
@@ -222,3 +222,157 @@ export function polarSession(e: PolarExercise): Session | null {
     },
   };
 }
+
+// ------------------------------------------------------------------- COROS
+// Owner, Dec 16: "corous needs to be another build we add for like linking
+// health tracker". COROS's Partner API (support.coros.com, "Partner API
+// Access") takes an application, and COROS shares its reference only once it
+// approves one. So every address, field and code COROS uses is in this one
+// block, each from a public but unofficial source.
+//
+// ===== CONFIRM against COROS's API docs after approval ======================
+// Until then COROS stays hidden: no keys, no row in the app. After approval,
+// check each line below against COROS's reference, then sync one real tennis
+// session recorded on a COROS watch as an admin before 'flag:tennis-coros' is
+// opened to everyone (docs/trackers-setup.md, "COROS"). A sync that keeps
+// nothing reports what it did see ("[trackers] coros nothing kept … other
+// workouts: 23/2×1" in app_errors), which shows Tennis's own mode/subMode.
+export const COROS = {
+  /** COROS's server. Sandbox: https://opentest.coros.com (nango.dev/docs/api-integrations/coros.md). The COROS_API_HOST secret overrides it. */
+  host: 'https://open.coros.com',
+  /** Sign-in page and key exchange (github.com/FormidableLabs/react-native-app-auth/issues/752). Its answer: access_token, refresh_token, expires_in, openId. */
+  authorize: '/oauth2/authorize',
+  token: '/oauth2/accesstoken',
+  /** Not in any public source: COROS lists "refresh" among its calls (aifitnessapi.com/integrate/coros-api) without its address. */
+  refresh: '/oauth2/refresh-token',
+  /** Hands the sign-in back, on Disconnect (react-native-app-auth issue 752). Best effort. */
+  revoke: '/oauth2/deauthorize',
+  /** What CourtSide asks for: seen in one app's settings (issue 752). */
+  scope: 'userInfo runData',
+  /** A key lasts 30 days (lobehub.com/mcp/coolexer-coros-mcp); a refresh lengthens it. */
+  keyDays: 30,
+  /**
+   * Workouts: GET ?token=&openId=&startDate=YYYYMMDD&endDate=YYYYMMDD (forum.intervals.icu/t/coros-support-added/37006,
+   * page 4). Read as one answer holding the whole window (no pages), with the dates running a day past today's in
+   * UTC (a player east of UTC is already on tomorrow's date). Only workouts recorded on a COROS watch come back.
+   */
+  list: '/v2/coros/sport/list',
+  /** At most 30 days in one ask, none from more than 3 months ago (error 5011, same forum). */
+  windowDays: 30,
+  /** COROS answers {result, message, data}: '0000' is yes. */
+  okResult: '0000',
+  /** Result codes that mean the key itself was refused. None known yet: a message about the token or its expiry counts meanwhile. */
+  keyRefused: [] as string[],
+  /** COROS's number for Tennis in its own Training Hub (github.com/dreeveapp/dreeve-coros-connector/issues/6): matched only against a `sportType` field. */
+  tennisSportTypes: [1005],
+  /** "mode/subMode" pairs that are Tennis in the Partner API ('8/1' is an outdoor run, '23/2' strength: lobehub.com/mcp/coolexer-coros-mcp). Tennis's is not public. */
+  tennisModes: [] as string[],
+  /** A workout's time zone counts quarter hours east of UTC (32 is UTC+8), as COROS's Training Hub does. */
+  zoneUnitMinutes: 15,
+};
+// ============================================================================
+
+/**
+ * One workout in COROS's list. Every field is optional and several names are
+ * accepted, because COROS's own names are not public yet (see COROS above).
+ */
+export type CorosWorkout = {
+  labelId?: string | number; id?: string | number;
+  mode?: string | number; subMode?: string | number; sportType?: string | number;
+  /** The workout's name, as the watch or the player gave it. */
+  name?: string;
+  /** Seconds (or milliseconds) since 1970, or an ISO time. */
+  startTime?: string | number; endTime?: string | number;
+  startTimezone?: number;
+  /** Seconds. */
+  totalTime?: number; duration?: number;
+  calorie?: number; calories?: number;
+  avgHeartRate?: number; avgHr?: number; maxHeartRate?: number; maxHr?: number;
+  deviceName?: string;
+};
+
+/** "mode/subMode", the way COROS's sport codes are written above. */
+export const corosKind = (w: CorosWorkout) => (w.mode != null || w.subMode != null ? `${w.mode ?? ''}/${w.subMode ?? ''}` : w.sportType != null ? `sportType ${w.sportType}` : 'NO_TYPE');
+/** COROS said Tennis: its own Tennis code, never Padel, Pickleball or Table Tennis (their own codes). */
+export const corosIsTennis = (w: CorosWorkout) =>
+  (w.sportType != null && COROS.tennisSportTypes.includes(Number(w.sportType))) || COROS.tennisModes.includes(`${w.mode ?? ''}/${w.subMode ?? ''}`);
+/**
+ * Not COROS's Tennis code, but named tennis ("Tennis", "Tennis match"): a
+ * watch with no Tennis mode (PACE 2, APEX Pro and VERTIX 1 have none), a
+ * session renamed by the player, or COROS's Tennis before its code is
+ * confirmed. Filed to ask "Was this tennis?", never logged by itself
+ * (migration 185's unsure), as Fitbit's "Sport" is. Never table tennis,
+ * padel or pickleball.
+ */
+export const corosNamedTennis = (w: CorosWorkout) => !corosIsTennis(w) && namedTennis(w.name) && !/padel|pickle/.test(lower(w.name));
+/** Tennis, or one the player named tennis, for them to confirm. */
+export const corosCounts = (w: CorosWorkout) => corosIsTennis(w) || corosNamedTennis(w);
+
+/** A COROS time as milliseconds: seconds or milliseconds since 1970 (as a number or digits), or an ISO time. */
+function corosTime(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{9,13}$/.test(v.trim()) ? Number(v) : null;
+  if (n != null) return Number.isFinite(n) && n > 0 ? (n < 1e11 ? n * 1000 : n) : null;
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? t : null;
+}
+/** The workout's time zone in minutes east of UTC: quarter hours (COROS above), or already minutes when it is too big to be those. */
+function corosZone(w: CorosWorkout): number | null {
+  const z = w.startTimezone;
+  if (typeof z !== 'number' || !Number.isFinite(z) || !Number.isInteger(z)) return null;
+  if (Math.abs(z) * COROS.zoneUnitMinutes <= 14 * 60) return z * COROS.zoneUnitMinutes;
+  return Math.abs(z) <= 14 * 60 && z % 15 === 0 ? z : null;
+}
+/**
+ * Calories in kcal. COROS's Training Hub counts small calories (712000 for
+ * 712 kcal): a number no tennis session reaches in kcal (over 20,000) is read
+ * as those. record_activity drops anything past 10,000 kcal anyway.
+ */
+function corosKcal(w: CorosWorkout): number | null {
+  const v = typeof w.calorie === 'number' ? w.calorie : w.calories;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return null;
+  return num(v > 20_000 ? v / 1000 : v);
+}
+
+/** One COROS workout as a tennis session (unsure when only its name says tennis). Null for anything else: never a run as tennis. */
+export function corosSession(w: CorosWorkout): Session | null {
+  if (!corosCounts(w)) return null;
+  const ext = String(w.labelId ?? w.id ?? '').trim();
+  const t0 = corosTime(w.startTime);
+  const secs = typeof w.totalTime === 'number' ? w.totalTime : w.duration;
+  const t1 = corosTime(w.endTime) ?? (t0 != null && typeof secs === 'number' && secs > 0 ? t0 + secs * 1000 : null);
+  if (t0 == null || t1 == null || t1 <= t0 || !ext || ext.length > 100) return null;
+  return {
+    ext,
+    payload: {
+      sport: 'tennis', started_at: iso(t0), ended_at: iso(t1), tz_offset_min: corosZone(w),
+      avg_hr: num(w.avgHeartRate ?? w.avgHr), max_hr: num(w.maxHeartRate ?? w.maxHr), kcal: corosKcal(w),
+      device: (typeof w.deviceName === 'string' && w.deviceName.trim()) || 'COROS',
+      ...(corosNamedTennis(w) ? { unsure: true as const } : {}),
+    },
+  };
+}
+
+/** The workouts in one COROS answer: `data` as a list, or a list inside it. */
+export function corosList(body: unknown): CorosWorkout[] {
+  const d = (body as { data?: unknown } | null)?.data;
+  const list = Array.isArray(d) ? d
+    : Array.isArray((d as { dataList?: unknown })?.dataList) ? (d as { dataList: unknown[] }).dataList
+    : Array.isArray((d as { list?: unknown })?.list) ? (d as { list: unknown[] }).list : [];
+  return list.filter((w): w is CorosWorkout => !!w && typeof w === 'object');
+}
+/** COROS said yes ('0000'); an answer with no result but a list counts too. */
+export const corosOk = (body: unknown) => {
+  const r = (body as { result?: unknown } | null)?.result;
+  return r == null ? body != null && typeof body === 'object' && 'data' in body : String(r) === COROS.okResult;
+};
+/** COROS refused the key itself (not the question). */
+export const corosKeyRefused = (body: unknown) => {
+  const b = body as { result?: unknown; message?: unknown } | null;
+  if (!b || b.result == null || String(b.result) === COROS.okResult) return false;
+  return COROS.keyRefused.includes(String(b.result)) || /token|expire|unauthori[sz]ed|auth/i.test(typeof b.message === 'string' ? b.message : '');
+};
+/** COROS's result and message, for the log: "5011 Date range exceed limit". */
+export const corosSays = (body: unknown) => {
+  const b = body as { result?: unknown; message?: unknown } | null;
+  return [b?.result ?? '-', typeof b?.message === 'string' ? b.message.slice(0, 120) : ''].join(' ').trim();
+};

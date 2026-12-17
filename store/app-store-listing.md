@@ -405,7 +405,7 @@ Privacy Policy: https://app.courtsidebase.com/privacy.html
 - **Apple Health is named** because Apple rejects apps that use Health without saying so in the description (rule 2.5.1).
 - **Location is described exactly:** other players see your rough area from any distance, or the court you've checked in at (for up to two hours); only friends who follow each other see your exact spot; or nobody. "Others … if you choose" on the Start a session line is there because the check-in follows the same choice: with "Players nearby", adults near the court see you there too, not only friends (and it never happens with Only me, with Location off, or for teens).
 - **Hidden words "can hide"** because, since Oct 7, adults start with it off and switch it on themselves; it's always on for under-18s.
-- **Left out on purpose:** the AI coach and paid lessons (both switched off in this version), WHOOP, Fitbit, Oura and Polar (not open to everyone), tournament names (trademarks: the themes use city names), the admins' "Push to bottom" tool, and the Instagram repost switch (the Terms and privacy policy explain it, and the description links to both).
+- **Left out on purpose:** the AI coach and paid lessons (both switched off in this version), WHOOP, Fitbit, Oura, Polar and COROS (not open to everyone), tournament names (trademarks: the themes use city names), the admins' "Push to bottom" tool, and the Instagram repost switch (the Terms and privacy policy explain it, and the description links to both).
 
 **Optional coaching paragraph.** Add it only if at least one real coach is listed on the Coaching tab. Paste it between the TALK TENNIS and APPLE HEALTH sections, with an empty line above and below. It adds 152 characters (150, plus the empty line), making the description 3,472.
 
@@ -590,7 +590,7 @@ PURCHASES
 None. Coaching (Ask a coach, coach profiles) is free. No in-app purchases, subscriptions, payments or ads.
 
 NOT IN THIS VERSION
-The AI coach, paid lessons and King of the Court are built but switched off on our server; the AI coach will come in a later update sent for review. Fitbit, Oura, Polar and WHOOP tennis sessions are off too. Connecting WHOOP for recovery and sleep is optional and needs a WHOOP membership.
+The AI coach, paid lessons and King of the Court are built but switched off on our server; the AI coach will come in a later update sent for review. Fitbit, Oura, Polar, COROS and WHOOP tennis sessions are off too. Connecting WHOOP for recovery and sleep is optional and needs a WHOOP membership.
 
 CONTACT
 support@courtsidebase.com
