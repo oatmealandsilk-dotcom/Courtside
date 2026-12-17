@@ -8,8 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BrandMark } from '@/components/BrandMark';
 import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
-import { IPHONE_APP_URL } from './joinAsk';
-import { noteAppTap } from './campaign';
+import { appStoreUrl, noteAppTap } from './campaign';
 
 const KEY = 'courtside-app-bar-closed';
 const closedThisVisit = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -57,7 +56,7 @@ export function GetAppBar() {
           <Text style={styles.sub} numberOfLines={1}>{iphone ? 'Clips, hits and coaches' : 'iPhone app · Android coming soon'}</Text>
         </View>
         {iphone ? (
-          <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={() => { noteAppTap(); void Linking.openURL(IPHONE_APP_URL); }} style={({ pressed }) => [styles.get, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={({ pressed }) => [styles.get, pressed && styles.pressed]}>
             <Text style={styles.getText}>Get the app</Text>
           </Pressable>
         ) : null}

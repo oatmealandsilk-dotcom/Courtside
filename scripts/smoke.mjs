@@ -1006,7 +1006,8 @@ async function guestShowsOnlyAdults(page) {
 /**
  * The website's "straight to the app" link (Oct 18, owner: "so how will we tell if courtside is
  * coming from Facebook"): public/waitlist.html?ref=fb&go=app notes an app tap for fb, then goes on
- * to the iPhone app, the same address as the app's own IPHONE_APP_URL. Tried in a tab of its own,
+ * to the iPhone app, the same address as the app's own IPHONE_APP_URL with the link's own campaign
+ * (Apple's campaign link, Dec 17: ct=fb where the app's says ct=webapp). Tried in a tab of its own,
  * so the app's tab is left as it was. Nothing leaves this machine: the note to the database is
  * blocked (and only looked at), and the iPhone app's page is answered here, never loaded.
  */
@@ -1037,7 +1038,8 @@ async function checkAppHop(page) {
     await send('Fetch.enable', { patterns: [{ urlPattern: `${new URL(appUrl).origin}/*` }] });
     await send('Page.navigate', { url: `${page.origin}/waitlist.html?ref=fb&go=app` });
     await page.waitUntil(async () => seen.hop, TIMEOUT, 'the link to go on to the iPhone app');
-    if (seen.hop !== appUrl) throw new Error(`the link went to ${seen.hop}, not the app's IPHONE_APP_URL (${appUrl}); keep public/waitlist.html's APP_URL the same`);
+    const want = appUrl.replace(/([?&]ct=)[^&]*/, '$1fb');
+    if (seen.hop !== want) throw new Error(`the link went to ${seen.hop}, not the app's IPHONE_APP_URL with ct=fb (${want}); keep public/waitlist.html's APP_URL the same`);
     const kinds = seen.notes.map((n) => { try { const b = JSON.parse(n); return `${b.p_label}:${b.p_kind}`; } catch { return '?'; } });
     if (!kinds.includes('fb:app') || !kinds.includes('fb:visit')) throw new Error(`the link did not note a visit and an app tap for fb (noted: ${kinds.join(', ') || 'nothing'})`);
     if (seen.errors.length) throw new Error(`the link's page threw: ${seen.errors[0]}`);

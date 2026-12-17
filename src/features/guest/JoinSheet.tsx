@@ -9,8 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui';
 import { rememberShareTarget } from '@/features/invite/referral';
 import { colors, radius, spacing, typography } from '@/theme';
-import { IPHONE_APP_URL, closeJoinSheet, useJoinSheet } from './joinAsk';
-import { noteAppTap } from './campaign';
+import { closeJoinSheet, useJoinSheet } from './joinAsk';
+import { appStoreUrl, noteAppTap } from './campaign';
 import { joinCopy } from './joinCopy';
 import { JOIN_LOOK } from './joinLook';
 import { JoinPlain } from './JoinPlain';
@@ -158,7 +158,7 @@ function XJoinSheet() {
           <Text style={styles.quietText}>No account? <Text style={styles.quietLink}>Email us about it</Text></Text>
         </Pressable>
       ) : null}
-      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(IPHONE_APP_URL); }} style={styles.quiet}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={styles.quiet}>
         <Ionicons name="logo-apple" size={14} color={colors.textMuted} />
         <Text style={styles.quietText}>Get the iPhone app</Text>
       </Pressable>

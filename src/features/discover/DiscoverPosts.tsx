@@ -27,6 +27,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { reelOpenNow } from '@/features/feed/reelHandOver';
 import { clipZoomOn } from '@/features/motion/moveIn';
 import { postGapOn } from '@/features/posts/postGapLook';
+import { useDiscoverPeopleStrip } from '@/features/people/DiscoverPeopleStrip';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { corner as lookCorner } from '@/theme/look';
@@ -64,6 +65,8 @@ const HELD_DEAL_MS = 600;
 /** Where For you put its tip page and its weekly challenge page: after this many posts (the Feed's `feed`: 3, and 7 pages counting the tip). */
 const TIP_AFTER = 3;
 const CHALLENGE_AFTER = 6;
+/** Players to follow (discoverPeople's DISCOVER_STRIP): one row after this many posts, never in a shorter feed. */
+const PEOPLE_AFTER = 9;
 
 /**
  * The order Posts was last dealt in, and for whom: a picture of the tab in a browser (WEB_DISCOVER: what slides in under
@@ -158,10 +161,15 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // (With the posts parted, postGapLook: each as tall as its words, even air above and below, so the blank left round them
   // never stands beside the separation as a second one.)
   const tall = postGapOn ? null : { minHeight: pageH };
+  // Players to follow for someone following few (DiscoverPeopleStrip), once, after the ninth post: only with that many
+  // posts, and only with somebody on it (no row at all otherwise). Not in a picture of the tab.
+  const peopleStrip = useDiscoverPeopleStrip(!preview && !picture);
+  const peopleHere = !!peopleStrip && !preview && !picture && list.length >= PEOPLE_AFTER;
   const forYouPages = useMemo<FeedSlot[]>(() => [
     { key: 'tip', after: TIP_AFTER, node: <View style={[styles.forYouPage, tall]}><TipPage onSubmit={submitTip} snug={postGapOn} /></View> },
     { key: 'challenge', after: CHALLENGE_AFTER, node: <View style={[styles.forYouPage, tall]}><ChallengePage challenge={challenge} snug={postGapOn} /></View> },
-  ], [styles, pageH, submitTip, challenge]);
+    ...(peopleHere ? [{ key: 'people', after: PEOPLE_AFTER, node: peopleStrip }] : []),
+  ], [styles, pageH, submitTip, challenge, peopleHere, peopleStrip]); // eslint-disable-line react-hooks/exhaustive-deps
   const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview || picture, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;
   const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);

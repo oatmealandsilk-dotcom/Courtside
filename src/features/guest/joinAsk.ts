@@ -62,8 +62,10 @@ export function useJoinSheet(): JoinAsk | null {
 }
 
 /**
- * The iPhone app on the App Store (owner, Dec 16: "yes switch the website buttons to app store"; TestFlight before).
- * public/waitlist.html has its own copy (APP_URL, for courtsidebase.com/?ref=fb&go=app links): change
- * both together (the auto-tester checks they match).
+ * The iPhone app on the App Store (owner, Dec 16: "yes switch the website buttons to app store"; TestFlight before),
+ * as Apple's campaign link (Dec 17, owner: "Yes to both"), so App Store Connect → Analytics counts installs per
+ * link. ct=webapp is the web app's own; a visit that came through a link gets that link's ct instead
+ * (appStoreUrl in campaign.ts). public/waitlist.html and public/welcome.html build the same link with their
+ * own ct (APP_URL, ct=site or the link's label): change them together (the auto-tester checks they match).
  */
-export const IPHONE_APP_URL = 'https://apps.apple.com/us/app/courtside-tennis-community/id6816828306';
+export const IPHONE_APP_URL = 'https://apps.apple.com/app/apple-store/id6816828306?pt=129486457&ct=webapp&mt=8';

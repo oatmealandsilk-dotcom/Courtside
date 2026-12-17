@@ -24,6 +24,7 @@ import { colors, spacing, typography } from '@/theme';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 
 type Tab = 'followers' | 'following';
 const TABS: Tab[] = ['followers', 'following'];
@@ -41,6 +42,8 @@ const OVER_LISTS = 110;
 export default function Follows() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ userId?: string; tab?: string }>();
+  // Find players on your own empty Following list opens the page of players to follow (discoverPeople's FIND_PLAYERS_PAGE).
+  const { findPage } = useDiscoverPeople();
   const { users, currentUserId, followingIds, followRequests, followEdges, blockedIds, actions } = useApp();
   const userId = params.userId ?? currentUserId ?? '';
   const [tab, setTab] = useState<Tab>(params.tab === 'following' ? 'following' : 'followers');
@@ -105,7 +108,7 @@ export default function Follows() {
               icon="people-outline"
               title={tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'}
               body={tab === 'followers' ? 'Post a clip or answer a thread. That is how players find you.' : 'Follow players from Community or their profile.'}
-              action={tab === 'followers' ? { label: 'Post a clip', onPress: () => router.push('/compose') } : { label: 'Find players', onPress: () => { requestSection('/discuss', 'players'); goToTab('/discuss'); } }}
+              action={tab === 'followers' ? { label: 'Post a clip', onPress: () => router.push('/compose') } : { label: 'Find players', onPress: () => { if (findPage) { router.push('/people'); return; } requestSection('/discuss', 'players'); goToTab('/discuss'); } }}
             />
           ) : (
             <EmptyState icon="people-outline" title={tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'} />

@@ -6,8 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
-import { noteAppTap } from '@/features/guest/campaign';
-import { IPHONE_APP_URL } from '@/features/guest/joinAsk';
+import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -39,7 +38,7 @@ const PLAIN_WELCOME = noBoxes(14);
  * Both only while the database says this account has never opened the
  * phone app (has_phone_app, migration 167); while it cannot say, nothing
  * shows. Nothing is ever blocked: both close with one tap. The link is the
- * guest strip's own (IPHONE_APP_URL: the App Store since Dec 16), and a
+ * guest strip's own (appStoreUrl: the App Store since Dec 16, Apple's campaign link since Dec 17), and a
  * tap is counted for the link they came through, as the guest strip's is
  * (noteAppTap). The phone apps show neither (PhoneAppCard.tsx).
  */
@@ -77,7 +76,7 @@ function useNoPhoneApp(): boolean {
   return none;
 }
 
-const open = () => { noteAppTap(); void Linking.openURL(IPHONE_APP_URL); };
+const open = () => { noteAppTap(); void Linking.openURL(appStoreUrl()); };
 
 /** The card at the top of Profile. */
 export function PhoneAppRow({ style }: { style?: object }) {
