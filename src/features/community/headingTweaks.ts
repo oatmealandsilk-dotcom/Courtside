@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { DISCOVER } from '@/features/community/communityMapLook';
+import { DISCOVER, WEB_PHONE_COMMUNITY } from '@/features/community/communityMapLook';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
@@ -84,7 +84,8 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  *              is one short row of people, so a second copy would show the same faces. Who is suggested (the teen rules
  *              with it) is exactly today's.
  *
- * The iPhone's Community only (DISCOVER): the website and every other page are exactly as they are whatever these say.
+ * The iPhone's Community only (DISCOVER), and the website's Community when it takes the iPhone's layout
+ * (communityMapLook's WEB_COMMUNITY_LOOK 'phone', Dec 17): every other page is exactly as it is whatever these say.
  * Going live is setting a line here and shipping an over-the-air update (no database change, no new native code).
  */
 export type MapTweak = 'today' | 'A' | 'B' | 'AB' | 'C';
@@ -239,18 +240,24 @@ const pick = <T extends string>(item: string, line: T, allowed: readonly T[]): T
 };
 
 const MAP = pick<MapTweak>('1', HEADING_TWEAK_MAP, ['today', 'A', 'B', 'AB', 'C']);
+/**
+ * Where the lines here apply: the iPhone's Community (DISCOVER), and the website's when it takes the iPhone's layout
+ * (communityMapLook's WEB_COMMUNITY_LOOK 'phone', Dec 17, owner: "For community on computer it should be  same layout as
+ * phone"), so both are the same page. (MAP_ALIVE below stays the iPhone's own.)
+ */
+const HERE = DISCOVER || WEB_PHONE_COMMUNITY;
 
 /** 1A: the town label in the top middle of the Community map. */
-export const LABEL_MIDDLE = DISCOVER && (MAP === 'A' || MAP === 'AB');
+export const LABEL_MIDDLE = HERE && (MAP === 'A' || MAP === 'AB');
 /** 1B (and 1C): the Community map centred on the town its name says. */
-export const MAP_ON_TOWN = DISCOVER && (MAP === 'B' || MAP === 'AB' || MAP === 'C');
+export const MAP_ON_TOWN = HERE && (MAP === 'B' || MAP === 'AB' || MAP === 'C');
 /**
  * 1C: the town you're in, its name big in the middle like the old map: Cary if you're in Cary, Raleigh if you're in
  * Raleigh (the map centred toward that town's middle, never more than CARD_REACH_MILES from you).
  */
-export const MAP_OLD_MIDDLE = DISCOVER && MAP === 'C';
-const FACES = DISCOVER ? pick<FourWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C', 'D']) : 'today';
-const GAP = DISCOVER ? pick<ThreeWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B', 'C']) : 'today';
+export const MAP_OLD_MIDDLE = HERE && MAP === 'C';
+const FACES = HERE ? pick<FourWay>('2', HEADING_TWEAK_FACES, ['today', 'A', 'B', 'C', 'D']) : 'today';
+const GAP = HERE ? pick<ThreeWay>('3', HEADING_TWEAK_GAP, ['today', 'A', 'B', 'C']) : 'today';
 /** 2A (and 2B): the "Friends' activity" row without its faces. */
 export const HEADING_NO_FACES = FACES === 'A' || FACES === 'B';
 /** 2B: Open to hit under the map with at most FEWER_FACES faces after yours, then "+N more". */
@@ -265,24 +272,24 @@ export const HEADING_NO_GAP = GAP === 'A' || GAP === 'B' || GAP === 'C';
 export const HEADING_PEEK_ON = GAP === 'B';
 /** 3C: the newest activity with a photo or clip first, above the "who played" rows. */
 export const PICTURES_FIRST = GAP === 'C';
-const PYMK = DISCOVER ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B']) : 'today';
+const PYMK = HERE ? pick<TwoWay>('4', HEADING_TWEAK_PYMK, ['today', 'A', 'B']) : 'today';
 /** 4A (and 4B): People you may know under the first activity with a photo or clip. */
 export const PYMK_AFTER_PICTURE = PYMK === 'A' || PYMK === 'B';
 /** 4B: Instagram's place: as 4A, and right under the first item for someone following fewer than FEW_FOLLOWS. */
 export const PYMK_INSTAGRAM = PYMK === 'B';
-const WEEK = DISCOVER ? pick<WeekBundle>('5', WEEK_BUNDLE_LOOK, ['today', 'B']) : 'today';
+const WEEK = HERE ? pick<WeekBundle>('5', WEEK_BUNDLE_LOOK, ['today', 'B']) : 'today';
 /** 5B: a week whose activities without a picture clearly outnumber those with one folds them into one drop-down. */
 export const WEEK_BUNDLE = WEEK === 'B';
-const NEAR = DISCOVER ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
+const NEAR = HERE ? pick<NearYouSection>('6', NEAR_YOU_SECTION, ['today', 'off']) : 'today';
 /** 6 'off': no Near you players among the iPhone Community's activity. */
 export const NEAR_YOU_OFF = NEAR === 'off';
-const SPACING = DISCOVER ? pick<PhotoSpacing>('7', PHOTO_SPACING, ['today', 'one']) : 'today';
+const SPACING = HERE ? pick<PhotoSpacing>('7', PHOTO_SPACING, ['today', 'one']) : 'today';
 /** 7 'one': at most one row between two photos (the rows without a picture there as one drop-down, the extras spaced out). */
 export const ONE_BETWEEN_PHOTOS = SPACING === 'one';
 /** 8 (OPEN_TO_HIT_POLISH) 'on': Open to hit's foot as one calm ground from the map's edge straight into the first photo. */
-export const OPEN_TO_HIT_CALM = DISCOVER && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
+export const OPEN_TO_HIT_CALM = HERE && pick<'today' | 'on'>('8', OPEN_TO_HIT_POLISH, ['today', 'on']) === 'on';
 /** 9 (TOP_TIGHT) 'on': the room under the title and between the search box and the map tightened, for the map. */
-export const TOP_TIGHT_ON = DISCOVER && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';
+export const TOP_TIGHT_ON = HERE && pick<'today' | 'on'>('9', TOP_TIGHT, ['today', 'on']) === 'on';
 
 /*
  * The Community map card alive (Nov 30, owner, of the iPhone's Community card: "The preview of the map on the community
@@ -337,14 +344,3 @@ function alivePreview(): AliveLook | null {
 
 /** The card alive's look here: the iPhone's Community card only (never Android, never the website). */
 export const MAP_ALIVE: AliveLook = DISCOVER && Platform.OS === 'ios' ? alivePreview() ?? MAP_ALIVE_LOOK : 'today';
-
-/**
- * The friends' activity's order as the iPhone's Community has it (3C the newest picture first, 5B a week's photo-less
- * sessions as one drop-down, 7 'one' at most one row between two pictures), for the website's Community too
- * (communityMapLook's WEB_COMMUNITY_ACTIVITY, Dec 17), where DISCOVER is off and the flags above are 'today': there the
- * lines above, as the iPhone ships them. On the iPhone, exactly the flags above. (2D, the first card picture first, is
- * not here: it is for the card right under Open to hit, which the website's first card is not.)
- */
-export const ACTIVITY_ORDER = DISCOVER
-  ? { picturesFirst: PICTURES_FIRST, weekly: WEEK_BUNDLE, spaced: ONE_BETWEEN_PHOTOS }
-  : { picturesFirst: HEADING_TWEAK_GAP === 'C', weekly: WEEK_BUNDLE_LOOK === 'B', spaced: PHOTO_SPACING === 'one' };

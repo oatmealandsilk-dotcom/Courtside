@@ -2037,11 +2037,11 @@ interface GalleryFeedArgs {
   /** The page's own empty note, shown only when it has no posts at all (with none, the gallery's own, about friends). */
   empty?: GalleryEmpty;
   /**
-   * The rows start far down the page, under a tall head of the page's own (the website's Community, under its sections:
-   * communityMapLook's WEB_COMMUNITY_ACTIVITY): the list never opens at its top, so its first clip is not got ready
-   * before any of its rows has come near the screen (no player made, no opening fetched for a clip a few screens down).
+   * In a browser, its clip players only while its own tab is the one in front: none at all with another tab over it, not
+   * even for the moment a list behind usually keeps them (the website's Community, the iPhone's layout: the Feed's own
+   * lists play behind it, and a browser keeps two players at most).
    */
-  farDown?: boolean;
+  playsOnlyInFront?: boolean;
 }
 
 /** Where a gallery's older posts come from, when not the whole app's feed (useGalleryFeed's `paging`). */
@@ -2055,7 +2055,7 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, farDown = false }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const scoreFirst = useScoreLook();
@@ -2646,8 +2646,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     });
   };
   /** The list's first clip, before any has played in it (Dec 14): fetched as soon as the posts are in, not a moment after. */
-  // (Never for a list far down its page, `farDown`: its top is not what opens on screen.)
-  const firstDue = () => POST_VIDEOS_ON && !farDown && shownAt.current.id === null;
+  const firstDue = () => POST_VIDEOS_ON && shownAt.current.id === null;
   /**
    * (INSTANT) The clip card to make ahead: the next clip past `from` the way the list is going (the first clip on screen,
    * with no main card), on screen or within AHEAD_ROWS rows of it.
@@ -2881,13 +2880,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       : undefined;
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
-        <CardPlayContext.Provider value={cardPlay}>
+        <CardPlayContext.Provider value={playsOnlyInFront && WEB && !focused ? null : cardPlay}>
           <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} follow={follow} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
         </CardPlayContext.Provider>
         {gap}
       </View>
     );
-  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
+  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, playsOnlyInFront, focused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -3137,7 +3136,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow, farDown = false }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow, playsOnlyInFront = false }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -3191,11 +3190,11 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   empty?: GalleryEmpty;
   /** Told which of the page's items are mostly on screen (their keys), each time that changes. */
   onShow?: (keys: string[]) => void;
-  /** The rows start far down the page, under a tall head (useGalleryFeed's `farDown`: the website's Community). */
-  farDown?: boolean;
+  /** In a browser, clip players only while its tab is in front (useGalleryFeed's `playsOnlyInFront`: the website's Community). */
+  playsOnlyInFront?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty, farDown });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty, playsOnlyInFront });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);

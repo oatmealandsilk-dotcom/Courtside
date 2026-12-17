@@ -71,7 +71,8 @@ export const MAP_OVERLAY = Platform.OS !== 'web' && APP_LAYOUT !== 'today' && CO
  *               'now'.)
  *
  * Only this line changes it; going back is an over-the-air update (no database change, no new native code). Never on
- * the website (MAP_OVERLAY is the phone's only): there Find Players is exactly as before.
+ * the website (MAP_OVERLAY is the phone's only): there Find Players is exactly as before, unless WEB_COMMUNITY_LOOK
+ * (below) gives the website's Community this same page.
  */
 export type HomeLook = 'map-feed' | 'map';
 export const HOME_LOOK = 'map-feed' as HomeLook;
@@ -86,25 +87,27 @@ export const HOME_FEED = MAP_OVERLAY && HOME_LOOK === 'map-feed';
 export const DISCOVER = HOME_FEED && APP_LAYOUT === 'discover';
 
 /**
- * The website's Community: the friends' activity under its sections (Dec 17, owner, scrolling app.courtsidebase.com's
- * Community on his computer: "i mean like hwen im scrolling on comp there are no activities or psots", "on the ommunity
- * tab"; of the page's top, which stays exactly as it is: "im liking this if you dont rly have anyone in your area or
- * follow anyone"). The iPhone's Community is one list, its map and Open to hit then the friends' activity (HOME_FEED);
- * the website's stopped after its sections. With this on, the website's Community (signed in, not a guest, not while
- * searching) goes on under its sections, every one where it is and as it looks, into the same friends' activity as the
- * iPhone's: the same list (discuss.tsx's HomePane: the gallery and the "friends played" rows, the same posts, rules and
- * order, a new player's start), in the page's column, older pages coming in as you scroll. People you may know stays in
- * the page's top on the website, so the activity has no second follow block (as the iPhone's, which has it once). The
- * map overlay stays the phone's (MAP_OVERLAY).
+ * The website's Community takes the iPhone's Community layout itself (Dec 17, owner, scrolling the website's Community on
+ * his computer: "i mean like hwen im scrolling on comp there are no activities or psots", "on the ommunity tab"; then, of
+ * the website: "For community on computer it should be  same layout as phone. Unless you disagre").
  *
- *   'everyone'  every signed-in account.
- *   'admins'    admin accounts only, to try it (the demo website shows it to everyone).
- *   'off'       the website's Community exactly as before: its sections, then nothing.
+ *   'phone'  signed in (never a guest's page, which stays as it is), the website's Community is the iPhone's (DISCOVER,
+ *            with every headingTweaks line as the iPhone ships it): the search box, the map card as large as the
+ *            iPhone's (square to the page's edges, the town's name big in its middle, Up to hit on it; a tap opens the
+ *            website's full map, as today), Open to hit right under it, then the friends' activity (the gallery and the
+ *            "friends played" rows: the same posts, rules and order), with People you may know, Open hits, the courts,
+ *            the city board and New on CourtSide as occasional rows among it in the iPhone's places, and a new
+ *            player's start as on the iPhone. On a computer all of it keeps to the column the website's Feed uses (a
+ *            phone's width, centred); in a phone-size window, the window's width. What exists only in the iPhone app
+ *            stays its own: Apple's glass, haptics, the map card coming alive with courts (headingTweaks MAP_ALIVE,
+ *            iPhone only) and its move-in to the full map.
+ *   'off'    the website's Community exactly as it was before: its sections one under another, then nothing.
  *
- * Only this line changes it; going back is 'off' and shipping the website (no store build, no database change).
+ * Only this line changes it; going back is 'off' and shipping the website (no store build, no database change). The
+ * iPhone is exactly as it is whatever this says.
  */
-export type WebActivityReach = 'admins' | 'everyone' | 'off';
-export const WEB_COMMUNITY_ACTIVITY = 'everyone' as WebActivityReach;
+export type WebCommunityLook = 'phone' | 'off';
+export const WEB_COMMUNITY_LOOK = 'phone' as WebCommunityLook;
 
-/** The website's Community has the friends' activity under its sections (for those WEB_COMMUNITY_ACTIVITY reaches). */
-export const WEB_ACTIVITY = Platform.OS === 'web' && !HOME_FEED && WEB_COMMUNITY_ACTIVITY !== 'off';
+/** The website's Community takes the iPhone's layout (WEB_COMMUNITY_LOOK 'phone'): the website only, never the iPhone. */
+export const WEB_PHONE_COMMUNITY = Platform.OS === 'web' && !HOME_FEED && WEB_COMMUNITY_LOOK === 'phone';

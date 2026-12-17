@@ -66,10 +66,12 @@ export const HEADING_MAP_MIN = 360;
  * map's own size: `onSlotLayout` on the view that holds the map and Open to hit (a direct child of the section's first
  * column), `onPaneHeight` on the section's PaneScroller; every height it is given is measured on its own. `still` (a
  * search under way, the map laid aside) keeps where the map starts as it was. `paneTop` is the room the section's scroller
- * leaves above its first part (PaneScroller `top`, PANE_TOP unless the page says). Undefined until all of it is known (the
- * card's usual height meanwhile).
+ * leaves above its first part (PaneScroller `top`, PANE_TOP unless the page says). `most` (the website's Community on a
+ * computer, communityMapLook's WEB_COMMUNITY_LOOK 'phone') is the tallest it may be there, a phone's map in a phone's
+ * column, however tall the window; left out (the iPhone), no limit. Undefined until all of it is known (the card's usual
+ * height meanwhile).
  */
-export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, paneTop = PANE_TOP }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; paneTop?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
+export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, paneTop = PANE_TOP, most }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; paneTop?: number; most?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
   const [slotY, setSlotY] = useState(0);
   const [paneH, setPaneH] = useState(0);
@@ -83,8 +85,9 @@ export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short,
   const ready = on && paneH > 0 && slotY > 0 && stripKnown;
   // From where the map starts down to just above the bar.
   const room = paneH - paneTop - slotY - barTop - barGap;
-  const height = !ready ? undefined
+  const tall = !ready ? undefined
     : short ? Math.max(HOME_MAP_MIN, CARD_HEIGHT - strip, room - strip - under - heading)
       : Math.max(least, room - rows - under - heading);
+  const height = tall !== undefined && most !== undefined ? Math.min(most, tall) : tall;
   return { height, onSlotLayout, onPaneHeight: setPaneH };
 }

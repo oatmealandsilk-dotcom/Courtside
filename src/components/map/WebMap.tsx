@@ -56,6 +56,7 @@ import { cardHint, hasCardShot, hashText, peekCardShot, peekPlaceShot, saveStree
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
 import { forced } from '@/features/noBoxes/demoForce';
 import { mapWords } from '@/features/players/mapPeople';
+import { MAP_OLD_MIDDLE, MAP_ON_TOWN } from '@/features/community/headingTweaks';
 
 /** The map card's name for a screen reader: what it shows (people on the map off, mapPeople: no friends on it). */
 const MAP_CARD_LABEL = mapWords('Map of courts, open hits and friends up to hit', 'Map of courts and open hits');
@@ -163,7 +164,7 @@ maplibregl.setWorkerUrl(`${BASE}/maplibre/maplibre-gl-worker.mjs`);
  * everyone side by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, onCardTown, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme, night } = useTheme();
   const insets = useSafeAreaInsets();
@@ -311,7 +312,7 @@ export function NearbyMap(props: NearbyMapProps) {
   const shotsVersion = useCardShots();
   const hint = useRef<CardHint | null>(null);
   if (!expanded && !cardShown && !photoIn) hint.current = cardHint(me.id);
-  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard, seed: expanded ? props.growFrom?.courts : null });
+  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE });
   // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
   const { filter: mapFilter, setFilter: setMapFilter } = model;
   useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);
@@ -375,6 +376,10 @@ export function NearbyMap(props: NearbyMapProps) {
   const farNow = useRef(far);
   const weather = useWeather(home);
   const cityName = model.cityName;
+  // The iPhone's Community card on the website (edge: communityMapLook's WEB_COMMUNITY_LOOK 'phone'), headingTweaks 1C:
+  // the page told the town the card names, so Open to hit's line under it names the same one (as the iPhone's card does).
+  const cardTownNow = !expanded && model.city && cityName !== 'you' ? cityName : null;
+  useEffect(() => { onCardTown?.(cardTownNow); }, [cardTownNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const host = useRef<HTMLDivElement | null>(null);
   const built = useRef(false);
   const inMapPhoto = useRef<HTMLImageElement | null>(null);
@@ -882,7 +887,7 @@ export function NearbyMap(props: NearbyMapProps) {
 
   if (!expanded && (!model.city || forced('cityless'))) {
     // A city still being looked up holds the card's place, looking as the map will while it loads; no city at all asks for one.
-    return model.cityPending ? <View style={[styles.card, cardHeight ? { height: cardHeight } : null]}><MapCardLoading /></View> : <CitylessCard onOpenMap={onExpand} />;
+    return model.cityPending ? <View style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}><MapCardLoading /></View> : <CitylessCard onOpenMap={onExpand} />;
   }
   if (!expanded) {
     const openTap = onExpand;
@@ -891,7 +896,7 @@ export function NearbyMap(props: NearbyMapProps) {
     const photoUp = !!photo && photoIn && !photoGone;
     const layerOn = cardShown || photoUp;
     return (
-      <View ref={spot.ref} style={[styles.card, cardHeight ? { height: cardHeight } : null]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}>
+      <View ref={spot.ref} style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}>
         {/* Under the map, until it has drawn and faded in over it. Given up on, a tap tries again; still loading, it opens the full map. */}
         {!loaderGone ? <MapCardLoading me={loadingMe} soft={loadingSoft} moving={onScreen && !failed && props.visible !== false} /> : null}
         {!cardShown ? (
@@ -910,7 +915,7 @@ export function NearbyMap(props: NearbyMapProps) {
           {/* A still card: the tap goes to the full map, not to the tiles. */}
           <Pressable accessibilityRole={onExpand ? 'button' : undefined} accessibilityLabel={MAP_CARD_LABEL} onPress={openTap} disabled={!onExpand} style={StyleSheet.absoluteFill} />
           <GrowAwayContext.Provider value={growsHere}>
-            <PreviewOverlay cityName={cityName} count={onCardCount} placeCount={model.cardCourts.length} hitCount={hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length} weather={weather} checkIn={onToggleLocation ? checkIn : undefined} lock={lock} inviting={invitingShown.current} uthTip={uthTip} reask={reask} chip={fullCard} />
+            <PreviewOverlay cityName={cityName} count={onCardCount} placeCount={model.cardCourts.length} hitCount={hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length} weather={weather} checkIn={onToggleLocation ? checkIn : undefined} lock={lock} inviting={invitingShown.current} uthTip={uthTip} reask={reask} chip={fullCard} label={edge} />
             <CardCredit />
           </GrowAwayContext.Provider>
         </View>
@@ -1022,6 +1027,9 @@ export function NearbyMap(props: NearbyMapProps) {
 
 const styleDefinitions = StyleSheet.create({
   card: { height: HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
+  // The iPhone's Community card (edge; the website's Community in its layout): out to the column's edges (past the page's
+  // side margins), square, a hairline above and below, as the phone's own file draws it.
+  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   // The map still on its way: taps go to the card under it (a compiled style: react-native-web ignores an inline pointerEvents).
   noTaps: { pointerEvents: 'none' },
   // "Map didn't load" over the loading look, in the card's own colour.

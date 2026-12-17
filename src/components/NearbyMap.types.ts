@@ -51,8 +51,11 @@ export interface NearbyMapProps {
    */
   cardHeight?: number;
   /**
-   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'; the phone's own file only, never the website): the still card
-   * edge to edge with square corners, one small label top left instead of the city's name in its middle, no weather.
+   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): the still card edge to edge with square corners, one small
+   * label top left instead of the city's name in its middle (headingTweaks 1C: the town big in its middle again), no
+   * weather. The website's card has it too for its Community in the iPhone's layout (communityMapLook's
+   * WEB_COMMUNITY_LOOK 'phone'): the square card, 1C's words, no weather (the `foot`, `cardCover` and `tapOk` below stay
+   * the phone's own).
    */
   edge?: boolean;
   /**
@@ -67,7 +70,7 @@ export interface NearbyMapProps {
   onCityless?: (cityless: boolean) => void;
   /**
    * With `edge`: told the town the still card names, as it names it (null: no town on it yet). The iPhone's Community
-   * (headingTweaks 1C) has Open to hit's line under it name the same town. The website's card never tells it.
+   * (headingTweaks 1C) has Open to hit's line under it name the same town; so does the website's, in that layout.
    */
   onCardTown?: (town: string | null) => void;
   /**
