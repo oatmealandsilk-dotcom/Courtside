@@ -72,6 +72,8 @@ import { shownName } from '@/features/people/shownName';
 import { CardFollow } from '@/features/people/CardFollow';
 import { discoverPeopleFor } from '@/features/people/discoverPeople';
 import type { FollowShown } from '@/components/FollowPill';
+import { TILE_GAP, usePostWide } from '@/features/feed/postWide';
+import { SpreadComments } from '@/features/feed/SpreadComments';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -156,6 +158,16 @@ type CardProps = {
   /** The New post page's preview (GalleryCardPreview): where the picture sits in the card, for its tools over it. */
   onPictureLayout?: (frame: { y: number; h: number }) => void;
   /**
+   * The website's wide looks on a computer (features/feed/postWide): 'tile', posts side by side, its picture the card's
+   * width at 4:5; 'spread', the picture large on the left (`spreadH` tall, 4:5) and who, the numbers, the words and the
+   * buttons beside it, with `aside` (its first comments) under them. Unset: as before.
+   */
+  wide?: 'tile' | 'spread';
+  spreadH?: number;
+  aside?: React.ReactNode;
+  /** With 'spread': under the buttons (a post's own page: the box to comment in). */
+  foot?: React.ReactNode;
+  /**
    * "Score before the photo" (features/inspo/score, off until the owner's yes): a session with a picture leads with who,
    * the title, its numbers stacked and who they played, then the picture, the buttons and the caption.
    */
@@ -196,6 +208,11 @@ export const GALLERY = {
   scoreFace: 42,
 };
 
+/** The website's spread (postWide): the picture `height` tall at 4:5, never more than half the card's width. */
+export const spreadFrame = (width: number, height?: number) => {
+  const tall = Math.min(height ?? 640, Math.round((width / 2) * GALLERY.portrait));
+  return { width: Math.round(tall / GALLERY.portrait), height: tall };
+};
 /** A picture's frame for the column's width: 4:5, whole points. */
 export const pictureHeight = (width: number) => Math.round(width * GALLERY.portrait);
 /** The picture's frame in a card: on a phone the column's full width at 4:5; on a computer as tall as the square one was, at 4:5. */
@@ -1032,7 +1049,7 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, follow, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false, scoreFirst = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, follow, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false, scoreFirst = false, wide, spreadH, aside, foot }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the actions, never the whole app: a card is drawn again when its own post changes, not on every change anywhere.
   const actions = useActions();
@@ -1183,9 +1200,10 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // The picture: square cornered, 4:5 portrait (Instagram's), cover-cropped from the centre; on a phone the column's
   // full width, on a computer as tall as the square one was, centred.
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
-  const frame = pictureSize(width, computer);
+  const spread = wide === 'spread' && !pictureOnly;
+  const frame = spread ? spreadFrame(width, spreadH) : wide === 'tile' ? { width, height: pictureHeight(width) } : pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && styles.photoCentred]}>
+    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && !wide && styles.photoCentred, spread && styles.photoSpread, wide === 'tile' && styles.photoTile]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
@@ -1216,6 +1234,51 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // headingTweaks 2D: the picture first (the band above it as on every card), then who, the title and numbers, the
   // caption and the actions, in the usual order.
   if (pictureOnly) return <View style={[styles.card, styles.cardFlush, styles.cardPictureOnly]}>{picture}</View>;
+  // The website's spread (postWide): the picture on the left, the rest of the card beside it, its buttons at the foot.
+  if (spread) {
+    return (
+      <View testID="acts-photo" style={[styles.card, flush && styles.cardFlush, styles.cardSpread]}>
+        {picture}
+        <View style={[styles.spreadSide, { minHeight: frame.height }]}>
+          {page ? <PageRemoved post={post} /> : null}
+          <GalleryHead post={post} author={author} ago={ago} edited={page} menu follow={follow} />
+          {nearLine}
+          {s ? <View style={styles.spreadStats}><GalleryStats post={post} three /></View> : null}
+          {s ? <ScoreWho post={post} /> : null}
+          {caption ? (
+            <Pressable onPress={() => openComments(post)} accessibilityRole="button" accessibilityLabel={openCommentsWords(caption)} style={styles.spreadWords}>
+              <Text numberOfLines={aside ? 12 : 6} maxFontSizeMultiplier={TextScale.BODY} style={[styles.captionText, styles.spreadCaption]}>{caption}</Text>
+            </Pressable>
+          ) : null}
+          {page ? <PageLines post={post} /> : null}
+          {aside === undefined ? <SpreadComments postId={post.id} max={3} /> : aside}
+          <View style={styles.spreadFoot}>
+            <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page} menu={false}>{photos ? <Dots n={photos} at={photoAt} inline /> : null}</GalleryActions>
+            {foot}
+          </View>
+        </View>
+      </View>
+    );
+  }
+  // The website's two across (postWide; owner, Dec 17: "Two across is good, will comments show under the activity like
+  // heart rates etc"): the picture first, the tile's width, so a pair's pictures and the words under them start level;
+  // then who, the title and numbers, who they played, two lines of words, the newest comments and the buttons. A tile
+  // with less on it just ends sooner.
+  if (wide === 'tile') {
+    return (
+      <View testID="acts-photo" style={[styles.card, styles.cardTile]}>
+        {page ? <PageRemoved post={post} /> : null}
+        {picture}
+        <View style={styles.tileHead}><GalleryHead post={post} author={author} ago={ago} edited={page} menu follow={follow} /></View>
+        {nearLine}
+        {s ? <GalleryStats post={post} /> : null}
+        {s ? <ScoreWho post={post} /> : null}
+        {captionView(2)}
+        <SpreadComments postId={post.id} max={2} compact />
+        <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page} menu={false}>{photos ? <Dots n={photos} at={photoAt} inline /> : null}</GalleryActions>
+      </View>
+    );
+  }
   // "Score before the photo": who and when (the ••• beside them), the title, the numbers stacked, who they played; then
   // the picture, the buttons right under it, and the caption. Discover and the posts pages keep their air between posts.
   if (scoreLed) {
@@ -1275,6 +1338,19 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     </View>
   );
 });
+
+/**
+ * A post's own page on the website in the wide looks (features/feed/postWide): the one post as the spread, its picture
+ * `height` tall, its comments (`aside`) beside it under the words. A clip opens the reel; a photo is already as large as
+ * the window allows (a double tap still likes it).
+ */
+export function GalleryCardSpread({ post, author, width, height, aside, foot }: { post: Post; author: User; width: number; height: number; aside: React.ReactNode; foot?: React.ReactNode }) {
+  const { currentUserId } = useApp();
+  const openClip = useCallback((id: string) => router.push({ pathname: '/reel', params: { start: id } }), []);
+  const tapClip = useCallback(() => false, []);
+  const openPhoto = useCallback(() => undefined, []);
+  return <GalleryCard post={post} author={author} ago={agoInWords(post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} width={width} computer flush page wide="spread" spreadH={height} aside={aside} foot={foot} />;
+}
 
 /**
  * The New post page's preview (Dec 9, owner: "This page needs to be updated for newer ui"): the post exactly as
@@ -2036,6 +2112,18 @@ interface GalleryFeedArgs {
   paging?: GalleryPaging;
   /** The page's own empty note, shown only when it has no posts at all (with none, the gallery's own, about friends). */
   empty?: GalleryEmpty;
+  /**
+   * In a browser, its clip players only while its own tab is the one in front: none at all with another tab over it, not
+   * even for the moment a list behind usually keeps them (the website's Community in the iPhone's order: the Feed's
+   * own lists play behind it, and a browser keeps two players at most).
+   */
+  playsOnlyInFront?: boolean;
+  /**
+   * The page's own parts among the posts (its follow block here; useGalleryInPage's slots) as wide as this, the page's
+   * column, rather than the cards' width: the website's Community in the iPhone's order, whose sections keep the page's
+   * width as they had before, the posts keeping the width the website's Feed gives them, centred.
+   */
+  partsWidth?: number;
 }
 
 /** Where a gallery's older posts come from, when not the whole app's feed (useGalleryFeed's `paging`). */
@@ -2049,7 +2137,7 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  * older posts asked for as the end nears (with the quiet-page guard), what is on screen marked seen, the calm empty
  * note and the row at the end (a spinner, "Show older posts" or "You're all caught up").
  */
-function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty }: GalleryFeedArgs) {
+function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false, partsWidth: partsAsked }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
   const app = useApp();
   const scoreFirst = useScoreLook();
@@ -2263,7 +2351,14 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   }), []);
   const { width: screenW } = useWindowDimensions();
   const computer = screenW >= GALLERY.phoneUnder;
-  const cardW = computer ? GALLERY.column : screenW;
+  // The website's wide looks (features/feed/postWide; 'today' everywhere else): every row the page's width (less its
+  // margin), a post's card a spread across it, or a tile beside others (`renderRow`'s `tileW`); the page's parts the column's.
+  const wideNow = usePostWide();
+  const wideOn = computer && wideNow.look !== 'today';
+  const cardW = wideOn ? wideNow.inner : computer ? GALLERY.column : screenW;
+  const partsWidth = partsAsked ?? (wideOn ? wideNow.column : undefined);
+  /** The rows that are not a post's card (who played, your own, the weeks): the page's width in the wide looks. */
+  const rowW = wideOn ? partsWidth ?? cardW : cardW;
 
   // A clip tapped: the full-screen reel, that clip first, then the feed's clips below it, videos only.
   const postsRef = useRef(posts);
@@ -2847,10 +2942,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
 
   /** One row; `gap`: what parts it from the row under it (postGapLook), when one is. */
-  const renderRow = useCallback((r: Row, gap: React.ReactNode = null, joinedHere = true) => {
+  const renderRow = useCallback((r: Row, gap: React.ReactNode = null, joinedHere = true, tileW?: number) => {
     if (r.kind === 'start') {
       const block = (
-        <View style={[styles.column, { maxWidth: cardW }, r === rows[0] && !inPage ? null : styles.startInList]}>
+        <View style={[styles.column, { maxWidth: partsWidth ?? cardW }, r === rows[0] && !inPage ? null : styles.startInList]}>
           {start !== undefined ? start : <ActivitiesStart inList topInset={0} bottomInset={spacing.lg} nearCount={nearCount} sessions={posts.length} shown={!paused} onTop />}
           {gap}
         </View>
@@ -2861,10 +2956,10 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       if (startCame) return <Fold key="coming" open appear={startCame.fresh} duration={START_FOLD_MS}>{block}</Fold>;
       return block;
     }
-    if (r.kind === 'week') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} />{gap}</View>;
-    if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: cardW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} />{gap}</View>;
-    if (r.kind === 'own') return <View style={[styles.column, { maxWidth: cardW }]}><OwnRow post={r.post} joined={r.joined && joinedHere} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} />{gap}</View>;
-    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: cardW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} />{gap}</View>;
+    if (r.kind === 'week') return <View style={[styles.column, { maxWidth: rowW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} />{gap}</View>;
+    if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: rowW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} />{gap}</View>;
+    if (r.kind === 'own') return <View style={[styles.column, { maxWidth: rowW }]}><OwnRow post={r.post} joined={r.joined && joinedHere} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} />{gap}</View>;
+    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: rowW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} />{gap}</View>;
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
@@ -2872,15 +2967,19 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const follow: FollowShown | undefined = cardFollow && !nearOne && !!currentUserId && author.id !== currentUserId && !blockedEither.has(author.id)
       ? (following.has(author.id) ? 'following' : askedIds.has(author.id) ? 'requested' : 'none')
       : undefined;
+    // (postWide) Side by side, a tile; otherwise a picture's card is a spread across the page.
+    const wide = !wideOn ? undefined : tileW ? 'tile' as const : hasPicture(r.post) ? 'spread' as const : undefined;
+    // (A post with no picture: a row across the page, as the "who played" rows are.)
+    const plainW = wideOn && !wide ? rowW : undefined;
     return (
-      <View style={[styles.column, { maxWidth: cardW }]}>
-        <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} follow={follow} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
+      <View style={[styles.column, { maxWidth: tileW ?? plainW ?? cardW }]}>
+        <CardPlayContext.Provider value={playsOnlyInFront && WEB && !focused ? null : cardPlay}>
+          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} follow={follow} width={tileW ?? cardW} computer={computer} flush={everything && r === rows[0]} ig={everything && !wide} pictureFirst={leadPictureFirst && r === rows[0] && !wide} page={page} scoreFirst={scoreFirst && !wide} wide={wide} />
         </CardPlayContext.Provider>
         {gap}
       </View>
     );
-  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
+  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, partsWidth, computer, styles, rows, nearCount, posts.length, paused, playsOnlyInFront, focused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst, wideOn, rowW]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
@@ -2930,7 +3029,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You’re all caught up</Text> : null}
     </View>
   ), [styles, loading, failed, anyRows, stalled, loadMore, ended, fromOthers, empty]);
-  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, onKeepable, quiet, end, cardW, autoplay };
+  return { rows, head, startRow, startAt, listEnded: ended || stalled, rowsRef, renderRow, openClip, openPhoto, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen, onScreenNow, onPlayable, onMoving, onVisible, onKeepable, quiet, end, cardW, autoplay, partsWidth, across: wideOn ? wideNow.across : 1 };
 }
 
 export function ActivitiesList({ posts, rollup = false, showStart, nearCount, near, paused, row }: {
@@ -3102,9 +3201,35 @@ export interface FeedSlot {
 /** One row of the gallery in another page's list: a gallery row, one of the page's own rows, the calm empty note, or the row at the end. */
 export type InPageRow =
   | { key: string; kind: 'feed'; row: Row }
+  /** The website's posts side by side (postWide 'two' / 'three'): pictures next to each other in the list's order. */
+  | { key: string; kind: 'tiles'; rows: Row[] }
   | { key: string; kind: 'slot'; node: React.ReactNode }
   | { key: string; kind: 'quiet' }
   | { key: string; kind: 'end' };
+
+/**
+ * The website's posts side by side (postWide 'two' / 'three'): each run of picture posts, in the list's order, put into
+ * rows of `across` (left to right, then down). What is left of a run fills one row of its own (two halves); a picture
+ * alone stays a post of its own, the spread across the page. Everything else keeps its place between them.
+ */
+function sideBySide(items: InPageRow[], across: number): InPageRow[] {
+  const out: InPageRow[] = [];
+  let run: Row[] = [];
+  const flush = () => {
+    for (let i = 0; i < run.length; i += across) {
+      const part = run.slice(i, i + across);
+      out.push(part.length === 1 ? feedItem(part[0]) : { key: `tiles:${part[0].key}`, kind: 'tiles', rows: part });
+    }
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === 'feed' && item.row.kind === 'post' && hasPicture(item.row.post)) { run.push(item.row); continue; }
+    flush();
+    out.push(item);
+  }
+  flush();
+  return out;
+}
 
 /** Two of your own plain sessions in a row: one group, a hairline between them, never a separation (postGapLook). */
 const ownRun = (a: Row, b: Row) => a.kind === 'own' && b.kind === 'own' && b.joined;
@@ -3130,7 +3255,7 @@ const feedItem = (row: Row): InPageRow => {
  * so nothing above the reader's thumb moves. A pull lets them all find their usual places again. Hand the result to
  * PaneScroller's `list`; `reopen` after a pull; `viewerNode` (a photo full screen, a Modal) anywhere in the page.
  */
-export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow }: {
+export function useGalleryInPage({ posts, rollup, nearCount, near, paused, postsIn, start, slots, everything = false, startAfterPicture = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, sim = 'homeclip', leadFlush, page = false, paging, empty, onShow, playsOnlyInFront = false, partsWidth }: {
   posts: Post[];
   rollup: boolean;
   nearCount: number;
@@ -3184,9 +3309,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   empty?: GalleryEmpty;
   /** Told which of the page's items are mostly on screen (their keys), each time that changes. */
   onShow?: (keys: string[]) => void;
+  /** In a browser, clip players only while its tab is in front (useGalleryFeed's `playsOnlyInFront`: the website's Community). */
+  playsOnlyInFront?: boolean;
+  /** The page's parts (the slots, the follow block) as wide as this, the page's column (useGalleryFeed's `partsWidth`). */
+  partsWidth?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty });
+  const { rows, head, startRow, startAt, listEnded, renderRow, openClip, toggleDay, toggleWeek, showAllWeek, toggleGap, viewerNode, onEnd, reopen: reopenFeed, onScreenNow, onPlayable, onMoving: onMovingFeed, onVisible, onKeepable, quiet, end, cardW, autoplay, partsWidth: parts, across } = useGalleryFeed({ posts, rollup, showStart: !!start, nearCount, near, paused, start: start ?? undefined, inPage: true, everything, startAfterPicture, postsIn, fewFollowsFirst, picturesFirst, leadIn, leadPictureFirst, weekly, startLeaving, onStartGone, startCame, spaced, page, paging, empty, playsOnlyInFront, partsWidth });
   // Where each of the page's rows shown past the items stands: after the items there were when it was first shown.
   const placed = useRef(new Map<string, number>());
   const [placing, setPlacing] = useState(0);
@@ -3299,8 +3428,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     if (hasQuiet) out.push({ key: 'inpage:quiet', kind: 'quiet' });
     put(items);
     out.push({ key: 'inpage:end', kind: 'end' });
-    return out;
-  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture, oneBetween, head, startRow, startAt, listEnded]); // eslint-disable-line react-hooks/exhaustive-deps
+    return across > 1 ? sideBySide(out, across) : out;
+  }, [rows, slots, hasQuiet, postsIn, placing, startAfterPicture, oneBetween, head, startRow, startAt, listEnded, across]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A pull: the run of quiet pages starts over, and the page's rows go back to their usual places (the reader is at the top). */
   const reopen = useCallback(() => {
     placed.current.clear();
@@ -3335,6 +3464,16 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
   const overPictureKey = postGapOn && leadRow ? data[data.findIndex((item) => item.key === leadRow) - 1]?.key ?? null : null;
   // The head's own blocks (Community with "You're early"… under Open to hit, so not flush) are parted from the first row.
   const headGapKey = postGapOn && leadFlush === false && data.length && data[0].kind !== 'end' ? data[0].key : null;
+  // (postWide) Posts side by side: each tile the row's share of the page, left to right in the list's order.
+  const tilesRow = useCallback((tiles: Row[], under: React.ReactNode) => {
+    const tileW = Math.floor((cardW - TILE_GAP * (tiles.length - 1)) / tiles.length);
+    return (
+      <View style={[styles.column, { maxWidth: cardW }]}>
+        <View style={styles.tiles}>{tiles.map((r) => <View key={r.key} style={{ width: tileW }}>{renderRow(r, null, true, tileW)}</View>)}</View>
+        {under}
+      </View>
+    );
+  }, [cardW, renderRow, styles]);
   const renderItem = useCallback(({ item, index }: { item: InPageRow; index: number }) => {
     if (item.kind === 'end') return end;
     const under = gaps.has(item.key) ? <PostGap overPicture={item.key === overPictureKey} /> : null;
@@ -3342,8 +3481,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       return (
         <View>
           {item.key === headGapKey ? <View style={[styles.column, { maxWidth: cardW }]}><PostGap overPicture={item.key === leadRow} /></View> : null}
-          {item.kind === 'feed' ? renderRow(item.row, under, runs.has(item.key)) : (
-            <View style={[styles.column, { maxWidth: cardW }]}>
+          {item.kind === 'feed' ? renderRow(item.row, under, runs.has(item.key)) : item.kind === 'tiles' ? tilesRow(item.rows, under) : (
+            <View style={[styles.column, { maxWidth: item.kind === 'slot' ? parts ?? cardW : cardW }]}>
               {item.kind === 'slot' ? <View style={styles.slot}>{item.node}</View> : quiet}
               {under}
             </View>
@@ -3352,13 +3491,13 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       );
     }
     // In the gallery's column, as its cards are (on a wide screen, a phone's width).
-    const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: cardW }, styles.slot]}>{item.node}</View> : quiet;
+    const row = item.kind === 'feed' ? renderRow(item.row) : item.kind === 'tiles' ? tilesRow(item.rows, null) : item.kind === 'slot' ? <View style={[styles.column, { maxWidth: parts ?? cardW }, styles.slot]}>{item.node}</View> : quiet;
     // (leadFlush) The first row lifted by its band, which is clipped away: the head's ground runs straight into it. Every
     // row is held the same way (plain holders, flattened away), so a row becoming or ceasing to be the first is only
     // restyled, never built again.
     const lead = leadFlush && index === 0;
     return <View style={lead ? styles.leadClip : null}><View style={lead ? styles.leadLift : null}>{row}</View></View>;
-  }, [renderRow, styles, quiet, end, cardW, leadFlush, gaps, runs, headGapKey, leadRow, overPictureKey]);
+  }, [renderRow, tilesRow, styles, quiet, end, cardW, parts, leadFlush, gaps, runs, headGapKey, leadRow, overPictureKey]);
   const keyExtractor = useCallback((item: InPageRow) => item.key, []);
   // The list's end reached while the page is not on show (Discussions in front, say) asks for nothing, but the list
   // never says it again for the same length: it is kept, and asked for as the page comes back on show.
@@ -3373,7 +3512,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
     // (7 'one': every row of the list on screen, the page's own too, so what the reader has seen keeps its place.)
     for (const t of viewableItems) if (t.isViewable && t.item) itemsSeen.current.add(t.item.key);
     if (viewableItems.length) scrolledPast.current = viewableItems.every((t) => (t.index ?? 0) > 0);
-    const now = viewableItems.flatMap((t) => (t.isViewable && t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : []));
+    const now = viewableItems.flatMap((t) => (!t.isViewable ? [] : t.item?.kind === 'tiles' ? t.item.rows.map((r) => r.key) : t.item?.kind === 'feed' && t.item.row.kind !== 'start' ? [t.item.key] : []));
     onScreenNow(now);
     showRef.current?.(now);
   }).current;
@@ -3461,6 +3600,7 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
       if (item.kind === 'slot') return `X:${item.key.slice(5)}`;
       if (item.kind === 'quiet') return 'Q';
       if (item.kind === 'end') return '|';
+      if (item.kind === 'tiles') return `T${item.rows.length}`;
       const r = item.row;
       return r.kind === 'post' ? 'P' : r.kind === 'gap' ? `G${r.posts.length}` : r.kind === 'week' ? `W${r.posts.length}` : r.kind === 'rollup' ? 'D' : r.kind === 'own' ? 'O' : 'X:start';
     };
@@ -3560,6 +3700,19 @@ const styleDefinitions = StyleSheet.create({
   photo: { marginTop: spacing.md, marginHorizontal: -spacing.lg, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   photoUnderHead: { marginTop: spacing.sm },
   photoCentred: { marginHorizontal: 0, alignSelf: 'center' },
+  // The website's spread (postWide): the card a row, the picture flush on its left, the words beside it.
+  cardSpread: { flexDirection: 'row', alignItems: 'stretch', paddingTop: spacing.xl, paddingBottom: spacing.xl, paddingHorizontal: 0, gap: spacing.xxl },
+  photoSpread: { marginTop: 0, marginHorizontal: 0 },
+  spreadSide: { flex: 1, minWidth: 0, maxWidth: 520, paddingTop: spacing.xs },
+  spreadStats: { marginTop: spacing.lg },
+  spreadWords: { marginTop: spacing.lg },
+  spreadCaption: { fontSize: typography.body.fontSize, lineHeight: 22 },
+  spreadFoot: { marginTop: 'auto', paddingTop: spacing.lg },
+  tiles: { flexDirection: 'row', alignItems: 'flex-start', gap: TILE_GAP, paddingTop: spacing.xl },
+  // A tile (two across): no band or side padding of its own, the picture flush at its top, the words under it.
+  cardTile: { borderTopWidth: 0, paddingTop: 0, paddingHorizontal: 0, paddingBottom: spacing.sm },
+  photoTile: { marginTop: 0, marginHorizontal: 0 },
+  tileHead: { marginTop: spacing.md },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },
