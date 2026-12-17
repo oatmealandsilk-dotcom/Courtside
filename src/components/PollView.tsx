@@ -139,9 +139,16 @@ function Share({ share, mine, index, still }: { share: number; mine: boolean; in
   const last = useRef(still ? share : 0);
   const from = useRef(last.current);
   if (last.current !== share) { from.current = last.current; last.current = share; }
+  // The number's room is the wider of the two it counts between, held open by an unseen copy, and the count sits in it
+  // from the right. On a phone the counting number is a text box that keeps the width of the number it was drawn with
+  // first, so "10" counted up from a one-figure number ran into its "%" (walk Dec 17).
+  const widest = String(Math.max(from.current, share));
   return (
     <View style={styles.shareWrap}>
-      <CountUp value={share} from={from.current} delay={index * STAGGER_MS} duration={COUNT_MS} maxFontSizeMultiplier={1.3} style={[styles.share, mine && styles.labelMine]} />
+      <View style={styles.shareRoom}>
+        <Text style={[styles.share, mine && styles.labelMine, styles.shareHeld]} maxFontSizeMultiplier={1.3} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{widest}</Text>
+        <CountUp value={share} from={from.current} delay={index * STAGGER_MS} duration={COUNT_MS} maxFontSizeMultiplier={1.3} style={[styles.share, mine && styles.labelMine, styles.shareCount]} />
+      </View>
       <Text style={[styles.share, mine && styles.labelMine]} maxFontSizeMultiplier={1.3}>%</Text>
     </View>
   );
@@ -172,5 +179,9 @@ const styleDefinitions = StyleSheet.create({
   labelMine: { ...font('600'), color: colors.text },
   shareWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', minWidth: 36 },
   share: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  // The percentage's number: its room (see Share), the unseen copy holding it open, and the count laid over it from the right.
+  shareRoom: { justifyContent: 'center' },
+  shareHeld: { opacity: 0 },
+  shareCount: { position: 'absolute', left: 0, right: 0, textAlign: 'right' },
   meta: { ...typography.small, color: colors.textFaint },
 });

@@ -292,7 +292,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
          <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
          {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
-         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={PILL_SLOP} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={PILL_SLOP} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View>
+         {/* The streak and Log keep together: when the two don't fit beside the level (a longer one, "NTRP 5.5 · Checking", or large text) both go under it, never Log on a line of its own (walk Dec 17). */}
+         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/><View style={[styles.nameRowPair, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={PILL_SLOP} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={PILL_SLOP} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View></View>
          </>}
        </View>
      </View>
@@ -428,11 +429,13 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
     <Modal visible={up} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>
       {/* The backdrop beside the menu, not around it: a button may not hold buttons in a browser. */}
       <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} disabled={!at} style={StyleSheet.absoluteFill} />
-      {up && place ? <MenuCard open={!!at} onGone={gone} style={[styles.menu, { top: place.top, right: place.right }]}>
+      {up && place ? <MenuCard open={!!at} onGone={gone} style={[styles.menu, { top: place.top, right: place.right, maxWidth: width - place.right - 8 }]}>
         <Pressable accessibilityRole="menuitem" accessibilityLabel={`Groups${groupsAsking ? `, ${groupsAsking} asking to join` : ''}${invitesWords ? `, ${invitesWords}` : ''}`} onPress={() => go('/groups')} style={({ pressed }) => [styles.menuRow, pressed && styles.linkPressed]}>
           <Ionicons name="people-outline" size={20} color={colors.text}/>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Groups</Text>
-          {groupsAsking || invites ? <View style={styles.menuTag}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuTagText}>{[groupsAsking ? `${groupsAsking} asking` : '', invitesWords].filter(Boolean).join(' · ')}</Text></View> : groupCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{groupCount}</Text> : null}
+          {/* "Groups" is never squeezed (it broke as "Gro/up/s", and went at large text, beside its tag; walk Dec 17):
+              the card grows to hold the word and its tag, and past the screen's room the tag gives way with "…". */}
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.menuTextKept}>Groups</Text>
+          {groupsAsking || invites ? <View style={styles.menuTag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.menuTagText}>{[groupsAsking ? `${groupsAsking} asking` : '', invitesWords].filter(Boolean).join(' · ')}</Text></View> : groupCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{groupCount}</Text> : null}
         </Pressable>
         {/* Theme lives here only (owner, Oct 24: "make sure theme is not in the settings, but only in the 3 lines"), with the court it wears now. */}
         <Pressable accessibilityRole="menuitem" accessibilityLabel={`Theme, ${themeLabel}${themeNew ? ', new' : ''}`} onPress={() => go('/theme')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
@@ -598,7 +601,9 @@ const styleDefinitions = StyleSheet.create({
  menu:{position:'absolute',minWidth:220,borderRadius: corner(16),backgroundColor:colors.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border,overflow:'hidden',boxShadow:'0px 6px 16px rgba(0, 0, 0, 0.18)'},
  menuRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48,paddingHorizontal:16},
  menuText:{...typography.body,color:colors.text,flex:1},
- menuTag:{paddingHorizontal:7,paddingVertical:3,borderRadius:6,backgroundColor:colors.brandDim},
+ // A row's word at its full width, never shrunk (Groups, beside its tag); it still takes the room left, so the tag stays on the right.
+ menuTextKept:{...typography.body,color:colors.text,flexGrow:1,flexShrink:0},
+ menuTag:{flexShrink:1,minWidth:0,paddingHorizontal:7,paddingVertical:3,borderRadius:6,backgroundColor:colors.brandDim},
  menuTagText:{...typography.caption,letterSpacing:0.2,color:colors.brand},
  menuDot:{position:'absolute',top:5,right:3,width:9,height:9,borderRadius:5,backgroundColor:colors.brand,borderWidth:1.5,borderColor:colors.bg},menuDotRound:{position:'absolute',top:9,right:9,width:9,height:9,borderRadius:5,backgroundColor:colors.brand,borderWidth:1.5,borderColor:colors.bg},rowDot:{width:8,height:8,borderRadius:4,backgroundColor:colors.brand},
  // The banner's shape while the account loads.
@@ -612,6 +617,8 @@ const styleDefinitions = StyleSheet.create({
  quietRow:{flexDirection:'row',alignItems:'center',gap:14,minHeight:52,paddingVertical:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
  quietRowPressed:{opacity:0.6},
  nameRowQuiet:{gap:8},
+ // The streak and Log as one piece of the name row (it wraps as a whole), with the row's own gap between them.
+ nameRowPair:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:10},
  // The looks in between (profileQuiet mid1/mid2/mid3): a grey tag and the streak as words after its flame (mid2, mid3),
  // or today's tags a size smaller (mid1); Saved's box with no lift, on the page's colour for mid2.
  nameRowBetween:{gap:8},streakWords:{flexDirection:'row',alignItems:'center',gap:3},streakTextWords:{...typography.small,fontSize:13.5,lineHeight:18,color:colors.textMuted},
