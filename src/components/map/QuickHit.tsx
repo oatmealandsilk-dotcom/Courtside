@@ -29,20 +29,20 @@ const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 const aheadToday = (h: number) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime() >= Date.now() + LEAD_MS; };
 const hourWords = (h: number) => { const d = new Date(); d.setHours(h, 0, 0, 0); return clockWords(d); };
 
-/** What the quick step posted, for the card's "Posted · Tomorrow 6pm". */
+/** What the quick step posted, for the card's "Scheduled · Tomorrow 6pm". */
 export interface QuickPosted { id: string; when: string }
 
 /**
  * Post a hit at this court from its card, in a tap or two (Dec 16, owner: "It should be easy not only to join a hit but
  * to schedule one as well"). The court is already where; a day (Today while there is time left, Tomorrow, the next two),
  * a time (today the next few hours ahead, another day the usual ones, 6pm first) and the game (Singles, Doubles, Just
- * hitting) are picked, each already set to the likeliest, so Post hit alone posts it. Everything else is the full hit
+ * hitting) are picked, each already set to the likeliest, so Schedule alone posts it. Everything else is the full hit
  * sheet's own default: your level (around your rating, as the sheet starts), one spot (three for doubles), for everyone
  * nearby (a teen's for the friends who follow them, as the hit sheet says). The same postHit as that sheet, so the
  * server's rules hold. Other time and More options open that sheet, this court chosen. Someone else's hit here at
  * the same time and game is offered first ("I'm in"), so the court doesn't get two half-empty hits.
  *
- * The quick step comes as two parts for the card: `body` for its scrolling middle, `foot` (Post hit, More options) for its
+ * The quick step comes as two parts for the card: `body` for its scrolling middle, `foot` (Schedule, More options) for its
  * fixed foot, so the button is never scrolled out of reach on a short phone or with big text.
  */
 export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place: HitRequest['place']; /** The open hits at this court, to spot one already up at the time picked. */ here: HitRequest[]; onPosted: (p: QuickPosted) => void; onCancel: () => void; onMore: (format: HitRequest['format']) => void }) {
@@ -95,7 +95,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       setSaving(false);
       onPosted({ id, when });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t post. Try again.');
+      setError(e instanceof Error ? e.message : 'That didn’t schedule. Try again.');
       setSaving(false);
     }
   };
@@ -103,8 +103,8 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const body = (
     <View style={styles.wrap}>
       <View style={styles.head}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">Post a hit here</Text>
-        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel posting a hit" onPress={onCancel} />
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">Schedule a hit here</Text>
+        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel scheduling a hit" onPress={onCancel} />
       </View>
       {/* Day, time, game: each row says what it is by its words, so no heading sits over them. */}
       <Chips soft label="Day" value={String(day)} onChange={pickDay}
@@ -119,7 +119,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   );
   const foot = (
     <View style={styles.actions}>
-      <InkButton label={`Post hit · ${when}`} accessibilityLabel={`Post hit: ${FORMAT_LABEL[format]}, ${when}`} loading={saving} onPress={() => { void post(); }} style={styles.post} />
+      <InkButton label={`Schedule · ${when}`} accessibilityLabel={`Schedule: ${FORMAT_LABEL[format]}, ${when}`} loading={saving} onPress={() => { void post(); }} style={styles.post} />
       <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => onMore(format)} style={styles.more} />
     </View>
   );

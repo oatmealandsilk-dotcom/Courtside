@@ -1224,15 +1224,15 @@ const STEPS = [
       // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): the note's way on is the ink button,
       // filled in the theme's own text colour (the headline's), not a green box.
       const ink = await page.eval(`(() => {
-        const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Post the first hit');
+        const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Schedule the first hit');
         const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'No open hits near you yet');
         if (!button || !heading) return 'the button or the heading is missing';
         const fill = getComputedStyle(button).backgroundColor, text = getComputedStyle(heading).color;
         return fill === text ? 'ink' : 'filled ' + fill + ', the words are ' + text;
       })()`);
-      if (ink !== 'ink') throw new Error(`"Post the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
+      if (ink !== 'ink') throw new Error(`"Schedule the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
     },
-    expect: [{ text: /^Be the first to post one/ }, { label: 'Post the first hit' }, { text: 'Create a free account' }],
+    expect: [{ text: /^Be the first to schedule one/ }, { label: 'Schedule the first hit' }, { text: 'Create a free account' }],
   },
   // Guest mode (Oct 17, owner: "we still want people to be able to read discussions etc, or even
   // view videos ... it's just when you want to actually do something that requires profile it will
@@ -2367,20 +2367,20 @@ const STEPS = [
   {
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
     // Find Players lists Rosa's hit with no court yet ("Court flexible · near Glendale", plain words, not a
-    // court link); Looking for a hit offers Flexible under the nearest courts, and once it is picked Post is ready.
+    // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
     name: 'flexible-hit',
-    title: 'Looking for a hit: Flexible, no court yet',
+    title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
-      await page.reveal({ label: 'Post a hit' }, 20000);
-      await page.tap({ label: 'Post a hit' });
+      await page.reveal({ label: 'Schedule a hit' }, 20000);
+      await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Choose where to play' });
-      // Under the nearest courts, maybe below Post at the sheet's foot: brought up first.
+      // Under the nearest courts, maybe below Schedule at the sheet's foot: brought up first.
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
-      if (await page.find({ text: 'Choose where to play' })) throw new Error('Post still waits for a court after Flexible was picked');
+      if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
     expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { text: /Court flexible$/ }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Pick the court together in the chat' }); },
@@ -2392,12 +2392,12 @@ const STEPS = [
     title: 'Your flexible hit: Set court',
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
-      await page.reveal({ label: 'Post a hit' }, 20000);
-      await page.tap({ label: 'Post a hit' });
+      await page.reveal({ label: 'Schedule a hit' }, 20000);
+      await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Choose where to play' });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      await page.tap({ text: 'Post' });
+      await page.tap({ text: 'Schedule' });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       await page.reveal({ label: 'Set court. Pick the court for this hit' }, 20000);
     },

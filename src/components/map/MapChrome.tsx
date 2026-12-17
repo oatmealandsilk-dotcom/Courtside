@@ -1713,7 +1713,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
         </Pressable>
         {/* The court page's name for it (Dec 15, fix 9): "I'm playing here" above stays the main button. */}
         {closed ? null : (
-          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
+          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
             <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Find someone to play</Text>
           </Pressable>
         )}
@@ -1908,8 +1908,8 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
         </ScrollView>
       ) : (
         <View style={styles.hitsEmpty}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitsEmptyText}>Post a time and place, and players can tap I’m in.</Text>
-          <InkButton label="Post a hit" onPress={() => router.push('/hit-request/new')} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitsEmptyText}>Schedule a time and place, and players can tap I’m in.</Text>
+          <InkButton label="Schedule a hit" onPress={() => router.push('/hit-request/new')} />
         </View>
       )}
     </Animated.View>

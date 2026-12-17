@@ -5338,7 +5338,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Who the server took (never someone blocked, or a teen you don't follow both ways).
         const took = await remote.inviteToHit(hit.id, invite).catch(() => null);
         if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took } : h)) }));
-        else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Only you can see it for now. Call it off and post it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        else showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
       }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');

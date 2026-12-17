@@ -222,7 +222,7 @@ export default function NewHit() {
         if (recipients.length) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
         return '';
       } catch (e) {
-        return e instanceof Error ? e.message : 'That didn’t post. Try again.';
+        return e instanceof Error ? e.message : 'That didn’t schedule. Try again.';
       }
     })();
     posting.current = going;
@@ -251,7 +251,7 @@ export default function NewHit() {
     if (posted.current) noteUp(posted.current);
   };
 
-  // "Your hit is up" (or "Sent to Sam"), with a way on: Send to a chat, or Open chat.
+  // "Your hit is scheduled" (or "Sent to Sam"), with a way on: Send to a chat, or Open chat.
   const noteUp = (id: string) => {
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).
     markJustPosted(id);
@@ -261,7 +261,7 @@ export default function NewHit() {
       const { conversations = [], currentUserId: me } = held();
       const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
-        title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is up',
+        title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
         body: audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
           : 'It’s in Open hits too',
@@ -273,7 +273,7 @@ export default function NewHit() {
       return;
     }
     showToast({
-      title: 'Your hit is up',
+      title: 'Your hit is scheduled',
       // Short enough to sit beside "Send to a chat" on a phone without being cut off.
       // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
       body: forFriends ? EVERYONE_FRIENDS_LINE : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
@@ -300,7 +300,7 @@ export default function NewHit() {
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Looking for a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
+      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
@@ -368,7 +368,7 @@ export default function NewHit() {
         <View style={styles.footer}>
           {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Submit label="Post" onPress={post} disabled={!ready} busy={saving} waiting={past ? 'Pick a later time' : !where ? 'Choose where to play' : 'Pick who to invite'} />
+          <Submit label="Schedule" onPress={post} disabled={!ready} busy={saving} waiting={past ? 'Pick a later time' : !where ? 'Choose where to play' : 'Pick who to invite'} />
           <Fine>{fine}</Fine>
         </View>
         <AudienceMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />

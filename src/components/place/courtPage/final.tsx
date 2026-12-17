@@ -157,9 +157,9 @@ export function PlayAndSquares({ view }: { view: CourtView }) {
       <View style={styles.playGrow}>
         {!view.closed && noBoxes(35) ? (
           // No boxes: words, not a tinted slab.
-          <TextAction label="Find someone to play" accessibilityLabel={`Find someone to play. Post a hit at ${view.name}`} onPress={() => playHere(view.here)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
+          <TextAction label="Find someone to play" accessibilityLabel={`Find someone to play. Schedule a hit at ${view.name}`} onPress={() => playHere(view.here)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         ) : !view.closed ? (
-          <Tappable accessibilityLabel={`Find someone to play. Post a hit at ${view.name}`} onPress={() => playHere(view.here)} hoverTo={1.02} style={styles.play}>
+          <Tappable accessibilityLabel={`Find someone to play. Schedule a hit at ${view.name}`} onPress={() => playHere(view.here)} hoverTo={1.02} style={styles.play}>
             <View style={styles.playInner}>
               <HitGlyph size={19} color={colors.brand} />
               <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.playText} numberOfLines={1}>Find someone to play</Text>
@@ -193,8 +193,8 @@ export function OpenHits({ view, count }: { view: CourtView; count: number }) {
   if (!count) {
     if (view.closed) return null;
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`No open hits. Post one at ${view.name}`} hitSlop={{ top: 10, bottom: 10 }} onPress={() => playHere(view.here)} style={({ pressed }) => [styles.noHits, pressed && styles.dim]}>
-        <Text style={styles.noHitsText} numberOfLines={1}>No open hits · <Text style={styles.noHitsLink}>Post one</Text></Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`No open hits. Schedule one at ${view.name}`} hitSlop={{ top: 10, bottom: 10 }} onPress={() => playHere(view.here)} style={({ pressed }) => [styles.noHits, pressed && styles.dim]}>
+        <Text style={styles.noHitsText} numberOfLines={1}>No open hits · <Text style={styles.noHitsLink}>Schedule one</Text></Text>
         <Ionicons name="chevron-forward" size={14} color={colors.brand} />
       </Pressable>
     );

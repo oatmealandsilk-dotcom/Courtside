@@ -86,7 +86,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   // The middle scrolls past about 60% of the screen, as today's card does, so the pin and the chips stay in sight.
   const middleMax = Math.max(180, Math.round(windowH * 0.6) - 170);
 
-  // Post a hit here: the quick step on the card itself (QuickHit); its More options, the full hit sheet with this court.
+  // Schedule a hit here: the quick step on the card itself (QuickHit); its More options, the full hit sheet with this court.
   const [scheduling, setScheduling] = useState(false);
   const [posted, setPosted] = useState<QuickPosted | null>(null);
   const post = () => { setPosted(null); setScheduling(true); };
@@ -99,7 +99,8 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   const postedLine = posted && hits.some((h) => h.id === posted.id) ? (
     <View style={styles.postedLine} accessibilityLiveRegion="polite">
       <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedText} numberOfLines={2}>Posted · {posted.when}<Text style={styles.postedQuiet}>{friendsOnly ? '  Friends who follow you see it' : '  Players nearby can see it'}</Text></Text>
+      {/* One line: the tinted row under it shows where it went. A teen's says who sees it, on a line of its own. */}
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedText} numberOfLines={2}>Scheduled · {posted.when}{friendsOnly ? <Text style={styles.postedQuiet}>{'\nFriends who follow you see it'}</Text> : null}</Text>
     </View>
   ) : null;
   const fresh = posted?.id;
@@ -154,17 +155,17 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
             {seeAll}
             {/* Your own hit, always in sight under the list (owner, Dec 16: "there is nowhere to start your own hit"):
                 outlined, so the ink I'm in on each row stays the first thing to tap. */}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} style={({ pressed }) => [styles.startHit, pressed && styles.shrink]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={post} style={({ pressed }) => [styles.startHit, pressed && styles.shrink]}>
               <Ionicons name="add" size={18} color={colors.text} />
-              <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.startHitText}>Post a hit here</Text>
+              <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.startHitText}>Schedule a hit here</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.empty}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.section} accessibilityRole="header">No open hits here yet</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyBody}>Post a time and players nearby can join.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyBody}>Schedule a time and players nearby can join.</Text>
             {freeLine}
-            <View style={styles.emptyAction}><InkButton small label="Post a hit here" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} /></View>
+            <View style={styles.emptyAction}><InkButton small label="Schedule a hit here" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={post} /></View>
             {near[0] ? (
               <View style={styles.nearOne}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.label, styles.pad]}>Closest open hit</Text>
@@ -184,9 +185,9 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
         {closed ? null : hits.length ? <>{postedLine}<NextHit key={fresh ?? 'next'} hits={hits} first={fresh} onPost={post} courtName={court.name} /></> : (
           <View style={styles.empty}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heroEmpty} accessibilityRole="header">No open hits here yet</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyBody}>Post a time. Anyone nearby can see it and join.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyBody}>Schedule a time. Anyone nearby can see it and join.</Text>
             {freeLine}
-            <InkButton label="Post a hit here" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} style={styles.heroButton} />
+            <InkButton label="Schedule a hit here" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={post} style={styles.heroButton} />
           </View>
         )}
         <DottedRule gap={spacing.xs} />
@@ -220,7 +221,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
     );
     foot = tab === 'play' && !closed ? (
       <View style={styles.footRow}>
-        <InkButton label="Post a hit here" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} style={styles.footGrow} />
+        <InkButton label="Schedule a hit here" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={post} style={styles.footGrow} />
         <Pressable accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} style={({ pressed }) => [styles.roundBig, pressed && styles.shrink]}>
           <Ionicons name="navigate-outline" size={18} color={colors.text} />
         </Pressable>
@@ -228,7 +229,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
     ) : <QuietPills court={court} access={access} closed={closed} mapCourt={mapCourt} extras={extras} />;
   }
 
-  // Post a hit here, open: the quick step is the card's middle, and its own Post hit is the foot.
+  // Schedule a hit here, open: the quick step is the card's middle, and its own Schedule button is the foot.
   if (quick) { middle = quickHit.body; foot = quickHit.foot; }
 
   return (
@@ -331,7 +332,7 @@ function NextHit({ hits, first, onPost, courtName }: { hits: HitRequest[]; first
           })}
         </ScrollView>
       ) : null}
-      <TextAction small tone="brand" label="Post a different time" accessibilityLabel={`Post a hit at ${courtName}`} onPress={onPost} style={styles.heroPost} />
+      <TextAction small tone="brand" label="Schedule a different time" accessibilityLabel={`Schedule a hit at ${courtName}`} onPress={onPost} style={styles.heroPost} />
     </View>
   );
 }

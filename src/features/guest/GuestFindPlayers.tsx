@@ -160,9 +160,9 @@ export function GuestFindPlayers() {
         // Option C (Nov 27): plain type, no box and no icon bubble; "near you" only once the site knows where that is.
         <View style={styles.plainEmpty}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{hits === null ? 'Couldn’t load the hits' : near ? 'No open hits near you yet' : 'No open hits this week'}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body}>{hits === null ? 'Check your connection and try again.' : near ? 'Be the first to post one. Players near you see it straight away.' : 'Be the first to post one.'}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={hits === null ? 'Try again' : 'Post the first hit'} hitSlop={8} onPress={() => (hits === null ? load(near) : openJoinSheet('post a hit'))} style={({ pressed }) => [styles.plainEmptyLink, pressed && styles.pressed]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainLinkText}>{hits === null ? 'Try again' : 'Post the first hit'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.body}>{hits === null ? 'Check your connection and try again.' : near ? 'Be the first to schedule one. Players near you see it straight away.' : 'Be the first to schedule one.'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={hits === null ? 'Try again' : 'Schedule the first hit'} hitSlop={8} onPress={() => (hits === null ? load(near) : openJoinSheet('post a hit'))} style={({ pressed }) => [styles.plainEmptyLink, pressed && styles.pressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainLinkText}>{hits === null ? 'Try again' : 'Schedule the first hit'}</Text>
           </Pressable>
         </View>
       ) : (
