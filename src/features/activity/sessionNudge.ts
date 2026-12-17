@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import type { Href } from 'expo-router';
 
+import type { TrackerId } from '@/data/types';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { connectChoices, useAutoLog, type AutoLog, type ConnectSource } from './autoLog';
-import { isTracker } from './flags';
+import { isDemo, isTracker, knownTennisFlags, tennisFlags, TRACKERS } from './flags';
+import { knownTrackerStatus, trackerStatus } from './trackers';
 
 /*
  * "Let your watch log it" (owner, Dec 16: "if someone cliciks session they should immediatly get a page that
@@ -22,6 +24,9 @@ import { isTracker } from './flags';
  *
  * How often (per account, on this phone): every tap for the first FREE_TAPS times it shows, then at most once every
  * AGAIN_MS. A page it sent on (?nudged=1) never shows it again, so + → Session → Start shows it once, not twice.
+ * Pages opened in the middle of something send ?nudged=1 too, so it never cuts in there: the post composer's "Add
+ * session stats" → Log a session (pick-session), and the log sheet a reload falls back to after a live session's
+ * Finish (compose ToLogSheet).
  *
  * iPhone and iPad (Apple's 5.1.1(iv), build 22 review, Nov 12): where Apple Health is the choice, Apple's own Health
  * sheet comes next, so the page may have no way to close it or put it off: its one button says "Continue", goes to
@@ -51,6 +56,9 @@ const reading = new Set<string>();
 
 /** Read this account's count ahead of time (as the tabs open), so a session tap knows at once and never waits. */
 export function warmSessionNudge(id: string) {
+  // Which trackers' sign-ins the server has open, asked now where any tracker's switch is on (Fitbit's is already
+  // asked as the tabs open), so Oura or Polar can be among the choices at a tap.
+  void tennisFlags(id).then((f) => (TRACKERS.some((t) => onFor(f, t)) ? trackerStatus(id) : undefined)).catch(() => undefined);
   if (saved.has(id) || reading.has(id)) return;
   reading.add(id);
   void AsyncStorage.getItem(keyOf(id))
@@ -71,6 +79,16 @@ function due(id: string): boolean {
   const s = saved.get(id);
   if (!s) return false;
   return s.shown < FREE_TAPS || Date.now() - s.lastAt >= AGAIN_MS;
+}
+
+/**
+ * It came up for this account in the last LATELY_MS: "Want this to log itself next time?" (afterLogConnect) then stays
+ * away, so a player who has just said Not now here and logged by hand is never asked again about it a minute later.
+ */
+export const LATELY_MS = 60 * 60_000;
+export function nudgedLately(id: string): boolean {
+  const s = saved.get(id);
+  return !!s && s.lastAt > 0 && Date.now() - s.lastAt < LATELY_MS;
 }
 
 /** The page came up: counted once. */
@@ -100,13 +118,32 @@ const DEMO_IPHONE = demoIphone();
 /** The page is drawn as an iPhone's: Apple's Health sheet may come next (an iPhone or iPad, or the demo's ?nudge=iphone). */
 export const nudgeAsIphone = () => Platform.OS === 'ios' || DEMO_IPHONE;
 
+/** Something the page can connect: what the Connect cards offer, and the other trackers (Oura, Polar). */
+export type NudgeSource = ConnectSource | TrackerId;
+
+/** A tracker's switch, read by its own name (TennisFlags has one per tracker). */
+const onFor = (flags: object, t: TrackerId) => (flags as Record<string, unknown>)[t] === true;
+
+/**
+ * The trackers past Fitbit (Oura, Polar) that can be connected here: their switch on for this player and their sign-in
+ * open on the server (the Health page's own rule). Only from what is already known, never waited for; not heard yet: none.
+ */
+function moreTrackers(userId: string | null): TrackerId[] {
+  const flags = knownTennisFlags(userId);
+  const demo = isDemo(userId);
+  const open: Partial<Record<string, boolean>> | null = demo ? null : knownTrackerStatus();
+  if (!flags) return [];
+  return TRACKERS.filter((t) => t !== 'fitbit' && onFor(flags, t) && (demo || open?.[t] === true));
+}
+
 /**
  * What the page offers on this phone: Apple Health alone on an iPhone where it can be connected (its sheet comes
- * next, so nothing beside it); else WHOOP and Fitbit where the server has them on. A browser never offers Apple Health
- * (the demo website shows it in other places, for its flow): it can only be connected on an iPhone.
+ * next, so nothing beside it); else WHOOP, Fitbit, Oura and Polar where the server has them set up and switched on for
+ * this player. A browser never offers Apple Health (the demo website shows it in other places, for its flow): it can
+ * only be connected on an iPhone. Every tracker signs in through a browser tab, so the website offers them too.
  */
-export function nudgeChoices(auto: Pick<AutoLog, 'apple' | 'whoop' | 'fitbit'>): ConnectSource[] {
-  const all = connectChoices(auto);
+export function nudgeChoices(auto: Pick<AutoLog, 'apple' | 'whoop' | 'fitbit'>, userId: string | null): NudgeSource[] {
+  const all: NudgeSource[] = [...connectChoices(auto), ...moreTrackers(userId)];
   if (nudgeAsIphone() && all.includes('apple-health')) return ['apple-health'];
   return Platform.OS === 'web' ? all.filter((c) => c !== 'apple-health') : all;
 }
@@ -135,17 +172,18 @@ export function onwardHref(then: string | undefined): Href | null {
  */
 export function useSessionNudge(then: () => string, skip: boolean): Href | null {
   const auto = useAutoLog();
-  const { currentUserId, currentUser, isGuest, liveSession, integrations } = useApp();
+  const { currentUserId, currentUser, isGuest, liveSession, liveSessionRead, integrations } = useApp();
   useEffect(() => { if (currentUserId) warmSessionNudge(currentUserId); }, [currentUserId]);
   const [to] = useState<Href | null>(() => {
     if (SESSION_NUDGE_LOOK !== 'on' || skip || !currentUserId || isGuest) return null;
     if (isSupabaseConfigured && (SESSION_NUDGE_FOR as string) !== 'everyone' && !currentUser?.isAdmin) return null;
-    // A session going, or finished and not logged yet: never in the middle of one.
-    if (liveSession) return null;
+    // A session going, or finished and not logged yet: never in the middle of one. Not read from the phone yet (a tap
+    // straight after a cold start): not known, so not asked.
+    if (liveSession || !liveSessionRead) return null;
     if (!auto.ready || auto.connected) return null;
     // Connected once and its sessions turned off: their choice, never asked over it.
     if (integrations.some((i) => i.connected && (i.provider === 'apple-health' || i.provider === 'whoop' || isTracker(i.provider)))) return null;
-    if (!nudgeChoices(auto).length || !due(currentUserId)) return null;
+    if (!nudgeChoices(auto, currentUserId).length || !due(currentUserId)) return null;
     return { pathname: '/watch-nudge', params: { then: then() } } as Href;
   });
   return to;

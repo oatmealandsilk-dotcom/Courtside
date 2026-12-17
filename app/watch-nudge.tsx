@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -11,10 +11,10 @@ import { SessionCard } from '@/components/session/SessionCard';
 import { TextAction } from '@/components/plain/Plain';
 import { Avatar, Button, SegmentedControl } from '@/components/ui';
 import type { User } from '@/data/types';
-import { useAutoLog, type ConnectSource } from '@/features/activity/autoLog';
+import { useAutoLog } from '@/features/activity/autoLog';
 import { consentLine, savesOnConnect } from '@/features/activity/autoLogSharing';
-import { isDemo } from '@/features/activity/flags';
-import { noteNudgeShown, nudgeAsIphone, nudgeChoices, onwardHref } from '@/features/activity/sessionNudge';
+import { isDemo, isTracker } from '@/features/activity/flags';
+import { noteNudgeShown, nudgeAsIphone, nudgeChoices, onwardHref, type NudgeSource } from '@/features/activity/sessionNudge';
 import { connectAppleHealth } from '@/features/health/appleHealth';
 import { SAMPLE_SESSION } from '@/features/welcome/sampleSession';
 import { goBack } from '@/lib/goBack';
@@ -36,8 +36,14 @@ const COUNT_AFTER = 60 + 420;
  * answering Apple's sheet takes well over a second (it rises, they read, they tap); with no sheet it is a few ms.
  */
 const NO_SHEET_MS = 500;
+/**
+ * After Apple's sheet has been answered, Continue is the page's only way on: reading the week and saving the connection
+ * may keep the session waiting this long at most (a slow network on court), then the session opens and they finish
+ * behind it, their own note saying how it went. Never a page that holds logging up.
+ */
+const CARRY_ON_MS = 6000;
 
-const NAME: Record<ConnectSource, string> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit' };
+const NAME: Partial<Record<string, string>> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' };
 
 /**
  * "Let your watch log it" (owner, Dec 16: "if someone cliciks session they should immediatly get a page that
@@ -61,17 +67,24 @@ export default function WatchNudge() {
   const { then } = useLocalSearchParams<{ then?: string }>();
   const onward = useMemo(() => onwardHref(then), [then]);
   const auto = useAutoLog();
-  const { actions, currentUser, currentUserId, isGuest, autoLogSharing, posts, users, blockedIds, blockedMeIds } = useApp();
+  const { actions, currentUser, currentUserId, isGuest, autoLogSharing, posts, users, blockedIds, blockedMeIds, integrations } = useApp();
   const demo = isDemo(currentUserId);
   // What this phone can connect, decided once as the page opens, so its words and buttons never change under a finger.
-  const [options] = useState<ConnectSource[]>(() => (auto.ready && !auto.connected && currentUserId && !isGuest ? nudgeChoices(auto) : []));
+  const [options] = useState<NudgeSource[]>(() => (auto.ready && !auto.connected && currentUserId && !isGuest ? nudgeChoices(auto, currentUserId) : []));
   const showing = options.length > 0 && !!onward;
   // Apple's sheet comes next: Continue only (an iPhone, or the demo website's ?nudge=iphone).
   const askFirst = options[0] === 'apple-health' && nudgeAsIphone();
-  const [source, setSource] = useState<ConnectSource>(options[0] ?? 'apple-health');
+  const [source, setSource] = useState<NudgeSource>(options[0] ?? 'apple-health');
+  // A tracker's own name ("Oura"), or the Health page's for one added later.
+  const nameOf = (s: NudgeSource) => NAME[s] ?? integrations.find((i) => i.provider === s)?.label ?? s;
   const [busy, setBusy] = useState(false);
   // This iPhone had answered Apple's sheet before, so none came: the choice is asked here instead.
   const [again, setAgain] = useState(false);
+  // Gone on to the session (Not now, a connect, or a connect left to finish behind it), or the page itself is gone
+  // (Android's Back or the browser's while connecting): a connect finishing after that never moves whatever page is up.
+  const left = useRef(false);
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   const plainChoice = !askFirst || again;
 
   // Counted once it is on screen (features/activity/sessionNudge: three taps, then once a week).
@@ -106,36 +119,54 @@ export default function WatchNudge() {
   // Nothing to connect here after all (connected meanwhile, an old link): straight on to the session.
   if (!showing) return <Redirect href={onward} />;
 
-  const goOn = () => { if (onward) router.replace(onward); else goBack(); };
+  // Once only: Not now (always there beside a connect, even mid-way) and a connect finishing behind it go on just once.
+  const goOn = () => {
+    if (left.current || gone.current) return;
+    left.current = true;
+    if (onward) router.replace(onward); else goBack();
+  };
+  const failed = (err: unknown) => showToast({ title: 'Couldn’t connect', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
 
   const connect = async () => {
-    if (busy) return;
+    if (busy || left.current) return;
     haptics.tap();
     setBusy(true);
+    // Apple's sheet comes next: Continue is the only way on, so whatever happens the session follows.
+    const beforeSheet = source === 'apple-health' && askFirst && !again;
     try {
-      if (source === 'apple-health' && askFirst && !again && !demo) {
+      if (beforeSheet && !demo) {
         // Apple's own Health sheet, where the no is. Timed: answered before on this iPhone, none comes.
         const asked = Date.now();
         await connectAppleHealth({ workouts: true });
         if (Date.now() - asked < NO_SHEET_MS) { setAgain(true); setBusy(false); return; }
       }
-      if (source === 'fitbit') {
-        await actions.turnOnTennis('fitbit');
-        // The page said who sees it first, so connecting is the yes to it, as on the Health page (migration 193).
-        if (savesOnConnect(autoLogSharing, 'fitbit')) void actions.setAutoLogSharing('mutuals');
-      } else {
-        await auto.connect(source, { told: source !== 'apple-health' });
+      const linking = (async () => {
+        if (isTracker(source)) {
+          // Fitbit, Oura, Polar: their own sign-in in a browser tab, as on the Health page.
+          await actions.turnOnTennis(source);
+          // The page said who sees it first, so connecting is the yes to it, as on the Health page (migration 193).
+          if (savesOnConnect(autoLogSharing, source)) void actions.setAutoLogSharing('mutuals');
+        } else {
+          await auto.connect(source, { told: source !== 'apple-health' });
+        }
+        showToast({
+          title: `${nameOf(source)} connected`,
+          body: isTracker(source) ? 'Your past week’s tennis shows up in Notifications, ready to log.' : 'Your past week’s workouts show up in Notifications, ready to log.',
+          icon: 'checkmark-circle-outline',
+        });
+      })();
+      if (beforeSheet) {
+        const late = await Promise.race([linking.then(() => false), new Promise<boolean>((done) => { setTimeout(() => done(true), CARRY_ON_MS); })]);
+        // Still saving: the session opens now, and the connection finishes behind it (its note says how it went).
+        if (late) { linking.catch(failed); goOn(); return; }
       }
-      showToast({
-        title: `${NAME[source]} connected`,
-        body: source === 'fitbit' ? 'Your past week’s tennis shows up in Notifications, ready to log.' : 'Your past week’s workouts show up in Notifications, ready to log.',
-        icon: 'checkmark-circle-outline',
-      });
+      await linking;
       goOn();
     } catch (err) {
-      showToast({ title: 'Couldn’t connect', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
+      // Gone on already (Not now while it was connecting): only the note.
+      failed(err);
       // Continue is the only way on before Apple's sheet: a failure still goes on to the session (Settings has it later).
-      if (askFirst && !again) { goOn(); return; }
+      if (beforeSheet) { goOn(); return; }
       setBusy(false);
     }
   };
@@ -147,8 +178,8 @@ export default function WatchNudge() {
     : loggers.length === 2 ? `${first(loggers[0])} and ${first(loggers[1])} log this way.` : '';
   // Who sees it, said before connecting (migration 193). WHOOP: friends see the tennis, so the other workouts are said
   // apart; Apple Health: only you until you choose, and what else Apple's sheet will ask for.
-  const who = `${consentLine(auto.seenBy(source === 'fitbit' ? 'whoop' : source), currentUser, autoLogSharing)}${source === 'whoop' ? ' Other workouts only you see until you post one.' : ''}${source === 'apple-health' ? ' Apple Health also adds sleep, steps and food to your Health page.' : ''}`;
-  const label = busy ? 'Connecting…' : plainChoice ? `Connect ${NAME[source]}` : 'Continue';
+  const who = `${consentLine(auto.seenBy(isTracker(source) ? 'whoop' : source), currentUser, autoLogSharing)}${source === 'whoop' ? ' Other workouts only you see until you post one.' : ''}${source === 'apple-health' ? ' Apple Health also adds sleep, steps and food to your Health page.' : ''}`;
+  const label = busy ? 'Connecting…' : plainChoice ? `Connect ${nameOf(source)}` : 'Continue';
 
   return (
     <View style={styles.root}>
@@ -175,8 +206,8 @@ export default function WatchNudge() {
         ) : null}
         {plainChoice && options.length > 1 ? (
           <View style={styles.pick}>
-            <SegmentedControl<ConnectSource>
-              segments={options.map((o) => ({ value: o, label: NAME[o] }))}
+            <SegmentedControl<NudgeSource>
+              segments={options.map((o) => ({ value: o, label: nameOf(o) }))}
               value={source}
               onChange={(next) => { if (!busy) { haptics.tick(); setSource(next); } }}
               radio
@@ -189,9 +220,10 @@ export default function WatchNudge() {
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.who}>{who}</Text>
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: space.footer }]}>
-        <Button full label={label} loading={busy} disabled={busy} onPress={() => { void connect(); }} accessibilityLabel={plainChoice ? `Connect ${NAME[source]}` : 'Continue to connect Apple Health'} />
+        <Button full label={label} loading={busy} disabled={busy} onPress={() => { void connect(); }} accessibilityLabel={plainChoice ? `Connect ${nameOf(source)}` : 'Continue to connect Apple Health'} />
         {plainChoice ? (
-          <TextAction label="Not now, log it myself" tone="muted" disabled={busy} onPress={() => { haptics.untap(); goOn(); }} style={styles.notNow} />
+          // Never held up, even while a connect is under way (a slow sign-in): logging by hand is always one tap away.
+          <TextAction label="Not now, log it myself" tone="muted" onPress={() => { haptics.untap(); goOn(); }} style={styles.notNow} />
         ) : (
           // Before Apple's sheet nothing closes the page: this line only says what comes next.
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.next}>Apple asks what to share, then your session opens.</Text>
