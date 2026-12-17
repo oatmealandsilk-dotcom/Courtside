@@ -80,7 +80,7 @@ function UserProfile() {
   // The looks in between (mid1 Light tint, mid2 Soft card, mid3 Plain with colour).
   const between = profileLook === 'mid1' || profileLook === 'mid2' || profileLook === 'mid3' ? profileLook : undefined;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, alertIds, actions } = useApp();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
@@ -349,8 +349,9 @@ function UserProfile() {
       </View>
 
       {/* Followed with the Follow above, in this visit: a few more players open under it (people they follow, their town,
-          your level), never on a private account (its own suggestions are further down), gone with the x or an unfollow. */}
-      {moreFor === user.id && !moreClosed && !blocked && !user.isPrivate ? (
+          your level), never on a private account (its own suggestions are further down) or one that blocked you, gone
+          with the x or an unfollow. */}
+      {moreFor === user.id && !moreClosed && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
         <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
       ) : null}
 

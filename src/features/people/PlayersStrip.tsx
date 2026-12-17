@@ -45,7 +45,7 @@ export function PlayersStrip({ list, onFollowed, edge = 20, onNotNow, onHide }: 
   return (
     <View style={styles.strip}>
       <View style={[styles.stripHead, onNotNow && styles.stripHeadRow]}>
-        <View style={onNotNow ? styles.headWords : undefined}>
+        <View style={onNotNow ? styles.headWords : styles.stripHead}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole={onNotNow ? 'header' : undefined} style={styles.stripTitle}>Players you might know</Text>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripSub}>Based on who you talk to and where you play.</Text>
         </View>
@@ -91,6 +91,7 @@ export function PlayersStrip({ list, onFollowed, edge = 20, onNotNow, onHide }: 
 
 const styleDefinitions = StyleSheet.create({
   strip: { gap: 8, paddingBottom: 2 },
+  // The title and its line, 2 apart (For you's strip, as it always was).
   stripHead: { gap: 2 },
   // With Not now: the title and its line at the left, Not now at the right, level with the title.
   stripHeadRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

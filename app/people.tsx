@@ -97,7 +97,7 @@ function Suggested() {
     const byId = new Map(users.map((u) => [u.id, u]));
     for (const r of newOnCourtside ?? []) {
       const user = byId.get(r.userId);
-      if (!findable(user) || placed.has(user.id) || mutedIds.includes(user.id)) continue;
+      if (!findable(user) || user.suspended || placed.has(user.id) || mutedIds.includes(user.id)) continue;
       if (!keptSet.has(user.id) && (followingIds.includes(user.id) || asked.has(user.id))) continue;
       put('new', { user, reason: '' });
     }

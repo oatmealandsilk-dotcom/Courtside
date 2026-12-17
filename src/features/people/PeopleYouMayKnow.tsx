@@ -56,6 +56,8 @@ import { shownName } from '@/features/people/shownName';
 const LINGER_MS = 1100;
 /** At most this many cards in the row. */
 const MOST = 12;
+/** The row's length, for the Feed's strip of players (DiscoverPeopleStrip) to leave the row's people out. */
+export const PYMK_MOST = MOST;
 /** The x, and a card leaving after a Follow: the card narrows away (fading) and the cards after it close up, this long,
  *  on the app's settle curve. A card's own place does it (CardSlot), never a fade laid over the next card, and no layout
  *  transition: on an iPhone that left cards overlapping as the row loaded (Oct 28, owner: "this is like loading weird"),

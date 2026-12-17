@@ -5,6 +5,7 @@ import { Fold } from '@/components/ui/Fold';
 import type { ID } from '@/data/types';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { PlayersStrip } from '@/features/people/PlayersStrip';
+import { PYMK_MOST } from '@/features/people/PeopleYouMayKnow';
 import { pymkOn, pymkRowIds, usePymkMemory } from '@/features/people/pymk';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -43,7 +44,7 @@ const DEMO_ALL = (() => {
  */
 export function useDiscoverPeopleStrip(wanted = true): React.ReactNode | null {
   const { discoverStrip } = useDiscoverPeople();
-  const { currentUser, currentUserId, followingIds, followRequests, mutedIds, isGuest } = useApp();
+  const { currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, isGuest } = useApp();
   // Once on screen it stays for this visit, even when a follow from it takes you to 10 (never gone under the finger).
   const stayed = useRef(false);
   const on = wanted && discoverStrip && pymkOn(currentUser) && !isGuest && (followingIds.length < FOLLOWING_UNDER || stayed.current);
@@ -52,18 +53,31 @@ export function useDiscoverPeopleStrip(wanted = true): React.ReactNode | null {
   // Followed from the strip: kept on it, saying Following.
   const [kept, setKept] = useState<ID[]>([]);
   const keep = useCallback((id: ID) => setKept((k) => (k.includes(id) ? k : [...k, id])), []);
-  // Who Community's row showed as this strip was first worked out (kept, so the strip does not change under the reader).
-  const [onRow] = useState(() => (DEMO_ALL ? [] : pymkRowIds()));
   // Folding shut: Not now (rests the strip once shut), or the x on the last card (hides that person once shut); then gone.
   const [closing, setClosing] = useState<{ hide: ID | null } | null>(null);
   const [gone, setGone] = useState(false);
   const off = !on || !memory || gone || (resting && !closing);
-  const suggested = useSuggestedPlayers({ keep: kept, exclude: [...mutedIds, ...onRow], friendsOf: followingIds, off });
-  const list = useMemo(() => {
+  // The same suggestions Community's row is made from (PeopleYouMayKnow: muted left out, your follows' follows first).
+  const suggested = useSuggestedPlayers({ keep: kept, exclude: mutedIds, friendsOf: followingIds, off });
+  const fresh = useMemo(() => {
     if (off || !memory || !currentUserId) return [];
     const asked = new Set(followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId));
-    return suggested.filter((s) => !memory.hidden[s.user.id] && (kept.includes(s.user.id) || !asked.has(s.user.id))).slice(0, MOST);
-  }, [off, memory, currentUserId, followRequests, suggested, kept]);
+    const open = suggested.filter((s) => !memory.hidden[s.user.id] && (kept.includes(s.user.id) || !asked.has(s.user.id)));
+    if (DEMO_ALL) return open.slice(0, MOST);
+    // Community's row, so the two places never show the same people: worked out here by the row's own rule (follow
+    // backs first, its first PYMK_MOST), since the Feed is nearly always opened before Community has ever drawn it, plus
+    // whoever the row noted when it did draw (pymkRowIds: one followed there, still saying Following, say).
+    const followsMe = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
+    const theirs = open.filter((s) => !kept.includes(s.user.id));
+    const row = [...theirs.filter((s) => followsMe.has(s.user.id)), ...theirs.filter((s) => !followsMe.has(s.user.id))].slice(0, PYMK_MOST);
+    const skip = new Set([...row.map((s) => s.user.id), ...pymkRowIds()]);
+    return open.filter((s) => kept.includes(s.user.id) || !skip.has(s.user.id)).slice(0, MOST);
+  }, [off, memory, currentUserId, followRequests, followEdges, suggested, kept]);
+  // The same people with the same reasons as last time: the very same list, so the strip (and the Feed's rows round it)
+  // is not made again whenever the suggestions are worked out anew for something else (a message arriving, a like).
+  const last = useRef(fresh);
+  if (fresh.length !== last.current.length || fresh.some((s, i) => s.user !== last.current[i].user || s.reason !== last.current[i].reason)) last.current = fresh;
+  const list = last.current;
   if (!gone && list.length) stayed.current = true;
   // The row's own element, made again only when what it shows changes, so the Feed's list of rows is not dealt anew on
   // every draw of the page.

@@ -418,9 +418,10 @@ function NotificationsBody() {
   const open = (group: Group) => {
     if (answeringInvite?.id === group.targetId || (answering && answering.id === tagFor(group)?.id)) return;
     // Several friends playing at a court, while people are off the map: the list of all of them, not only the first
-    // (discoverPeople's TAPPABLE_FACES). The same people the row names; one friend still opens their profile.
+    // (discoverPeople's TAPPABLE_FACES). The same people the row names; one friend still opens their profile. Never the
+    // court in the page's address (a website's address can be sent on, and with it where friends are): the row says it.
     if (tappableFaces && group.kind === 'friend-court' && group.actorIds.length > 1 && !mapPeopleOn) {
-      goTo(`/people?ids=${encodeURIComponent(group.actorIds.join(','))}&title=${encodeURIComponent(group.preview?.trim() ? `At ${group.preview.trim()}` : 'Playing now')}`);
+      goTo(`/people?ids=${encodeURIComponent(group.actorIds.join(','))}&title=${encodeURIComponent('Friends playing')}`);
       return;
     }
     goTo(whereRow({

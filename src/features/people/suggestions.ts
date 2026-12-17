@@ -116,7 +116,8 @@ export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf =
       [...users].filter((u) => u.followers > 0).sort((a, b) => b.followers - a.followers).slice(0, MOST_FOLLOWED).forEach((u) => mostFollowed.add(u.id));
     }
     const ranked = users
-      .filter((u) => findable(u) && !left.has(u.id) && (!following.has(u.id) || kept.has(u.id)))
+      // Never a suspended account, an admin's lists included (useFindable lets an admin find one, to review it, not to follow it).
+      .filter((u) => findable(u) && !u.suspended && !left.has(u.id) && (!following.has(u.id) || kept.has(u.id)))
       .map((user) => {
         const town = townOf(user.location);
         const local = !!town && town === myTown;
