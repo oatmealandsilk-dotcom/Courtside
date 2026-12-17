@@ -60,7 +60,7 @@ export type CourtsState = 'loading' | 'ready' | 'failed';
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
  */
-export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, pillOnly = false }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, pillOnly = false, focusSignal = 0 }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
@@ -77,6 +77,8 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
    * search box until something is typed, then what it finds as plain rows on hairlines, no box and no green tiles.
    */
   pillOnly?: boolean;
+  /** Counted up: the search box takes the keyboard (the hit form's look E, when Schedule asks you to choose where). */
+  focusSignal?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -85,6 +87,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   const [wide, setWide] = useState<Court[] | null>(null);
   const [wideState, setWideState] = useState<CourtsState>('loading');
   const query = typed.trim();
+  useEffect(() => { if (focusSignal) input.current?.focus(); }, [focusSignal]);
   const homeLat = home?.lat;
   const homeLng = home?.lng;
   // Only the latest ask's answer counts (a new home, or a retry, leaves the one before behind).

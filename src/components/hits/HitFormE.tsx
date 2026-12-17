@@ -4,12 +4,12 @@ import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
 
-import { Avatar } from '@/components/ui';
+import { Avatar, Toggle } from '@/components/ui';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { InkButton } from '@/components/plain/Plain';
-import { PeekCardBody } from '@/components/place/CourtsNearPeek';
+import { PEEK_CARD_W, PeekCardBody } from '@/components/place/CourtsNearPeek';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { joinedCount } from '@/features/hits/audience';
@@ -21,9 +21,12 @@ import { labelOf } from '@/features/places/courtName';
 import { courtSurfaceOf, courtSurfaceWord } from '@/features/places/courtSurface';
 import { useLoadedSurface, type Court, type CourtRow } from '@/features/players/courts';
 import { awayWords, formatMiles } from '@/features/players/geo';
+import { clockWords } from '@/features/players/openToHit';
+import * as haptics from '@/lib/haptics';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
-import { TextScale, colors, font, oneLine, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
-import { corner, trackCorner } from '@/theme/look';
+import { TextScale, colors, font, oneLine, radius, readsOn, spacing, typography, withAlpha } from '@/theme';
+import { corner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -36,12 +39,22 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * these are only its pieces.
  */
 
+/**
+ * The theme's brand for small words where it reads (4.5:1) on every `fill` given; else its link colour (the same hue,
+ * deeper: Melbourne's sky blue, Paris's clay on its own tint), else its ink. Read as it draws: `colors` is the live
+ * palette, so it is never put in a style sheet.
+ */
+export function brandOn(...fills: string[]): string {
+  for (const ink of [colors.brand, colors.link]) if (fills.every((f) => readsOn(ink, f))) return ink;
+  return colors.text;
+}
+
 /** The court's map band: tall enough to read as a place, short enough that the week and hours still open in view. */
 const BAND_H = 116;
 /** How close in: the court's own block and paths (Start a session's). */
 const BAND_ZOOM = 16;
-/** A court card in the strip, as Courts near you's map peek, a little narrower so a third card shows it goes on. */
-const PEEK_W = 150;
+/** A court card in the strip: Courts near you's own width, so a long name ("Bellwood Recreation Center") takes two whole lines. */
+const PEEK_W = PEEK_CARD_W;
 const PEEK_MAP_H = 76;
 /** The hours' rows: the part of the day in the gutter, four hours to a row (6am to 9pm). */
 const PARTS = ['Morning', 'Midday', 'Afternoon', 'Evening'] as const;
@@ -82,7 +95,8 @@ export function CourtHeader({ place, court, miles, onChange }: {
           <>
             {w ? <CourtMapThumb lat={spot.lat} lng={spot.lng} width={w} height={BAND_H} zoom={BAND_ZOOM} onShown={setReal} /> : null}
             <CourtPin />
-            {real ? <MapCreditDot style={styles.credit} /> : null}
+            {/* The map's credit, as quiet as on Courts near you's cards: the small ⓘ, its words on a tap. */}
+            {real ? <MapCreditDot style={styles.credit} size={10} fontSize={6.5} /> : null}
           </>
         ) : <CourtArt height={BAND_H} icon={place.flexible ? 'chatbubbles' : 'location'} />}
       </View>
@@ -92,7 +106,7 @@ export function CourtHeader({ place, court, miles, onChange }: {
           {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtMeta} numberOfLines={2}>{meta}</Text> : null}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Change where: ${name}`} hitSlop={8} onPress={onChange} style={({ pressed }) => [styles.change, pressed && styles.dim]}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.changeText}>Change</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.changeText, { color: brandOn(colors.bg) }]}>Change</Text>
         </Pressable>
       </View>
     </Animated.View>
@@ -149,17 +163,8 @@ function useSeenHits(): HitRequest[] {
   }, [hitRequests, users, followingIds, currentUserId, blockedIds, mutedIds, seeing]);
 }
 
-/**
- * No court yet: the nearest courts as small maps (Courts near you's map peek), each with its soonest open hit, and
- * Flexible last. A tap chooses it.
- */
-export function CourtStrip({ rows, flexible, onPick, onFlexible }: {
-  rows: CourtRow[];
-  /** Offered only when where you are is known (see the page). */
-  flexible: boolean;
-  onPick: (c: Court) => void;
-  onFlexible: () => void;
-}) {
+/** No court yet: the nearest courts as small maps (Courts near you's map peek), each with its soonest open hit. A tap chooses it. */
+export function CourtStrip({ rows, onPick }: { rows: CourtRow[]; onPick: (c: Court) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const seen = useSeenHits();
   return (
@@ -176,16 +181,25 @@ export function CourtStrip({ rows, flexible, onPick, onFlexible }: {
           </Pressable>
         );
       })}
-      {flexible ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}`} onPress={onFlexible} style={({ pressed }) => [styles.peek, pressed && styles.shrink]}>
-          <CourtArt height={PEEK_MAP_H} icon="chatbubbles" />
-          <View style={styles.peekWords}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.peekName} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.peekMeta} numberOfLines={2}>{FLEXIBLE_LINE}</Text>
-          </View>
-        </Pressable>
-      ) : null}
     </ScrollView>
+  );
+}
+
+/**
+ * Flexible, as a quiet row under the courts, always in view (it was the strip's last card, off the edge of a phone):
+ * no court yet, whoever joins picks it with you in the chat.
+ */
+export function FlexibleRow({ onPress }: { onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}`} onPress={onPress}
+      style={({ pressed }) => [styles.flexRow, pressed && styles.rowPressed]}>
+      <View style={styles.flexGlyph}><Ionicons name="chatbubbles-outline" size={18} color={colors.textMuted} /></View>
+      <View style={styles.flexWords}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.flexName}>{FLEXIBLE_TITLE}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{FLEXIBLE_LINE}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -194,37 +208,37 @@ export function CourtStrip({ rows, flexible, onPick, onFlexible }: {
 /** The answer, as the When part's own heading: "Tomorrow at 6pm". Each new answer rolls up into place. */
 export function WhenHeading({ words, nudged }: { words: string; nudged?: 'brand' | 'danger' | null }) {
   const styles = useThemedStyles(styleDefinitions);
+  const still = useReducedMotion();
   // A new answer comes up from just under its line: a transform on the words alone, never a fade on anything around them.
   const lift = useSharedValue(0);
   const first = React.useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
+    if (still) return;
     lift.value = 7;
     lift.value = withTiming(0, { duration: 220, easing: EASE });
   }, [words, lift]);
   const roll = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
   return (
     <View style={styles.whenHeadWords} accessible accessibilityRole="header" accessibilityLabel={`When: ${words}`}>
-      <Animated.Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.heading, nudged === 'brand' && styles.nudgedBrand, nudged === 'danger' && styles.nudgedDanger, roll]}>
+      <Animated.Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.heading, nudged === 'brand' && { color: brandOn(colors.bg) }, nudged === 'danger' && styles.nudgedDanger, roll]}>
         {words}
       </Animated.Text>
     </View>
   );
 }
 
-/** On the hour or half past: a small two-way switch on the heading's line. */
+/** On the hour or half past: two small pills on the heading's line, the chosen one in the page's picked look. */
 export function HalfSwitch({ half, onChange }: { half: boolean; onChange: (half: boolean) => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const dark = pageIsDark();
   return (
-    <View style={[styles.halfTrack, dark && styles.trackDark]} accessibilityRole="radiogroup" accessibilityLabel="Minutes past the hour">
+    <View style={styles.pills} accessibilityRole="radiogroup" accessibilityLabel="Minutes past the hour">
       {([false, true] as const).map((v) => {
         const on = v === half;
         return (
           <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={v ? 'Half past' : 'On the hour'}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={() => onChange(v)}
-            style={({ pressed }) => [styles.halfSeg, on && (dark ? styles.knobDark : styles.knob), pressed && !on && styles.dim]}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.halfText, on && styles.halfTextOn]}>{v ? ':30' : ':00'}</Text>
+            hitSlop={{ top: 4, bottom: 4 }} onPress={() => onChange(v)} style={({ pressed }) => [styles.pill, styles.halfPill, on && styles.chosen, pressed && !on && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, on && styles.pillTextOn]}>{v ? ':30' : ':00'}</Text>
           </Pressable>
         );
       })}
@@ -247,7 +261,7 @@ export function WeekRow({ days, value, onChange }: { days: DayChoice[]; value: n
             onPress={() => onChange(d.value)} style={({ pressed }) => [styles.day, on && styles.chosen, pressed && !on && styles.shrink]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayTop, on && styles.dayTopOn]} numberOfLines={1}>{d.top}</Text>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dayMain}>{d.main}</Text>
-            <View style={[styles.dayDot, d.hits ? styles.dayDotOn : null]} />
+            <View style={[styles.dayDot, d.hits ? { backgroundColor: brandOn(colors.surfaceAlt, colors.brandDim) } : null]} />
           </Pressable>
         );
       })}
@@ -280,9 +294,9 @@ export function HourGrid({ hours, value, onChange }: { hours: HourChoice[]; valu
           {cells.map((c) => {
             const on = c.value === value && !c.off;
             const who = c.faces[0];
-            const said = c.faces.length ? `, ${c.faces.length === 1 ? `${who.name.split(' ')[0]}'s hit is up here then` : `${c.faces.length} hits are up here then`}` : '';
+            const said = c.faces.length ? `, ${c.faces.length === 1 ? `${who.name.split(' ')[0]}’s hit is up here then` : `${c.faces.length} hits are up here then`}` : '';
             return (
-              <Pressable key={c.value} disabled={c.off} hitSlop={{ top: 2, bottom: 2 }} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on, disabled: c.off }}
+              <Pressable key={c.value} disabled={c.off} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on, disabled: c.off }}
                 accessibilityLabel={`${c.label}${c.off ? ', gone by' : ''}${said}`} onPress={() => onChange(c.value)}
                 style={({ pressed }) => [styles.cell, c.off && styles.cellOff, on && styles.chosen, pressed && !on && styles.shrink]}>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cellText, on && styles.cellTextOn, c.off && styles.cellTextOff]} numberOfLines={1}>{c.label}</Text>
@@ -302,16 +316,20 @@ export function HourGrid({ hours, value, onChange }: { hours: HourChoice[]; valu
 }
 
 /**
- * Under the hours, what is already up at this court at the time picked: someone else's hit with room, with "I'm in"
- * (the quick step's own words), your own, one you're in, or one that is full. With none at the time but faces on
- * other hours, a line says what the faces are.
+ * Under the hours, what is already up at this court in the hour picked: someone else's hit with room at exactly the
+ * time and game picked, with "I'm in" (the quick step's own rule and words: same start to the minute, same game, a spot
+ * free); one at another minute or game, said plainly with what to pick to join it; your own, one you're in, or one that
+ * is full. With none in the hour but faces on other hours, a line says what the faces are.
  */
-export function HereHint({ hit, poster, me, faces, onJoined }: {
+export function HereHint({ hit, poster, me, faces, start, format, onJoined }: {
   hit: HitRequest | null;
   poster?: User;
   me: string | null;
   /** Whether any hour this day carries a face. */
   faces: boolean;
+  /** The start picked (ms), and the game: "I'm in" only on a hit that is the same. */
+  start: number;
+  format: HitRequest['format'];
   /** "I'm in" went through: the page closes, then the hit's chat opens. */
   onJoined: (open: () => void) => void;
 }) {
@@ -325,10 +343,10 @@ export function HereHint({ hit, poster, me, faces, onJoined }: {
       </View>
     );
   }
-  return <HereHit hit={hit} poster={poster} me={me} onJoined={onJoined} />;
+  return <HereHit hit={hit} poster={poster} me={me} start={start} format={format} onJoined={onJoined} />;
 }
 
-function HereHit({ hit, poster, me, onJoined }: { hit: HitRequest; poster?: User; me: string | null; onJoined: (open: () => void) => void }) {
+function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest; poster?: User; me: string | null; start: number; format: HitRequest['format']; onJoined: (open: () => void) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const mine = hit.authorId === me;
@@ -336,11 +354,20 @@ function HereHit({ hit, poster, me, onJoined }: { hit: HitRequest; poster?: User
   const left = hit.spots - joinedCount(hit);
   const first = poster?.name.split(' ')[0] ?? 'Someone';
   const what = `${FORMAT_LABEL[hit.format]} · ${hitShort(hit.startsAt)}`;
+  const at = new Date(hit.startsAt);
+  const sameTime = at.getTime() === start;
+  const sameGame = hit.format === format;
+  const open = !mine && !inIt && left > 0;
+  const canJoin = open && sameTime && sameGame;
+  // Up in the same hour but at another minute or game: said plainly, with what to pick to join it.
+  const need = [sameGame ? null : FORMAT_LABEL[hit.format], sameTime ? null : clockWords(at)].filter(Boolean).join(' at ');
+  const spotsLeft = `${left} ${left === 1 ? 'spot' : 'spots'} left`;
   // The heading over the week already says the day and time: the title says only what is up then.
-  const title = mine ? 'You already have a hit here then' : inIt ? `You’re in ${first}’s hit here then` : left > 0 ? `Already up here: ${FORMAT_LABEL[hit.format]}` : `${first}’s hit here then is full`;
+  const title = mine ? 'You already have a hit here then' : inIt ? `You’re in ${first}’s hit here then` : left <= 0 ? `${first}’s hit here then is full`
+    : `Already up here: ${FORMAT_LABEL[hit.format]}${sameTime ? '' : ` at ${clockWords(at)}`}`;
   const line = mine || inIt ? what
-    : [first, levelText(hit, poster?.profile.skillSystem), left > 0 ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : null].filter(Boolean).join(' · ');
-  const canJoin = !mine && !inIt && left > 0;
+    : canJoin || left <= 0 ? [first, levelText(hit, poster?.profile.skillSystem), left > 0 ? spotsLeft : null].filter(Boolean).join(' · ')
+      : `${first} · ${spotsLeft} · pick ${need} to join`;
   return (
     <Animated.View entering={FadeIn.duration(180)} style={[styles.here, !canJoin && styles.hereQuiet]} accessibilityLiveRegion="polite">
       {poster && !mine ? <Avatar name={poster.name} seed={poster.avatarSeed} uri={poster.avatarUrl} size={32} /> : null}
@@ -357,26 +384,20 @@ function HereHit({ hit, poster, me, onJoined }: { hit: HitRequest; poster?: User
 
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
-/** Singles, Doubles or Just hitting: one light bar with the chosen one raised, the raise sliding to a new choice. */
+/**
+ * Singles, Doubles or Just hitting: three flat pills sharing the row, the chosen one in the page's one picked look
+ * (the brand's pale tint and a ring, as the day, the hour, the level and the court card's quick step).
+ */
 export function GamePick({ value, onChange }: { value: HitRequest['format']; onChange: (f: HitRequest['format']) => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const dark = pageIsDark();
-  const [w, setW] = useState(0);
-  const at = FORMATS.indexOf(value);
-  const x = useSharedValue(at);
-  useEffect(() => { x.value = withTiming(at, { duration: 240, easing: EASE }); }, [at, x]);
-  const each = w ? (w - 8) / FORMATS.length : 0;
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * each }] }), [each]);
   return (
-    <View style={[styles.game, dark && styles.trackDark]} accessibilityRole="radiogroup" accessibilityLabel="Game"
-      onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); if (next !== w) setW(next); }}>
-      {each ? <Animated.View pointerEvents="none" style={[styles.gameKnob, dark ? styles.knobDark : styles.knob, { width: each }, knob]} /> : null}
+    <View style={styles.game} accessibilityRole="radiogroup" accessibilityLabel="Game">
       {FORMATS.map((f) => {
         const on = f === value;
         return (
           <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={FORMAT_LABEL[f]} onPress={() => onChange(f)}
-            style={({ pressed }) => [styles.gameSeg, pressed && !on && styles.dim]}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.gameText, on && styles.gameTextOn]} numberOfLines={1}>{FORMAT_LABEL[f]}</Text>
+            style={({ pressed }) => [styles.gameSeg, on && styles.chosen, pressed && !on && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.gameText, on && styles.gameTextOn]} numberOfLines={1}>{FORMAT_LABEL[f]}</Text>
           </Pressable>
         );
       })}
@@ -393,7 +414,7 @@ export function FormRowE({ label, hint, right, first = false, onPress, a11y, nud
   const styles = useThemedStyles(styleDefinitions);
   const words = (
     <View style={styles.rowWords}>
-      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.rowLabel, nudged && styles.nudgedBrand]}>{label}</Text>
+      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.rowLabel, nudged && { color: brandOn(colors.bg) }]}>{label}</Text>
       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{hint}</Text> : null}
     </View>
   );
@@ -415,7 +436,7 @@ export function PillsE<T extends string>({ options, value, onChange, label }: { 
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={o.label} hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={o.label}
             onPress={() => onChange(o.value)} style={({ pressed }) => [styles.pill, on && styles.chosen, pressed && !on && styles.shrink]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, on && styles.pillTextOn]} numberOfLines={1}>{o.label}</Text>
           </Pressable>
@@ -430,14 +451,32 @@ export function StepperE({ value, min, max, onStep }: { value: number; min: numb
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.stepper}>
-      <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={value <= min} hitSlop={3} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, value <= min && styles.stepOff, pressed && styles.stepPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={value <= min} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, value <= min && styles.stepOff, pressed && styles.stepPressed]}>
         <Ionicons name="remove" size={18} color={colors.text} />
       </Pressable>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite">{value}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={value >= max} hitSlop={3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, value >= max && styles.stepOff, pressed && styles.stepPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={value >= max} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, value >= max && styles.stepOff, pressed && styles.stepPressed]}>
         <Ionicons name="add" size={18} color={colors.text} />
       </Pressable>
     </View>
+  );
+}
+
+/** "My groups" as a line of the page: the same words and switch as its card on the other looks, with no box, tile or shadow. */
+export function GroupsLine({ on, onChange, count }: { on: boolean; onChange: (on: boolean) => void; count: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const line = on ? `Everyone in your ${count === 1 ? 'group' : `${count} groups`} can see it and join.` : 'Only the people you tick.';
+  return (
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel="My groups" accessibilityHint={line}
+      onPress={() => { (on ? haptics.untap : haptics.tap)(); onChange(!on); }} style={({ pressed }) => [styles.row, styles.rule, pressed && styles.rowPressed]}>
+      <View style={styles.rowWords}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowLabel}>My groups</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{line}</Text>
+      </View>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Toggle value={on} onChange={onChange} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -446,12 +485,11 @@ const styleDefinitions = StyleSheet.create({
   shrink: { transform: [{ scale: PRESS_SHRINK }] },
   // A part's heading is its answer (No-Kicker: no label over it): 20 at medium weight, between the sheet's 24 and the rows' 15.
   heading: { ...font('500'), fontSize: 20, lineHeight: 25, letterSpacing: -0.4, color: colors.text },
-  nudgedBrand: { color: colors.brand },
   nudgedDanger: { color: colors.danger },
   // The chosen court.
   header: { gap: spacing.md },
   band: { height: BAND_H, borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.bgElevated },
-  credit: { right: 8, top: 6 },
+  credit: { right: 6, top: 5 },
   pin: { position: 'absolute', left: '50%', top: BAND_H / 2 - 42, marginLeft: -PIN_W / 2, width: PIN_W, height: PIN_H },
   pinGround: { position: 'absolute', top: 42 - 4, left: PIN_W / 2 - 9, width: 18, height: 7, borderRadius: 9 },
   pinBadge: { position: 'absolute', top: 17 - 7.5, left: 17 - 6, width: 12, height: 15 },
@@ -467,19 +505,13 @@ const styleDefinitions = StyleSheet.create({
   strip: { marginHorizontal: -spacing.lg, flexGrow: 0 },
   stripRow: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 2 },
   peek: { width: PEEK_W, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', backgroundColor: colors.bg },
-  peekWords: { paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md, gap: 3, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  peekName: { ...typography.bodyStrong, fontSize: 15.5, letterSpacing: -0.2, lineHeight: 19, color: colors.text },
-  peekMeta: { ...typography.small, lineHeight: 17, color: colors.textMuted },
+  // Flexible: a row under the strip, its glyph bare, as the rows below.
+  flexRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: 8 },
+  flexGlyph: { width: 24, alignItems: 'center' },
+  flexWords: { flex: 1, minWidth: 0, gap: 2 },
+  flexName: { ...typography.body, fontSize: 16, color: colors.text },
   // When.
   whenHeadWords: { flex: 1, minWidth: 0 },
-  halfTrack: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: trackCorner(3), backgroundColor: colors.surfaceAlt },
-  trackDark: { backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  halfSeg: { minWidth: 46, minHeight: 30, paddingHorizontal: 8, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
-  // The raised choice in a light bar: the card's surface and a hairline, no shadow (only the button lifts).
-  knob: { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  knobDark: { backgroundColor: colors.surfaceAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  halfText: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  halfTextOn: { color: colors.text },
   week: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, minHeight: 56, paddingTop: 7, paddingBottom: 5, borderRadius: corner(14), backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', gap: 1 },
   // Chosen, anywhere on the page: the brand's pale tint and a ring in the brand, the words in ink.
@@ -488,12 +520,11 @@ const styleDefinitions = StyleSheet.create({
   dayTopOn: { color: colors.text, ...font('600') },
   dayMain: { fontSize: 19, lineHeight: 23, ...font('600'), letterSpacing: -0.2, color: colors.text, fontVariant: ['tabular-nums'] },
   dayDot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
-  dayDotOn: { backgroundColor: colors.brand },
   grid: { gap: 6 },
   gridRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   gutter: { width: 70, ...typography.small, fontSize: 12.5, ...font('500'), color: colors.textMuted },
-  // 40 high with 2 more above and below in reach (the rows sit 6 apart): a 44pt target without a 44pt slab.
-  cell: { flex: 1, minHeight: 40, borderRadius: radius.chip, backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  // A full 44pt target, every hour.
+  cell: { flex: 1, minHeight: 44, borderRadius: radius.chip, backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   cellOff: { backgroundColor: 'transparent' },
   cellText: { fontSize: 14, ...font('500'), color: colors.text, fontVariant: ['tabular-nums'] },
   cellTextOn: { ...font('600') },
@@ -511,10 +542,9 @@ const styleDefinitions = StyleSheet.create({
   hereWords: { flex: 1, minWidth: 0, gap: 2 },
   hereTitle: { ...typography.smallStrong, fontSize: 14, lineHeight: 18, color: colors.text },
   hereLine: { ...typography.small, lineHeight: 17, color: colors.textMuted },
-  // Game.
-  game: { flexDirection: 'row', padding: 4, gap: 0, borderRadius: trackCorner(4), backgroundColor: colors.surfaceAlt },
-  gameKnob: { position: 'absolute', left: 4, top: 4, bottom: 4, borderRadius: radius.chip },
-  gameSeg: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  // Game: three flat pills sharing the row.
+  game: { flexDirection: 'row', gap: 6 },
+  gameSeg: { flex: 1, minHeight: 44, paddingHorizontal: 4, borderRadius: radius.chip, backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   gameText: { ...typography.body, ...font('500'), color: colors.textMuted },
   gameTextOn: { ...font('600'), color: colors.text },
   // The compact rows.
@@ -525,11 +555,14 @@ const styleDefinitions = StyleSheet.create({
   rowLabel: { ...typography.body, fontSize: 16, color: colors.text },
   rowHint: { ...typography.small, lineHeight: 17, color: colors.textMuted },
   pills: { flexDirection: 'row', gap: 6 },
-  pill: { minHeight: 36, paddingHorizontal: 13, borderRadius: radius.chip, backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.chip, backgroundColor: colors.surfaceAlt, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   pillText: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   pillTextOn: { color: colors.text },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: trackCorner(3), backgroundColor: colors.surfaceAlt, padding: 3 },
-  step: { width: 38, height: 38, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center' },
+  // The minutes beside the heading: a size down from the rows' pills (36, 44 to the finger with its reach), so the answer leads.
+  halfPill: { minHeight: 36, minWidth: 48, paddingHorizontal: 10 },
+  // One flat capsule, minus and plus each a full 44pt.
+  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.chip, backgroundColor: colors.surfaceAlt },
+  step: { width: 44, height: 44, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center' },
   stepOff: { opacity: 0.3 },
   stepPressed: { backgroundColor: colors.surface },
   stepValue: { minWidth: 28, textAlign: 'center', fontSize: 17, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },

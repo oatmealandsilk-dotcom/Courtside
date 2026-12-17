@@ -17,10 +17,12 @@ THESIS: The two decisions that matter are things you can see: the court is a pla
 
 OWN-WORLD: CourtSide's paper ground, hairlines, ink button. The court arrives as the app's own map picture (CourtMapThumb) with the court pin; with no court yet, the nearest courts are the Courts near you map peeks. Time is a 7-day row and a 4x4 grid of hours with part-of-day words in the gutter. Flat chips (surfaceAlt), chosen = brandDim + brand ring. No shadows except the button.
 
-STORY: Open from Community: the nearest courts as small maps, the week, the hours. Pick a court: it becomes the header map; the grid shows faces where someone already has a hit, and picking that hour offers "I'm in" instead of a twin. Game, level, players, who sees it and a note sit compactly under it. One button names the result.
+STORY: Open from Community: the nearest courts as small maps, the week, the hours. Pick a court: it becomes the header map; the grid shows faces where someone already has a hit, and picking that hour offers "I'm in" when it is the quick step's twin (same start to the minute, same game, a spot free); otherwise one plain line says what to pick to join it. Game, level, players, who sees it and a note sit compactly under it. One button names the result.
 
 MOMENT: The hour grid with faces on it, and "Marcus is up for Doubles at 9am here · I'm in".
 
 RISKS: map pictures draw slowly on first open (stand-in shows); grid width at big text (CHROME cap); teen wording; guest prompt.
+
+POLISH (Dec 16, final): Flexible is a quiet row under the strip, never past a sideways scroll. The minutes switch is a size down (36pt pills, 44 with reach) so the answer heading leads. Game is three flat pills; groups and the note are flat on hairlines. Nudged words use brandOn (brand, else link, else ink) so they read at 4.5:1 on every palette. Schedule shows a tick and "Scheduled · …" while the sheet closes.
 
 seed: none (pinned)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 
 import type { HitRequest } from '@/data/types';
@@ -21,11 +21,14 @@ export function useJoinHit(hit: HitRequest, opts?: {
 }) {
   const { users, currentUser, actions } = useApp();
   const [busy, setBusy] = useState(false);
+  // A second tap before the first has re-drawn the button (a quick double tap) joins nothing more.
+  const going = useRef(false);
   const join = async () => {
-    if (busy) return;
+    if (busy || going.current) return;
+    going.current = true;
     learned('join-hit');
     setBusy(true);
-    const result = await actions.joinHit(hit.id);
+    const result = await actions.joinHit(hit.id).finally(() => { going.current = false; });
     setBusy(false);
     const posterFirst = users.find((u) => u.id === hit.authorId)?.name.split(' ')[0];
     if (result.error) {

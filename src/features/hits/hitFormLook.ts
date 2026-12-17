@@ -19,18 +19,24 @@ import { useApp } from '@/store/AppContext';
  *   (src/components/hits/HitFormE.tsx).
  *
  * Same fields, rules and post as today: only the layout changes.
+ *
+ * Dec 16, owner, of A and B: "b is a bit better, still need this to be alot better". Three more directions were drawn
+ * (C, D, E); E won and is the look that ships, for admin phones first (HIT_FORM_FOR). Undo: HIT_FORM_LOOK back to
+ * 'today', then an update.
  */
 export type HitFormLook = 'today' | 'A' | 'B' | 'E';
 
-/** Which look ships. 'today' until the owner picks one. */
-export const HIT_FORM_LOOK = 'today' as HitFormLook;
+/** Which look ships: E, court and time first ('today' is the page as it was). */
+export const HIT_FORM_LOOK = 'E' as HitFormLook;
 
 /** Who gets HIT_FORM_LOOK: admin accounts first (the owner's phone), or everyone. */
 export const HIT_FORM_FOR = 'admins' as 'admins' | 'everyone';
 
 /**
  * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|E|today in its address (kept for that
- * visit), or a demo build with EXPO_PUBLIC_HIT_FORM. The live website and the apps always follow the two switches.
+ * visit), or a demo build with EXPO_PUBLIC_HIT_FORM; asked for none, it shows HIT_FORM_LOOK to everyone (it has no
+ * admin account), so the auto-tester walks the look that ships. The live website and the apps always follow the two
+ * switches.
  */
 const KEY = 'courtside-hitform';
 const asLook = (v: unknown): HitFormLook | null => (v === 'today' || v === 'A' || v === 'B' || v === 'E' ? v : null);
@@ -61,5 +67,5 @@ export function useHitFormLook(): HitFormLook {
   const asked = demoAsked();
   if (asked) return asked;
   if (HIT_FORM_LOOK === 'today') return 'today';
-  return HIT_FORM_FOR === 'everyone' || currentUser?.isAdmin ? HIT_FORM_LOOK : 'today';
+  return !isSupabaseConfigured || HIT_FORM_FOR === 'everyone' || currentUser?.isAdmin ? HIT_FORM_LOOK : 'today';
 }

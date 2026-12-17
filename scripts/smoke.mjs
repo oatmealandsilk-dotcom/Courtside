@@ -2368,6 +2368,9 @@ const STEPS = [
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
     // Find Players lists Rosa's hit with no court yet ("Court flexible · near Glendale", plain words, not a
     // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
+    // Dec 16 (look E, "Court and time first"): first a court with hits on it, Cypress Hollow. Priya's Singles there
+    // tomorrow at 6pm is offered with I'm in at that time and game, and not once the game is Doubles (the quick step's
+    // twin rule: same start, same game); Change puts the nearest courts back, with Flexible under them.
     name: 'flexible-hit',
     title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
@@ -2376,13 +2379,29 @@ const STEPS = [
       await page.reveal({ label: 'Schedule a hit' }, 20000);
       await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Choose where to play' });
+      // Found by its name: the strip of nearest courts scrolls sideways, and the search is what a person far from it uses.
+      await page.tap({ label: 'Where' });
+      await page.type('Cypress');
+      await page.tap({ label: /^Cypress Hollow Park, [\d.]+ mi$/ });
+      await page.waitFor({ label: 'Change where: Cypress Hollow Park' });
+      await page.reveal({ label: /^Tomorrow(, \d+ open hits? here)?$/ }, 20000);
+      await page.tap({ label: /^Tomorrow(, \d+ open hits? here)?$/ });
+      await page.reveal({ label: /^6pm, Priya’s hit is up here then$/ }, 20000);
+      await page.tap({ label: /^6pm, Priya’s hit is up here then$/ });
+      await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
+      await page.reveal({ label: 'Doubles' }, 20000);
+      await page.tap({ label: 'Doubles' });
+      await page.gone({ label: /^I’m in: / });
+      await page.reveal({ text: /^Priya · 1 spot left · pick Singles to join$/ }, 20000);
+      await page.reveal({ label: 'Change where: Cypress Hollow Park' }, 20000);
+      await page.tap({ label: 'Change where: Cypress Hollow Park' });
       // Under the nearest courts, maybe below Schedule at the sheet's foot: brought up first.
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
       if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { text: /Court flexible$/ }],
+    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { label: 'Change where: Flexible' }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Pick the court together in the chat' }); },
   },
   {
@@ -2397,7 +2416,8 @@ const STEPS = [
       await page.waitFor({ text: 'Choose where to play' });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      await page.tap({ text: 'Schedule' });
+      // "Schedule · Today 7pm" (look E names the time it posts; the page as it was says "Schedule").
+      await page.tap({ text: /^Schedule( · .+)?$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       await page.reveal({ label: 'Set court. Pick the court for this hit' }, 20000);
     },
