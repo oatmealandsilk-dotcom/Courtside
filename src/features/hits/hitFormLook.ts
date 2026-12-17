@@ -29,7 +29,8 @@ import { useApp } from '@/store/AppContext';
  * (C, D, E); E won and shipped to admin phones first (HIT_FORM_FOR). Dec 17, owner, of ten more: "1 is best show all
  * screens in 1 like the drop downs", then of its time grid: "For the find a hit I like the apple dropdown more where
  * you scroll on their thing for time etc ... Or something more like that in our way. The other stuff are good".
- * '1' replaces E for admins. Undo: HIT_FORM_LOOK back to 'E' (or 'today'), then an update.
+ * '1' replaces E for admins. Dec 17, owner: "Every gets new schedule a hit" -> HIT_FORM_FOR 'everyone'.
+ * Undo: HIT_FORM_FOR back to 'admins' (or HIT_FORM_LOOK to 'today'), then an update.
  */
 export type HitFormLook = 'today' | 'A' | 'B' | 'E' | '1';
 
@@ -37,7 +38,7 @@ export type HitFormLook = 'today' | 'A' | 'B' | 'E' | '1';
 export const HIT_FORM_LOOK = '1' as HitFormLook;
 
 /** Who gets HIT_FORM_LOOK: admin accounts first (the owner's phone), or everyone. */
-export const HIT_FORM_FOR = 'admins' as 'admins' | 'everyone';
+export const HIT_FORM_FOR = 'everyone' as 'admins' | 'everyone';
 
 /**
  * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|E|1|today in its address (kept for that
