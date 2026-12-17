@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -38,6 +38,7 @@ import { duration } from '@/lib/format';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
+import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
@@ -117,7 +118,13 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * saying log-session?live=1 is handed on there.
  */
 export default function LogSessionRoute() {
-  const { activity, hit, edit, live } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; live?: string }>();
+  const params = useLocalSearchParams<Record<string, string>>();
+  const { activity, hit, edit, live } = params;
+  // Logging one by hand, a player with no watch connected may get "Let your watch log it" first, when it is its turn
+  // (features/activity/sessionNudge); it comes back here with ?nudged=1 and the same params. Never for a tracker's
+  // session, an edit, or the live session's Finish.
+  const nudge = useSessionNudge(() => sessionHref('/log-session', params), params.nudged === '1' || !!activity || !!edit || live === '1');
+  if (nudge) return <Redirect href={nudge} />;
   // A tracker's session is logged from the composer now (Oct 2): "Log it"
   // opens a new post with the session on it, with "Save privately" beside Post session.
   // This page still opens from the lock screen's alert and older alert rows

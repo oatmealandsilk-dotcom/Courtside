@@ -7,6 +7,7 @@ import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast, type ToastMessage } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { connectChoices, useAutoLog } from './autoLog';
+import { nudgedLately } from './sessionNudge';
 
 /*
  * "Want this to log itself next time?" (owner, Oct 28: "Auto log should be very pushed hard"). After a session is
@@ -64,8 +65,9 @@ export function connectAfterLogged(next?: ToastMessage['onClosed']): ToastMessag
   return (how, upMs) => {
     if (how !== 'timeout' && how !== 'tap') { next?.(how, upMs); return; }
     const who = offerFor?.userId;
-    // The card says it already, right under where this would show.
-    if (!who || cardOnShow) { next?.(how, upMs); return; }
+    // The card says it already, right under where this would show. Or "Let your watch log it" was just answered with
+    // Not now before this very log (sessionNudge): never asked twice in a minute.
+    if (!who || cardOnShow || nudgedLately(who)) { next?.(how, upMs); return; }
     void (async () => {
       let shownToday = false;
       try { shownToday = (await AsyncStorage.getItem(keyOf(who))) === today(); } catch { shownToday = true; }

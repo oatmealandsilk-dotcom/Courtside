@@ -24,7 +24,7 @@ const QUIET_AFTER_POST_MS = 2 * 60_000;
  * the Google sheet was open threw away a new player's sign-in, and they had
  * to start again from the welcome page (Oct 1).
  */
-const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log', '/first-move', '/compose', '/ask', '/hit', '/edit-post', '/edit-profile', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/comments', '/session-stats', '/who-played', '/health-share', '/ask-coach', '/coach-apply', '/pick-location', '/tennis-sheet', '/edit-gear', '/coach-studio', '/ai-coach', '/review-request', '/take-down', '/group-form', '/hidden-words'];
+const BUSY_PAGES = ['/sign-in', '/birthday', '/agree', '/onboarding', '/auto-log', '/first-move', '/compose', '/ask', '/hit', '/edit-post', '/edit-profile', '/log-session', '/start-session', '/new-session', '/watch-nudge', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/comments', '/session-stats', '/who-played', '/health-share', '/ask-coach', '/coach-apply', '/pick-location', '/tennis-sheet', '/edit-gear', '/coach-studio', '/ai-coach', '/review-request', '/take-down', '/group-form', '/hidden-words'];
 /**
  * The same for pages with whose or which in their address: a chat, a thread or a coach's question being answered, an
  * answer to a booking, a review of a coach, a comment on a hit. (A coach typed half an answer, left to look at a video,
