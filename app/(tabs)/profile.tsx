@@ -15,6 +15,7 @@ import { ConnectCard } from '@/features/activity/ConnectCard';
 import { RatingProofCard } from '@/features/players/RatingProofCard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, EmptyState, Screen, selfTint } from '@/components/ui';
+import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { SectionPager } from '@/components/SectionPager';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
@@ -279,7 +280,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    <View style={styles.identity}>
      {/* Picture on the left, who you are beside it, the bio under — the way the apps people already use set it. */}
      <View style={styles.identityRow}>
-       <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} style={{ backgroundColor: selfTint(user.avatarSeed) }}/>
+       {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
+       <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} fill={selfTint(user.avatarSeed)}/>
        <View style={styles.identityWords}>
          {/* The flame after your name is what everyone else sees there (3 days or more). A screen reader hears it once, from the streak pill under it. */}
          {LESS_AI ? <>
