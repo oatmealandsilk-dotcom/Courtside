@@ -45,6 +45,8 @@ import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 import { useAlertsLook } from '@/features/inspo/alerts';
 import { shownName } from '@/features/people/shownName';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { mapPeopleOn } from '@/features/players/mapPeople';
 
 /**
  * One row per thing that happened to you, the way Instagram does it.
@@ -412,8 +414,15 @@ function NotificationsBody() {
   // Where a row takes you: the very thing it is about, worked out at the tap with what the app holds then
   // (features/notifications/whereTo, the same answer the phone's alerts and the pop-ups give; goTo opens it).
   // Nothing while the row's own answer is being saved, for the same reason as openUnsure: Accept tapped twice opened the tag.
+  const { tappableFaces } = useDiscoverPeople();
   const open = (group: Group) => {
     if (answeringInvite?.id === group.targetId || (answering && answering.id === tagFor(group)?.id)) return;
+    // Several friends playing at a court, while people are off the map: the list of all of them, not only the first
+    // (discoverPeople's TAPPABLE_FACES). The same people the row names; one friend still opens their profile.
+    if (tappableFaces && group.kind === 'friend-court' && group.actorIds.length > 1 && !mapPeopleOn) {
+      goTo(`/people?ids=${encodeURIComponent(group.actorIds.join(','))}&title=${encodeURIComponent(group.preview?.trim() ? `At ${group.preview.trim()}` : 'Playing now')}`);
+      return;
+    }
     goTo(whereRow({
       kind: group.kind,
       targetId: group.targetId,

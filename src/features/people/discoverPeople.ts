@@ -1,0 +1,78 @@
+import { useMemo } from 'react';
+import { Platform } from 'react-native';
+
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { useApp, useMyId, useUsers } from '@/store/AppContext';
+
+/**
+ * More places to find players to follow (Dec 17, owner: "since it is new, we want to add a bit more places to find new
+ * peple to follow or places to explore peopel sprofile"). The App Store version went out on Dec 16, so most people are
+ * brand new and follow nobody yet; until now the trail stopped on most pages. Five placements, each with its own switch:
+ *
+ *  - PROFILE_MORE_PLAYERS: Follow someone on their profile and a row of a few more players opens under the button
+ *    (people they follow, people in their town, people at your level). The x closes it for that visit.
+ *  - BETTER_ORDER: suggestions everywhere are ranked by how good a match each player is (your level, new or recently
+ *    active players, a little less of the same few most-followed accounts, and a steady daily mix), instead of the
+ *    order the app happened to load people in. Adds the reason "Your level".
+ *  - TAPPABLE_FACES: a name or picture that looks like it opens someone now does: a discussion card's picture, the
+ *    "and 3 others" on a court page, an alert about several friends at a court.
+ *  - FIND_PLAYERS_PAGE: one page of players to follow, in short groups (Follows you, People you know, Followed by
+ *    people you follow, In your town, Your level, New on CourtSide). Opened from See all in Search and on People you
+ *    may know, and from Find players on your own empty Following list.
+ *  - DISCOVER_STRIP: one sideways row of players to follow in the Feed's posts, after the ninth post, for someone who
+ *    follows fewer than 10. Its Not now and x are People you may know's own (hiding it anywhere hides it everywhere).
+ *
+ * Who may be shown never changes: every list goes through the same suggestions (src/features/people/suggestions.ts):
+ * nobody blocked either way, no suspended account, the server's teen check (a teen is never put in front of an adult
+ * stranger; a teen sees only people who follow them), and never a place, a court or a distance.
+ *
+ * DISCOVER_PEOPLE_FOR says who gets them: 'admins' to try, then 'everyone'. The demo website (no Supabase) shows them to
+ * everyone; ?people=off there draws the app as it is today, for before-and-after pictures. Undo: a switch to false (or
+ * DISCOVER_PEOPLE_FOR back to 'admins'), then an update. Nothing on the server changes.
+ */
+export const PROFILE_MORE_PLAYERS = true;
+export const BETTER_ORDER = true;
+export const TAPPABLE_FACES = true;
+export const FIND_PLAYERS_PAGE = true;
+export const DISCOVER_STRIP = true;
+export const DISCOVER_PEOPLE_FOR: 'admins' | 'everyone' = 'admins';
+
+export interface DiscoverPeople { profileMore: boolean; betterOrder: boolean; tappableFaces: boolean; findPage: boolean; discoverStrip: boolean }
+
+const NONE: DiscoverPeople = { profileMore: false, betterOrder: false, tappableFaces: false, findPage: false, discoverStrip: false };
+const ALL: DiscoverPeople = { profileMore: PROFILE_MORE_PLAYERS, betterOrder: BETTER_ORDER, tappableFaces: TAPPABLE_FACES, findPage: FIND_PLAYERS_PAGE, discoverStrip: DISCOVER_STRIP };
+
+/** The demo website's ?people=off (kept for the visit): everything as it is today. Never read with Supabase set. */
+const DEMO_OFF = (() => {
+  if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  try {
+    const asked = new URLSearchParams(window.location.search).get('people')?.toLowerCase();
+    if (asked === 'off' || asked === 'on') window.sessionStorage.setItem('courtside-people', asked);
+    return window.sessionStorage.getItem('courtside-people') === 'off';
+  } catch {
+    return false;
+  }
+})();
+
+/** Which placements an account gets: everyone's once DISCOVER_PEOPLE_FOR is 'everyone', admins' until then; the demo's for all. */
+export function discoverPeopleFor(isAdmin: boolean): DiscoverPeople {
+  if (DEMO_OFF) return NONE;
+  if (!isSupabaseConfigured || (DISCOVER_PEOPLE_FOR as string) === 'everyone' || isAdmin) return ALL;
+  return NONE;
+}
+
+/** The placements on for you. */
+export function useDiscoverPeople(): DiscoverPeople {
+  const { currentUser } = useApp();
+  return discoverPeopleFor(!!currentUser?.isAdmin);
+}
+
+/**
+ * TAPPABLE_FACES alone, for a part kept light (a discussion card in a long list): read from who you are and the people
+ * list only, never the whole app state, so the card is not drawn again on every change elsewhere.
+ */
+export function useTappableFaces(): boolean {
+  const users = useUsers();
+  const me = useMyId();
+  return useMemo(() => discoverPeopleFor(!!users.find((u) => u.id === me)?.isAdmin).tappableFaces, [users, me]);
+}

@@ -29,7 +29,7 @@ import { OfficialCheck } from '@/components/OfficialCheck';
  * second line shows those words, with the match in bold, so the row says
  * why it is there. No row shows a town.
  */
-export function PersonRow({ user, reason, via, words = [], first = false, onPress, follow = true, onFollowed }: {
+export function PersonRow({ user, reason, via, words = [], first = false, onPress, follow = true, onFollowed, back = false }: {
   user: User;
   /** Why they are here: "2 mutual", "Coach", "Near you". Never their town. */
   reason?: string;
@@ -42,6 +42,8 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
   follow?: boolean;
   /** Heard when Follow is tapped (not Unfollow), so a list can keep the row in place. */
   onFollowed?: (userId: string) => void;
+  /** They follow you: Follow says Follow back (the Find players page's Follows you). */
+  back?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { followingIds, followRequests, currentUserId, actions } = useApp();
@@ -98,6 +100,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
             userId={user.id}
             name={user.name}
             onPress={toggle}
+            back={back}
           />
         ) : null}
       </View>

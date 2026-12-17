@@ -3,10 +3,11 @@ import { useSimTrace } from '@/lib/simTrace';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { COUNT_EDGE, FoldedWords, InstantMeta, RailShade, ReelCaption, ReelScrim, ReelWho, SwipeHint, swipedPastHint } from '@/components/ReelCaption';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
+import { PlayersStrip } from '@/features/people/PlayersStrip';
 import { ThreadReplies } from '@/components/ThreadReplies';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { cropLayer } from '@/lib/crop';
 import { router, useIsFocused as useRouteFocused, useNavigation } from 'expo-router';
@@ -34,10 +35,8 @@ import Reanimated, { Easing, cancelAnimation, FadeOut, ReduceMotion, runOnJS, us
 import * as haptics from '@/lib/haptics';
 
 import { Avatar, Button, EmptyState } from '@/components/ui';
-import { LevelPill } from '@/components/LevelPill';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { FIND_PLAYERS_ROOM, FeedFindPlayers, useFindPlayersShown } from '@/components/FeedFindPlayers';
-import { FollowPill } from '@/components/FollowPill';
 import { START_UNDER, useNearYouAuthors } from '@/features/activity/nearYou';
 import { useConnectRow } from '@/features/activity/autoLog';
 import { QuestionCard } from '@/components/QuestionCard';
@@ -81,7 +80,6 @@ import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
 import { loadSeen, markSeen, seenOnPhone } from '@/features/feed/seenPosts';
 import { challengeFor, entriesFor } from '@/features/challenge/weekly';
 import { ChallengePage } from '@/components/ChallengePage';
-import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { openPost } from '@/features/navigation/openPost';
 import { useSaysPosts } from '@/features/navigation/postInFront';
 import { ACTIVITIES_KEY, FOR_YOU, closeFeedWindows, noteFeedPressIn, noteFeedReady, noteFeedShown, noteFeedSpot, noteFeedWhole, noteRowSwitch, requestFeedWindows, spotOf, spotOfPost, useFeedWindowsOn, useWindowsLeaving, useWindowsRising, windowsState, type Spot } from '@/features/feed/feedWindows';
@@ -91,7 +89,6 @@ import { useApp } from '@/store/AppContext';
 import { warmOpenOutside } from '@/features/share/openOutside';
 import { shareLabel, sharePost } from '@/features/share/sharePost';
 import type { Post } from '@/data/types';
-import { confirmUnfollow } from '@/lib/confirm';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSidePanel } from '@/features/feed/sidePanel';
@@ -1558,38 +1555,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     [feed, scope],
   );
 
+  // The strip itself is PlayersStrip (features/people), the same one the Feed's posts carry (discoverPeople's DISCOVER_STRIP).
   const suggestStrip = suggestions.length ? (
-    <View style={styles.strip}>
-      <View style={styles.stripHead}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripTitle}>Players you might know</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripSub}>Based on who you talk to and where you play.</Text>
-      </View>
-      {/* Its own sideways bar: nativeID keeps the page swipe off it. */}
-      <ScrollView
-        horizontal
-        nativeID="who-to-follow"
-        onTouchStart={() => lockPageSwipe(true)}
-        onTouchEnd={() => lockPageSwipe(false)}
-        onTouchCancel={() => lockPageSwipe(false)}
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0, marginHorizontal: -20 }}
-        contentContainerStyle={styles.stripRow}
-      >
-        {suggestions.slice(0, 6).map(({ user, reason }) => (
-          <View key={user.id} style={styles.stripCard}>
-            <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={styles.stripBody}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
-              <View style={styles.stripWords}>
-                <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripName} numberOfLines={1}>{user.name}</Text>
-                <Text style={styles.stripReason} numberOfLines={1}>{reason}</Text>
-              </View>
-              <LevelPill profile={user.profile} userId={user.id} small />
-            </Pressable>
-            <FollowPill following={followingIds.includes(user.id)} userId={user.id} onPress={() => { setFollowedHere((h) => (h.includes(user.id) ? h : [...h, user.id])); if (followingIds.includes(user.id)) confirmUnfollow(user, () => actions.toggleFollow(user.id)); else actions.toggleFollow(user.id); }} small name={user.name} />
-          </View>
-        ))}
-      </ScrollView>
-    </View>
+    <PlayersStrip list={suggestions.slice(0, 6)} onFollowed={(id) => setFollowedHere((h) => (h.includes(id) ? h : [...h, id]))} />
   ) : null;
 
   const [burst, setBurst] = useState({ id: '', n: 0 });
@@ -2807,25 +2775,6 @@ const styleDefinitions = StyleSheet.create({
   // On a computer a written post is a centred column like a photo post, not
   // a card stretched across the whole window with its words at the far left.
   articleCentred: { width: '100%', maxWidth: 600, alignSelf: 'center' },
-  strip: { gap: 8, paddingBottom: 2 },
-  stripHead: { gap: 2 },
-  stripTitle: { ...typography.heading, fontSize: 16, color: colors.text },
-  stripSub: { ...typography.small, color: colors.textMuted },
-  stripRow: { gap: 10, paddingHorizontal: 20, paddingVertical: 6 },
-  // A card per player: the picture first, the name, the level in its colour, why they're here.
-  stripCard: {
-    width: 136,
-    padding: 12,
-    gap: 10,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  stripBody: { alignItems: 'center', gap: 6 },
-  stripWords: { alignItems: 'center', gap: 2 },
-  stripName: { ...typography.bodyStrong, fontSize: 14, color: colors.text, textAlign: 'center' },
-  stripReason: { ...typography.small, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
   threadArticle: { gap: 8, paddingBottom: BAR_OVERLAY_PX + 12 },
   eyebrow: { ...typography.smallStrong, color: colors.textMuted },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
