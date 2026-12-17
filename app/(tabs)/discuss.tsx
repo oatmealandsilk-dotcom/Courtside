@@ -12,6 +12,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { webHitArea } from '@/lib/webHitArea';
 import { PANE_TOP, PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { usePostWide } from '@/features/feed/postWide';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -1121,12 +1122,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
 
   // On a computer the row and each section's words keep to the page's column; the sections still scroll across the whole window.
   const column = isPhone ? undefined : LAYOUT.soloColumn;
+  // (The website's wide looks, features/feed/postWide: the friends' activity page takes the window's width, its top too.)
+  const wideNow = usePostWide();
   // The iPhone's first page: one list, the search, the map and Open to hit its head, the friends' activity under them
   // (one page, DISCOVER: with the "Friends' activity" heading between, just above the bar).
   // (The website's Community in the iPhone's order, WEB_COMMUNITY_ORDER 'iphone': the same list under the website's own
   // top, in the page's column.)
   const homePane = home ? (
-    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={column} onViewHeight={homeMap.onPaneHeight}
+    <HomePane key="players" memoryKey="discuss:players" active={section === 'players'} scrollRef={playersRef} offsetY={playersY} inStrip={playersStrip} onRefresh={refresh} column={wideNow.column || column} onViewHeight={homeMap.onPaneHeight}
       top={HOME_PANE_TOP === PANE_TOP ? undefined : HOME_PANE_TOP}
       feedOn={!!currentUser && !isGuest && !search && !(pictureOnly && previewSection !== 'players')} paused={!!previewSection || section !== 'players'}
       leadFlush={calmFoot}
