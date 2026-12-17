@@ -358,7 +358,8 @@ const ScreenBody = React.memo(function ScreenBody({
   // the page says (floatY).
   const floatOwnY = useSharedValue(float && scroll ? initial.current : 0);
   const floatPageY = floatY ?? floatOwnY;
-  const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY } : null), [float, floatY, floatOwnY]);
+  const floatUnder = rowMid + ROUND / 2;
+  const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY, under: floatUnder, room: fadeH } : null), [float, floatY, floatOwnY, floatUnder, fadeH]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);

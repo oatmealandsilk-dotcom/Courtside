@@ -114,8 +114,10 @@ export function useFloatTopOn(): boolean {
 /**
  * What a tab's scrollers tell the floating top ('7', Screen's): how far down the page (or the section on show) is, pull
  * strip left out. A page of sections (PaneScroller) writes it from the section on show; null everywhere else.
+ * `under`: the foot of the round buttons, points from the top of the phone; `room`: where the page's own first point sits
+ * at rest, under the top (a row of the page that stays once it reaches the buttons, Profile's sections, needs both).
  */
-export interface FloatTop { y: SharedValue<number> }
+export interface FloatTop { y: SharedValue<number>; under: number; room: number }
 export const FloatTopContext = createContext<FloatTop | null>(null);
 export function useFloatTop(): FloatTop | null {
   return useContext(FloatTopContext);
