@@ -82,6 +82,26 @@ const withdrawers = new Set<(id: number) => void>();
 let counter = 0;
 /** The toast up now, until the shell says it has gone (`closed`). */
 let upId: number | null = null;
+/** When the last toast saying something went wrong was shown (0: none since the app opened). */
+let troubleShownAt = 0;
+
+/** The icons the app's toasts use when something went wrong or did not go through. */
+const TROUBLE_ICONS = new Set(['alert-circle-outline', 'alert', 'alert-circle', 'cloud-offline-outline', 'warning-outline', 'warning']);
+/** And the words, for one with no such icon ("That didn’t go through. Try again."). */
+const TROUBLE_WORDS = /\b(couldn[’']t|could not|didn[’']t (go|send|save|post|load|work)|wasn[’']t (sent|saved|posted)|hasn[’']t saved|went wrong|failed|try again)\b/i;
+
+/** Whether a toast says something went wrong (its icon, or its words). */
+export function isTrouble(toast: Pick<ToastMessage, 'title' | 'body' | 'icon'>): boolean {
+  return (!!toast.icon && TROUBLE_ICONS.has(toast.icon)) || TROUBLE_WORDS.test(`${toast.title} ${toast.body ?? ''}`);
+}
+
+/**
+ * When a toast last said something went wrong (Date.now() time; 0 for never since the app opened). The rating ask
+ * (features/rating) never comes right after one.
+ */
+export function troubleAt(): number {
+  return troubleShownAt;
+}
 
 /**
  * A tiny announcement bus. Anything can `show()` a toast — the shell renders
@@ -92,6 +112,7 @@ let upId: number | null = null;
 export function show(toast: Omit<ToastMessage, 'id'>): number {
   counter += 1;
   const message = { ...toast, id: counter };
+  if (isTrouble(toast)) troubleShownAt = Date.now();
   if (listeners.size) upId = message.id;
   listeners.forEach((fn) => fn(message));
   return message.id;

@@ -36,6 +36,9 @@ import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI } from '@/theme/look';
 
+/** CourtSide on the App Store, opened straight at "Write a Review". */
+const APP_STORE_REVIEW_URL = 'https://apps.apple.com/app/id6816828306?action=write-review';
+
 /**
  * Friend alerts (Oct 30, owner: "Make it hard to turn off friend alerts"): on is
  * one tap, off asks first. The app's own "are you sure?" card, the other way
@@ -283,6 +286,10 @@ export default function Settings() {
         // The rules in plain words, what happens when something is removed, and how to report (Oct 5).
         { icon: 'book-outline', label: 'Community Guidelines', onPress: () => router.push('/guidelines') },
         { icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
+        // Dec 17 (owner: "we need a review screen where ppl can leave a review especially since the app is new"): CourtSide's
+        // page on the App Store, opened at its review form. Apple allows no review screen of an app's own (5.6.1), so this
+        // goes to Apple's. On an iPhone or iPad only: the app is not on Google Play yet, and a browser has no store page.
+        ...(Platform.OS === 'ios' ? [{ icon: 'star-outline' as const, label: 'Leave a review', onPress: () => { void Linking.openURL(APP_STORE_REVIEW_URL).catch(() => undefined); } }] : []),
       ],
     },
   ];
