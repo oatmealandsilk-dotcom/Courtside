@@ -72,16 +72,20 @@ export function useRewardPicks(counted: number): RewardPicks {
 /** A reached step's name on its row: what they picked, else the choice ("Pick one: hoodie or joggers"). */
 export const stepTitle = (r: Reward, pick: RewardPick | undefined) => (pick ? pickWords(pick) : r.name);
 
-/** The line under it: "75 players · plus the Ambassador badge", and "your pick" / "sent" once picked. */
+/**
+ * The line under it: "50 players · pick the colour and size" before they pick;
+ * once picked, "25 players · your pick" or "· sent", with what comes with it
+ * whatever they picked ("plus the Ambassador badge + an Ambassador-only piece").
+ */
 export function stepNote(r: Reward, pick: RewardPick | undefined): string {
-  return [`${r.at} players`, r.extra ? `plus the ${r.extra}` : '', pick ? (pick.sentAt ? 'sent' : 'your pick') : ''].filter(Boolean).join(' · ');
+  const after = pick ? [r.extra ? `plus the ${r.extra}` : '', pick.sentAt ? 'sent' : 'your pick'] : [r.note ?? ''];
+  return [`${r.at} players`, ...after].filter(Boolean).join(' · ');
 }
 
-/** What a screen reader says for a reached step's words (its action is a button of its own). */
+/** What a screen reader says for a step's words (a reached step's action is a button of its own). */
 export function stepSpoken(r: Reward, pick: RewardPick | undefined): string {
-  const extra = r.extra ? `, plus the ${r.extra}` : '';
-  if (!pick) return `${r.name}, at ${r.at} players${extra}. Unlocked.`;
-  return `Your pick at ${r.at} players: ${pickWords(pick).replace(/ · /g, ', ')}${extra}. ${pick.sentAt ? 'Sent.' : 'Not sent yet.'}`;
+  if (!pick) return `${r.name}${r.note ? `, ${r.note}` : ''}, at ${r.at} players. Unlocked.`;
+  return `Your pick at ${r.at} players: ${pickWords(pick).replace(/ · /g, ', ')}${r.extra ? `, plus the ${r.extra}` : ''}. ${pick.sentAt ? 'Sent.' : 'Not sent yet.'}`;
 }
 
 /** The end of a reached step's row: Choose, Change, "Sent", or "Unlocked" while the picks are not known. */
@@ -125,10 +129,12 @@ function PickSheet({ reward, pick, onClose, onSave }: {
   useEffect(() => {
     if (!reward) return;
     setShown(reward);
-    const known = pick && reward.choices.includes(pick.item as RewardItemId) ? (pick.item as RewardItemId) : null;
+    // One piece on offer: it is chosen already, only its colour and size are theirs to pick.
+    const known = pick && reward.choices.includes(pick.item as RewardItemId) ? (pick.item as RewardItemId) : reward.choices.length === 1 ? reward.choices[0] : null;
     setItem(known);
     setColour(pick && REWARD_COLOURS.some((c) => c.id === pick.colour) ? pick.colour : null);
-    setSize(known && (REWARD_ITEMS[known].sizes as readonly string[]).includes(pick!.size) ? pick!.size : null);
+    const fits = known ? (REWARD_ITEMS[known].sizes as readonly string[]) : [];
+    setSize(pick && fits.includes(pick.size) ? pick.size : fits.length === 1 ? fits[0] : null);
     setError('');
     setSaving(false);
     // Only when it opens (or opens on another step): never while it is up.
@@ -136,6 +142,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
   }, [reward?.at]);
   const r = reward ?? shown;
   if (!r) return null;
+  const single = r.choices.length === 1;
   const sizes = item ? REWARD_ITEMS[item].sizes : [];
   const oneSize = sizes.length === 1 && sizes[0] === ONE_SIZE;
   const ready = !!item && !!colour && (oneSize || !!size);
@@ -170,27 +177,29 @@ function PickSheet({ reward, pick, onClose, onSave }: {
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{`Your reward at ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-          {`Pick one${r.extra ? `. The ${r.extra} comes with it` : ''}. You can change it until it’s sent.`}
+          {`${r.extra ? `You get the ${r.extra}. ` : ''}${single ? `Pick your ${REWARD_ITEMS[r.choices[0]].inList}’s colour and size` : r.extra ? 'Pick one more' : 'Pick one'}. You can change it until it’s sent.`}
         </Text>
 
-        <View accessibilityRole="radiogroup" accessibilityLabel="Item" style={styles.items}>
-          {r.choices.map((id, i) => {
-            const on = item === id;
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={REWARD_ITEMS[id].name}
-                onPress={() => pickItem(id)}
-                style={({ pressed }) => [styles.item, i > 0 && styles.rule, pressed && { opacity: PRESS_DIM }]}
-              >
-                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {single ? null : (
+          <View accessibilityRole="radiogroup" accessibilityLabel="Item" style={styles.items}>
+            {r.choices.map((id, i) => {
+              const on = item === id;
+              return (
+                <Pressable
+                  key={id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={REWARD_ITEMS[id].name}
+                  onPress={() => pickItem(id)}
+                  style={({ pressed }) => [styles.item, i > 0 && styles.rule, pressed && { opacity: PRESS_DIM }]}
+                >
+                  <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Colour</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.chips}>

@@ -4,9 +4,9 @@ import type { Invitee, InviteeMissing } from '@/data/types';
 
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
- * Oct 6; gear changed Dec 17): $1 for every real player, paid every week; a
- * piece of CourtSide gear at 20, 40, 75 and 100 players, each one theirs to
- * pick (below), the Ambassador badge with the one at 75, and a shoutout on
+ * Oct 6; gear changed Dec 17): $1 for every real player, paid every week;
+ * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), the
+ * Ambassador badge and an Ambassador-only piece at 75, and a shoutout on
  * @courtsidebase for the month's #1. The gear is sent by hand; the page shows
  * how close someone is and, once a step is reached, what they picked
  * (RewardPicks, migration 244).
@@ -53,12 +53,14 @@ export type RewardColour = (typeof REWARD_COLOURS)[number]['id'];
 export interface Reward {
   /** Players counted to unlock it. */
   at: number;
-  /** The pieces to pick one of, in the order shown (REWARD_ITEMS' ids). */
+  /** The pieces to pick from, in the order shown (REWARD_ITEMS' ids). One piece: they pick only its colour and size. */
   choices: readonly RewardItemId[];
-  /** What comes with it whatever they pick. */
+  /** What comes with it whatever they pick ("Ambassador badge + an Ambassador-only piece"). */
   extra?: string;
-  /** Its name in the list: "Pick one: hoodie or joggers". */
+  /** Its name on its row: "Pick one: CourtSide tee, performance tee or cap", "Hoodie". */
   name: string;
+  /** Under the name, before they pick: "pick the colour and size". */
+  note?: string;
   /** Its name after "N more to your …". */
   next: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -67,27 +69,31 @@ export interface Reward {
 /** "a, b or c". */
 const orList = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`);
 
-const step = (at: number, choices: readonly RewardItemId[], icon: Reward['icon'], extra?: string, first = false): Reward => ({
-  at,
-  choices,
-  extra,
-  name: `Pick one: ${orList(choices.map((id) => REWARD_ITEMS[id].inList))}`,
-  next: `${first ? 'first' : 'next'} pick${extra ? ` and ${extra}` : ''}`,
-  icon,
-});
+/** "Pick one: CourtSide tee, performance tee or cap", or one piece's own name. */
+export const choiceWords = (choices: readonly RewardItemId[]) =>
+  (choices.length === 1 ? REWARD_ITEMS[choices[0]].name : `Pick one: ${orList(choices.map((id) => REWARD_ITEMS[id].inList))}`);
 
 /**
- * The steps and what each offers (owner, Dec 17: "tier 1 they can get a
- * regular shirt or performance tee or cap, and tier two same and then 3 and 4
- * is joggers hoodie etc they can make an exchange"). To move a piece to
+ * The steps and what each offers (owner, Dec 17: "25,50,75", three steps in
+ * place of 20/40/75/100; before that, "tier 1 they can get a regular shirt or
+ * performance tee or cap … they can make an exchange"). To move a piece to
  * another step, change `choices` here only: the rows, the pick sheet and
- * Admin → Invites all read it, and the server keeps only the piece's id.
+ * Admin → Invites all read it, and the server keeps only the piece's id (its
+ * steps, 25, 50 and 75, are migration 244's tier check).
  */
 export const REWARDS: readonly Reward[] = [
-  step(20, ['tee', 'performance-tee', 'cap'], 'shirt-outline', undefined, true),
-  step(40, ['tee', 'performance-tee', 'cap'], 'shirt-outline'),
-  step(75, ['hoodie', 'joggers'], 'ribbon-outline', 'Ambassador badge'),
-  step(100, ['hoodie', 'joggers'], 'walk-outline'),
+  { at: 25, choices: ['tee', 'performance-tee', 'cap'], name: choiceWords(['tee', 'performance-tee', 'cap']), next: 'first pick', icon: 'shirt-outline' },
+  { at: 50, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the colour and size', next: 'hoodie', icon: 'gift-outline' },
+  // The top step: the badge and a piece only Ambassadors get (its design to come), and one more of anything.
+  {
+    at: 75,
+    choices: ['joggers', 'tee', 'performance-tee', 'cap', 'hoodie'],
+    extra: 'Ambassador badge + an Ambassador-only piece',
+    name: 'Ambassador badge + an Ambassador-only piece',
+    note: 'and pick one more: joggers or any item',
+    next: 'Ambassador badge',
+    icon: 'ribbon-outline',
+  },
 ];
 
 /** A size as said: "M", or "one size". */

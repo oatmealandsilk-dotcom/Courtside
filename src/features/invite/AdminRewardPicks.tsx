@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RewardPick } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
-import { pickWords } from './affiliate';
+import { REWARDS, pickWords } from './affiliate';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
@@ -13,7 +13,7 @@ export const pickKey = (p: Pick<RewardPick, 'affiliateId' | 'tier'>) => `${p.aff
 
 /**
  * Admin → Invites: an affiliate's reward picks under their numbers (migration
- * 244), one line each, "20: Cap · Cream · one size", with Mark sent until the
+ * 244), one line each, "25: Cap · Cream · one size", with Mark sent until the
  * owner has sent it, then "Sent 18 Dec". Nothing when they have picked none.
  */
 export function AdminRewardPicks({ picks, busy, onMarkSent }: {
@@ -29,16 +29,21 @@ export function AdminRewardPicks({ picks, busy, onMarkSent }: {
       <Text style={styles.head}>Gear picks</Text>
       {[...picks].sort((a, b) => a.tier - b.tier).map((p) => {
         const line = `${p.tier}: ${pickWords(p, true)}`;
+        // What goes in the parcel whatever they picked (the top step's badge and Ambassador-only piece).
+        const extra = REWARDS.find((r) => r.at === p.tier)?.extra;
         const saving = busy === pickKey(p);
         return (
           <View key={p.tier} style={styles.row}>
-            <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{line}</Text>
+            <View style={styles.words}>
+              <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{line}</Text>
+              {extra ? <Text style={styles.extra}>{`+ ${extra}`}</Text> : null}
+            </View>
             {p.sentAt ? (
               <Text style={styles.sent}>{`Sent ${shortDate(p.sentAt)}`}</Text>
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Mark sent: ${line.replace(/ · /g, ', ')}`}
+                accessibilityLabel={`Mark sent: ${line.replace(/ · /g, ', ')}${extra ? `, plus the ${extra}` : ''}`}
                 hitSlop={6}
                 disabled={saving}
                 onPress={() => onMarkSent(p)}
@@ -59,7 +64,9 @@ const styleDefinitions = StyleSheet.create({
   wrap: { gap: 6, paddingLeft: 40 + spacing.md },
   head: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 30 },
-  line: { ...typography.smallStrong, color: colors.text, flex: 1, fontVariant: ['tabular-nums'] },
+  words: { flex: 1, minWidth: 0 },
+  line: { ...typography.smallStrong, color: colors.text, fontVariant: ['tabular-nums'] },
+  extra: { ...typography.small, color: colors.textMuted },
   lineSent: { color: colors.textMuted },
   sent: { ...typography.small, color: colors.textFaint },
   // An outline beside the row's filled "Mark paid": the gear is not money.

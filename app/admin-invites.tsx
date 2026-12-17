@@ -8,7 +8,7 @@ import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { remote, type InviteSummaryRow, type InviteeRow } from '@/data/remote';
 import { inviteLink } from '@/features/invite/referral';
 import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
-import { pickWords } from '@/features/invite/affiliate';
+import { REWARDS, pickWords } from '@/features/invite/affiliate';
 import type { RewardPick } from '@/data/types';
 import * as demoApi from '@/data/api';
 import { confirm } from '@/lib/confirm';
@@ -20,6 +20,12 @@ import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
+
+/** What goes with a step's pick whatever it is: ", plus the Ambassador badge + …" at the top step. */
+const extraFor = (tier: number) => {
+  const extra = REWARDS.find((r) => r.at === tier)?.extra;
+  return extra ? `, plus the ${extra}` : '';
+};
 
 const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -45,7 +51,7 @@ const isAffiliate = (row: InviteSummaryRow) => row.isAffiliate === true;
  *
  * Under an affiliate's numbers, the gear they picked for each reward step
  * they reached (migration 244; owner, Dec 17: "each tier people should be
- * able to switch for something"), "20: Cap · Cream · one size", with Mark
+ * able to switch for something"), "25: Cap · Cream · one size", with Mark
  * sent for each once it has gone out by hand. After that they can't change it.
  * The demo (no database) shows made-up rows and picks, so this can be looked at.
  */
@@ -116,7 +122,7 @@ export default function AdminInvites() {
 
   const markSent = (row: InviteSummaryRow, pick: RewardPick) => confirm({
     title: `Mark @${row.handle}'s ${pick.tier}-player gear sent?`,
-    message: `${pickWords(pick, true)}. Do this once it has gone out: after this they can't change it.`,
+    message: `${pickWords(pick, true)}${extraFor(pick.tier)}. Do this once it has gone out: after this they can't change it.`,
     confirmLabel: 'Mark sent',
     onConfirm: async () => {
       setSending(pickKey(pick));

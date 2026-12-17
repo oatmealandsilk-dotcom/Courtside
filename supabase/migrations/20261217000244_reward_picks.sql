@@ -2,7 +2,7 @@
 -- (Dec 17, owner: "And each tier people should be able to switch for
 -- something. So tier 1 they can get a regular shirt or performance tee or
 -- cap, and tier two same and then 3 and 4 is joggers hoodie etc they can make
--- an exchange").
+-- an exchange"; then the steps themselves: "25,50,75").
 --
 -- NOT APPLIED. The lead applies it, through the owner's normal ship path for
 -- database changes. Run it in the Supabase SQL editor as one piece. It is
@@ -17,16 +17,19 @@
 -- In plain words, what changes:
 --
 --   1. affiliate_reward_picks, a small table: one row per affiliate per
---      reward step (20, 40, 75 and 100 counted players). Each row is what
---      they picked for that step: the item (a tee, a performance tee, a cap,
---      a hoodie, joggers), the colour (cream or court green), the size, when
---      they picked it, and when it was sent. The gear is still sent by hand;
+--      reward step (25, 50 and 75 counted players). Each row is what they
+--      picked for that step: the item (a tee, a performance tee, a cap, a
+--      hoodie, joggers), the colour (cream or court green), the size, when
+--      they picked it, and when it was sent. (At 75 the Ambassador badge and
+--      the Ambassador-only piece come whatever they pick; the row is the
+--      one more piece they chose.) The gear is still sent by hand;
 --      "sent" is the owner pressing Mark sent on Admin → Invites.
 --
 --      Which items each step offers is the app's list, not this table's
---      (src/features/invite/affiliate.ts, REWARDS[].choices). Moving the
---      hoodie to another step is an app change only: the table stores the
---      item's id and checks only that it looks like one.
+--      (src/features/invite/affiliate.ts, REWARDS[].choices). Moving a piece
+--      to another step is an app change only: the table stores the item's id
+--      and checks only that it looks like one. The steps themselves (25, 50,
+--      75) are checked here and in that list; change both together.
 --
 --   2. Who may do what (row-level security):
 --        * an affiliate sees their own picks, and nobody else's;
@@ -80,7 +83,7 @@ end $$;
 create table if not exists public.affiliate_reward_picks (
   affiliate_id uuid not null references public.profiles(id) on delete cascade,
   -- The step, in counted players. To add or move a step, change this list and the app's REWARDS together.
-  tier int not null constraint affiliate_reward_picks_tier check (tier in (20, 40, 75, 100)),
+  tier int not null constraint affiliate_reward_picks_tier check (tier in (25, 50, 75)),
   -- The app's item id ('tee', 'performance-tee', 'cap', 'hoodie', 'joggers'): only its shape is checked here.
   item text not null constraint affiliate_reward_picks_item check (item ~ '^[a-z][a-z0-9-]{1,31}$'),
   -- 'cream' or 'green' today; the shape only, so a new colour is an app change.
@@ -204,7 +207,7 @@ begin
     raise exception 'Migration 244 stopped: who may use what is not as it should be. Nothing was changed.';
   end if;
   -- Nobody signed in reaches anything.
-  if public.reward_step_reached(20) then
+  if public.reward_step_reached(25) then
     raise exception 'Migration 244 stopped: reward_step_reached says yes with nobody signed in. Nothing was changed.';
   end if;
 end $$;

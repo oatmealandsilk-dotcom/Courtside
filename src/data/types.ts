@@ -2177,7 +2177,7 @@ export interface Invitee {
 export interface RewardPick {
   /** Whose: only Admin → Invites needs it (an affiliate only ever gets their own). */
   affiliateId: ID;
-  /** The step, in counted players (20, 40, 75, 100). */
+  /** The step, in counted players (25, 50, 75). */
   tier: number;
   /** The piece's id (src/features/invite/affiliate.ts, REWARD_ITEMS): 'cap', 'hoodie'… */
   item: string;

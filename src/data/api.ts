@@ -302,27 +302,29 @@ export async function fetchMyAffiliate(me: ID): Promise<AffiliateStats | null> {
 
 /**
  * Demo build in a browser: `?reached=1` (kept for the tab) makes the demo
- * player's count 23, past the first reward step, so the Invites page offers
- * Choose (migration 244's pick). The numbers move together (paid stays, the
- * rest is owed). `?reached=0` turns it back.
+ * player's count 27, past the first reward step, so the Invites page offers
+ * Choose (migration 244's pick); `?reached=2` makes it 52, past the hoodie
+ * step too. The numbers move together (paid stays, the rest is owed).
+ * `?reached=0` turns it back.
  */
-function demoReached(): boolean {
+function demoReached(): number {
   try {
-    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return false;
+    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return 0;
     const asked = new URLSearchParams(window.location.search).get('reached');
-    if (asked === '1') window.sessionStorage.setItem('courtside-demo-reached', '1');
+    if (asked === '1' || asked === '2') window.sessionStorage.setItem('courtside-demo-reached', asked);
     if (asked === '0') window.sessionStorage.removeItem('courtside-demo-reached');
-    return window.sessionStorage.getItem('courtside-demo-reached') === '1';
+    return Number(window.sessionStorage.getItem('courtside-demo-reached')) || 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 // Noted as the app loads, while the address still has it.
 if (!supabase) demoReached();
 
 function demoReach(stats: AffiliateStats): AffiliateStats {
-  if (!demoReached()) return stats;
-  const qualified = Math.max(stats.qualified, 23);
+  const level = demoReached();
+  if (!level) return stats;
+  const qualified = Math.max(stats.qualified, level === 2 ? 52 : 27);
   const owed = qualified - stats.paid;
   return { ...stats, qualified, owed, owedCents: owed * stats.rateCents, earnedCents: qualified * stats.rateCents };
 }

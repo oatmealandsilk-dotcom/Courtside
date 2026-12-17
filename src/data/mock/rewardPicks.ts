@@ -14,9 +14,9 @@ export const DEMO_PICKER = 'u-sam';
 
 export function demoRewardPicksSeed(): RewardPick[] {
   return [
-    { affiliateId: DEMO_PICKER, tier: 20, item: 'performance-tee', colour: 'green', size: 'L', pickedAt: isoDaysAgo(30), sentAt: isoDaysAgo(26) },
-    { affiliateId: DEMO_PICKER, tier: 40, item: 'cap', colour: 'cream', size: 'one-size', pickedAt: isoDaysAgo(9) },
-    { affiliateId: DEMO_PICKER, tier: 75, item: 'hoodie', colour: 'cream', size: 'M', pickedAt: isoDaysAgo(1) },
+    { affiliateId: DEMO_PICKER, tier: 25, item: 'performance-tee', colour: 'green', size: 'L', pickedAt: isoDaysAgo(30), sentAt: isoDaysAgo(26) },
+    { affiliateId: DEMO_PICKER, tier: 50, item: 'hoodie', colour: 'cream', size: 'M', pickedAt: isoDaysAgo(9) },
+    { affiliateId: DEMO_PICKER, tier: 75, item: 'joggers', colour: 'green', size: 'L', pickedAt: isoDaysAgo(1) },
   ];
 }
 

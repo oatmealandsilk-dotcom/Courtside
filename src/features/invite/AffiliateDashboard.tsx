@@ -40,11 +40,11 @@ const played = new Set<string>();
  *    look and fade as the Tennis profile card on every court), with what has
  *    been paid and what is owed under it. The numbers are the ones Admin →
  *    Invites shows for them.
- * 2. The rewards ladder: four steps (20, 40, 75 and 100 players), "N more
- *    to your next pick", and the rewards on rows: at 20 and 40 a CourtSide
- *    tee, performance tee or cap, at 75 and 100 a hoodie or joggers (the
- *    Ambassador badge with the one at 75), each theirs to pick once reached
- *    (Choose, then Change until it is sent: RewardPicks, migration 244).
+ * 2. The rewards ladder: three steps (owner, Dec 17: "25,50,75"), "N more
+ *    to your first pick", and the rewards on rows: at 25 a CourtSide tee,
+ *    performance tee or cap, at 50 a hoodie, at 75 the Ambassador badge, an
+ *    Ambassador-only piece and one more of anything, each theirs to pick once
+ *    reached (Choose, then Change until it is sent: RewardPicks, migration 244).
  * 3. Their link and code, with Share and Copy (the page's own actions). With
  *    a short code (migration 157, "blick") that is the code shown and the
  *    link is the short one, courtsidebase.com/?ref=blick; otherwise their
@@ -227,7 +227,7 @@ function Rewards({ counted }: { counted: number }) {
           const got = counted >= r.at;
           const isNext = next?.at === r.at;
           return (
-            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible={!got} accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
+            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible={!got} accessibilityLabel={`${r.name}${r.note ? `, ${r.note}` : ''}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
               <View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null]}>
                 <Ionicons name={r.icon} size={17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
               </View>
