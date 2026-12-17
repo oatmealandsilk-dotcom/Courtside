@@ -43,9 +43,18 @@ export const asLink = (raw: string) => {
 export const isUtrLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*utrsports\.net\/\S+/i.test(asLink(raw));
 export const isUstaLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*usta\.com\/\S*/i.test(asLink(raw));
 
+/**
+ * The link as it is kept and sent: a full link, and when it is too long, its page alone without what follows "?" or
+ * "#" (the UTR app's share links carry hundreds of characters of tracking). The server keeps it the same way.
+ */
+export function proofLinkKept(raw: string): string {
+  const link = asLink(raw);
+  return link.length > PROOF_LINK_MAX ? link.split('#')[0].split('?')[0] : link;
+}
+
 /** A link that can prove a rating: a page on utrsports.net or usta.com, one piece, not too long (the server checks the same). */
 export function proofLinkOk(raw: string): boolean {
-  const link = asLink(raw);
+  const link = proofLinkKept(raw);
   return !!link && link.length <= PROOF_LINK_MAX && !/\s/.test(link) && (isUtrLink(link) || isUstaLink(link));
 }
 

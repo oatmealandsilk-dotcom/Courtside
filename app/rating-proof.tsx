@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { RatingProofField } from '@/components/RatingProofField';
-import { asLink, proofLinkOk } from '@/features/players/ratingProof';
+import { proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { ratingText } from '@/features/players/tennisProfile';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
@@ -41,10 +41,14 @@ export default function RatingProof() {
 
   const system = profile.skillSystem === 'UTR' ? 'UTR' : 'NTRP';
   const ok = proofLinkOk(link);
-  const same = ok && asLink(link) === claim.link && claim.status === 'pending';
+  const same = ok && proofLinkKept(link) === claim.link && claim.status === 'pending';
   const send = () => {
     if (!ok || same) return;
-    actions.sendRatingLink(link);
+    // Not sent (this session could not read your check): said so, and the page stays open to try again.
+    if (!actions.sendRatingLink(link)) {
+      showToast({ title: 'Couldn’t send your link', body: 'Check your connection, then try again.', icon: 'alert-circle-outline' });
+      return;
+    }
     showToast({ title: 'Link sent', body: 'We’ll check it soon. Until then, only you see your number.', icon: 'checkmark-circle-outline' });
     back();
   };

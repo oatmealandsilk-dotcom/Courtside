@@ -9,7 +9,7 @@ import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Collapse, Field, Screen, SegmentedControl } from '@/components/ui';
 import { SCALES, ratingBand, roundRating } from '@/features/players/ratingScales';
-import { asLink, linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
@@ -87,7 +87,7 @@ export default function EditProfile() {
   const proofOk = proofTyped && proofLinkOk(proofLink);
   const proofHolds = !proofShown || (proofTyped ? proofOk : !ratingNew);
   // A link typed for the number already waiting (the Profile card's ask, answered here): a change to save on its own.
-  const proofNew = proofShown && proofOk && !ratingNew && asLink(proofLink) !== claim?.link;
+  const proofNew = proofShown && proofOk && !ratingNew && proofLinkKept(proofLink) !== claim?.link;
   // Game details (EDIT_PROFILE_V2's row) can change the rating too (Back to About you): back here, the box shows the new one, so Save never
   // puts the old one back. A number you had typed here yourself stays.
   const shownFor = (p?: typeof prof) => ({ text: p?.rating && p.skillSystem !== 'ITF' ? p.rating.toFixed(1) : '', system: p?.skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const });

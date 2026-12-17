@@ -28,9 +28,10 @@
 --      of their own on utrsports.net or usta.com. Only they and admins can read
 --      that row; nobody can write it except the code in this file.
 --   3. An admin approves or declines on the app's Admin page (Settings → Admin
---      → Ratings): approve_rating() puts the number on the profile; decline_
---      rating() keeps it off and tells the player in the app (no push alert,
---      no email) to send a different link or change the number.
+--      → Ratings): approve_rating() puts the number on the profile (only the
+--      number the admin was shown: one changed meanwhile is not approved);
+--      decline_rating() keeps it off and tells the player in the app (no push
+--      alert, no email) to send a different link or change the number.
 --   4. Changing an approved rating to another number above the line needs a
 --      new check (the approved one stays shown meanwhile). Going back to the
 --      approved number, or to any number at or below the line, just works.
@@ -40,7 +41,8 @@
 --      own Profile. The 2 of them who already sent CourtSide a UTR link with a
 --      coach application go straight to the admin's list with that link.
 --   6. Junk in the rating (a word, a number past the top of its scale) is never
---      shown to anyone.
+--      shown to anyone, and a scale is saved only as NTRP, UTR or ITF (any
+--      other words there are read and saved as NTRP).
 --
 -- What does not change: ratings at or below the line, who can read profiles,
 -- coach applications, a hit's own level range, and everything that reads the
@@ -97,7 +99,10 @@ $$;
 
 -- A link that can prove a rating, as the app checks it (coach-apply.tsx's own
 -- checks): a page on utrsports.net or usta.com, "https://" put in front when it
--- was left off, one piece, 300 characters at most. Null when it is not one.
+-- was left off, one piece, 300 characters at most. A longer one is kept as its
+-- page alone, without what follows "?" or "#" (the UTR app's share links carry
+-- hundreds of characters of tracking after the profile's address; one live
+-- coach application's is 521 long). Null when it is not such a link.
 create or replace function public.rating_proof_link(p_link text)
 returns text language sql immutable set search_path = public as $$
   select case
@@ -105,9 +110,10 @@ returns text language sql immutable set search_path = public as $$
     when l ~* '^https?://([a-z0-9-]+\.)*utrsports\.net/\S+$' then l
     when l ~* '^https?://([a-z0-9-]+\.)*usta\.com/\S*$' then l
   end
-  from (select case when btrim(coalesce(p_link, '')) = '' then null
-                    when btrim(p_link) ~* '^https?://' then btrim(p_link)
-                    else 'https://' || btrim(p_link) end as l) x
+  from (select case when length(f) > 300 then split_part(split_part(f, '#', 1), '?', 1) else f end as l
+          from (select case when btrim(coalesce(p_link, '')) = '' then null
+                            when btrim(p_link) ~* '^https?://' then btrim(p_link)
+                            else 'https://' || btrim(p_link) end as f) y) x
 $$;
 
 revoke all on function public.rating_needs_proof(text, numeric) from public, anon;
@@ -184,6 +190,13 @@ begin
   end if;
 
   sys := case p ->> 'skillSystem' when 'UTR' then 'UTR' when 'ITF' then 'ITF' else 'NTRP' end;
+  -- Only a scale's own name is kept: anything else ("utr", "UTR 16.5", a word)
+  -- is read as NTRP above, so it is saved as NTRP, and no words of anyone's
+  -- choosing ever stand beside a number (the Tennis profile card shows the
+  -- scale's name as it is saved).
+  if p ? 'skillSystem' and (jsonb_typeof(p -> 'skillSystem') is distinct from 'string' or p ->> 'skillSystem' <> sys) then
+    p := p || jsonb_build_object('skillSystem', sys);
+  end if;
   if p ? 'rating' then
     if jsonb_typeof(p -> 'rating') = 'number' then num := (p ->> 'rating')::numeric; end if;
     -- Not a rating on its scale (a word, 99): nobody is shown a number for it.
@@ -285,8 +298,13 @@ revoke all on function public.rating_checks_for_review() from public, anon;
 grant execute on function public.rating_checks_for_review() to authenticated;
 
 -- Approve: the number goes on their profile (the rule above lets the approved
--- number through). False when there is nothing waiting with a link.
-create or replace function public.approve_rating(p_user uuid)
+-- number through). The admin's app sends the scale and number it showed them,
+-- and only that claim is approved: a player who changes the number while the
+-- admin has the page open (their link goes on with a new number) is not
+-- approved for one nobody looked at. False when nothing with a link is waiting
+-- with that number (then the admin's list loads again).
+drop function if exists public.approve_rating(uuid);
+create or replace function public.approve_rating(p_user uuid, p_system text, p_rating numeric)
 returns boolean language plpgsql security definer set search_path = public as $$
 declare
   chk public.rating_checks%rowtype;
@@ -294,6 +312,7 @@ begin
   if not public.is_admin() then raise exception 'not allowed'; end if;
   select * into chk from public.rating_checks where user_id = p_user and status = 'pending' for update;
   if not found then return false; end if;
+  if chk.system is distinct from p_system or chk.rating is distinct from p_rating then return false; end if;
   update public.rating_checks
     set status = 'approved', approved_system = chk.system, approved_rating = chk.rating, note = null,
         reviewed_by = auth.uid(), reviewed_at = now(), updated_at = now()
@@ -304,8 +323,8 @@ begin
     where id = p_user;
   return true;
 end $$;
-revoke all on function public.approve_rating(uuid) from public, anon;
-grant execute on function public.approve_rating(uuid) to authenticated;
+revoke all on function public.approve_rating(uuid, text, numeric) from public, anon;
+grant execute on function public.approve_rating(uuid, text, numeric) to authenticated;
 
 -- Decline: the number stays off their profile; their link is let go, so the
 -- app asks for a different one, with the admin's note. False when there is
@@ -362,7 +381,10 @@ begin
   end if;
   if has_table_privilege('authenticated', 'public.rating_checks', 'insert')
      or has_table_privilege('authenticated', 'public.rating_checks', 'update')
-     or has_table_privilege('anon', 'public.rating_checks', 'select') then
+     or has_table_privilege('anon', 'public.rating_checks', 'select')
+     or has_function_privilege('anon', 'public.approve_rating(uuid, text, numeric)', 'execute')
+     or has_function_privilege('anon', 'public.decline_rating(uuid, text)', 'execute')
+     or has_function_privilege('anon', 'public.rating_checks_for_review()', 'execute') then
     raise exception 'Migration 241 stopped: the app could write rating checks, or signed-out visitors read them. Nothing was changed.';
   end if;
   -- No profile shows a number above the line that is not the approved one.
@@ -381,7 +403,8 @@ begin
   if public.rating_needs_proof('UTR', 10.0) or not public.rating_needs_proof('UTR', 10.1)
      or public.rating_needs_proof('NTRP', 4.5) or not public.rating_needs_proof('NTRP', 5.0)
      or public.rating_proof_link('app.utrsports.net/profiles/123') is null
-     or public.rating_proof_link('https://example.com/utrsports.net/x') is not null then
+     or public.rating_proof_link('https://example.com/utrsports.net/x') is not null
+     or public.rating_proof_link('https://app.utrsports.net/profiles/123?t=' || repeat('a', 400)) is distinct from 'https://app.utrsports.net/profiles/123' then
     raise exception 'Migration 241 stopped: the line or the link check reads wrong. Nothing was changed.';
   end if;
 end $$;

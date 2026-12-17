@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Field } from '@/components/ui';
 import type { RatingClaim } from '@/data/types';
-import { PROOF_LINK_BAD, PROOF_LINK_MAX, PROOF_NOTE, asLink, declinedWords, proofLinkOk } from '@/features/players/ratingProof';
+import { PROOF_LINK_BAD, PROOF_LINK_MAX, PROOF_NOTE, declinedWords, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -24,7 +24,7 @@ export function RatingProofField({ value, onChangeText, claim, variant = 'stack'
   const styles = useThemedStyles(styleDefinitions);
   const typed = value.trim() !== '';
   const bad = typed && !proofLinkOk(value);
-  const sent = !!claim?.link && typed && asLink(value) === claim.link;
+  const sent = !!claim?.link && typed && proofLinkKept(value) === claim.link;
   const line = bad ? PROOF_LINK_BAD
     : claim?.status === 'declined' && !typed ? `Not approved. ${declinedWords(claim.note)}`
     : sent && claim?.status === 'pending' ? 'We’re checking it. Until then, only you see this number.'

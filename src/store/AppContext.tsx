@@ -60,7 +60,7 @@ import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, lo
 import { duration } from '@/lib/format';
 import { forgetReferrer, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
 import { asHitMiles, endOfToday } from '@/features/players/openToHit';
-import { asLink, proofLinkOk, withClaim } from '@/features/players/ratingProof';
+import { proofLinkKept, proofLinkOk, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1417,8 +1417,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadAllApplications: () => Promise<CoachApplication[]>;
   approveCoachApplication: (applicationId: ID, note?: string) => Promise<void>;
   rejectCoachApplication: (applicationId: ID, note?: string) => Promise<void>;
-  /** Your UTR or USTA link for your rating's check (migration 241), sent on its own: the check then waits for an admin. */
-  sendRatingLink: (link: string) => void;
+  /**
+   * Your UTR or USTA link for your rating's check (migration 241), sent on its own: the check then waits for an admin.
+   * False when it could not go (no open check, not such a link, or the server's rule not read this session).
+   */
+  sendRatingLink: (link: string) => boolean;
   /** Admin: the ratings waiting for a check (migration 241), and the two answers to one. False: no longer waiting. */
   loadRatingChecks: () => Promise<RatingCheckEntry[]>;
   approveRating: (check: RatingCheckEntry) => Promise<boolean>;
@@ -4646,7 +4649,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A rating above the line (migration 241): shown here as the server files it, waiting for its check. Only where
       // the server keeps the rule (the demo plays it too); before it, the rating saves as it always did.
       const gate = !isSupabaseConfigured || ratingGateIsLive();
-      const link = gate && proofLink && proofLinkOk(proofLink) ? asLink(proofLink) : undefined;
+      const link = gate && proofLink && proofLinkOk(proofLink) ? proofLinkKept(proofLink) : undefined;
       const profile: PlayerProfile = gate ? withClaim(stamped, was, link) : stamped;
       patchCurrentUser((u) => ({ ...u, profile }));
       setState((prev) => ({ ...prev, onboardingComplete: true }));
@@ -9902,13 +9905,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // shown here at once. Sent with your profile, so a failed save says so and tries again like any other.
   const sendRatingLink = useCallback((raw: string) => {
     const self = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId);
-    if (!self?.profile.ratingClaim || !proofLinkOk(raw)) return;
+    if (!self?.profile.ratingClaim || !proofLinkOk(raw)) return false;
     // Where the server's rule is not known, the link has nowhere private to go: it is never put on the profile.
-    if (isSupabaseConfigured && !ratingGateIsLive()) return;
-    const link = asLink(raw);
+    if (isSupabaseConfigured && !ratingGateIsLive()) return false;
+    const link = proofLinkKept(raw);
     haptics.commit();
     patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ratingClaim: { status: 'pending', link } } }));
     savePlayerProfile({ ratingProofLink: link });
+    return true;
   }, [patchCurrentUser, savePlayerProfile]);
   const loadRatingChecks = useCallback(async () => {
     if (isSupabaseConfigured) return remote.fetchRatingChecks();
@@ -9923,7 +9927,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // An admin's answer, shown in this app at once: approved, the number is on their profile; declined, it stays off.
   const answerRating = useCallback(async (check: RatingCheckEntry, approve: boolean, note?: string) => {
     const ok = isSupabaseConfigured
-      ? await (approve ? remote.approveRating(check.userId) : remote.declineRating(check.userId, note))
+      ? await (approve ? remote.approveRating(check.userId, check.system, check.rating) : remote.declineRating(check.userId, note))
       // (The demo's own check, which loadRatingChecks adds: still yours to answer while it waits.)
       : check.userId === stateRef.current.currentUserId ? !!stateRef.current.users.find((u) => u.id === check.userId)?.profile.ratingClaim
       : await demoApi.answerRatingCheck(check.userId);

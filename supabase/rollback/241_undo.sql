@@ -32,6 +32,7 @@ end $$;
 update public.profiles set profile = profile - 'ratingCheck' where profile ? 'ratingCheck';
 
 drop function if exists public.rating_checks_for_review();
+drop function if exists public.approve_rating(uuid, text, numeric);
 drop function if exists public.approve_rating(uuid);
 drop function if exists public.decline_rating(uuid, text);
 drop function if exists public.rating_proof_gate();

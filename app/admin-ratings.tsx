@@ -49,7 +49,7 @@ export default function AdminRatings() {
     setError('');
     try {
       const done = approve ? await actions.approveRating(check) : await actions.declineRating(check, note.trim() || undefined);
-      if (!done) setError('That one was already answered.');
+      if (!done) setError(approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.');
       setNote('');
       setOpenId(null);
       await load();

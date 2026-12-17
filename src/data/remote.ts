@@ -3088,9 +3088,12 @@ export const remote = {
       }];
     });
   },
-  /** Admin: the rating goes on their profile. False when it was no longer waiting (another admin got there first). */
-  async approveRating(userId: ID): Promise<boolean> {
-    const { data, error } = await need().rpc('approve_rating', { p_user: userId });
+  /**
+   * Admin: the rating goes on their profile, only as the admin was shown it (its scale and number). False when it was
+   * no longer waiting, or the player changed it meanwhile (another admin got there first, or a new number came).
+   */
+  async approveRating(userId: ID, system: SkillSystem, rating: number): Promise<boolean> {
+    const { data, error } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
     if (error) throw new Error(error.message);
     return data === true;
   },
