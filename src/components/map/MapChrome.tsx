@@ -58,6 +58,8 @@ import { MAP_CREDITS } from '@/components/map/credits';
 import { AccessTag, CourtFactsLine, FollowHeart, NowTags, RegularsRow } from '@/components/place/CourtLife';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { PlayingHereRow } from '@/components/place/PlayingHere';
+import { CourtSheetNew } from '@/components/map/CourtSheetLooks';
+import { useCourtSheetLook } from '@/features/places/courtSheetLook';
 import { tillWords } from '@/features/places/courtTime';
 import { sheetFling } from '@/components/map/sheetFling';
 import { useGlideHeight } from '@/components/map/glide';
@@ -1551,7 +1553,15 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
  * here: it is never suggested for a hit. Above the buttons, "I'm playing
  * here" (PlayingHereRow): one tap, a club's court too, never someone's home.
  */
-export function CourtSheet({ court, miles, ringed = false, played, onClose }: { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one. */ played?: PlayedDay; onClose: () => void }) {
+type CourtSheetProps = { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one. */ played?: PlayedDay; onClose: () => void };
+
+/** The court card: today's, or one of the new looks that put finding a hit first (COURT_SHEET_LOOK, features/places/courtSheetLook). */
+export function CourtSheet(props: CourtSheetProps) {
+  const look = useCourtSheetLook();
+  return look === 'today' ? <CourtSheetToday {...props} /> : <CourtSheetNew look={look} court={props.court} miles={props.miles} onClose={props.onClose} />;
+}
+
+function CourtSheetToday({ court, miles, ringed = false, played, onClose }: CourtSheetProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowH } = useWindowDimensions();
   const { currentUserId, users, actions, courtFacts, courtExtras } = useApp();
@@ -1703,7 +1713,7 @@ export function CourtSheet({ court, miles, ringed = false, played, onClose }: { 
         </Pressable>
         {/* The court page's name for it (Dec 15, fix 9): "I'm playing here" above stays the main button. */}
         {closed ? null : (
-          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Post a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
+          <Pressable onLayout={postCamOnly ? undefined : measure('mid')} accessibilityRole="button" accessibilityLabel={`Find someone to play. Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, styles.pillCourt, postCamOnly && styles.pillGive, pressed && styles.glassPressed]}>
             <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Find someone to play</Text>
           </Pressable>
         )}
@@ -1898,8 +1908,8 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
         </ScrollView>
       ) : (
         <View style={styles.hitsEmpty}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitsEmptyText}>Post a time and place, and players can tap I’m in.</Text>
-          <InkButton label="Post a hit" onPress={() => router.push('/hit-request/new')} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitsEmptyText}>Schedule a time and place, and players can tap I’m in.</Text>
+          <InkButton label="Schedule a hit" onPress={() => router.push('/hit-request/new')} />
         </View>
       )}
     </Animated.View>

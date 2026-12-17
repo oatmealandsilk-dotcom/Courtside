@@ -372,7 +372,7 @@ function CourtCard({ name, preview }: { name: string; preview: SharePreview }) {
         <Text style={styles.eyebrow}>Tennis court</Text>
       </View>
       <Text style={styles.title}>{name}</Text>
-      <Text style={styles.metaText}>{lines.length ? lines.join(' · ') : 'See who plays here and post the first hit.'}</Text>
+      <Text style={styles.metaText}>{lines.length ? lines.join(' · ') : 'See who plays here and schedule the first hit.'}</Text>
       <Tiles tiles={c.recent} />
     </View>
   );

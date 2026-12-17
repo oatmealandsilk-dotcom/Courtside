@@ -46,7 +46,7 @@ export function joinCopy(ask: Pick<JoinAsk, 'what' | 'who' | 'target'>): JoinCop
     case 'join this hit':
       return { icon: 'tennisball-outline', headline: who ? `Hit with ${who}.` : 'Join this hit.', line: `Join CourtSide to tell ${who || 'the host'} you’re in.` };
     case 'post a hit':
-      return { icon: 'tennisball-outline', headline: 'Find someone to hit with.', line: 'Join CourtSide to post a time and a court, and players near you can join.' };
+      return { icon: 'tennisball-outline', headline: 'Find someone to hit with.', line: 'Join CourtSide to schedule a time and a court, and players near you can join.' };
     case 'message players':
       return { icon: 'chatbubbles-outline', headline: who ? `Message ${who}.` : 'Message players.', line: 'Join CourtSide to send messages and set up a hit.' };
     case 'send this to friends':

@@ -89,6 +89,7 @@ export interface CalendarDay extends WeekDay { later: boolean }
  * where /log-session?activity= only passed it on: a page fewer in between, so
  * the Session sheet's hand-over lands on it at once (Oct 16).
  */
-export const goStart = () => router.replace('/start-session');
+// `pass`: the Session sheet's own nudged=1 (features/activity/sessionNudge), passed on so the page it opens never shows it again.
+export const goStart = (pass?: { nudged: string }) => router.replace(pass ? { pathname: '/start-session', params: pass } : '/start-session');
 export const goLogTracker = (id: string) => router.replace({ pathname: '/compose', params: { activity: id } });
-export const goLogByHand = () => router.replace({ pathname: '/log-session', params: { hand: '1' } });
+export const goLogByHand = (pass?: { nudged: string }) => router.replace({ pathname: '/log-session', params: { hand: '1', ...pass } });

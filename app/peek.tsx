@@ -216,7 +216,7 @@ export default function Peek() {
             </Animated.View>
           ) : PLAIN_NOTES && (nothing || noneNear) ? (
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} layout={LIST_GLIDE}>
-              <PlainNote style={styles.plainNote} title="No open hits near you yet" body="Be the first to post one. Players near you see it straight away." action={{ label: 'Post the first hit', onPress: () => { void signUp(null, true); } }} />
+              <PlainNote style={styles.plainNote} title="No open hits near you yet" body="Be the first to schedule one. Players near you see it straight away." action={{ label: 'Schedule the first hit', onPress: () => { void signUp(null, true); } }} />
             </Animated.View>
           ) : hits === null ? (
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} style={[styles.card, styles.empty]}>
@@ -229,9 +229,9 @@ export default function Peek() {
             <Animated.View entering={FadeIn.duration(260)} exiting={CARD_OUT} layout={LIST_GLIDE} style={[styles.card, styles.empty]}>
               <View style={styles.emptyIcon}><HitGlyph size={24} color={colors.brand} /></View>
               <Text style={styles.emptyTitle}>No open hits near you yet</Text>
-              <Text style={styles.emptyBody}>Be the first to post one. Players near you see it straight away.</Text>
+              <Text style={styles.emptyBody}>Be the first to schedule one. Players near you see it straight away.</Text>
               {/* Posting needs an account: this opens sign-up (the bar below says the same in words). */}
-              <Button label="Post the first hit" onPress={() => { void signUp(null, true); }} />
+              <Button label="Schedule the first hit" onPress={() => { void signUp(null, true); }} />
             </Animated.View>
           ) : null}
 

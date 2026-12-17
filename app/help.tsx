@@ -30,7 +30,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   return [
   {
     title: 'How do I find someone to hit with?',
-    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. ${DISCOVER ? 'To post your own, open a court on the map and tap Find someone to play.' : 'To post your own, tap Looking for a hit? under Open hits.'}`,
+    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. ${DISCOVER ? 'To schedule your own, open a court on the map and tap Find someone to play.' : 'To schedule your own, tap Schedule a hit under Open hits.'}`,
   },
   {
     title: 'How do I log a session?',

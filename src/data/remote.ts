@@ -5103,8 +5103,8 @@ export const remote = {
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       fail('hit request')(error);
       // Never posted for everyone instead: a database without migration 76 says no, and so does the app.
-      if (h.audience && /audience|include_groups/.test(error.message)) throw new Error('Invite-first hits aren’t ready yet. Post it for everyone, or try again later.');
-      throw new Error('That didn’t post. Try again.');
+      if (h.audience && /audience|include_groups/.test(error.message)) throw new Error('Invite-first hits aren’t ready yet. Schedule it for everyone, or try again later.');
+      throw new Error('That didn’t schedule. Try again.');
     }
   },
   /** The players invited to your invite-first or invite-only hit (migration 76): who the server took (never someone blocked, or a teen you don't follow both ways). */

@@ -244,14 +244,14 @@ export function HitsSection({ view, count }: { view: CourtView; count: number })
   const { currentUser } = useApp();
   if (view.closed && !count) return null;
   const forFriends = !!currentUser && notKnownAdult(currentUser);
-  const sub = count ? null : `None here yet. Post a time and ${forFriends ? 'friends who follow you' : 'players nearby'} can join.`;
+  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you' : 'players nearby'} can join.`;
   return (
     <View style={sectionGap}>
       <SectionHead
         title="Open hits"
         count={count ? String(count) : null}
         sub={sub}
-        link={view.closed ? null : { label: 'New hit', a11y: `Find someone to play. Post a hit at ${view.name}`, onPress: () => playHere(view.here) }}
+        link={view.closed ? null : { label: 'Schedule a hit', a11y: `Schedule a hit at ${view.name}`, onPress: () => playHere(view.here) }}
       />
       {count ? <CourtHits place={view.here} /> : null}
     </View>

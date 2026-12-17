@@ -206,6 +206,10 @@ function RootStack() {
       {/* The Session sheet (+ → Session: your week, Start, what to log): a sheet over the page the Create box was opened on (DragSheet). */}
       <Stack.Screen name="new-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="live-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):
+          a whole page that fades in, as setup's pages do. No swipe back: on an iPhone Apple's Health sheet comes next, and
+          nothing may close the page before it (Apple 5.1.1(iv)); elsewhere its Not now is the way on. */}
+      <Stack.Screen name="watch-nudge" options={{ animation: 'fade', gestureEnabled: false }} />
       {/* Flyby's list, "At Alder Park today" (migration 130): a sheet over the page it came from (DragSheet). */}
       <Stack.Screen name="flyby" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="map-visibility" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />

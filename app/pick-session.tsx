@@ -82,7 +82,8 @@ export default function PickSession() {
   };
 
   const done = () => {
-    if (toLog.current) { router.replace('/log-session'); return; }
+    // In the middle of a post: the log sheet itself, never "Let your watch log it" first (nudged=1, features/activity/sessionNudge).
+    if (toLog.current) { router.replace({ pathname: '/log-session', params: { nudged: '1' } }); return; }
     goBack();
     if (chosen.current) onPick?.(chosen.current.pick, chosen.current.logged);
   };
