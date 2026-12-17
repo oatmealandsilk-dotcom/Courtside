@@ -65,6 +65,17 @@ if (!['today', 'off'].includes(COMMUNITY_THREADS)) {
   process.exit(2);
 }
 const ONE_COMMUNITY = NEW_FEED && COMMUNITY_THREADS === 'off';
+// Whether the website's Community has the iPhone's order under its map (WEB_COMMUNITY_ORDER in
+// src/features/community/communityMapLook.ts; Dec 17, owner: "when you scroll from under the map, you should see a couple
+// pictures and then the leaderboard and then etc., which is the exact same as a phone"): 'iphone', Open hits is a row
+// among the friends' activity showing two hits, the rest behind "See all N open hits", with no "Schedule a hit" box (a
+// hit is scheduled from a court, as on the iPhone), and the city board a row further down; 'off', as before.
+const COMMUNITY_ORDER = /WEB_COMMUNITY_ORDER = '(\w+)' as WebCommunityOrder/.exec(fs.readFileSync(path.join(ROOT, 'src/features/community/communityMapLook.ts'), 'utf8'))?.[1];
+if (!['iphone', 'off'].includes(COMMUNITY_ORDER)) {
+  console.error(`smoke: cannot read WEB_COMMUNITY_ORDER in src/features/community/communityMapLook.ts (got ${COMMUNITY_ORDER})`);
+  process.exit(2);
+}
+const PHONE_COMMUNITY = COMMUNITY_ORDER === 'iphone';
 /** Community on its map page, signed in: its search box (one page, nothing over it), or "Find Players" in its row. */
 const ON_COMMUNITY = ONE_COMMUNITY ? { label: 'Search players, courts or places' } : { text: 'Find Players' };
 // Several photos on a session's post too, with "Add more photos" from the first one on (SEVERAL_PHOTOS_EVERYWHERE in
@@ -167,6 +178,42 @@ async function openSignedIn(page, address) {
     break;
   }
   await page.waitFor(ON_COMMUNITY, 45000);
+}
+/**
+ * Opens the Schedule a hit sheet ("Ready to go", filled in). Community's "Schedule a hit" box; with Community in the iPhone's
+ * order (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the demo's),
+ * then its "Find someone to play". The steps then open Where themselves.
+ */
+async function openHitSheet(page) {
+  if (!PHONE_COMMUNITY) {
+    await page.reveal({ label: 'Schedule a hit' }, 20000);
+    await page.tap({ label: 'Schedule a hit' });
+    return;
+  }
+  await page.tap({ label: 'Community' });
+  await page.reveal({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ }, 20000);
+  await page.tap({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ });
+  await page.tap({ label: 'Find someone to play. Schedule a hit at Bellwood Recreation Center' }, 20000);
+}
+/**
+ * Community's city board ("Cities this month"…). With Community in the iPhone's order (PHONE_COMMUNITY) it is a row well
+ * down the friends' activity, which draws only the rows near the screen: the page is scrolled down, as a thumb would,
+ * until the board is drawn, then brought into view.
+ */
+async function revealCities(page) {
+  const CITIES = /^Cities( this month| in [A-Z][a-z]+)?$/;
+  if (PHONE_COMMUNITY) {
+    await page.waitUntil(() => page.call((source) => {
+      const re = new RegExp(source);
+      const drawn = [...document.querySelectorAll('div, span, h1, h2, h3')].some((e) => e.childElementCount === 0 && re.test((e.textContent || '').trim()) && e.getBoundingClientRect().height > 0);
+      if (drawn) return true;
+      let scroller = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 20 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+      if (scroller) scroller.scrollTop += Math.round(innerHeight * 0.7);
+      return false;
+    }, CITIES.source), 20000, 'the city board, Community scrolled down to it');
+  }
+  await page.reveal({ text: CITIES }, 20000);
 }
 /** Community as one page (ONE_COMMUNITY) has no row of sections over its map, and no Discussions in it (the Feed's own row may still sit under it, out of sight). */
 async function communityIsOnePage(page) {
@@ -617,10 +664,20 @@ const PAGE_HELPERS = String.raw`
     },
     /** Scrolls the first drawn match into the middle of the screen, as a thumb would; false while there is none. */
     reveal(spec) {
-      const el = candidates(spec).find((e) => {
+      const drawn = candidates(spec).filter((e) => {
         const r = e.getBoundingClientRect();
         return r.width >= 2 && r.height >= 2 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       });
+      // The same words in a tab kept drawn under the one on show (Community's friends' activity has the Feed's
+      // Activities' posts too, Dec 17): the match in the page on show first, the one whose scroller is on top.
+      const inShownPage = (e) => {
+        let s = e.parentElement;
+        while (s && !(s.scrollHeight > s.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+        if (!s) return true;
+        const hit = topAt(s.getBoundingClientRect());
+        return !!hit && (s.contains(hit) || hit.contains(s));
+      };
+      const el = drawn.find(inShownPage) || drawn[0];
       if (!el) return false;
       el.scrollIntoView({ block: 'center' });
       return true;
@@ -877,7 +934,7 @@ class Page {
   async type(text) { await this.send('Input.insertText', { text }); }
   /** A key on a computer's keyboard (Escape), pressed and let go. */
   async key(key) {
-    const code = { Escape: 27, Tab: 9, Enter: 13 }[key];
+    const code = { Escape: 27, Tab: 9, Enter: 13, End: 35, Home: 36, ArrowUp: 38, ArrowDown: 40 }[key];
     const k = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
     log('key', key);
     await this.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k });
@@ -2399,41 +2456,55 @@ const STEPS = [
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
     // Find Players lists Rosa's hit with no court yet ("Court flexible · near Glendale", plain words, not a
     // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
-    // Dec 16 (look E, "Court and time first"): first a court with hits on it, Cypress Hollow. Priya's Singles there
-    // tomorrow at 6pm is offered with I'm in at that time and game, and not once the game is Doubles (the quick step's
-    // twin rule: same start, same game); Change puts the nearest courts back, with Flexible under them.
+    // Dec 17 (look 1, "Ready to go": owner, "1 is best show all screens in 1 like the drop downs" and "I like the apple
+    // dropdown more where you scroll on their thing for time"): the sheet opens filled in, Schedule ready at once. Where
+    // opens in place with a search; Cypress Hollow is found by name. When opens the day and time wheels: Tomorrow tapped,
+    // the time wheel turned to 6pm with the keyboard (End is 10pm, 16 quarter-hours back). Priya's Singles there then is
+    // offered with I'm in once the wheel is folded, and not once the game is Doubles (same start, same game). Flexible
+    // sits under the courts in Where's list.
     name: 'flexible-hit',
     title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
+      // (Community in the iPhone's order, PHONE_COMMUNITY: two open hits show, Rosa's among the rest behind "See all".)
+      if (PHONE_COMMUNITY) {
+        await page.reveal({ text: /^See all \d+ open hits$/ }, 20000);
+        await page.tap({ text: /^See all \d+ open hits$/ });
+      }
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
-      await page.reveal({ label: 'Schedule a hit' }, 20000);
-      await page.tap({ label: 'Schedule a hit' });
-      await page.waitFor({ text: 'Choose where to play' });
-      // Found by its name: the strip of nearest courts scrolls sideways, and the search is what a person far from it uses.
+      await openHitSheet(page);
+      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.tap({ label: /^Where: / });
       await page.tap({ label: 'Where' });
       await page.type('Cypress');
       await page.tap({ label: /^Cypress Hollow Park, [\d.]+ mi$/ });
-      await page.waitFor({ label: 'Change where: Cypress Hollow Park' });
-      await page.reveal({ label: /^Tomorrow(, \d+ open hits? here)?$/ }, 20000);
-      await page.tap({ label: /^Tomorrow(, \d+ open hits? here)?$/ });
-      await page.reveal({ label: /^6pm, Priya’s hit is up here then$/ }, 20000);
-      await page.tap({ label: /^6pm, Priya’s hit is up here then$/ });
+      await page.waitFor({ label: /^Where: Cypress Hollow Park/ });
+      await page.tap({ label: /^When: / });
+      await page.waitFor({ label: 'Start time' });
+      await page.tap({ text: 'Tomorrow' });
+      await page.waitFor({ label: /^When: Tomorrow at / });
+      // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
+      await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
+      await page.key('End');
+      await page.waitFor({ text: /^Schedule · Tomorrow 10pm$/ });
+      for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
+      await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
+      if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
+      await page.tap({ label: /^When: Tomorrow at 6pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
-      await page.reveal({ label: 'Doubles' }, 20000);
+      await page.waitFor({ text: /^Schedule mine · Tomorrow 6pm$/ });
+      await page.tap({ label: /^Game: / });
       await page.tap({ label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
-      await page.reveal({ text: /^Priya · 1 spot left · pick Singles to join$/ }, 20000);
-      await page.reveal({ label: 'Change where: Cypress Hollow Park' }, 20000);
-      await page.tap({ label: 'Change where: Cypress Hollow Park' });
-      // Under the nearest courts, maybe below Schedule at the sheet's foot: brought up first.
+      await page.tap({ label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
       if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { label: 'Change where: Flexible' }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Pick the court together in the chat' }); },
+    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule · Tomorrow 6pm$/ }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Whoever joins picks the court with you in the chat.' }); },
   },
   {
     // Oct 25, owner: "Flexible is good add set court button". Your own flexible hit, posted, has Set court at
@@ -2442,14 +2513,16 @@ const STEPS = [
     title: 'Your flexible hit: Set court',
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
-      await page.reveal({ label: 'Schedule a hit' }, 20000);
-      await page.tap({ label: 'Schedule a hit' });
-      await page.waitFor({ text: 'Choose where to play' });
+      await openHitSheet(page);
+      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.tap({ label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      // "Schedule · Today 7pm" (look E names the time it posts; the page as it was says "Schedule").
+      // "Schedule · Tomorrow 6pm" (look 1 names the time it posts).
       await page.tap({ text: /^Schedule( · .+)?$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
+      // (Posted from a court's page, PHONE_COMMUNITY: back to Community's Open hits, where your hit is.)
+      if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
       await page.reveal({ label: 'Set court. Pick the court for this hit' }, 20000);
     },
     expect: [{ label: 'Set court. Pick the court for this hit' }, { text: 'Your hit' }],
@@ -2724,7 +2797,7 @@ const STEPS = [
       // above, it goes straight to Find Players; signed out, it signs in to the demo first.
       await openSignedIn(page, '/sign-in?admin=1');
       // "Cities" (the all-time board, CITY_BOARD_ALL_TIME), "Cities this month" (or, on the 1st, last month's final board: "Cities in October").
-      await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
+      await revealCities(page);
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
@@ -2766,7 +2839,7 @@ const STEPS = [
     title: 'City boards: a month with none ranked still lists every city at 0',
     async run(page) {
       await openSignedIn(page, '/sign-in?board=none');
-      await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
+      await revealCities(page);
       // The card: your city first (a dash: not ranked yet), then the biggest at 0 (New York, Chicago…).
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);

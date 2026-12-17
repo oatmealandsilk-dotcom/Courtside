@@ -257,6 +257,12 @@ export function DragSheet(props: {
    * leaves the home bar's room itself, at the end of what it scrolls. Opt-in.
    */
   bleed?: boolean;
+  /**
+   * A sheet fitted to its contents (contentHeight) that the keyboard took all the way up comes back down to fit them
+   * once the keyboard goes, and goes on fitting them, unless a finger moved it meanwhile (Dec 17, "Schedule a hit" look
+   * 1: the note's keyboard left it full height over an empty gap). Opt-in; the comments stage ignores it.
+   */
+  refitAfterKeyboard?: boolean;
 }) {
   return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
@@ -280,6 +286,7 @@ function PlainSheet({
   keyboardSync = false,
   slideOpen = false,
   bleed = false,
+  refitAfterKeyboard = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -296,6 +303,7 @@ function PlainSheet({
   keyboardSync?: boolean;
   slideOpen?: boolean;
   bleed?: boolean;
+  refitAfterKeyboard?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -471,6 +479,20 @@ function PlainSheet({
     on: ride, keyboard, pos: translateY, full: 0, back: () => latestOpen.current, raised: raisedByKeyboard, closing, H: windowHeight,
     onShow: () => { touched.current = true; },
   });
+  // refitAfterKeyboard: raised by the keyboard alone (no finger since it opened), it fits its contents again as the keyboard goes.
+  const byFinger = useRef(false);
+  useEffect(() => {
+    if (!refitAfterKeyboard || ride) return undefined;
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
+      if (byFinger.current || dismissedRef.current || closing.value || !contentHeight) return;
+      touched.current = false;
+      restAt.current = latestOpen.current;
+      restY.value = latestOpen.current;
+      translateY.value = withSpring(latestOpen.current, slideOpen ? SLIDE_SPRING : SPRING);
+    });
+    return () => { hide.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refitAfterKeyboard, ride, !!contentHeight]);
   useEffect(() => {
     if (ride) return undefined;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -514,7 +536,7 @@ function PlainSheet({
   }, [handOverSignal]);
 
   const startY = useSharedValue(0);
-  const markTouched = () => { touched.current = true; };
+  const markTouched = () => { touched.current = true; byFinger.current = true; };
   const pan = Gesture.Pan()
     .onStart(() => {
       'worklet';
