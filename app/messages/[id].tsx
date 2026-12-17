@@ -39,6 +39,8 @@ import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
+import { HitInviteCard } from '@/components/hits/HitInviteCard';
+import { useFreeTapOn } from '@/features/hits/freeTap';
 import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -217,6 +219,8 @@ interface RowCtx {
   nameOf: (uid: ID) => string;
   arrivalOf: (m: Message) => ArriveMode;
   call: Calls;
+  /** A hit invite between the two of you is answered on its card (features/hits/freeTap, FREE_TAP_FOR). */
+  freeTap: boolean;
 }
 
 const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'Someone';
@@ -662,9 +666,10 @@ export default function Thread() {
   const fromRaw = detectedCoords ?? currentUser?.cityAt ?? null;
   const fromKey = fromRaw ? `${fromRaw.lat},${fromRaw.lng}` : '';
   const from = useMemo(() => fromRaw, [fromKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freeTap = useFreeTapOn();
   const rowCtx = useMemo<RowCtx>(() => ({
-    styles, me: currentUserId, group, defaultReaction, users, posts, questions, hitRequests, from, winW, faceOf, nameOf, arrivalOf, call: calls,
-  }), [styles, currentUserId, group, defaultReaction, users, posts, questions, hitRequests, from, winW, faceOf, nameOf, arrivalOf, calls]);
+    styles, me: currentUserId, group, defaultReaction, users, posts, questions, hitRequests, from, winW, faceOf, nameOf, arrivalOf, call: calls, freeTap,
+  }), [styles, currentUserId, group, defaultReaction, users, posts, questions, hitRequests, from, winW, faceOf, nameOf, arrivalOf, calls, freeTap]);
 
   // One row of the list. What changes for only some rows goes in as small
   // values of their own (held, lit up, the read line), so only those rows draw again.
@@ -1957,12 +1962,16 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         )}
       </Tappable>
     );
+    // An invite between the two of you, answered on the card (FREE_TAP_FOR); any other hit, the card above.
+    const card = (onLongPress?: () => void) => (ctx.freeTap && !ctx.group
+      ? <HitInviteCard message={message} sentAt={sentAt} onLongPress={onLongPress} fallback={hitCard(onLongPress)} />
+      : hitCard(onLongPress));
     body = (
       <Row {...rowProps}>
-        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: hitCard() })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: card() })} style={[styles.sharedCardArea, held && styles.heldAway]}>
           {(hold) => (
             <>
-              {hitCard(hold)}
+              {card(hold)}
               {failedMark}
             </>
           )}

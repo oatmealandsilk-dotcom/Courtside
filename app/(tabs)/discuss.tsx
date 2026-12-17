@@ -33,6 +33,7 @@ import { useGrowHost, useGrowHostStyle } from '@/features/players/mapGrow';
 import { GuestFindPlayers } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
+import { useFreePlayerTap } from '@/features/hits/freeTap';
 import { PostHitField } from '@/components/PostHitField';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
@@ -493,6 +494,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // rows down, marked five people "open to hit".
   const ownSpot = detectedCoords ?? ownLastSpot;
   const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
+  // A free player's face (features/hits/freeTap, FREE_TAP_FOR): the Schedule a hit sheet made out to them. Off: their profile, as before.
+  const onFree = useFreePlayerTap(upToday);
   // A teen (migration 78) has it too: only friends who follow each other with
   // them are in it, and only those friends see theirs. Under 16s too (migration 119), the same way.
   const teen = onTeenMap(currentUser, teenMap);
@@ -764,7 +767,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== stripRows) setStripRows(h); }}>
         <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
         <View collapsable={false}>
-          <UpToday compact ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+          <UpToday onFree={onFree} compact ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
         </View>
       </View>
     </View>
@@ -778,7 +781,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
         {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
-        <UpToday compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday onFree={onFree} compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -1026,7 +1029,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // this row and points at it (ringRef; Dec 15, fix 4), not the whole row.
           <FirstReveal order={0}><View collapsable={false}>
             {/* "Turn on Location" only while it is off: with it on and no spot yet, the row waits for one (the switch would have turned it off). */}
-            <UpToday ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+            <UpToday onFree={onFree} ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
           </View></FirstReveal>
         ) : null}
         {/* People you may know (admins first, Oct 28): people who follow you to follow back, then people you may know.

@@ -29,7 +29,8 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { notKnownAdult } from '@/features/players/age';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
+import { clockWords, hitsWithinLine, tillLabel } from '@/features/players/openToHit';
+import { freeSlot } from '@/features/hits/freeTap';
 import { homeFor, placeFor } from '@/features/players/positions';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
@@ -101,7 +102,12 @@ export default function NewHit() {
   const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // "Play here" on a court's page or card: that court is chosen, its map id kept
   // (when it has one) so the hit shows on the court's page.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string }>();
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string; free?: string }>();
+  // A free player's face tapped in Open to hit (features/hits/freeTap): ?free= is until when they are free ('1' when the
+  // row didn't say). The sheet is an invite to them: today inside that time when an hour still fits, any level, and its
+  // button says where it goes ("Send to Sam").
+  const fromFree = !!params.free;
+  const freeUntil = params.free && Number.isFinite(Date.parse(params.free)) ? params.free : undefined;
   // Look E: the court card's quick step hands over the day and time it had picked (?at=), within the week this sheet offers.
   const [seedAt] = useState(() => {
     if (look !== 'E' || !params.at) return null;
@@ -215,9 +221,9 @@ export default function NewHit() {
     return hitsWithinLine(them, milesBetween(home, spot), spot.city || them.location);
   }, [asked, lastSeen, home]);
   const rating = currentUser?.profile.rating;
-  const [level, setLevel] = useState<'any' | 'mine'>(rating ? 'mine' : 'any');
+  const [level, setLevel] = useState<'any' | 'mine'>(rating && !fromFree ? 'mine' : 'any');
   // The rating may arrive a moment after the sheet: default to your level once it does.
-  const levelSet = React.useRef(!!rating);
+  const levelSet = React.useRef(!!rating || fromFree);
   useEffect(() => { if (rating && !levelSet.current) { levelSet.current = true; setLevel('mine'); } }, [rating]);
   // Today only offers the times still ahead (at :00 or :30, as the switch says), so the first one is the default;
   // the :30 switch can take one off the row too, so the picked time follows it then.
@@ -482,7 +488,12 @@ export default function NewHit() {
   }, [days]);
   useEffect(() => {
     if (look !== '1' || filled || memory === undefined) return;
-    if (!seed1) {
+    // Asking a free player: today, inside the time they are free, at your usual time when it fits (freeSlot).
+    const fit = !seed1 && freeUntil ? freeSlot(freeUntil, last1?.minutes ?? 18 * 60) : null;
+    if (fit !== null) {
+      setDay(0);
+      setMins(fit);
+    } else if (!seed1) {
       const next = nextFree(last1?.minutes ?? 18 * 60);
       setDay(next.day);
       setMins(next.mins);
@@ -607,7 +618,10 @@ export default function NewHit() {
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
     const whenTitle = `${dayWord1} at ${clockWords(start)}`;
-    const whenSub = guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    // Asking a free player, at a time inside theirs: that they are free then ("Sam is free till midnight").
+    const freeTill = freeUntil && asked.length === 1 && ahead === 0 && start.getTime() + 3_600_000 <= Date.parse(freeUntil) ? tillLabel(freeUntil) : null;
+    const whenSub = freeTill ? `${asked[0].name.split(' ')[0]} is free ${freeTill}`
+      : guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
     // Where: your court and the nearest ones, each with how far, how many courts and lights, then Flexible.
     const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `typed:${p.name}`);
@@ -676,6 +690,8 @@ export default function NewHit() {
       if (to === 'where') setFindCourt((n) => n + 1);
     };
     const guess = guessWhen || guessWhere;
+    // From a free player's face, to them alone: the button names who it goes to.
+    const sendsTo = fromFree && audience === 'invite_only' && recipients.length === 1 && !groupsOn && !showJoin ? recipients[0].name.split(' ')[0] : null;
     const overflow = !!formH && !!scrollAt.current.h && formH > scrollAt.current.h + 1;
     return (
       <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard
@@ -725,7 +741,7 @@ export default function NewHit() {
             ) : null}
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit label={scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
+            <Submit label={sendsTo ? (scheduled ? `Sent · ${whenWords}` : `Send to ${sendsTo} · ${whenWords}`) : scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
             <Fine>{fine}</Fine>
           </View>

@@ -69,7 +69,7 @@ export function openToHitNote(me: Pick<User, 'ageGroup' | 'location'>): string {
 }
 
 /** Someone open to hit, near you: who, how far (not for a friend who only tapped Up to hit), when they were last there, and until when they are open. */
-interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; until?: string; /** Free today in your town (not a friend's check-in): their profile's town, never a spot or a distance. */ town?: string }
+export interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; until?: string; /** Free today in your town (not a friend's check-in): their profile's town, never a spot or a distance. */ town?: string }
 
 /**
  * The people near you who are up for a hit today, from the map's own pins
@@ -164,7 +164,11 @@ export function upFreeLine(people: Up[], town: string | undefined, saysPlayers =
   return '';
 }
 
-export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false, ringRef }: { me: User; people: Up[];
+export const UpToday = memo(function UpToday({ onFree, me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false, ringRef }: { me: User; people: Up[];
+  /**
+   * A free player's face tapped (features/hits/freeTap, FREE_TAP_FOR): the Schedule a hit sheet made out to them. Unset:
+   * the face opens their profile (or the map on them), as it always has.
+   */ onFree?: (p: Up) => void;
   /**
    * Put on your own ring and its "I'm free": the tutorial's first tip lights only that and points at it (Dec 15, fix 4,
    * owner: "Do what u think is best"), never the whole row (useTourTarget('map-lead') in discuss.tsx).
@@ -304,7 +308,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
             </Pressable>
           ) : null}
         </View>
-        {shownPeople.map((p) => <UpFace key={p.user.id} p={p} face={face} item={compact ? item : undefined} compact={compact} styles={styles} />)}
+        {shownPeople.map((p) => <UpFace key={p.user.id} p={p} face={face} item={compact ? item : undefined} compact={compact} styles={styles} onFree={onFree} />)}
         {/* City boards (round 3): then your city's regulars, plain (the ring only ever means up today), each with when they usually play. A tap opens their profile. */}
         {shownFill.length ? <FillDivider size={face} /> : null}
         {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
@@ -346,14 +350,14 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
  * leaves the faces alone, so they measure themselves for their slide only when they really move (on the website each
  * measure lays the page out again, and the row stalled a scroll for a tenth of a second when a tip came up).
  */
-const UpFace = memo(function UpFace({ p, face, item, compact, styles }: { p: Up; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions }) {
+const UpFace = memo(function UpFace({ p, face, item, compact, styles, onFree }: { p: Up; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions; /** The free-player tap (UpToday's onFree). */ onFree?: (p: Up) => void }) {
   const itemW = item !== undefined ? { width: item } : null;
   const theirs = tillLabel(p.until);
   // A friend's check-in: how far. Anyone else: only the town they chose ("Raleigh"), never a distance.
   const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
   return (
     <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)}>
-      <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, free today in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, open to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
+      <Pressable accessibilityRole={onFree ? 'button' : 'link'} accessibilityLabel={p.town ? `${p.user.name}, free today in ${p.town}${theirs ? `, ${theirs}` : ''}. ${onFree ? 'Ask to hit' : 'Open profile'}` : `${p.user.name}, open to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${onFree ? 'Ask to hit' : mapWords('Show on the map', 'Open profile')}`} onPress={() => (onFree ? onFree(p) : p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
         <OpenRing open size={face} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
         {/* How far, then until when ("till 8pm"): two short lines, so neither is cut off. */}
