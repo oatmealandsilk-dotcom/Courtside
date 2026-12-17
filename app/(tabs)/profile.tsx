@@ -12,6 +12,7 @@ import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { PhoneAppRow } from '@/features/phoneApp/PhoneAppCard';
 import { ConnectCard } from '@/features/activity/ConnectCard';
+import { RatingProofCard } from '@/features/players/RatingProofCard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, EmptyState, Screen, selfTint } from '@/components/ui';
 import { SectionPager } from '@/components/SectionPager';
@@ -267,6 +268,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Finish setting up</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{[skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}, about a minute.</Text></View>
      <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
    </Pressable>}
+   {/* Your rating is above the line and has no link yet, or it wasn't approved (migration 241): asked once, calmly. */}
+   <RatingProofCard />
    {/* The website only: "Get CourtSide on your iPhone", until closed or the phone app is opened (R3, Oct 20 sweep). */}
    <PhoneAppRow />
    {/* The phone apps: "Connect your watch" while nothing brings sessions in (Oct 24; Not now brings it back in two days, Oct 28), after the setup cards above. */}

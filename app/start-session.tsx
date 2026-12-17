@@ -29,6 +29,7 @@ import { getPosition } from '@/lib/geo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, inkOn, lift, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
@@ -88,8 +89,18 @@ const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as 
  * running clock (components/session/StartButton), no spinner, no countdown.
  * From a court's own page ("Start a session here", features/players/courtLink
  * startSessionHere) that court comes already chosen, with who may play there.
+ *
+ * A player with no watch connected may get "Let your watch log it" first, when it is its turn
+ * (features/activity/sessionNudge); it comes back here with ?nudged=1 and whatever the court's page sent.
  */
-export default function StartSession() {
+export default function StartSessionRoute() {
+  const params = useLocalSearchParams<Record<string, string>>();
+  const nudge = useSessionNudge(() => sessionHref('/start-session', params), params.nudged === '1');
+  if (nudge) return <Redirect href={nudge} />;
+  return <StartSession />;
+}
+
+function StartSession() {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, currentUser, currentUserId, locationEnabled, followedCourts, courtFacts, mapLive, mapVisibility, teenMap, liveSession } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);

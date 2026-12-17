@@ -18,7 +18,7 @@ const OPEN = new Set([
 ]);
 
 const ASK: [RegExp, string][] = [
-  [/^\/(compose|edit-post|log-session|auto-log-ask|pick-session|start-session|new-session|live-session|share-session|share-card|health-share|pick-court|pick-location|pick-group|session-tag)$/, 'post'],
+  [/^\/(compose|edit-post|log-session|auto-log-ask|pick-session|start-session|new-session|watch-nudge|live-session|share-session|share-card|health-share|pick-court|pick-location|pick-group|session-tag)$/, 'post'],
   [/^\/(ask|ask-coach)$/, 'ask a question'],
   [/^\/hit-request\/new$/, 'post a hit'],
   [/^\/(messages|share)(\/|$)/, 'message players'],
@@ -26,6 +26,8 @@ const ASK: [RegExp, string][] = [
   [/^\/search$/, 'search players and threads'],
   [/^\/(map|flyby|open-to-hit|map-visibility|court-now|court-report)$/, 'see courts and open hits'],
   [/^\/(likes|who-played|follows)$/, 'see who liked and played'],
+  // Find players (Dec 17, discoverPeople's FIND_PLAYERS_PAGE), and its plain list of a court's players or friends.
+  [/^\/people$/, 'find players to follow'],
   [/^\/session-stats$/, 'see session stats'],
   [/^\/user\//, 'see player profiles'],
   [/^\/(ai-coach|coach-questions?|coach-request)(\/|$)/, 'ask a coach'],

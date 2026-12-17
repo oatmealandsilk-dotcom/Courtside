@@ -1226,15 +1226,15 @@ const STEPS = [
       // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): the note's way on is the ink button,
       // filled in the theme's own text colour (the headline's), not a green box.
       const ink = await page.eval(`(() => {
-        const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Post the first hit');
+        const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Schedule the first hit');
         const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'No open hits near you yet');
         if (!button || !heading) return 'the button or the heading is missing';
         const fill = getComputedStyle(button).backgroundColor, text = getComputedStyle(heading).color;
         return fill === text ? 'ink' : 'filled ' + fill + ', the words are ' + text;
       })()`);
-      if (ink !== 'ink') throw new Error(`"Post the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
+      if (ink !== 'ink') throw new Error(`"Schedule the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
     },
-    expect: [{ text: /^Be the first to post one/ }, { label: 'Post the first hit' }, { text: 'Create a free account' }],
+    expect: [{ text: /^Be the first to schedule one/ }, { label: 'Schedule the first hit' }, { text: 'Create a free account' }],
   },
   // Guest mode (Oct 17, owner: "we still want people to be able to read discussions etc, or even
   // view videos ... it's just when you want to actually do something that requires profile it will
@@ -2369,22 +2369,41 @@ const STEPS = [
   {
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
     // Find Players lists Rosa's hit with no court yet ("Court flexible · near Glendale", plain words, not a
-    // court link); Looking for a hit offers Flexible under the nearest courts, and once it is picked Post is ready.
+    // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
+    // Dec 16 (look E, "Court and time first"): first a court with hits on it, Cypress Hollow. Priya's Singles there
+    // tomorrow at 6pm is offered with I'm in at that time and game, and not once the game is Doubles (the quick step's
+    // twin rule: same start, same game); Change puts the nearest courts back, with Flexible under them.
     name: 'flexible-hit',
-    title: 'Looking for a hit: Flexible, no court yet',
+    title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
-      await page.reveal({ label: 'Post a hit' }, 20000);
-      await page.tap({ label: 'Post a hit' });
+      await page.reveal({ label: 'Schedule a hit' }, 20000);
+      await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Choose where to play' });
-      // Under the nearest courts, maybe below Post at the sheet's foot: brought up first.
+      // Found by its name: the strip of nearest courts scrolls sideways, and the search is what a person far from it uses.
+      await page.tap({ label: 'Where' });
+      await page.type('Cypress');
+      await page.tap({ label: /^Cypress Hollow Park, [\d.]+ mi$/ });
+      await page.waitFor({ label: 'Change where: Cypress Hollow Park' });
+      await page.reveal({ label: /^Tomorrow(, \d+ open hits? here)?$/ }, 20000);
+      await page.tap({ label: /^Tomorrow(, \d+ open hits? here)?$/ });
+      await page.reveal({ label: /^6pm, Priya’s hit is up here then$/ }, 20000);
+      await page.tap({ label: /^6pm, Priya’s hit is up here then$/ });
+      await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
+      await page.reveal({ label: 'Doubles' }, 20000);
+      await page.tap({ label: 'Doubles' });
+      await page.gone({ label: /^I’m in: / });
+      await page.reveal({ text: /^Priya · 1 spot left · pick Singles to join$/ }, 20000);
+      await page.reveal({ label: 'Change where: Cypress Hollow Park' }, 20000);
+      await page.tap({ label: 'Change where: Cypress Hollow Park' });
+      // Under the nearest courts, maybe below Schedule at the sheet's foot: brought up first.
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
-      if (await page.find({ text: 'Choose where to play' })) throw new Error('Post still waits for a court after Flexible was picked');
+      if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { text: /Court flexible$/ }],
+    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { label: 'Change where: Flexible' }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Pick the court together in the chat' }); },
   },
   {
@@ -2394,12 +2413,13 @@ const STEPS = [
     title: 'Your flexible hit: Set court',
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
-      await page.reveal({ label: 'Post a hit' }, 20000);
-      await page.tap({ label: 'Post a hit' });
+      await page.reveal({ label: 'Schedule a hit' }, 20000);
+      await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Choose where to play' });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      await page.tap({ text: 'Post' });
+      // "Schedule · Today 7pm" (look E names the time it posts; the page as it was says "Schedule").
+      await page.tap({ text: /^Schedule( · .+)?$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       await page.reveal({ label: 'Set court. Pick the court for this hit' }, 20000);
     },
@@ -2751,7 +2771,7 @@ const STEPS = [
     // "Connect your watch" (Oct 28, owner: "Auto log should be very pushed hard"). A player with nothing connected
     // (?new=1): the card is at the top of Activities; Not now puts it away (for two days, then it comes back).
     name: 'connect-card',
-    title: 'Activities: "Connect your watch" for a player with nothing connected, and its Not now',
+    title: 'Activities: "Connect your watch" for a player with nothing connected, its Not now, and "Let your watch log it" before Log a session',
     async run(page) {
       await page.goto('/sign-in?new=1');
       const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
@@ -2773,6 +2793,16 @@ const STEPS = [
       await page.tap({ label: 'Not now: connect your watch' });
       await page.gone({ text: 'Connect your watch' });
       await page.waitFor({ label: 'Log a session' });
+      // "Let your watch log it" (Dec 16, owner: "if someone cliciks session they should immediatly get a page that
+      // nudges"; features/activity/sessionNudge): with nothing connected, Log a session shows it first, and
+      // "Not now, log it myself" goes straight on to the log sheet that was tapped.
+      await page.tap({ label: 'Log a session' });
+      await page.waitFor({ text: 'Let your watch log it' }, 20000);
+      await page.tap({ label: 'Not now, log it myself' });
+      await page.waitFor({ text: 'Counts toward your streak. Only you see it.' }, 20000);
+      await page.gone({ text: 'Let your watch log it' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Counts toward your streak. Only you see it.' });
       // An ordinary player again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },

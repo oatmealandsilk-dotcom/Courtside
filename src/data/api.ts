@@ -32,6 +32,7 @@ import { demoLastSeen } from './mock/presence';
 import { DEMO_FOLLOWERS, DEMO_FOLLOWING, DEMO_MAP_ALERTS } from './mock/courtLife';
 import { demoSessionTagNotifications, demoSessionTags, demoSessions } from './mock/sessions';
 import { DEMO_COURT_REGULARS, DEMO_COURT_WINS, DEMO_FLYBY } from './mock/strava';
+import { demoRatingChecks } from './mock/ratingChecks';
 import { DEMO_BOARD_CITIES, DEMO_BOARD_EVENTS, DEMO_BOARD_PLACES, DEMO_ACTIVE_COURTS, DEMO_CITY_CLIPS, DEMO_PLAYER_SESSIONS, DEMO_PLAY_LOG, type DemoBoardCity } from './mock/cityBoard';
 import { FILL_TO, MIN_PLAYERS, boardEnd, monthAfter, rankRows } from '@/features/cityBoard/board';
 import { isAllTime } from '@/features/cityBoard/flag';
@@ -45,6 +46,7 @@ import { emptyProfile, guestCoaches, guestFeed, guestPostPage, guestStandIns, gu
 import { canTagKind, isActive, isClosed, maxTagsFor, mirrorCopy } from '@/features/activity/sessionTags';
 import type {
   Achievement,
+  RatingCheckEntry,
   AffiliateStats,
   Answer,
   Coach,
@@ -158,6 +160,19 @@ function demoRecapNotification(): Notification[] {
   const monday = new Date(`${week}T08:00:00`);
   monday.setDate(monday.getDate() + 7);
   return [{ id: 'n-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'weekly-recap', targetId: week, targetKind: 'recap', createdAt: monday.toISOString(), read: false, preview: line }];
+}
+
+/** The demo's ratings an admin has answered this visit (approved or declined): off the list from then on. */
+const ratingChecksDone = new Set<ID>();
+/** Admin (demo): the ratings waiting for a check, as rating_checks_for_review gives them (migration 241). */
+export async function fetchRatingChecks(): Promise<RatingCheckEntry[]> {
+  return delay(clone(demoRatingChecks.filter((c) => !ratingChecksDone.has(c.userId))));
+}
+/** Admin (demo): an answer to one. False when it was no longer waiting, as approve_rating and decline_rating say. */
+export async function answerRatingCheck(userId: ID): Promise<boolean> {
+  const waiting = demoRatingChecks.some((c) => c.userId === userId && c.status === 'pending') && !ratingChecksDone.has(userId);
+  ratingChecksDone.add(userId);
+  return delay(waiting);
 }
 
 /**
@@ -1089,7 +1104,8 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     const theirs = posts.filter((p) => p.authorId === u.id && live(p));
     return answer({ kind, open: true, author: person(u.id), profile: {
       bio: u.bio || undefined, followers: u.followers, posts: theirs.length,
-      skillSystem: u.profile?.skillSystem, rating: u.profile?.rating || undefined,
+      // A rating waiting for its check (migration 241) is left out, as the server leaves it out.
+      skillSystem: u.profile?.skillSystem, rating: u.profile?.ratingCheck ? undefined : u.profile?.rating || undefined,
       openHits: demoHits.filter((h) => h.authorId === u.id && !h.cancelled && Date.parse(h.startsAt) > Date.now()).length,
       recent: theirs.slice(0, 6).map(tile),
     } });
@@ -1226,7 +1242,7 @@ const knownAdult = (id: ID) => users.find((x) => x.id === id)?.ageGroup === 'adu
 /** The few things a guest sees about a person, as the server's guest_people. */
 const guestPerson = (u: User): User => ({
   ...u, stats: { ...u.stats, currentStreakDays: 0 }, streak: undefined, name: u.name.trim().split(/\s+/)[0] || u.handle, bio: '', location: '', cityAt: undefined, ageGroup: undefined, isPrivate: undefined,
-  openToHitUntil: undefined, openToHitMiles: undefined, followers: 0, following: 0, profile: { ...emptyProfile, skillSystem: u.profile.skillSystem, rating: u.profile.rating }, joinedAt: '1970-01-01T00:00:00.000Z',
+  openToHitUntil: undefined, openToHitMiles: undefined, followers: 0, following: 0, profile: { ...emptyProfile, skillSystem: u.profile.skillSystem, rating: u.profile.rating, ...(u.profile.ratingCheck ? { ratingCheck: true } : {}) }, joinedAt: '1970-01-01T00:00:00.000Z',
   avatarUrl: u.avatarUrl?.startsWith('https://') ? u.avatarUrl : undefined,
 });
 /**

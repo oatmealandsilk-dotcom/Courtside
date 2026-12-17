@@ -7,7 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button } from '@/components/ui';
 import type { ID, User } from '@/data/types';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
-import { pymkOn, usePymkMemory } from '@/features/people/pymk';
+import { notePymkRow, pymkOn, usePymkMemory } from '@/features/people/pymk';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, radius, spacing, typography } from '@/theme';
@@ -55,6 +56,8 @@ import { shownName } from '@/features/people/shownName';
 const LINGER_MS = 1100;
 /** At most this many cards in the row. */
 const MOST = 12;
+/** The row's length, for the Feed's strip of players (DiscoverPeopleStrip) to leave the row's people out. */
+export const PYMK_MOST = MOST;
 /** The x, and a card leaving after a Follow: the card narrows away (fading) and the cards after it close up, this long,
  *  on the app's settle curve. A card's own place does it (CardSlot), never a fade laid over the next card, and no layout
  *  transition: on an iPhone that left cards overlapping as the row loaded (Oct 28, owner: "this is like loading weird"),
@@ -68,7 +71,7 @@ const NOT_NOW_HIT = webHitArea(12, 10);
 const HIDE_HIT = Platform.OS === 'web' ? { top: 0, right: 0, width: 38, height: 38 } : null;
 
 /** A reason that says something you did together, or who you know in common (a follow back's second line). Not a town. */
-const together = (reason: string) => !/^Plays in /.test(reason) && reason !== 'Suggested for you' && reason !== 'Knows you';
+const together = (reason: string) => !/^Plays in /.test(reason) && reason !== 'Suggested for you' && reason !== 'Knows you' && reason !== 'Your level' && reason !== 'New on CourtSide';
 
 export interface PymkCard { user: User; followsYou: boolean; line: string; second: string | null; /** Followed, and done saying Following: on its way out of the row. */ going?: boolean }
 
@@ -117,6 +120,8 @@ export function usePeopleYouMayKnow() {
     return [...out.filter((c) => c.followsYou), ...out.filter((c) => !c.followsYou)].slice(0, MOST);
   }, [on, memory, currentUserId, followEdges, followRequests, followingIds, suggested, kept, gone, sliding]);
 
+  // Who is on the row, for the Feed's strip of players to leave out (discoverPeople's DISCOVER_STRIP): never the same people twice.
+  useEffect(() => { notePymkRow(cards.map((c) => c.user.id)); }, [cards]);
   // The people on the row now, and those followed and still saying Following (for the timer below, which outlives a draw).
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
@@ -194,11 +199,21 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
     hide(id);
     setNarrowing((was) => { const next = new Set(was); next.delete(id); return next; });
   }, [hide]);
-  const notNow = (
+  // See all (discoverPeople's FIND_PLAYERS_PAGE): the whole page of players to follow, just before Not now.
+  const { findPage } = useDiscoverPeople();
+  const notNowButton = (
     <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides People you may know for a few days" hitSlop={10} onPress={close} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.notNow, inFeed && styles.notNowTop]}>Not now</Text>
     </Pressable>
   );
+  const notNow = findPage ? (
+    <View style={styles.headActions}>
+      <Pressable accessibilityRole="link" accessibilityLabel="See all players to follow" hitSlop={10} onPress={() => router.push('/people')} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
+        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.notNow, styles.seeAll, inFeed && styles.notNowTop]}>See all</Text>
+      </Pressable>
+      {notNowButton}
+    </View>
+  ) : notNowButton;
   return (
     // The row going as a whole (Not now) takes its cards with it at once, never an exit fade of their own: one left to
     // run kept the removed row alive over the list for a moment, the old cards fading on top of whatever had already
@@ -300,6 +315,9 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.heading, color: colors.text },
   sub: { ...typography.small, color: colors.textMuted },
   notNow: { ...typography.smallStrong, color: colors.textMuted, paddingBottom: 1 },
+  // See all and Not now side by side; See all in the brand colour, as Search's See all.
+  headActions: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.lg },
+  seeAll: { color: colors.brand },
   scroller: { marginHorizontal: -spacing.lg, flexGrow: 0 },
   strip: { paddingHorizontal: spacing.lg, gap: GAP, paddingBottom: 6 },
   card: { ...lift, width: CARD, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.md, justifyContent: 'space-between', gap: spacing.md },

@@ -1,14 +1,37 @@
 import { useMemo } from 'react';
 
 import type { User } from '@/data/types';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
+import { levelsClose } from '@/lib/badges';
 import { useApp } from '@/store/AppContext';
 
 /** What a post is, said in a reason line: "Liked your clip". */
 const POST_WORD: Record<string, string> = { clip: 'clip', match: 'match', session: 'session', note: 'post', gear: 'post', milestone: 'post' };
 
-export interface Suggestion { user: User; reason: string }
+/**
+ * Which kind of reason put someone on the list, so a page can group them (the Find players page): something they did
+ * with you, followed by someone you know, a coach, your town (or the town of the profile you are on), your level, new
+ * on CourtSide, or none of those.
+ */
+export type SuggestionKind = 'interacted' | 'friend' | 'coach' | 'town' | 'level' | 'new' | 'other';
+
+export interface Suggestion { user: User; reason: string; kind: SuggestionKind }
+
+const DAY_MS = 86_400_000;
+/** Better order (discoverPeople's BETTER_ORDER): joined this recently counts as new, posted this recently as active. */
+const NEW_DAYS = 14;
+const ACTIVE_DAYS = 30;
+/** The most-followed accounts, put a little lower so the same few faces do not lead every list (Dec 16: the top 10 hold 45% of all follows). */
+const MOST_FOLLOWED = 10;
+
+/** A steady number in [0, 1) for one person, one viewer and one day: the same list all day, a different mix tomorrow. */
+function dailyMix(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296;
+}
 
 /** "Raleigh, NC" → "Raleigh": two players in the same town share this. */
 const townOf = (location: string) => location.split(',')[0].trim();
@@ -41,9 +64,11 @@ const ASK_AT_MOST = 24;
  * with no birthday yet) is suggested only the people who follow them. The
  * app never learns anyone's age to do this, only that yes or no.
  */
-export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf = [], off = false }: { keep?: string[]; near?: string; exclude?: string[]; /** People whose follows come first, "Followed by Om" (setup's People you may know: whoever invited you, then those you follow). Who may be shown is unchanged. */ friendsOf?: string[]; /** Nothing to show (a list behind a flag that is off, or resting): works nothing out and asks the server about nobody. */ off?: boolean } = {}): Suggestion[] {
+export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf = [], off = false, askAtMost = ASK_AT_MOST }: { keep?: string[]; near?: string; exclude?: string[]; /** People whose follows come first, "Followed by Om" (setup's People you may know: whoever invited you, then those you follow). Who may be shown is unchanged. */ friendsOf?: string[]; /** Nothing to show (a list behind a flag that is off, or resting): works nothing out and asks the server about nobody. */ off?: boolean; /** How many people the server may be asked about (a whole page of players asks about more than a row: discoverPeople's Find players page). */ askAtMost?: number } = {}): Suggestion[] {
   const { users, posts, comments, conversations, currentUserId, followingIds, followEdges, openness, agesOnProfiles, actions } = useApp();
   const { findable } = useFindable();
+  // Better order (discoverPeople's BETTER_ORDER, admins first): who may be shown is unchanged, only the order and a reason more.
+  const { betterOrder } = useDiscoverPeople();
   const keepKey = keep.join(',');
   const excludeKey = exclude.join(',');
   const friendsKey = friendsOf.join(',');
@@ -77,40 +102,60 @@ export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf =
       if (!name) return;
       followEdges.forEach((e) => { if (e.followerId === friendId && !via.has(e.followingId)) via.set(e.followingId, name); });
     });
+    // Better order: your level (within half an NTRP level, on the one ladder every scale shares: levelsClose), new
+    // players, people who posted lately, the most-followed few a little lower, and a steady daily mix for the rest, so
+    // a brand-new player's lists are not simply the order the app loaded everyone in.
+    const now = Date.now();
+    const myLevel = betterOrder && me && me.profile.rating > 0 ? me.profile : null;
+    const active = new Set<string>();
+    const mostFollowed = new Set<string>();
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (betterOrder) {
+      const since = now - ACTIVE_DAYS * DAY_MS;
+      for (const post of posts) if (Date.parse(post.createdAt) >= since) active.add(post.authorId);
+      [...users].filter((u) => u.followers > 0).sort((a, b) => b.followers - a.followers).slice(0, MOST_FOLLOWED).forEach((u) => mostFollowed.add(u.id));
+    }
     const ranked = users
-      .filter((u) => findable(u) && !left.has(u.id) && (!following.has(u.id) || kept.has(u.id)))
+      // Never a suspended account, an admin's lists included (useFindable lets an admin find one, to review it, not to follow it).
+      .filter((u) => findable(u) && !u.suspended && !left.has(u.id) && (!following.has(u.id) || kept.has(u.id)))
       .map((user) => {
         const town = townOf(user.location);
         const local = !!town && town === myTown;
         const sameAsThem = !!town && town === theirTown;
         const friendName = via.get(user.id);
+        const level = !!myLevel && user.profile.rating > 0 && levelsClose(myLevel, user.profile);
+        const fresh = betterOrder && Date.parse(user.joinedAt) >= now - NEW_DAYS * DAY_MS;
         // The real reason, always (Oct 27, owner: "show real reason" for the vague "Knows you").
-        const reason = interacted.has(user.id) ? did.get(user.id) ?? 'Knows you'
-          : friendName ? `Followed by ${friendName}`
-          : user.isCoach ? 'Coach on CourtSide'
-          : local || sameAsThem ? `Plays in ${town}`
-          : 'Suggested for you';
-        return { user, reason, score: (interacted.has(user.id) ? 2 : 0) + (friendName ? 3 : 0) + (local ? 1 : 0) + (sameAsThem ? 1 : 0) + (user.isCoach ? 0.5 : 0) };
+        const [reason, kind]: [string, SuggestionKind] = interacted.has(user.id) ? [did.get(user.id) ?? 'Knows you', 'interacted']
+          : friendName ? [`Followed by ${friendName}`, 'friend']
+          : user.isCoach ? ['Coach on CourtSide', 'coach']
+          : local || sameAsThem ? [`Plays in ${town}`, 'town']
+          : level ? ['Your level', 'level']
+          : fresh ? ['New on CourtSide', 'new']
+          : ['Suggested for you', 'other'];
+        const score = (interacted.has(user.id) ? 2 : 0) + (friendName ? 3 : 0) + (local ? 1 : 0) + (sameAsThem ? 1 : 0) + (user.isCoach ? 0.5 : 0)
+          + (betterOrder ? (level ? 1 : 0) + (fresh ? 0.5 : 0) + (active.has(user.id) ? 0.5 : 0) - (mostFollowed.has(user.id) ? 0.75 : 0) : 0);
+        return { user, reason, kind, score, mix: betterOrder ? dailyMix(`${currentUserId}:${today}:${user.id}`) : 0 };
       })
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => b.score - a.score || a.mix - b.mix);
     // Who may be shown (see above): a follow back always; anyone else only to
     // a known adult the server lets reach them, asked about the best few only.
     const adult = !!me && !notKnownAdult(me);
     let asked = 0;
     const shown: Suggestion[] = [];
-    for (const { user, reason } of ranked) {
-      if (followsMe.has(user.id)) { shown.push({ user, reason }); continue; }
-      if (!adult || asked >= ASK_AT_MOST) continue;
+    for (const { user, reason, kind } of ranked) {
+      if (followsMe.has(user.id)) { shown.push({ user, reason, kind }); continue; }
+      if (!adult || asked >= askAtMost) continue;
       asked += 1;
       // canAddToGroup asks the server (and, before migration 64 or in the
       // demo, goes by age). An answer of "won't say" (past the day's limit,
       // say) leaves a chat to the server's own check, but is not a yes here:
       // only a plain yes puts someone in front of you.
       const told = openness[user.id];
-      if (actions.canAddToGroup(user.id) && (!told || told.chat === true)) shown.push({ user, reason });
+      if (actions.canAddToGroup(user.id) && (!told || told.chat === true)) shown.push({ user, reason, kind });
     }
     return shown;
     // agesOnProfiles: canAddToGroup reads it, so the list is worked out again
     // when the first load says which database this is.
-  }, [users, posts, comments, conversations, currentUserId, followingIds, followEdges, openness, agesOnProfiles, actions, findable, keepKey, excludeKey, friendsKey, near, off]);
+  }, [users, posts, comments, conversations, currentUserId, followingIds, followEdges, openness, agesOnProfiles, actions, findable, keepKey, excludeKey, friendsKey, near, off, askAtMost, betterOrder]);
 }

@@ -6,6 +6,7 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { Avatar } from '@/components/ui/Avatar';
 import type { User } from '@/data/types';
 import { isOfficial } from '@/features/players/official';
+import { ratingHidden } from '@/features/players/ratingProof';
 import { cityOf, ratingText, styleWord, surfaceOf, surfaceWord } from '@/features/players/tennisProfile';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -21,7 +22,8 @@ import type { MonthTones } from './tones';
 export function MeRow({ user, mine, tones, ready = true }: { user: User; mine: boolean; tones: MonthTones; /** Your account has come down: until then nothing is asked for. */ ready?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const p = user.profile;
-  const rated = !isOfficial(user.id) && p.rating > 0;
+  // A rating waiting for its check (migration 241) has no number to show anyone else.
+  const rated = !isOfficial(user.id) && p.rating > 0 && !ratingHidden(p);
   const ask = mine && ready && !rated && !isOfficial(user.id);
   // How they play, only as they picked it: one alone, or no line at all for a player who picked neither (Dec 15, owner).
   const court = surfaceOf(p);

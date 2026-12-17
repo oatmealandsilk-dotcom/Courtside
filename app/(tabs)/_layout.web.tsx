@@ -17,6 +17,7 @@ import { TabFocus, ThemeGate } from '@/features/navigation/tabFocus';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { useAfterLogConnectWatch } from '@/features/activity/afterLogConnect';
+import { warmSessionNudge } from '@/features/activity/sessionNudge';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useCurtainDown } from '@/features/feed/warmup';
 import { useTourOpen } from '@/features/tour/tourStore';
@@ -161,6 +162,8 @@ function TabsLayoutBody() {
   }, [ready]);
   // Whether "Want this to log itself next time?" may follow a session logged by hand (afterLogConnect).
   useAfterLogConnectWatch();
+  // "Let your watch log it"'s count, so a session tap knows at once whether it is its turn (features/activity/sessionNudge).
+  useEffect(() => { if (currentUserId) warmSessionNudge(currentUserId); }, [currentUserId]);
   const { isPhone } = useResponsive();
   // The Feed is built out of sight a moment after the app has opened, while
   // you look at the start page, so its first clip has loaded by the time you

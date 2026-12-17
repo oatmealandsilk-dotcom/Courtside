@@ -202,7 +202,7 @@ export function CourtActions({ view }: { view: CourtView }) {
           onPress={() => actions.toggleCourtFollow({ id: factsId, name, lat: here.lat, lng: here.lng, access })}
         />
       ) : null}
-      {!view.closed ? <RoundAction glyph={<HitGlyph size={23} color={colors.brand} />} label="Play here" accessibilityLabel={`Play here. Post a hit at ${name}`} onPress={() => playHere(here)} /> : null}
+      {!view.closed ? <RoundAction glyph={<HitGlyph size={23} color={colors.brand} />} label="Play here" accessibilityLabel={`Play here. Schedule a hit at ${name}`} onPress={() => playHere(here)} /> : null}
       {view.onPost ? <RoundAction icon="add" label="Post" accessibilityLabel={`Post a clip or photo from ${name}`} onPress={view.onPost} /> : null}
       <RoundAction icon="paper-plane-outline" label="Share" accessibilityLabel={`Share ${name} in a chat`} onPress={view.onShare} />
     </View>

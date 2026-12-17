@@ -17,6 +17,8 @@ import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
+import { linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
+import { RatingProofField } from '@/components/RatingProofField';
 import { notKnownAdult } from '@/features/players/age';
 import { perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
 import { useTrackerPerWeek } from '@/features/players/usePerWeek';
@@ -253,6 +255,9 @@ function OnboardingSteps() {
   const [rating, setRating] = useState(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : 3.5);
   const [ratingText, setRatingText] = useState(joining ? '' : String(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : '3.5'));
   const [levelsOpen, setLevelsOpen] = useState(false);
+  // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
+  // shows under the rating, starting with the link already sent for it.
+  const [proofLink, setProofLink] = useState(existing?.ratingClaim?.status === 'pending' ? existing.ratingClaim.link ?? '' : '');
   // How many years they have played, typed (Oct 6, owner: "maybe we just say how many years they've been
   // playing I feel like that's easier"; before, it asked the year they started). It is still kept as the
   // year they started (this year less the years), so the profile and everything else reading it are
@@ -386,6 +391,13 @@ function OnboardingSteps() {
   const band = scale.bands.find((b) => rating <= b.upTo) ?? scale.bands[scale.bands.length - 1];
   const parsed = Number(ratingText.replace(',', '.'));
   const ratingValid = ratingText.trim() !== '' && Number.isFinite(parsed) && parsed >= scale.min && parsed <= scale.max;
+  // Above the line (and not the number already approved): the link box shows. A new number there can't be saved without
+  // a link; the number already saved and waiting for its link can (the Profile card asks for it).
+  const proofShown = ratingValid && linkNeededFor(existing, skillSystem, rating);
+  const ratingNew = !existing?.onboardedAt || rating !== existing.rating || skillSystem !== existing.skillSystem;
+  const proofTyped = proofLink.trim() !== '';
+  const proofHolds = !proofShown || (proofTyped ? proofLinkOk(proofLink) : !ratingNew);
+  const proofSent = proofShown && proofTyped && proofLinkOk(proofLink) ? proofLink : undefined;
 
   // Years played: empty (not said), or a whole number from 0 (less than a year) to 80 (15 for a teen).
   const years = startedYearBounds(currentUser?.ageGroup);
@@ -530,7 +542,7 @@ function OnboardingSteps() {
     }
     if (editing) {
       // Changing answers later: keep when you first joined, leave the setup reminders alone, and go back.
-      actions.completeOnboarding({ ...profile, onboardedAt: existing?.onboardedAt });
+      actions.completeOnboarding({ ...profile, onboardedAt: existing?.onboardedAt }, proofSent);
       goBack(ratingOnly ? '/edit-profile' : '/profile-details');
       return;
     }
@@ -538,12 +550,12 @@ function OnboardingSteps() {
       // The coach's own questions, answered: back down to the coach they
       // were opened from (it moves on to the week by itself), not a second
       // copy of it on top, which Back then had to close as well.
-      actions.completeOnboarding({ ...profile, onboardedAt: existing?.onboardedAt });
+      actions.completeOnboarding({ ...profile, onboardedAt: existing?.onboardedAt }, proofSent);
       goBack('/ai-coach');
       return;
     }
     if (step === FOUND_VIA_STEP) sendFoundVia();
-    actions.completeOnboarding(profile);
+    actions.completeOnboarding(profile, proofSent);
     if (currentUserId) void writeSkipped(currentUserId, [...skipped.current]);
     // Came here from the profile's "finish setting up"? Back down to the profile underneath (never a second copy of the tabs on top), not to where the app opens.
     // A new player with nothing posted yet goes on to their first move; anyone
@@ -593,7 +605,7 @@ function OnboardingSteps() {
   useEffect(() => { if (setUpAlready) replaceWithStart(); }, [setUpAlready]);
 
   const last = position === order.length - 1;
-  const canContinue = step === 0 ? (ratingOnly ? ratingValid : name.trim().length > 0 && ratingValid && yearValid && !claiming) : true;
+  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : name.trim().length > 0 && ratingValid && proofHolds && yearValid && !claiming) : true;
   // Everything else is in and only the rating is still empty: Continue stays greyed, but a tap
   // on it opens "Not sure?" (the levels in plain words) rather than doing nothing.
   const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (name.trim().length > 0 && !claiming));
@@ -701,6 +713,9 @@ function OnboardingSteps() {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
           </Pressable>
         </View>
+        <Collapse open={proofShown}>
+          <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+        </Collapse>
         <Collapse open={levelsOpen}>
           <View style={[styles.v2Inset, styles.v2Levels]}>
             {levels.map((l, i) => (
@@ -878,6 +893,9 @@ function OnboardingSteps() {
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
                 </Pressable>
               </View>
+              <Collapse open={proofShown}>
+                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+              </Collapse>
               {/* The levels in plain words, easing open under the rating; one tap fills it in. */}
               <Collapse open={levelsOpen}>
                 <View style={styles.list}>

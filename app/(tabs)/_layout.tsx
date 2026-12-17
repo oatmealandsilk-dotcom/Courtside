@@ -6,6 +6,7 @@ import { TAB_PATHS, TabsPager } from '@/components/TabsPager';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
 import { warmConnectOffer } from '@/features/activity/autoLog';
+import { warmSessionNudge } from '@/features/activity/sessionNudge';
 import { useAfterLogConnectWatch } from '@/features/activity/afterLogConnect';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { openDiscussions } from '@/features/navigation/discussionsTab';
@@ -37,7 +38,12 @@ export default function TabsLayout() {
   const pathname = usePathname();
   const { ready, currentUserId } = useApp();
   // Profile's "Connect your watch" card, decided before Profile is first opened.
-  useEffect(() => { if (currentUserId) warmConnectOffer(currentUserId); }, [currentUserId]);
+  useEffect(() => {
+    if (!currentUserId) return;
+    warmConnectOffer(currentUserId);
+    // "Let your watch log it"'s count, so a session tap knows at once whether it is its turn (features/activity/sessionNudge).
+    warmSessionNudge(currentUserId);
+  }, [currentUserId]);
   // Whether "Want this to log itself next time?" may follow a session logged by hand (afterLogConnect).
   useAfterLogConnectWatch();
   // Both built once (the row only when the address changes): this layout hears every change in the

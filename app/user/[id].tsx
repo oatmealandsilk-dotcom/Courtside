@@ -29,6 +29,7 @@ import { TileViews } from '@/components/TileViews';
 import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
@@ -79,7 +80,7 @@ function UserProfile() {
   // The looks in between (mid1 Light tint, mid2 Soft card, mid3 Plain with colour).
   const between = profileLook === 'mid1' || profileLook === 'mid2' || profileLook === 'mid3' ? profileLook : undefined;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, alertIds, actions } = useApp();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
@@ -107,6 +108,11 @@ function UserProfile() {
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   const [notice, setNotice] = useState('');
+  // More players under Follow (discoverPeople's PROFILE_MORE_PLAYERS): the profile followed with this page's Follow
+  // in this visit, and whether its x closed them again.
+  const { profileMore } = useDiscoverPeople();
+  const [moreFor, setMoreFor] = useState<string | null>(null);
+  const [moreClosed, setMoreClosed] = useState(false);
   const [tab, setTab] = useState<typeof TABS[number]>('Posts');
   const { width: windowWidth, height: windowHeight, scale: pixelScale } = useWindowDimensions();
   // On a phone the page's column is the window less its two side margins, known before anything is
@@ -299,7 +305,7 @@ function UserProfile() {
         {!!user.bio && <Text style={LESS_AI_ROUND2 ? styles.bioLeft : styles.bio}>{user.bio}</Text>}
         {!!user.location && <Text style={styles.meta}>{user.location}</Text>}
         {/* Follow and the follower count beside it, drawn together on the tap with taps answering sooner (QuickFollowArea). */}
-        <QuickFollowArea userId={user.id} stored={following ? 'following' : requested ? 'requested' : 'none'} onPress={following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id)) : () => actions.toggleFollow(user.id)}>{(quick) => <>
+        <QuickFollowArea userId={user.id} stored={following ? 'following' : requested ? 'requested' : 'none'} onPress={following ? () => confirmUnfollow(user, () => { actions.toggleFollow(user.id); setMoreFor(null); }) : () => { actions.toggleFollow(user.id); if (profileMore && !user.isPrivate && !requested) setMoreFor(user.id); }}>{(quick) => <>
         <View style={styles.followRow}>
           {([['followers', user.followers + quick.delta, 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
             <React.Fragment key={which}>
@@ -341,6 +347,13 @@ function UserProfile() {
           <Button label="See coaching services" onPress={() => router.push(`/coach/${coach.id}`)} full />
         ) : null}
       </View>
+
+      {/* Followed with the Follow above, in this visit: a few more players open under it (people they follow, their town,
+          your level), never on a private account (its own suggestions are further down) or one that blocked you, gone
+          with the x or an unfollow. */}
+      {moreFor === user.id && !moreClosed && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
+        <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
+      ) : null}
 
       {!!notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
 

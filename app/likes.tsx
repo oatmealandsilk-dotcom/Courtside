@@ -100,7 +100,7 @@ export default function Likes() {
                 <Pressable
                   key={user.id}
                   accessibilityRole="link"
-                  accessibilityLabel={`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`}
+                  accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label, user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
                   accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${shownName(user)}` }]}
                   onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                   onPress={() => openPlayer(user.id, currentUserId)}

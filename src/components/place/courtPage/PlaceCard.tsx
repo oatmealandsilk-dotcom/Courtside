@@ -16,7 +16,7 @@ import { HereTag } from '@/components/place/CourtLife';
 import { SurfaceAsk } from '@/components/place/SurfaceAsk';
 import { Avatar, Screen } from '@/components/ui';
 import { Glass } from '@/components/ui/Glass';
-import type { CourtAccess } from '@/data/types';
+import type { CourtAccess, User } from '@/data/types';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { openCourtNow } from '@/features/players/courtLink';
 import { goBack } from '@/lib/goBack';
@@ -27,6 +27,7 @@ import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, inkOn, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
 
@@ -78,6 +79,20 @@ const BAR_H = 52;
 /** How close in the map is: the court's own block and the streets round it. */
 const MAP_ZOOM = 15.5;
 
+/**
+ * "Ana, Ben and 3 others", the court's played-here words, with each first name a link to that person and "3 others" a
+ * link to the list of everyone who played here (the Find players page's plain list). The same words as view.playedBy.
+ */
+function PlayedByLinks({ players, style }: { players: User[]; style: object }) {
+  const first = (u: User) => u.name.split(' ')[0];
+  const name = (u: User) => <Text key={u.id} accessibilityRole="link" onPress={() => router.push(`/user/${u.id}`)} style={style}>{first(u)}</Text>;
+  const all = () => router.push({ pathname: '/people', params: { ids: players.map((u) => u.id).join(','), title: 'Played here' } });
+  if (players.length <= 3) {
+    return <>{players.flatMap((u, i) => [i === 0 ? '' : i === players.length - 1 ? ' and ' : ', ', name(u)])}</>;
+  }
+  return <>{name(players[0])}, {name(players[1])} and <Text accessibilityRole="link" onPress={all} style={style}>{players.length - 2} others</Text></>;
+}
+
 export function PlaceCard({ view }: { view: CourtView }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -98,6 +113,8 @@ export function PlaceCard({ view }: { view: CourtView }) {
   // The page (look.ts: 'final', or the one before it, 'now').
   const look = courtPageLook();
   const nowOK = canSayNow(view);
+  // Played here by: each first name opens that person, "and 3 others" the list of everyone (discoverPeople's TAPPABLE_FACES).
+  const { tappableFaces } = useDiscoverPeople();
   // On a phone the page can only start to slide in once all of it is built (Oct 24, owner: "Buttons
   // need to be way more responsive. They are way to delayed when I click them"). So the sections
   // under the posts (King of the Court, what players say; the old page's open hits too)
@@ -131,7 +148,7 @@ export function PlaceCard({ view }: { view: CourtView }) {
                     </Pressable>
                   ))}
                 </View>
-                <Text style={styles.peopleText} numberOfLines={1}>Played here by <Text style={styles.peopleNames}>{view.playedBy}</Text></Text>
+                <Text style={styles.peopleText} numberOfLines={1}>Played here by {tappableFaces ? <PlayedByLinks players={view.players} style={styles.peopleNames} /> : <Text style={styles.peopleNames}>{view.playedBy}</Text>}</Text>
               </View>
             ) : null}
             {look === 'final' ? (
