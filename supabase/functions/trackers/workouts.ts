@@ -236,7 +236,9 @@ export function polarSession(e: PolarExercise): Session | null {
 // session recorded on a COROS watch as an admin before 'flag:tennis-coros' is
 // opened to everyone (docs/trackers-setup.md, "COROS"). A sync that keeps
 // nothing reports what it did see ("[trackers] coros nothing kept … other
-// workouts: 23/2×1" in app_errors), which shows Tennis's own mode/subMode.
+// workouts: 23/2×1" in app_errors), and one that files a session only named
+// tennis says its code ("[trackers] coros named tennis, codes: …"): either
+// shows Tennis's own mode/subMode.
 export const COROS = {
   /** COROS's server. Sandbox: https://opentest.coros.com (nango.dev/docs/api-integrations/coros.md). The COROS_API_HOST secret overrides it. */
   host: 'https://open.coros.com',
@@ -359,6 +361,29 @@ export function corosList(body: unknown): CorosWorkout[] {
     : Array.isArray((d as { dataList?: unknown })?.dataList) ? (d as { dataList: unknown[] }).dataList
     : Array.isArray((d as { list?: unknown })?.list) ? (d as { list: unknown[] }).list : [];
   return list.filter((w): w is CorosWorkout => !!w && typeof w === 'object');
+}
+/**
+ * The answer says it holds only part of what was asked: more pages than this
+ * one, or a total bigger than its list. COROS's list is read as one whole
+ * answer (COROS above); if it turns out to come in pages, the sync keeps what
+ * it read but takes nothing back for being missing from it.
+ */
+export function corosMore(body: unknown): boolean {
+  const d = (body as { data?: unknown } | null)?.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+  const o = d as Record<string, unknown>;
+  const n = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = o[k];
+      if (typeof v === 'number' && Number.isFinite(v)) return v;
+      if (typeof v === 'string' && /^\d{1,9}$/.test(v)) return Number(v);
+    }
+    return null;
+  };
+  const pages = n('totalPage', 'totalPages', 'pageCount', 'pages');
+  const page = n('pageNumber', 'pageNo', 'page') ?? 1;
+  const total = n('totalCount', 'total', 'count');
+  return (pages != null && pages > page) || (total != null && total > corosList(body).length);
 }
 /** COROS said yes ('0000'); an answer with no result but a list counts too. */
 export const corosOk = (body: unknown) => {

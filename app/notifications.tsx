@@ -15,7 +15,7 @@ import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { duration, relativeTime } from '@/lib/format';
-import { shortDay } from '@/features/activity/format';
+import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
 import { AppStateLater, useApp } from '@/store/AppContext';
@@ -284,6 +284,15 @@ function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only
   if (a.status === 'dismissed') return { who: `${what} detected.`, verb: 'You hid it.' };
   if (a.status === 'withdrawn') return { who: `${what} detected.`, verb: 'No longer on your tracker.' };
   return undefined;
+}
+
+/**
+ * Where the sessions asking "Was this tennis?" came from: Fitbit's say they were filed as Sport (as
+ * before); a COROS one only named tennis (migration 234) was not, so it just says "from your COROS".
+ */
+function unsureFrom(list: DetectedActivity[]): string {
+  if (list.every((a) => a.source === 'fitbit')) return 'from your Fitbit, filed as Sport';
+  return list.every((a) => a.source === list[0].source) ? `from ${fromWho(list[0])}` : 'from your trackers';
 }
 
 /** "6h" from the weekly recap's line ("Your week on court 6h 15m, 4 sessions…"); null when it gives no hours. */
@@ -744,7 +753,7 @@ function NotificationsBody() {
           <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
             <Text style={styles.who}>Was this tennis?</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} ${unsureFrom(unsure)}.`}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
             {unsureBusy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}

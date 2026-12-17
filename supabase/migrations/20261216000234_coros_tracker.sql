@@ -6,7 +6,10 @@
 -- piece. It is all-or-nothing: if a check below fails it stops, and nothing at
 -- all changes. Safe to run more than once. Undo: supabase/rollback/234_undo.sql.
 --
--- NOT TRIED ON A DATABASE YET (no Postgres was at hand when it was written).
+-- NOT TRIED ON THE REAL DATABASE YET. Tried Dec 16 on an empty Postgres copy
+-- holding migration 69's lists and 185's (or 220's) functions word for word:
+-- it ran, a second run changed nothing, and its undo put every function back
+-- exactly (the same md5 220 checks) and every list back letter for letter.
 -- Its checks stop it before anything changes if the live functions or rules
 -- are not what it expects.
 --
@@ -19,8 +22,11 @@
 -- Ship order: after migration 220 if 220 is going in. 220 checks
 -- record_activity word for word, so after this file has added 'coros' to it,
 -- 220 would stop (changing nothing). This file works on either 185's
--- record_activity or 220's. 220's undo and supabase/rollback/185_undo.sql put
--- record_activity back without 'coros': run this file again after either.
+-- record_activity or 220's. 220's own undo checks record_activity the same
+-- way, so it too stops while 'coros' is in it: run supabase/rollback/234_undo.sql
+-- first, then 220's undo, then this file again. supabase/rollback/185_undo.sql
+-- does not check: it puts record_activity and note_detected_activity back
+-- without 'coros', so run this file again after it.
 -- Numbered 234 so it can't clash with another file written the same night;
 -- it needs nothing newer than 185, so it can be renumbered.
 --

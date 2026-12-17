@@ -73,7 +73,7 @@ import {
   fitbitCounts, fitbitFromOtherApp, fitbitSession, type FitbitExercise,
   ouraIsTennis, ouraSession, type OuraBeat, type OuraWorkout,
   polarIsTennis, polarSession, type PolarExercise,
-  COROS, corosCounts, corosKeyRefused, corosKind, corosList, corosOk, corosSays, corosSession,
+  COROS, corosCounts, corosKeyRefused, corosKind, corosList, corosMore, corosOk, corosSays, corosSession,
 } from './workouts.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
@@ -175,8 +175,8 @@ const safeBack = (back: string) =>
 /** What a sign-in gave: kept in tracker_pending until collected, then in tracker_tokens. */
 type Answer = { access_token: string; refresh_token: string | null; expires_at: string | null; scope: string | null; member: string | null };
 
-/** One call to a tracker's token address. The answer's body, or an error word. */
-async function tokenCall(p: ProviderId, form: Record<string, string>): Promise<{ ok: true; t: Record<string, unknown> } | { ok: false; error: string }> {
+/** One call to a tracker's token address. The answer's body, or an error word (and the HTTP status, when the tracker answered). */
+async function tokenCall(p: ProviderId, form: Record<string, string>): Promise<{ ok: true; t: Record<string, unknown> } | { ok: false; error: string; status?: number }> {
   const c = CONFIG[p];
   const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (c.basic) headers.authorization = 'Basic ' + btoa(`${c.id}:${c.secret}`);
@@ -190,7 +190,7 @@ async function tokenCall(p: ProviderId, form: Record<string, string>): Promise<{
   if (p === 'coros' && refreshing && res.ok && t.result != null && corosOk(t)) return { ok: true, t };
   // Google (for Fitbit), Oura and Polar say {error}; {errors: [{errorType}]} was Fitbit's own API; COROS {result, message}.
   const errs = (t.errors as { errorType?: string }[] | undefined) ?? [];
-  return { ok: false, error: String(t.error ?? errs[0]?.errorType ?? (p === 'coros' && t.result != null ? corosSays(t) : res.status)) };
+  return { ok: false, error: String(t.error ?? errs[0]?.errorType ?? (p === 'coros' && t.result != null ? corosSays(t) : res.status)), status: res.status };
 }
 const expiry = (t: Record<string, unknown>) => (typeof t.expires_in === 'number' && t.expires_in > 0 ? new Date(Date.now() + t.expires_in * 1000).toISOString() : null);
 /** When a new (or lengthened) key runs out: COROS's always does, after COROS.keyDays when its answer does not say. */
@@ -261,7 +261,8 @@ const tokenRow = async (uid: string, p: ProviderId) => (await admin.from('tracke
  * key is dead (Google: "invalid_grant", which is also what a Google project
  * still in Testing says after 7 days), never on a network error. Polar's keys
  * do not run out. COROS's last 30 days and are refreshed 3 days early
- * (refreshEarlyMs): if that early refresh fails, the key still works meanwhile.
+ * (refreshEarlyMs): if that early refresh fails, the key still works meanwhile;
+ * once it has run out, a refresh COROS still says no to turns tennis off.
  * COROS's refresh may lengthen the same key rather than send a new one.
  */
 async function tokensFor(uid: string, p: ProviderId, stale?: string): Promise<{ access: string; member: string | null } | null> {
@@ -271,26 +272,43 @@ async function tokensFor(uid: string, p: ProviderId, stale?: string): Promise<{ 
     const fresh = !row.expires_at || Date.parse(row.expires_at) - Date.now() > (CONFIG[p].refreshEarlyMs ?? 60_000);
     if (row.access_token !== stale && fresh) return { access: row.access_token, member: row.member_id };
     if (!row.refresh_token) {
-      // Nothing to refresh with (Polar): a refused key means signing in again.
-      if (row.access_token === stale) await setReadsWorkouts(uid, p, false);
+      // Nothing to refresh with (Polar; COROS, should it send no refresh key): a refused key means signing in
+      // again. A COROS key without one still works until it runs out (it is only "not fresh" days early), and
+      // once it has run out, signing in again is the only way.
+      const left = row.expires_at ? Date.parse(row.expires_at) - Date.now() : 0;
+      if (p === 'coros' && row.access_token !== stale && left > 60_000) return { access: row.access_token, member: row.member_id };
+      if (row.access_token === stale || (p === 'coros' && !!row.expires_at && left <= 0)) await setReadsWorkouts(uid, p, false);
       return null;
     }
     const { data: mine } = await admin.rpc('claim_tracker_refresh', { u: uid, prov: p });
-    if (mine !== true) { await wait(1000); continue; }
+    if (mine !== true) {
+      // Another request is refreshing it. Refreshed early (COROS), the key in hand still works meanwhile
+      // (never true of Fitbit's or Oura's: theirs are refreshed only in their last minute, or when refused).
+      if (row.access_token !== stale && row.expires_at && Date.parse(row.expires_at) - Date.now() > 60_000) return { access: row.access_token, member: row.member_id };
+      await wait(1000); continue;
+    }
     const cur = await tokenRow(uid, p);
     if (!cur) return null;
     if (cur.refresh_token !== row.refresh_token) { await unlock(uid, p); continue; }
     const r = await tokenCall(p, { grant_type: 'refresh_token', refresh_token: cur.refresh_token! });
     if (!r.ok) {
       await unlock(uid, p);
-      if (r.error === 'invalid_grant' || r.error === 'invalid_token' || (p === 'coros' && COROS.keyRefused.some((code) => r.error.startsWith(`${code} `) || r.error === code))) {
+      // The tracker's words only, never a key (COROS's refresh address is still to be confirmed: this is where a wrong one shows).
+      console.error(`[trackers] ${p} refresh`, r.status ?? 'network', r.error.slice(0, 160));
+      const left = cur.expires_at ? Date.parse(cur.expires_at) - Date.now() : 0;
+      // COROS's words for a dead refresh key are not known yet (COROS.keyRefused). So a COROS key that has
+      // already run out, refreshed in vain while COROS answered (not a network error, a COROS outage or a
+      // "too many at once"), counts as dead too: the player is asked to connect again, rather than
+      // nothing coming in from then on without a word.
+      const corosDead = p === 'coros' && (COROS.keyRefused.some((code) => r.error.startsWith(`${code} `) || r.error === code)
+        || (!!cur.expires_at && left <= 0 && r.status != null && r.status < 500 && r.status !== 408 && r.status !== 429));
+      if (r.error === 'invalid_grant' || r.error === 'invalid_token' || corosDead) {
         const now = await tokenRow(uid, p);
         if (now && now.refresh_token !== cur.refresh_token) continue;
         await setReadsWorkouts(uid, p, false);
         return null;
       }
       // Refreshed early (COROS) and the old key has time left: it still works.
-      const left = cur.expires_at ? Date.parse(cur.expires_at) - Date.now() : 0;
       return cur.access_token !== stale && left > 60_000 ? { access: cur.access_token, member: cur.member_id } : null;
     }
     const t = r.t;
@@ -327,8 +345,8 @@ async function apiGet(uid: string, p: ProviderId, address: string, post?: unknow
  * Tennis sessions since `since`, the ids of every tennis session the tracker
  * listed, and whether that list was the whole window. `failed`: why the
  * tracker's list could not be read (the sync then reports it, and does not
- * call the tracker synced). `skipped`: Fitbit only, how many workouts of each
- * other type it listed, so a sync that finds nothing says what it did see.
+ * call the tracker synced). `skipped`: Fitbit and COROS only, how many workouts
+ * of each other type it listed, so a sync that finds nothing says what it did see.
  */
 type Found = { sessions: Session[]; tennisIds: Set<string>; complete: boolean; refused: boolean; failed?: string; skipped?: Record<string, number> };
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -533,7 +551,10 @@ async function corosGet(uid: string, path: string, q: Record<string, string>): P
     let res: Response;
     try {
       res = await fetch(`${COROS_HOST}${path}?${new URLSearchParams({ ...q, token: t.access, openId })}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
-    } catch (e) { return { ok: false, refused: false, why: `network ${String(e).slice(0, 80)}` }; }
+    } catch (e) {
+      // Deno's network errors quote the whole address, and this one holds the player's key: never that part.
+      return { ok: false, refused: false, why: `network ${String(e).replace(/\?[^\s)]*/g, '?…').slice(0, 120)}` };
+    }
     const body = await res.json().catch(() => null) as unknown;
     if (res.ok && body != null && corosOk(body)) return { ok: true, body };
     const refusedKey = res.status === 401 || res.status === 403 || corosKeyRefused(body);
@@ -559,6 +580,7 @@ async function corosTennis(uid: string, since: Date): Promise<Found> {
   const from = since.getTime() - 86_400_000;
   const to = Date.now() + 86_400_000;
   const all: ReturnType<typeof corosList> = [];
+  let cut = false;
   for (let a = from; a <= to; a += COROS.windowDays * 86_400_000) {
     const b = Math.min(to, a + (COROS.windowDays - 1) * 86_400_000);
     const r = await corosGet(uid, COROS.list, { startDate: ymd(a), endDate: ymd(b) });
@@ -568,8 +590,12 @@ async function corosTennis(uid: string, since: Date): Promise<Found> {
       return out;
     }
     all.push(...corosList(r.body));
+    // An answer that says it holds only part of the window (pages, CONFIRM): what it holds is filed, but
+    // nothing missing from it is taken back as "no longer tennis".
+    if (corosMore(r.body)) { cut = true; console.error('[trackers] coros list has more pages than read'); }
   }
   const seen = new Set<string>();
+  const named: Record<string, number> = {};
   for (const w of all) {
     // Anything else is only counted, by its code, so a sync that keeps nothing says what it saw.
     if (!corosCounts(w)) { const k = corosKind(w).slice(0, 60); skipped[k] = (skipped[k] ?? 0) + 1; continue; }
@@ -577,9 +603,19 @@ async function corosTennis(uid: string, since: Date): Promise<Found> {
     if (!s || seen.has(s.ext)) continue;
     seen.add(s.ext);
     out.tennisIds.add(s.ext);
-    if (Date.parse(s.payload.ended_at) >= since.getTime()) out.sessions.push(s);
+    if (Date.parse(s.payload.ended_at) >= since.getTime()) {
+      out.sessions.push(s);
+      if (s.payload.unsure) { const k = corosKind(w).slice(0, 60); named[k] = (named[k] ?? 0) + 1; }
+    }
   }
-  out.complete = true;
+  // Until Tennis's own code is known (COROS.tennisModes), a session only named tennis comes in asking
+  // "Was this tennis?" and keeps no code: its code is said here (crash checks, at most daily a player),
+  // which is how Tennis's code shows on the first real COROS Tennis session.
+  const kinds = Object.entries(named);
+  if (!COROS.tennisModes.length && kinds.length) {
+    await report(uid, `[trackers] coros named tennis, codes: ${kinds.map(([k, n]) => `${k}×${n}`).join(', ')}`, { tag: '[trackers] coros named tennis', hours: 24 });
+  }
+  out.complete = !cut;
   return out;
 }
 

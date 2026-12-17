@@ -273,11 +273,17 @@ days an ask), the answer's shape (`result` `'0000'`), the codes that mean a
 refused key, the Tennis code (`tennisSportTypes`, `tennisModes`), the time
 zone unit and the field names in `CorosWorkout`. Check each against the
 guide, then record one real tennis session on a COROS watch with an admin
-account. If it does not come in as Tennis, the crash checks show
-`[trackers] coros nothing kept … other workouts: <mode>/<subMode>×1`: that
-code is Tennis's, so put it in `tennisModes`. Until then, a COROS workout
-only **named** tennis comes in asking "Was this tennis?" (never logged by
-itself), and nothing else does. Also check that COROS's tennis lands in Apple
+account, and press Sync now on its Health row. If it does not come in as
+Tennis, the crash checks show its code: `[trackers] coros named tennis,
+codes: <mode>/<subMode>×1` when it came in asking "Was this tennis?", or
+`[trackers] coros nothing kept … other workouts: <mode>/<subMode>×1` when it
+did not come in at all. That code is Tennis's, so put it in `tennisModes`.
+Until then, a COROS workout only **named** tennis comes in asking "Was this
+tennis?" (never logged by itself), and nothing else does. Test the key
+refresh too (its address, `refresh`, is a guess): in the SQL editor set your
+own COROS row's `expires_at` in `tracker_tokens` to two days from now, press
+Sync now, and check `expires_at` has moved about 30 days on. If it has not,
+the function's log says why. Also check that COROS's tennis lands in Apple
 Health as Tennis (COROS app → Profile → Settings → 3rd Party Apps → Data
 Sync → Apple Health): if it lands as "Other", take `'coros'` out of
 `WRITES_TO_APPLE_HEALTH` in `index.ts`, so the server sends the alert.
@@ -336,8 +342,10 @@ update server_settings set value = 'on', updated_at = now() where key = 'flag:te
 1. Run `supabase/migrations/20261003000069_trackers.sql` in the SQL editor
    (safe to run more than once), then its read-only checks at the bottom.
    For COROS, also `supabase/migrations/20261216000234_coros_tracker.sql`
-   (after 220 if 220 is going in: see its header; undo:
-   `supabase/rollback/234_undo.sql`). Not needed before COROS approves.
+   (after 220 if 220 is going in: 220 and 220's undo both stop while COROS
+   is in record_activity, so undo 234 first, then run 234 again after them;
+   see its header; undo: `supabase/rollback/234_undo.sql`). Not needed
+   before COROS approves.
 2. Deploy the function: `supabase functions deploy trackers --no-verify-jwt`
    (like `whoop`: the trackers' redirects carry no app token; the function
    checks the player's token itself on start, finish, sync and disconnect).
