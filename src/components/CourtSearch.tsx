@@ -14,7 +14,7 @@ import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
 import { labelOf, score } from '@/features/places/courtName';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, lift, radius, readsOn, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
 
@@ -60,7 +60,7 @@ export type CourtsState = 'loading' | 'ready' | 'failed';
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
  */
-export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, flat = false, marked = null }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
@@ -72,6 +72,13 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   onType: (text: string) => void;
   /** Offers "Flexible": the town it is near, and where you are (rounded to a town-sized square before it is kept). */
   flexible?: { near?: string; hint: LatLng } | null;
+  /**
+   * `flat`: the hit page's look C (HIT_FORM_LOOK): the list always shows (the card above it says what is chosen), drawn flat on
+   * the sheet: rows on hairlines with a small glyph instead of a tinted tile, no box round them and no shadow under the
+   * search. Three nearest, then Flexible. `marked` is the place already chosen, ticked in the list. Nothing else uses it.
+   */
+  flat?: boolean;
+  marked?: ChosenPlace | null;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -120,8 +127,12 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     out.sort((a, b) => a.rank - b.rank || a.miles - b.miles);
     // Nearest first when nothing is typed; at most two unnamed ones, which say little.
     let unnamed = 0;
-    return out.filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, query ? 8 : 4);
-  }, [query, words, pool]);
+    return out.filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, query ? 8 : flat ? 3 : 4);
+  }, [query, words, pool, flat]);
+
+  if (flat) {
+    return <PlainCourtList rows={rows} words={words} query={query} typed={typed} onType={onType} onChoose={onChoose} input={input} wideState={wideState} note={courtsNote({ rows, query, wideState, nearbyState, retry: () => { setWideState('loading'); loadWide(); }, styles })} flexible={flexible} marked={marked} />;
+  }
 
   if (chosen?.flexible) {
     return (
@@ -154,19 +165,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     );
   }
 
-  // With nothing to list, why: on their way, or couldn't load (never "no such court" when the courts never came).
-  // Typing, "on their way" is the spinner in the box.
-  const why = rows.length ? null
-    : query ? wideState
-      : nearbyState === 'ready' ? 'ready' : nearbyState === 'failed' || wideState === 'failed' ? wideState : 'loading';
-  const retry = () => { setWideState('loading'); loadWide(); };
-  const note = why === 'failed' ? (
-    <View style={styles.noteRow}>
-      <Text style={[styles.none, styles.noteWords]}>Couldn’t load courts. Type the place instead.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Try loading courts again" hitSlop={10} onPress={retry}><Text style={styles.change}>Try again</Text></Pressable>
-    </View>
-  ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
-    : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
+  const note = courtsNote({ rows, query, wideState, nearbyState, retry: () => { setWideState('loading'); loadWide(); }, styles });
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={styles.search}>
@@ -214,6 +213,83 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   );
 }
 
+/** With nothing to list, why: on their way, or couldn't load (never "no such court" when the courts never came). Typing, "on their way" is the spinner in the box. */
+function courtsNote({ rows, query, wideState, nearbyState, retry, styles }: { rows: unknown[]; query: string; wideState: CourtsState; nearbyState: CourtsState; retry: () => void; styles: typeof styleDefinitions }) {
+  const why = rows.length ? null
+    : query ? wideState
+      : nearbyState === 'ready' ? 'ready' : nearbyState === 'failed' || wideState === 'failed' ? wideState : 'loading';
+  return why === 'failed' ? (
+    <View style={styles.noteRow}>
+      <Text style={[styles.none, styles.noteWords]}>Couldn’t load courts. Type the place instead.</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Try loading courts again" hitSlop={10} onPress={retry}><Text style={styles.change}>Try again</Text></Pressable>
+    </View>
+  ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
+    : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
+}
+
+/** Whether a listed court (or Flexible) is the place already chosen. */
+const isMarked = (marked: ChosenPlace | null, c: Court) => !!marked && !marked.flexible && (marked.id ? marked.id === c.id : marked.lat === c.lat && marked.lng === c.lng);
+
+/** CourtSearch's `flat` list (the hit page's look C): the search, then rows on hairlines, flat on the sheet. */
+function PlainCourtList({ rows, words, query, typed, onType, onChoose, input, wideState, note, flexible, marked }: {
+  rows: { c: Court; miles: number }[]; words: string[]; query: string; typed: string; onType: (t: string) => void; onChoose: (p: ChosenPlace | null) => void;
+  input: React.RefObject<TextInput | null>; wideState: CourtsState; note: React.ReactNode; flexible?: { near?: string; hint: LatLng } | null; marked: ChosenPlace | null;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  // The chosen row's brand where it reads on the sheet, else the theme's link colour (Melbourne's sky blue is too light for words).
+  const ink = [colors.brand, colors.link].find((c) => readsOn(c, colors.bg) && readsOn(c, colors.surface)) ?? colors.text;
+  const tick = <Ionicons name="checkmark" size={18} color={ink} />;
+  const flexOn = !!marked?.flexible;
+  return (
+    <View style={styles.plainWrap}>
+      <View style={styles.plainSearch}>
+        <Ionicons name="search" size={16} color={colors.textMuted} />
+        {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
+        <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textMuted} style={styles.plainInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
+        {wideState === 'loading' && query ? <ActivityIndicator size="small" color={colors.textFaint} /> : typed ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={10} onPress={() => onType('')}><Ionicons name="close-circle" size={17} color={colors.textFaint} /></Pressable>
+        ) : null}
+      </View>
+      <View>
+        {!query && rows.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainHead}>Near you</Text> : null}
+        {rows.map(({ c, miles }, i) => {
+          const on = isMarked(marked, c);
+          return (
+            <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${labelOf(c)}, ${formatMiles(miles)}`} onPress={() => onChoose({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng })} style={({ pressed }) => [styles.plainRow, i > 0 && styles.rule, pressed && styles.plainPressed]}>
+              <View style={styles.glyph}><CourtGlyph size={15} color={on ? ink : colors.textMuted} /></View>
+              <View style={styles.rowWords}>
+                <Highlighted text={labelOf(c)} words={words} style={[styles.plainName, on && styles.plainNameOn, on && { color: ink }]} strong={styles.rowNameMatch} wordStart />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta} numberOfLines={1}>{[formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ')}</Text>
+              </View>
+              {on ? tick : null}
+            </Pressable>
+          );
+        })}
+        {note}
+        {!query && flexible ? (
+          <Pressable accessibilityRole="radio" accessibilityState={{ checked: flexOn }} accessibilityLabel={`${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}`} onPress={() => onChoose(flexiblePlace(flexible.near, flexible.hint))} style={({ pressed }) => [styles.plainRow, (rows.length > 0 || !!note) && styles.rule, pressed && styles.plainPressed]}>
+            <View style={styles.glyph}><Ionicons name="chatbubbles-outline" size={17} color={flexOn ? ink : colors.textMuted} /></View>
+            <View style={styles.rowWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainName, flexOn && styles.plainNameOn, flexOn && { color: ink }]} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta} numberOfLines={2}>{FLEXIBLE_LINE}</Text>
+            </View>
+            {flexOn ? tick : null}
+          </Pressable>
+        ) : null}
+        {query ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Use ${query}`} onPress={() => onChoose({ name: query.slice(0, 120) })} style={({ pressed }) => [styles.plainRow, rows.length > 0 && styles.rule, pressed && styles.plainPressed]}>
+            <View style={styles.glyph}><Ionicons name="location-outline" size={17} color={colors.textMuted} /></View>
+            <View style={styles.rowWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainName} numberOfLines={2}>Use “<Text style={styles.rowNameMatch}>{query}</Text>”</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta}>Somewhere else: a club, a school, a friend’s court</Text>
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styleDefinitions = StyleSheet.create({
   // The same lifted pill as the Coaching page's ask box.
   search: { ...lift, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.lg, minHeight: 50, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface },
@@ -236,4 +312,15 @@ const styleDefinitions = StyleSheet.create({
   chosen: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(18), backgroundColor: colors.surface },
   chosenName: { ...typography.bodyStrong, color: colors.text },
   change: { ...typography.smallStrong, color: colors.brand },
+  // `flat` (the hit page's look C): flat on the sheet, a filled search pill with no shadow, rows on hairlines.
+  plainWrap: { gap: spacing.xs },
+  plainSearch: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 44, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surfaceAlt, marginBottom: spacing.xs },
+  plainInput: { flex: 1, minWidth: 0, fontSize: 16, color: colors.text, minHeight: 44, paddingVertical: 10, outlineStyle: 'none' } as object,
+  plainHead: { ...typography.small, color: colors.textMuted, paddingTop: spacing.sm, paddingBottom: 2 },
+  plainRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: 9 },
+  plainPressed: { opacity: PRESS_DIM },
+  glyph: { width: 22, alignItems: 'center' },
+  plainName: { ...typography.body, ...font('500'), color: colors.text, lineHeight: 20 },
+  plainNameOn: { color: colors.brand, ...font('600') },
+  plainMeta: { ...typography.small, color: colors.textMuted },
 });

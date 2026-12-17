@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -12,7 +12,9 @@ import { EVERYONE_FRIENDS_LINE, opensAtFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
-import { hitShort, levelText } from '@/features/hits/format';
+import { daysAhead, hitShort, hitWhen, levelText } from '@/features/hits/format';
+import { HitDraftCard, type HitSlot } from '@/components/hits/HitDraftCard';
+import { AudienceList, ChoiceRow, DayGrid, EditorHead, GroupsLine, HourGrid, Line, Rise, ScheduleButton, StartRow, Stepper } from '@/components/hits/HitFormParts';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
@@ -67,23 +69,37 @@ export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
+  // "Play here" on a court's page or card: that court is chosen, its map id kept
+  // (when it has one) so the hit shows on the court's page.
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string }>();
+  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
+  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
+  const look = useHitFormLook();
+  // Look C: the day and time picked on the court card's quick step come along (?at=, its start), when still ahead
+  // and on the form's own hours; anything else and the form starts as it always has.
+  const carried = useMemo(() => {
+    if (look !== 'C' || !params.at) return null;
+    const d = new Date(params.at);
+    if (!Number.isFinite(d.getTime()) || d.getTime() < Date.now() + LEAD_MS) return null;
+    const i = daysAhead(d, new Date());
+    if (i < 0 || i > 6 || !HOURS.includes(d.getHours()) || (d.getMinutes() !== 0 && d.getMinutes() !== 30)) return null;
+    return { day: i, hour: d.getHours(), half: d.getMinutes() === 30 };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
-  const [half, setHalf] = useState(false);
+  const [half, setHalf] = useState(carried?.half ?? false);
   // Late in the evening there is no time left today: start on tomorrow, and Today is not offered
   // (picked, it showed no times and kept a 9pm already under way). A time is left while it starts
   // at least LEAD_MS from now, at :00 or :30 as the switch says.
   const todayOpen = HOURS.some((h) => aheadToday(h, half));
-  const [day, setDay] = useState(todayOpen ? 0 : 1);
+  const [day, setDay] = useState(carried ? carried.day : todayOpen ? 0 : 1);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
   // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
-  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
-  // "Play here" on a court's page or card: that court is chosen, its map id kept
-  // (when it has one) so the hit shows on the court's page.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string }>();
+  // Look C, with no time left today: tomorrow at 6pm, the court card's quick step's own first pick.
+  const [hour, setHour] = useState(carried ? carried.hour : todayOpen ? nextHour : look === 'C' ? 18 : 9);
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
   const asked = useMemo(() => (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
@@ -235,8 +251,18 @@ export default function NewHit() {
       setSaving(false);
       return;
     }
+    // Look C: "Scheduled · Tomorrow 6pm" with a tick on the button, then away (a guest, asked to make an account, goes at once).
+    if (look === 'C' && posted.current) {
+      setScheduled(true);
+      haptics.reward();
+      scheduledTimer.current = setTimeout(() => setCloseSignal((n) => n + 1), 650);
+      return;
+    }
     setCloseSignal((n) => n + 1);
   };
+  const [scheduled, setScheduled] = useState(false);
+  const scheduledTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(scheduledTimer.current), []);
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
   // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
@@ -300,9 +326,6 @@ export default function NewHit() {
   // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
   const keyboard = useFormKeyboard();
 
-  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): two new layouts of the same form, behind
-  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
-  const look = useHitFormLook();
   const whenWords = hitShort(start.toISOString());
   const stepFor = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
   const levelWords = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }) : 'Any level';
@@ -359,7 +382,7 @@ export default function NewHit() {
   const scroller = (children: React.ReactNode) => (
     <>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
-        <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+        <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === 'C' && styles.formC]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
           onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
           {children}
@@ -368,6 +391,140 @@ export default function NewHit() {
       <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
     </>
   );
+
+  // C: the card is the form. One part of it open at a time, its choices under the card: Where while no court is
+  // chosen, When once one is (a court's card, or the quick step's Other time / More options).
+  const [slot, setSlot] = useState<HitSlot | null>(() => (place ? 'when' : 'where'));
+  const noteInput = useRef<TextInput>(null);
+  const openSlot = (s: HitSlot | null) => {
+    Keyboard.dismiss();
+    setSlot((now) => (now === s ? null : s));
+    // The card's top in view, its choices right under it.
+    keyboard.scroller.current?.scrollTo({ y: 0, animated: true });
+  };
+  // The note's box takes the keys as it opens (after the editor has come in).
+  useEffect(() => {
+    if (look !== 'C' || slot !== 'note') return undefined;
+    const t = setTimeout(() => noteInput.current?.focus(), 260);
+    return () => clearTimeout(t);
+  }, [look, slot]);
+
+  if (look === 'C') {
+    const me = currentUser ? { name: currentUser.name, avatarSeed: currentUser.avatarSeed, avatarUrl: currentUser.avatarUrl } : null;
+    const placeMiles = home && place && place.lat !== undefined && place.lng !== undefined ? milesBetween(home, { lat: place.lat, lng: place.lng }) : undefined;
+    // Today: an hour is there while it, or its half past, is still ahead; picked, it starts at whichever of the two is.
+    const hourOpen = (h: number) => day !== 0 || aheadToday(h, false) || aheadToday(h, true);
+    const pickHourC = (h: number) => {
+      if (day === 0 && !aheadToday(h, half)) {
+        if (!aheadToday(h, !half)) return;
+        setHalf(!half);
+      }
+      pickHour(h);
+    };
+    const canHour = day !== 0 || aheadToday(hour, false);
+    const canHalf = day !== 0 || aheadToday(hour, true);
+    // Doubles in game terms: how many more make four.
+    const playersHint = format === 'doubles' ? (spots === 3 ? 'Just you so far' : spots === 2 ? 'You and a partner' : 'Three of you already') : 'Not counting you';
+    const invitedWords = inviting && pickedUsers.length ? `${namesOf(pickedUsers)}${groupsOn ? ' and your groups' : ''}` : inviting && groupsOn ? 'Your groups' : undefined;
+    const close = () => setSlot(null);
+    // The level as Open hits says it, its scale named ("NTRP 3.5–4.5"): the card and the choice use the same words.
+    const mineWords = rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem) : '';
+    const levelSaid = level === 'mine' && rating ? mineWords : 'Any level';
+    const editor = (s: HitSlot) => {
+      if (s === 'where') {
+        return (
+          <>
+            <EditorHead title="Where" onDone={close} />
+            {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cHint}>{farLine}</Text> : null}
+            {/* The first court chosen goes on to When; a court changed folds the list away. */}
+            <CourtSearch flat marked={place} home={home} nearby={courts} nearbyState={courtsState} chosen={null}
+              onChoose={(c) => { if (!c) return; haptics.untap(); const first = !place; setPlace(c); setTyped(''); Keyboard.dismiss(); setSlot(first ? 'when' : null); }}
+              typed={typed} onType={setTyped} flexible={flexible} />
+          </>
+        );
+      }
+      if (s === 'when') {
+        return (
+          <>
+            <EditorHead title="When" onDone={close} />
+            <View style={styles.cWhen}>
+              <DayGrid days={days} value={day} todayOpen={todayOpen} onChange={pickDay} />
+              <HourGrid hours={HOURS} value={hour} isOpen={hourOpen} onChange={pickHourC} />
+            </View>
+            <StartRow hour={hour} half={half} canHour={canHour} canHalf={canHalf} onChange={(h) => pickHalf(h ? 'half' : 'hour')} />
+          </>
+        );
+      }
+      if (s === 'game') {
+        return (
+          <>
+            <EditorHead title="Game" onDone={close} />
+            <ChoiceRow label="Game" value={format} onChange={(f) => { setFormat(f); setSpots(f === 'doubles' ? 3 : 1); }} options={[{ value: 'singles', label: 'Singles' }, { value: 'doubles', label: 'Doubles' }, { value: 'hit', label: 'Just hitting' }]} />
+            <View style={styles.cLines}>
+              <Line label="Level" rule={false}>
+                {rating ? (
+                  <ChoiceRow fill={false} label="Level" value={level} onChange={setLevel}
+                    options={[{ value: 'mine', label: mineWords, a11y: `Around your level: ${mineWords}` }, { value: 'any', label: 'Any level' }]} />
+                ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cValue}>Any level</Text>}
+              </Line>
+              <Line label="Players needed" hint={playersHint}>
+                <Stepper label="Players needed" value={spots} min={1} max={3} onChange={setSpots} />
+              </Line>
+            </View>
+          </>
+        );
+      }
+      if (s === 'who') {
+        return (
+          <>
+            <EditorHead title="Who sees it" onDone={close} />
+            <AudienceList value={audience} onChange={setAudience} forFriends={forFriends} />
+            {inviting ? (
+              <View style={styles.cInvite}>
+                <View style={styles.cInviteHead}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cLabel} accessibilityRole="header">Invite</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cHint}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
+                </View>
+                <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
+                {groupCount ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+              </View>
+            ) : null}
+          </>
+        );
+      }
+      return (
+        <>
+          <EditorHead title="Note" onDone={close} />
+          <Field well inputRef={noteInput} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls…" multiline minHeight={88} />
+        </>
+      );
+    };
+    // Waiting, the button still answers: it opens what is missing (the time first, then the court, then who to invite).
+    const missing: HitSlot | null = past ? 'when' : !where ? 'where' : needsInvite ? 'who' : null;
+    return (
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen
+        header={<SheetTitle title={title} line="Tap any part of your hit to change it" onClose={() => setCloseSignal((n) => n + 1)} />}>
+        <View style={styles.body}>
+          {scroller(
+            <>
+              <HitDraftCard me={me} when={hitWhen(start.toISOString())} past={past} place={place} miles={placeMiles} format={format} level={levelSaid} spots={spots} note={note}
+                audience={audience} forFriends={forFriends} invited={invitedWords} needsInvite={needsInvite} active={slot} onSlot={openSlot} />
+              {/* The open part's choices rise in under the card (a new part, a new rise). */}
+              {slot ? <Rise key={slot} rise={8} ms={220} style={styles.cEditor}>{editor(slot)}</Rise> : null}
+            </>,
+          )}
+          <View style={styles.footer}>
+            {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <ScheduleButton state={scheduled ? 'done' : saving ? 'busy' : missing ? 'waiting' : 'ready'}
+              label={scheduled ? `Scheduled · ${whenWords}` : missing ? (past ? 'Pick a later time' : !where ? 'Choose where to play' : 'Pick who to invite') : `Schedule · ${whenWords}`}
+              onPress={() => { if (missing) { haptics.untap(); Keyboard.dismiss(); setSlot(missing); keyboard.scroller.current?.scrollTo({ y: 0, animated: true }); } else void post(); }} />
+            <Fine>{fine}</Fine>
+          </View>
+        </View>
+      </DragSheet>
+    );
+  }
 
   if (look === 'A') {
     return (
@@ -609,4 +766,14 @@ const styleDefinitions = StyleSheet.create({
   bValueMissing: { color: colors.brand, ...font('600') },
   bEditor: { gap: spacing.sm, paddingBottom: spacing.lg },
   halfRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  // C: the card, then the open part's choices under it.
+  formC: { gap: spacing.lg, paddingTop: spacing.sm },
+  cEditor: { gap: spacing.sm },
+  cWhen: { gap: spacing.md, paddingTop: spacing.xs },
+  cLines: { marginTop: spacing.xs },
+  cValue: { ...typography.body, color: colors.textMuted },
+  cHint: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
+  cLabel: { ...typography.bodyStrong, color: colors.text },
+  cInvite: { gap: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  cInviteHead: { gap: 2 },
 });

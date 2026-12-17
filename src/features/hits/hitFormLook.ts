@@ -13,10 +13,14 @@ import { useApp } from '@/store/AppContext';
  * - 'B' The hit as it will look: the hit drawn the way players will see it in Open hits, live, and under it one row
  *   per choice (Where, When, Game, Level, Players, Who sees it) with its answer on the right; a tap opens that row's
  *   choices in place, one at a time.
+ * - 'C' The card is the form (Dec 16, owner after A/B: "b is a bit better, still need this to be alot better"): the hit
+ *   drawn as Open hits draws it is the whole page; every part of it (the time, the court, the game, who sees it, a note)
+ *   is tapped to change, and that part's choices open under the card. The small choices sit together, Schedule never
+ *   goes dead (a tap shows what is missing) and says "Scheduled" before the sheet goes.
  *
  * Same fields, rules and post as today: only the layout changes.
  */
-export type HitFormLook = 'today' | 'A' | 'B';
+export type HitFormLook = 'today' | 'A' | 'B' | 'C';
 
 /** Which look ships. 'today' until the owner picks one. */
 export const HIT_FORM_LOOK = 'today' as HitFormLook;
@@ -25,11 +29,11 @@ export const HIT_FORM_LOOK = 'today' as HitFormLook;
 export const HIT_FORM_FOR = 'admins' as 'admins' | 'everyone';
 
 /**
- * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|today in its address (kept for that
+ * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|C|today in its address (kept for that
  * visit), or a demo build with EXPO_PUBLIC_HIT_FORM. The live website and the apps always follow the two switches.
  */
 const KEY = 'courtside-hitform';
-const asLook = (v: unknown): HitFormLook | null => (v === 'today' || v === 'A' || v === 'B' ? v : null);
+const asLook = (v: unknown): HitFormLook | null => (v === 'today' || v === 'A' || v === 'B' || v === 'C' ? v : null);
 let demoLook: HitFormLook | null | undefined;
 
 function demoAsked(): HitFormLook | null {
