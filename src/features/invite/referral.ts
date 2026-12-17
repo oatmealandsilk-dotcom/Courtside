@@ -92,6 +92,18 @@ export async function peekReferrer(): Promise<string | null> {
   return AsyncStorage.getItem(KEY).catch(() => null);
 }
 
+/**
+ * The handle an invite link left in this browser, read at once and never used up (web only): a player's or an
+ * affiliate's handle, never a friend's waitlist code. For the App Store link's campaign (appStoreUrl, campaign.ts).
+ */
+export function referrerHandleOnWeb(): string | null {
+  if (Platform.OS !== 'web') return null;
+  try {
+    const v = localStorage.getItem(KEY);
+    return v && /^[a-z0-9_]{2,24}$/.test(v) ? v : null;
+  } catch { return null; }
+}
+
 export async function forgetReferrer(): Promise<void> {
   await take(KEY);
 }

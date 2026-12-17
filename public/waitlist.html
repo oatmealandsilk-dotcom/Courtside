@@ -25,6 +25,18 @@
   ?go=app (Oct 18): courtsidebase.com/?ref=fb&go=app counts the visit and an
   app tap, then goes straight on to the iPhone app (APP_URL below).
 
+  Straight to the App Store on an iPhone or iPad (Dec 17, owner: "Yes to
+  both"): one of our own campaign labels (?ref=fb, ig, fbdm… CAMPAIGNS below)
+  opened on an iPhone or iPad does what ?go=app does: counts the visit and an
+  app tap, then opens the App Store. Android, computers, and links that name
+  a person (a player's or an affiliate's ?ref=, a friend's ?r=) carry on into
+  the web app as before. If the App Store has not opened after 2.5 seconds
+  (an app's own browser can refuse), the page shows its App Store button.
+
+  The App Store link is Apple's campaign link (App Store Connect → Analytics
+  counts installs per ct): ct=<the label> for our own links, ct=ref-<handle>
+  for a player's or an affiliate's, ct=site for none.
+
   The old information page is kept at welcome.html.
 -->
 <meta name="description" content="The social media app for tennis. Part Instagram, part Reddit, all tennis: post your clips, discuss hot takes, find people to hit with, and ask real coaches about your game.">
@@ -49,12 +61,17 @@
   .name { font-weight: 700; font-size: 28px; letter-spacing: -0.8px; color: var(--brand); }
   p { margin: 0; color: var(--muted); }
   a { color: var(--brand); font-weight: 600; }
+  a.btn { display: inline-block; padding: 12px 24px; border-radius: 999px; background: var(--brand); color: var(--bg); text-decoration: none; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <div class="name">CourtSide</div>
-  <p>Opening CourtSide… <a id="go" href="https://app.courtsidebase.com/">Open it now</a></p>
+  <p id="opening">Opening CourtSide… <a id="go" href="https://app.courtsidebase.com/">Open it now</a></p>
+  <!-- Only when the App Store did not open (see 3. in the script). -->
+  <p id="store" hidden><a class="btn" id="store-go" href="https://apps.apple.com/app/apple-store/id6816828306?pt=129486457&amp;ct=site&amp;mt=8">Get the iPhone app</a></p>
+  <p id="web" hidden><a id="web-go" href="https://app.courtsidebase.com/">Use CourtSide on the web</a></p>
   <p><a href="welcome.html">About CourtSide</a></p>
 </main>
 <script>
@@ -73,15 +90,22 @@
     // Facebook"): courtsidebase.com/?ref=fb&go=app counts the visit and an app tap for fb, then goes
     // right on to the iPhone app, so a post can link to the app and still be counted.
     var goApp = (params.get('go') || '').trim().toLowerCase() === 'app';
-    // The iPhone app on the App Store (since Dec 16; TestFlight before), in this one place for this
-    // page. Keep it the same as IPHONE_APP_URL in src/features/guest/joinAsk.ts (the auto-tester
-    // checks they match). App Store Connect would count installs per link only with a campaign
-    // link (pt=<provider token>&ct=<label>, from App Store Connect → Analytics → Campaigns): not
-    // added yet, so the taps are counted here, as before.
-    var APP_URL = 'https://apps.apple.com/us/app/courtside-tennis-community/id6816828306';
+    // Our own link (a campaign label, never a person) opened on an iPhone or iPad goes straight to
+    // the App Store too (Dec 17, owner: "Yes to both"). An iPad can call itself a Mac (as
+    // src/lib/browserDevice.ts isAppleMobileBrowser reads it). A friend's ?r= code riding along
+    // (?ref=fb&r=…) keeps the page's usual way, so the friend still gets the credit.
+    var own = !!label && CAMPAIGNS.indexOf(label) >= 0;
+    var appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    var toStore = goApp || (own && appleMobile && !/^[0-9a-f]{8}$/.test(code));
+    // The iPhone app on the App Store as Apple's campaign link (Dec 17), so App Store Connect →
+    // Analytics counts installs per link: ct=<the label> for our own, ct=ref-<handle> for a
+    // player's or an affiliate's, ct=site for none (Apple allows 40 characters). The same link as
+    // IPHONE_APP_URL in src/features/guest/joinAsk.ts with this page's ct (the auto-tester checks).
+    var ct = (label ? (own ? label : 'ref-' + label) : 'site').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+    var APP_URL = 'https://apps.apple.com/app/apple-store/id6816828306?pt=129486457&ct=' + ct + '&mt=8';
     var notes = [];
 
-    // 1. Count the visit (and, for go=app, the app tap), each once a day per label from this
+    // 1. Count the visit (and, on the way to the App Store, the app tap), each once a day per label from this
     //    browser (the server holds to that too).
     if (label) {
       var newId = function () {
@@ -117,32 +141,45 @@
         } catch (e) {}
       };
       note('visit', 'courtside-seen-' + label);
-      if (goApp) note('app', 'courtside-seen-app-' + label);
+      if (toStore) note('app', 'courtside-seen-app-' + label);
     }
 
     // 2. On into the app, carrying the person who shared it (?ref=: a handle or a code) or the
     //    campaign it came from (?src=fb: never as ?ref, a campaign is not a person), so a sign-up
-    //    there is counted for that link (migration 165). For go=app, on to the iPhone app instead.
+    //    there is counted for that link (migration 165). Straight to the App Store (go=app, or our
+    //    own link on an iPhone or iPad), on to the iPhone app instead.
     //    Both can ride along (found in review, Oct 18): ?ref=fb&r=<code> keeps the friend's code too.
-    var to = 'https://app.courtsidebase.com/';
+    var web = 'https://app.courtsidebase.com/';
     var carry = [];
-    if (label && CAMPAIGNS.indexOf(label) < 0) carry.push('ref=' + encodeURIComponent(label));
+    if (label && !own) carry.push('ref=' + encodeURIComponent(label));
     else if (/^[0-9a-f]{8}$/.test(code)) carry.push('r=' + code);
-    if (label && CAMPAIGNS.indexOf(label) >= 0) carry.push('src=' + encodeURIComponent(label));
-    if (goApp) to = APP_URL;
-    else if (carry.length) to += '?' + carry.join('&');
+    if (own) carry.push('src=' + encodeURIComponent(label));
+    if (carry.length) web += '?' + carry.join('&');
+    var to = toStore ? APP_URL : web;
     document.getElementById('go').setAttribute('href', to);
+    document.getElementById('store-go').setAttribute('href', APP_URL);
+    document.getElementById('web-go').setAttribute('href', web);
     var left = false;
     var leave = function () { if (left) return; left = true; location.replace(to); };
     // The notes go with keepalive either way. Going to the app, wait for them a little (the
     // Facebook and Instagram in-app browsers can drop a request once the page is left), but
     // never long: a slow note never holds anyone up.
-    if (goApp && notes.length && typeof Promise !== 'undefined' && Promise.all) {
+    if (toStore && notes.length && typeof Promise !== 'undefined' && Promise.all) {
       Promise.all(notes).then(leave, leave);
       setTimeout(leave, 700);
     } else {
       // A moment for the visit's note to leave.
       setTimeout(leave, 60);
+    }
+    // 3. Still here after 2.5 seconds on the way to the App Store (an app's own browser refused it,
+    //    or the App Store opened and they came back): the App Store button, and the web app. Shown
+    //    in place, never another hop, so an App Store page still loading is not cut off.
+    if (toStore) {
+      setTimeout(function () {
+        document.getElementById('opening').hidden = true;
+        document.getElementById('store').hidden = false;
+        document.getElementById('web').hidden = false;
+      }, 2500);
     }
   })();
 </script>
