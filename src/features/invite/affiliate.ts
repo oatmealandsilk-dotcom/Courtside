@@ -1,6 +1,6 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 
-import type { Invitee, InviteeMissing } from '@/data/types';
+import type { AffiliateStats, Invitee, InviteeMissing } from '@/data/types';
 
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
@@ -37,6 +37,35 @@ export function stepFill(counted: number, i: number): number {
 
 /** "$12", or "$12.50" when it is not whole dollars. */
 export const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : Math.round(cents / 100)}`;
+
+/** "50¢" under a dollar, else as dollars. */
+export const centsWord = (cents: number) => (cents > 0 && cents < 100 ? `${cents}¢` : dollars(cents));
+
+/**
+ * Downloads from an affiliate's link (migration 242; owner, Dec 17): one that
+ * did not use their code is worth half a player and 50¢, and only up to 3 of
+ * them for each real player of theirs ("yes add the cap"). The 3 and the 50¢
+ * are the server's (link_cap_per_player, link_rate_cents); these are only
+ * what the page says before the server has said it.
+ */
+export const LINK_CAP_PER_PLAYER = 3;
+export const LINK_RATE_CENTS = 50;
+
+/** What a download that did not use the code counts for on the ladder. */
+export const LINK_PLAYER_SHARE = 0.5;
+
+/** "13", or "13.5" with a half player in it. */
+export const playersWord = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/** The ladder's count: real players, and half a player for each download that counts. */
+export const ladderCount = (stats: Pick<AffiliateStats, 'qualified' | 'link'>) => stats.qualified + LINK_PLAYER_SHARE * (stats.link?.counted ?? 0);
+
+/** Their money in all: the players' ($1 each) and the downloads' (50¢ each). */
+export function moneyTotals(stats: Pick<AffiliateStats, 'paidCents' | 'owedCents' | 'link'>): { paidCents: number; owedCents: number; earnedCents: number } {
+  const paidCents = stats.paidCents + (stats.link?.paidCents ?? 0);
+  const owedCents = stats.owedCents + (stats.link?.owedCents ?? 0);
+  return { paidCents, owedCents, earnedCents: paidCents + owedCents };
+}
 
 /**
  * The one plain reason someone has not counted yet, when it is the

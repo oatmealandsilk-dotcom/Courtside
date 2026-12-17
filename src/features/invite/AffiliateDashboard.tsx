@@ -7,16 +7,17 @@ import { BrandMark } from '@/components/BrandMark';
 import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee } from '@/data/types';
+import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
-import { REWARDS, dollars, nextReward, notCountedReason, stepFill, wontCount } from './affiliate';
+import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, dollars, ladderCount, moneyTotals, nextReward, notCountedReason, playersWord, stepFill, wontCount } from './affiliate';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { webHitArea } from '@/lib/webHitArea';
+import { TextScale } from '@/theme/textScale';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -46,8 +47,19 @@ const played = new Set<string>();
  *    a short code (migration 157, "blick") that is the code shown and the
  *    link is the short one, courtsidebase.com/?ref=blick; otherwise their
  *    @handle and their join link.
- * 4. Their players: counted first, newest first, each with "Counted" or
+ * 4. Downloaded from your link (migration 242; owner, Dec 17: "make them a
+ *    area under their invites that show like downloaded with your code but
+ *    didnt credit you. ythose could be 50c per" — "worth .5 of a person"):
+ *    Apple's count of App Store downloads through their link, how many used
+ *    their code, and how many did not (50¢ each, half a player on the ladder,
+ *    up to 3 for each player of theirs: "yes add the cap"). Until Apple's
+ *    numbers are in, one plain line instead of zeros.
+ * 5. Their players: counted first, newest first, each with "Counted" or
  *    "Not counted yet" and, when it is theirs to know, the one plain reason.
+ *
+ * The money at the top and the ladder add the downloads in: earned, paid and
+ * owed are the players' dollars plus the downloads' 50¢s; the ladder counts
+ * each real player as one and each download that counts as half.
  *
  * The page's ScrollView, the sheet and the actions belong to the page
  * (app/invite.tsx); this draws what is inside.
@@ -79,7 +91,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   return (
     <View style={styles.wrap}>
       <Earnings stats={stats} userId={userId} />
-      <Rewards counted={counted} />
+      <Rewards counted={ladderCount(stats)} />
 
       <View style={styles.card}>
         <View style={styles.cardHead}>
@@ -119,6 +131,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
         {tools ? <View style={styles.tools}>{tools}</View> : null}
       </View>
 
+      <FromYourLink link={stats.link} />
+
       <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
 
       <View style={styles.foot}>
@@ -141,12 +155,16 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
   // Decided once, on the first draw: a later redraw never starts it over.
   const [play] = useState(() => !reduced && !played.has(key));
   useEffect(() => { played.add(key); }, [key]);
-  const whole = stats.earnedCents % 100 === 0;
-  const lastPaid = stats.lastPaidAt ? shortDate(stats.lastPaidAt) : '';
-  const spoken = `${dollars(stats.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}. ${dollars(stats.paidCents)} paid, ${dollars(stats.owedCents)} owed. Paid every week${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
+  // The players' dollars and the downloads' 50¢s together (migration 242).
+  const money = moneyTotals(stats);
+  const whole = money.earnedCents % 100 === 0;
+  const paidAt = [stats.lastPaidAt, stats.link?.lastPaidAt].filter((v): v is string => !!v).sort().pop();
+  const lastPaid = paidAt ? shortDate(paidAt) : '';
+  const fromLink = stats.link?.counted ?? 0;
+  const spoken = `${dollars(money.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}${fromLink ? ` and ${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link` : ''}. ${dollars(money.paidCents)} paid, ${dollars(money.owedCents)} owed. Paid every week${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
   const cells: { key: string; figure: string; label: string }[] = [
-    { key: 'paid', figure: dollars(stats.paidCents), label: 'Paid' },
-    { key: 'owed', figure: dollars(stats.owedCents), label: 'Owed' },
+    { key: 'paid', figure: dollars(money.paidCents), label: 'Paid' },
+    { key: 'owed', figure: dollars(money.owedCents), label: 'Owed' },
     { key: 'counted', figure: String(stats.qualified), label: stats.qualified === 1 ? 'Player counted' : 'Players counted' },
   ];
   return (
@@ -159,9 +177,9 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
       <View style={styles.earnedRow}>
         <Text maxFontSizeMultiplier={1.3} style={[styles.dollar, { color: look.figure }]}>$</Text>
         {whole ? (
-          <CountUp value={stats.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: look.figure }]} />
+          <CountUp value={money.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: look.figure }]} />
         ) : (
-          <Text maxFontSizeMultiplier={1.3} style={[styles.figure, styles.tabular, { color: look.figure }]}>{(stats.earnedCents / 100).toFixed(2)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.figure, styles.tabular, { color: look.figure }]}>{(money.earnedCents / 100).toFixed(2)}</Text>
         )}
         <Text maxFontSizeMultiplier={1.3} style={[styles.earnedWord, { color: look.ink }]}>earned</Text>
       </View>
@@ -189,23 +207,29 @@ function Strip({ cells, look }: { cells: { key: string; figure: string; label: s
   );
 }
 
-/** The ladder to the next reward, and the rewards themselves. */
+/**
+ * The ladder to the next reward, and the rewards themselves. `counted` may
+ * hold a half: a download from their link that did not use the code counts
+ * as half a player (migration 242), so it reads "13.5 of 20".
+ */
 function Rewards({ counted }: { counted: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const next = nextReward(counted);
   const toGo = next ? next.at - counted : 0;
+  const have = playersWord(counted);
+  const more = playersWord(toGo);
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Text style={styles.cardTitle}>Rewards</Text>
-        <Text style={styles.cardCount}>{next ? `${counted} of ${next.at}` : `${counted} players`}</Text>
+        <Text style={styles.cardCount}>{next ? `${have} of ${next.at}` : `${have} players`}</Text>
       </View>
-      <Text style={styles.nextLine}>{next ? `${toGo} more to your ${next.next}` : 'Every reward unlocked'}</Text>
+      <Text style={styles.nextLine}>{next ? `${more} more to your ${next.next}` : 'Every reward unlocked'}</Text>
       <View
         style={styles.ladder}
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel={next ? `${counted} counted. ${toGo} more to your ${next.next}.` : `${counted} counted. Every reward unlocked.`}
+        accessibilityLabel={next ? `${have} counted. ${more} more to your ${next.next}.` : `${have} counted. Every reward unlocked.`}
         accessibilityValue={{ now: Math.min(counted, REWARDS[REWARDS.length - 1].at), min: 0, max: REWARDS[REWARDS.length - 1].at }}
       >
         {REWARDS.map((r, i) => (
@@ -222,7 +246,7 @@ function Rewards({ counted }: { counted: number }) {
           const got = counted >= r.at;
           const isNext = next?.at === r.at;
           return (
-            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
+            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${more} to go` : 'Not yet'}.`}>
               <View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null]}>
                 <Ionicons name={r.icon} size={17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
               </View>
@@ -236,7 +260,7 @@ function Rewards({ counted }: { counted: number }) {
                   <Text style={styles.unlockedText}>Unlocked</Text>
                 </View>
               ) : isNext ? (
-                <Text style={styles.toGo}>{`${toGo} to go`}</Text>
+                <Text style={styles.toGo}>{`${more} to go`}</Text>
               ) : null}
             </View>
           );
@@ -251,6 +275,56 @@ function Rewards({ counted }: { counted: number }) {
           </View>
         </View>
       </View>
+    </View>
+  );
+}
+
+/**
+ * Downloaded from your link (migration 242): Apple's count of first-time App
+ * Store downloads through their link, how many of those used their code, and
+ * how many did not (50¢ each, half a player, up to 3 for each player who
+ * used the code). Apple's numbers come a day or two late and only once a row
+ * has 5 or more people, so until there are any it says that, never zeros.
+ * Nothing here is tappable; the numbers are the ones Admin → Invites shows.
+ */
+function FromYourLink({ link }: { link?: LinkDownloads }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const waiting = !link || link.downloads === 0;
+  const per = link?.capPerPlayer || LINK_CAP_PER_PLAYER;
+  const each = centsWord(link?.rateCents || LINK_RATE_CENTS);
+  // The cap holds some back: say how many count for now.
+  const held = !!link && link.counted < link.uncredited;
+  const capLine = `Up to ${per} for each player who used your code`;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Downloaded from your link</Text>
+      {waiting || !link ? (
+        <Text style={styles.cardLead}>Downloads from your link show here a day or two after they happen, once there are 5 or more.</Text>
+      ) : (
+        <>
+          <View style={styles.linkRows}>
+            <LinkRow label="Downloads from your link" value={link.downloads} />
+            <LinkRow label="Used your code" value={link.usedCode} line />
+            <LinkRow label="Didn’t use your code" value={link.uncredited} line note={`${each} each · counts as half a player`} />
+          </View>
+          <Text style={styles.capLine}>
+            {held ? `${capLine}, so ${link.counted} ${link.counted === 1 ? 'counts' : 'count'} for now.` : `${capLine}.`}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+function LinkRow({ label, value, note, line }: { label: string; value: number; note?: string; line?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View style={[styles.linkRow, line && styles.rowLine]} accessible accessibilityLabel={`${label}: ${value}${note ? `. ${note}` : ''}`}>
+      <View style={styles.linkWords}>
+        <Text style={styles.linkLabel}>{label}</Text>
+        {note ? <Text style={styles.linkNote}>{note}</Text> : null}
+      </View>
+      <Text style={styles.linkFigure} maxFontSizeMultiplier={TextScale.CARD}>{value}</Text>
     </View>
   );
 }
@@ -392,6 +466,15 @@ const styleDefinitions = StyleSheet.create({
   secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   tools: { marginTop: spacing.sm },
+
+  // Downloaded from your link: label on the left, the figure on the right, hairlines between.
+  linkRows: { marginTop: spacing.sm },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
+  linkWords: { flex: 1, minWidth: 0, gap: 1 },
+  linkLabel: { ...typography.body, color: colors.text },
+  linkNote: { ...typography.small, color: colors.textMuted },
+  linkFigure: { ...typography.heading, color: colors.text, fontVariant: ['tabular-nums'] },
+  capLine: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
 
   section: { gap: spacing.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xs },
