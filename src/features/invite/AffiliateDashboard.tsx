@@ -39,8 +39,8 @@ const played = new Set<string>();
  *    look and fade as the Tennis profile card on every court), with what has
  *    been paid and what is owed under it. The numbers are the ones Admin →
  *    Invites shows for them.
- * 2. The rewards ladder: three steps (the tee at 20, the performance tee at
- *    40, the hoodie and badge at 75), "N more to your CourtSide tee", and
+ * 2. The rewards ladder: four steps (the performance tee at 20, the cap at
+ *    40, the hoodie and badge at 75, joggers at 100), "N more to your performance tee", and
  *    the rewards on rows, the ones reached ticked.
  * 3. Their link and code, with Share and Copy (the page's own actions). With
  *    a short code (migration 157, "blick") that is the code shown and the
