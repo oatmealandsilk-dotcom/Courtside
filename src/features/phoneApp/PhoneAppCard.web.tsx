@@ -39,10 +39,9 @@ const PLAIN_WELCOME = noBoxes(14);
  * Both only while the database says this account has never opened the
  * phone app (has_phone_app, migration 167); while it cannot say, nothing
  * shows. Nothing is ever blocked: both close with one tap. The link is the
- * guest strip's own (IPHONE_APP_URL: TestFlight until the App Store
- * approves the app), and a tap is counted for the link they came through,
- * as the guest strip's is (noteAppTap). The phone apps show neither
- * (PhoneAppCard.tsx).
+ * guest strip's own (IPHONE_APP_URL: the App Store since Dec 16), and a
+ * tap is counted for the link they came through, as the guest strip's is
+ * (noteAppTap). The phone apps show neither (PhoneAppCard.tsx).
  */
 
 /**
