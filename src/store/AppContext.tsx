@@ -2114,6 +2114,10 @@ const NO_IDS: ID[] = [];
  */
 const SavedPostIdsContext = createContext<ID[]>(NO_IDS);
 const BlockedIdsContext = createContext<ID[]>(NO_IDS);
+/** Every comment the app holds (the app state's `comments`) on its own: a part showing a post's comments (the website's
+ * wide posts, features/feed/postWide) is drawn again when they change, never for anything else. */
+const NO_COMMENTS: Comment[] = [];
+const CommentsContext = createContext<Comment[]>(NO_COMMENTS);
 
 const emptyBootstrap: Bootstrap = {
   users: [],
@@ -12241,7 +12245,7 @@ export function AppStateLater({ hidden, hold = false, children }: {
   const kept = useRef(live);
   if (!holding) kept.current = hidden ? later : live;
   const shown = holding ? kept.current : hidden ? later : live;
-  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}>{children}</BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}><CommentsContext.Provider value={shown?.comments ?? NO_COMMENTS}>{children}</CommentsContext.Provider></BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
 /** Everyone the app knows about (the app state's `users`), for a part that needs nothing else. */
@@ -12269,6 +12273,11 @@ export function useSavedPostIds(): ID[] {
 /** The people you blocked (the app state's `blockedIds`), for a part that needs nothing else. */
 export function useBlockedIds(): ID[] {
   return useContext(BlockedIdsContext);
+}
+
+/** Every comment the app holds (the app state's `comments`), for a part that needs nothing else. */
+export function useComments(): Comment[] {
+  return useContext(CommentsContext);
 }
 
 export function useApp(): AppContextValue {

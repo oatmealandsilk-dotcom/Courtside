@@ -7,7 +7,7 @@ import { usePostWide } from '@/features/feed/postWide';
 import { SpreadComments } from '@/features/feed/SpreadComments';
 import type { Post } from '@/data/types';
 import { goBack } from '@/lib/goBack';
-import { useApp } from '@/store/AppContext';
+import { useComments, useUsers } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -24,7 +24,8 @@ const TALLEST = 760;
  */
 export function PostSpreadPage({ post }: { post: Post }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, comments } = useApp();
+  const users = useUsers();
+  const comments = useComments();
   const { height } = useWindowDimensions();
   const wide = usePostWide();
   const author = users.find((u) => u.id === post.authorId);

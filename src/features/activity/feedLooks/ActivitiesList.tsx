@@ -1203,7 +1203,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   const spread = wide === 'spread' && !pictureOnly;
   const frame = spread ? spreadFrame(width, spreadH) : wide === 'tile' ? { width, height: pictureHeight(width) } : pictureSize(width, computer);
   const picture = (
-    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && !wide && styles.photoCentred, spread && styles.photoSpread]}>
+    <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && !wide && styles.photoCentred, spread && styles.photoSpread, wide === 'tile' && styles.photoTile]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
@@ -1257,6 +1257,25 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
             {foot}
           </View>
         </View>
+      </View>
+    );
+  }
+  // The website's two across (postWide; owner, Dec 17: "Two across is good, will comments show under the activity like
+  // heart rates etc"): the picture first, the tile's width, so a pair's pictures and the words under them start level;
+  // then who, the title and numbers, who they played, two lines of words, the newest comments and the buttons. A tile
+  // with less on it just ends sooner.
+  if (wide === 'tile') {
+    return (
+      <View testID="acts-photo" style={[styles.card, styles.cardTile]}>
+        {page ? <PageRemoved post={post} /> : null}
+        {picture}
+        <View style={styles.tileHead}><GalleryHead post={post} author={author} ago={ago} edited={page} menu follow={follow} /></View>
+        {nearLine}
+        {s ? <GalleryStats post={post} /> : null}
+        {s ? <ScoreWho post={post} /> : null}
+        {captionView(2)}
+        <SpreadComments postId={post.id} max={2} compact />
+        <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page} menu={false}>{photos ? <Dots n={photos} at={photoAt} inline /> : null}</GalleryActions>
       </View>
     );
   }
@@ -3689,7 +3708,11 @@ const styleDefinitions = StyleSheet.create({
   spreadWords: { marginTop: spacing.lg },
   spreadCaption: { fontSize: typography.body.fontSize, lineHeight: 22 },
   spreadFoot: { marginTop: 'auto', paddingTop: spacing.lg },
-  tiles: { flexDirection: 'row', alignItems: 'flex-start', gap: TILE_GAP },
+  tiles: { flexDirection: 'row', alignItems: 'flex-start', gap: TILE_GAP, paddingTop: spacing.xl },
+  // A tile (two across): no band or side padding of its own, the picture flush at its top, the words under it.
+  cardTile: { borderTopWidth: 0, paddingTop: 0, paddingHorizontal: 0, paddingBottom: spacing.sm },
+  photoTile: { marginTop: 0, marginHorizontal: 0 },
+  tileHead: { marginTop: spacing.md },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },

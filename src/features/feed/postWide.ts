@@ -18,10 +18,12 @@ import { spacing } from '@/theme';
  * opened on its own page is the spread at the size of the window, with its comments beside it.
  *
  * Website only, on a computer: a phone's browser (narrower than `WIDE_FROM`) and the iPhone app never change.
+ * Dec 17, owner, of the options board: "Two across is good, will comments show under the activity like heart rates etc"
+ * -> 'two', each tile the picture then who, the numbers, the words and its newest comments.
  * Undo: POST_WIDE back to 'today'.
  */
 export type PostWide = 'today' | 'spread' | 'two' | 'three';
-export const POST_WIDE = 'today' as PostWide;
+export const POST_WIDE = 'two' as PostWide;
 
 /** A window at least this wide is a computer's here (a laptop's 1024 included). */
 export const WIDE_FROM = 960;

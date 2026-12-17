@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Avatar } from '@/components/ui';
 import { agoInWords } from '@/lib/format';
-import { useApp } from '@/store/AppContext';
+import { useComments, useUsers } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -11,15 +11,41 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 /**
  * A post's newest comments beside its picture, in the website's spread (features/feed/postWide): in a list the last
  * few, on the post's own page more. Each, and "View all", opens the comments, where the rest and the replies are.
- * (It reads the app's comments itself, so the card it sits in is never drawn again for them.)
+ * `compact` (a tile, two across): each a line, its name and words, no face or time.
+ * (It reads only the comments and the people, useComments / useUsers: the card it sits in is never drawn again for
+ * them, and it is drawn again for nothing else.)
  */
-export function SpreadComments({ postId, max }: { postId: string; max: number }) {
+export function SpreadComments({ postId, max, compact = false }: { postId: string; max: number; compact?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, comments } = useApp();
+  const comments = useComments();
+  const users = useUsers();
   const said = comments.filter((c) => c.postId === postId && !c.parentId && !c.removed && !c.hiddenByWords);
   if (!said.length) return null;
   const newest = said.slice(-max);
   const open = () => router.push({ pathname: '/comments', params: { kind: 'post', id: postId } });
+  if (compact) {
+    return (
+      <View style={styles.compact}>
+        {said.length > newest.length ? (
+          <Pressable onPress={open} accessibilityRole="button" hitSlop={4} style={styles.moreTap}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
+          </Pressable>
+        ) : null}
+        {newest.map((c) => {
+          const who = users.find((u) => u.id === c.authorId);
+          const name = who?.name?.trim() || who?.handle || 'Someone';
+          return (
+            <Pressable key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
+                <Text style={styles.name}>{`${name} `}</Text>
+                {c.body}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   return (
     <View style={styles.comments}>
       {said.length > newest.length ? (
@@ -50,6 +76,7 @@ export function SpreadComments({ postId, max }: { postId: string; max: number })
 const styleDefinitions = StyleSheet.create({
   comments: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg, marginBottom: spacing.md, gap: spacing.md },
   moreTap: { alignSelf: 'flex-start' },
+  compact: { marginTop: spacing.sm, gap: 3 },
   more: { ...typography.small, color: colors.textMuted },
   comment: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   words: { flex: 1, minWidth: 0 },
