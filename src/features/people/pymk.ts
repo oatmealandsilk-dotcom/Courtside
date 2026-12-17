@@ -85,10 +85,22 @@ function read(): Promise<void> {
   return reading;
 }
 
+/** Every open copy of the memory (the row on Community, the strip in the Feed's posts), told when one of them changes it. */
+const heard = new Set<() => void>();
+
 function write(account: string, m: PymkMemory) {
   all = { ...(all ?? {}), [account]: m };
   AsyncStorage.setItem(KEY, JSON.stringify(all)).catch(() => { /* kept for this open */ });
+  heard.forEach((fn) => fn());
 }
+
+/**
+ * Who the row on Community shows right now, so the Feed's strip of players (discoverPeople's DISCOVER_STRIP) can leave
+ * them out and the two places never show the same people. Kept for this open only.
+ */
+let onRow: ID[] = [];
+export const notePymkRow = (ids: ID[]) => { onRow = ids; };
+export const pymkRowIds = (): ID[] => onRow;
 
 /** This account's memory of the row: ready once read from the device (the row waits for it, so a hidden person never flashes). */
 export function usePymkMemory(account: ID | null) {
@@ -97,7 +109,10 @@ export function usePymkMemory(account: ID | null) {
     if (!account) { setMemory(null); return undefined; }
     let alive = true;
     read().then(() => { if (alive) setMemory(clean(all?.[account], Date.now())); });
-    return () => { alive = false; };
+    // Changed elsewhere (Not now or an x in the other place): taken up here too, so hidden in one is hidden in both.
+    const hear = () => { if (alive && all) setMemory(clean(all[account], Date.now())); };
+    heard.add(hear);
+    return () => { alive = false; heard.delete(hear); };
   }, [account]);
 
   const hide = useCallback((id: ID) => {

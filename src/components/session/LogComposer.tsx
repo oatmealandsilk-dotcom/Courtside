@@ -12,7 +12,7 @@ import { PreparingRing } from '@/components/PreparingRing';
 import type { ID, Post, SessionDetail, User } from '@/data/types';
 import { GalleryCardPreview } from '@/features/activity/feedLooks/ActivitiesList';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { TextScale, buttonShape, colors, font, lift, spacing, withAlpha } from '@/theme';
+import { TextScale, buttonShape, colors, font, lift, oneLine, spacing, useLargeText, withAlpha } from '@/theme';
 import { SessionCard, type CardPerson } from './SessionCard';
 import { CountUp } from './CountUp';
 import { DrawnTick } from './DrawnTick';
@@ -223,6 +223,9 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const off = !!busy || !!ticked;
+  // The phone's text set above the normal size: both buttons keep a margin inside their edges (walk Dec 17: "Save
+  // privately" ran edge to edge). At the normal size, and in a browser, they are as they always were.
+  const roomy = useLargeText(1);
   // The streak line's bump, the moment it is saved.
   const bump = useSharedValue(1);
   useEffect(() => {
@@ -273,14 +276,16 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
             accessibilityState={{ disabled: off, busy: busy === 'log' }}
             disabled={off}
             onPress={onJustLog}
-            style={({ pressed }) => [styles.pill, styles.quiet, pressed && styles.pressed, off && busy !== 'log' && ticked !== 'log' && styles.off]}
+            style={({ pressed }) => [styles.pill, roomy && styles.pillRoomy, styles.quiet, pressed && styles.pressed, off && busy !== 'log' && ticked !== 'log' && styles.off]}
           >
             {ticked === 'log' ? (
               <DrawnTick size={22} color={colors.brand} />
             ) : busy === 'log' ? <ActivityIndicator size="small" color={colors.text} /> : (
               <>
                 <Ionicons name={quietIcon} size={15} color={colors.textMuted} />
-                <Text style={styles.quietText} numberOfLines={1}>{quietLabel}</Text>
+                {/* At large text "Save privately" shrinks a little to fit inside the button's margin (pillRoomy), never edge to edge
+                    (walk Dec 17), with the cap it always had; one line in a browser too, as before (oneLine leaves a browser's text free to wrap). */}
+                <Text style={styles.quietText} {...oneLine(TextScale.DEFAULT)} numberOfLines={1}>{quietLabel}</Text>
               </>
             )}
           </Pressable>
@@ -291,7 +296,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
           accessibilityState={{ disabled: off || shareDisabled, busy: busy === 'share' }}
           disabled={off || shareDisabled}
           onPress={onShare}
-          style={({ pressed }) => [styles.pill, styles.share, { flex: canJustLog ? 1.25 : 1 }, pressed && styles.pressed, (off || shareDisabled) && busy !== 'share' && ticked !== 'share' && styles.off]}
+          style={({ pressed }) => [styles.pill, roomy && styles.pillRoomy, styles.share, { flex: canJustLog ? 1.25 : 1 }, pressed && styles.pressed, (off || shareDisabled) && busy !== 'share' && ticked !== 'share' && styles.off]}
         >
           {ticked === 'share' ? <DrawnTick size={22} color={colors.brandInk} />
             : busy === 'share' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.shareText} numberOfLines={1}>{label}</Text>}
@@ -343,8 +348,11 @@ const styleDefinitions = StyleSheet.create({
   dockError: { ...font('500'), fontSize: 13, color: colors.danger, textAlign: 'center', marginBottom: 8 },
   dockRow: { flexDirection: 'row', gap: 10 },
   pill: { height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  // At large text: the same room inside both buttons' edges, so the words never touch them (the quiet one's shrink to fit).
+  pillRoomy: { paddingHorizontal: spacing.md },
   quiet: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
-  quietText: { ...font('600'), fontSize: 16, color: colors.text },
+  // flexShrink: held to the room inside the button's padding, so at large text it shrinks to fit there (oneLine).
+  quietText: { ...font('600'), fontSize: 16, color: colors.text, flexShrink: 1 },
   share: { backgroundColor: colors.brand },
   shareText: { ...font('600'), fontSize: 16, color: colors.brandInk },
   streak: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 5, marginBottom: 6, minHeight: 28, paddingHorizontal: 12, borderRadius: 14 },

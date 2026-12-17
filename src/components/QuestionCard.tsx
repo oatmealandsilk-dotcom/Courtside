@@ -12,6 +12,7 @@ import { PollView } from '@/components/PollView';
 import { useActions, useMyId } from '@/store/AppContext';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar, Card, Chip } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { relativeTime } from '@/lib/format';
 import type { Answer, Question, QuestionTopic, User } from '@/data/types';
 import { TopReply } from '@/features/inspo/TopReplyLine';
@@ -110,7 +111,8 @@ function QuestionCardInner({
   return (
     <Card onPress={open} style={styles.card}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: LESS_AI_DISCUSS && !LESS_AI_ROUND2 ? 'nowrap' : 'wrap' }}>
-        {author && <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={30} />}
+        {/* The picture opens their profile (discoverPeople's TAPPABLE_FACES), as their name does; the rest of the card opens the thread. */}
+        {author && <FaceLink userId={question.source ? undefined : author.id} name={author.name}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={30} /></FaceLink>}
         {/* Who wrote it, the way the feed says it: the name first, the handle
             after it. A thread carried in from outside keeps to the handle —
             the badge beside it already says where it came from. */}

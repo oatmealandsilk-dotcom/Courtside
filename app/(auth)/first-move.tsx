@@ -195,7 +195,7 @@ export default function FirstMove() {
     // An adult: townmates and people who have talked to you. A teen: only ever those who follow them (the suggestions' rule).
     suggested.forEach((s) => {
       if (adult && !/^(Plays in|Interacted)/.test(s.reason)) return;
-      add(s.user, adult || s.reason !== 'Suggested for you' ? s.reason : 'Follows you');
+      add(s.user, adult || (s.kind !== 'other' && s.kind !== 'level' && s.kind !== 'new') ? s.reason : 'Follows you');
     });
     // The sign-up redraw (ONBOARDING_V2): an adult's list is filled up to MOST with the rest of the
     // suggestions, in their own order ("Coach on CourtSide", "Suggested for you"): the same people,

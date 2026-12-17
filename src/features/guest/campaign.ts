@@ -1,9 +1,11 @@
 import { Platform } from 'react-native';
 
 import { remote } from '@/data/remote';
+import { referrerHandleOnWeb } from '@/features/invite/referral';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 import { forgetCampaign, rememberCampaign, savedCampaign } from './campaignLabel';
+import { IPHONE_APP_URL } from './joinAsk';
 
 export { rememberCampaign, savedCampaign };
 
@@ -56,6 +58,21 @@ export function noteAppTap() {
   if (!visitor) return;
   try { localStorage.setItem(mark, today); } catch { /* counted anyway; the server holds to once a day */ }
   void remote.logLinkEvent(label, 'app', visitor).catch(() => undefined);
+}
+
+/**
+ * Where "Get the app" on the website goes (Dec 17, owner: "Yes to both"): Apple's campaign link
+ * (IPHONE_APP_URL) with this visit's ct, so App Store Connect → Analytics counts installs per link.
+ * ct=ref-<handle> when a player's or an affiliate's link brought them (the handle the link already
+ * showed; a friend's waitlist code is never sent to Apple), else ct=<the link's label> (fb, ig…),
+ * else IPHONE_APP_URL's own ct=webapp. Apple allows lower-case letters, digits, - and _, 40 at most.
+ */
+export function appStoreUrl(): string {
+  if (!web) return IPHONE_APP_URL;
+  const handle = referrerHandleOnWeb();
+  const ct = (handle ? `ref-${handle}` : savedCampaign() ?? '').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+  // A function, not '$1' + ct: a label that starts with a digit (?src=10s) would read as '$10'.
+  return ct ? IPHONE_APP_URL.replace(/([?&]ct=)[^&]*/, (_, key: string) => key + ct) : IPHONE_APP_URL;
 }
 
 /**

@@ -46,6 +46,7 @@ import { SignOutCurtainHost } from '@/components/SignOutCurtain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, plainText } from '@/components/plain/Plain';
 import { ConfirmHost } from '@/components/ConfirmHost';
+import { PhotoZoomHost } from '@/components/PhotoZoomHost';
 import { CourtTimeHost } from '@/components/place/CourtTimeHost';
 import { AlertsWhyHost } from '@/components/AlertsWhyHost';
 import { arrivingHeight } from '@/components/sheetHandOver';
@@ -132,6 +133,8 @@ export default function RootLayout() {
         {/* The launch screen's look for the next open, saved as the theme changes (Nov 2, src/lib/launchLook.ts; admins first). */}
         <LaunchLookGate />
         <AppShell><RootStack /></AppShell>
+        {/* A profile's picture, held: its big copy, over every page and the tab bar (features/profile/photoZoom). */}
+        <PhotoZoomHost />
         <SignOutCurtainHost />
         {/* "Why turn on alerts" before the phone's own question (alertsWhy.ts; off until he picks it). Under "are you sure?". */}
         <AlertsWhyHost />

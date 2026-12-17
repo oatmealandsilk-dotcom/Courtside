@@ -12,8 +12,8 @@ import { rememberShareTarget } from '@/features/invite/referral';
 import { isTabPage } from '@/features/navigation/startTab';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
-import { noteAppTap } from './campaign';
-import { IPHONE_APP_URL, closeJoinSheet, type JoinAsk } from './joinAsk';
+import { appStoreUrl, noteAppTap } from './campaign';
+import { closeJoinSheet, type JoinAsk } from './joinAsk';
 import { plainCopy } from './joinPlainCopy';
 
 /**
@@ -204,7 +204,7 @@ export function JoinPlain({ ask }: { ask: JoinAsk }) {
             </Pressable>
           ) : null}
           {/* Today's prompt had it, so it stays: a quiet line of words, no icon. */}
-          <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(IPHONE_APP_URL); }} style={({ pressed }) => [styles.quiet, !!report && styles.near, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={({ pressed }) => [styles.quiet, !!report && styles.near, pressed && styles.pressed]}>
             <Text style={styles.quietText}>Get the iPhone app</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={closeJoinSheet} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
