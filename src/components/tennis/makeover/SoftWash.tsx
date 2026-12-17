@@ -73,8 +73,9 @@ export function WashBand(props: BandProps) {
   const look = tennisWash();
   if (look === 'plain') return null;
   if (look === 'today') return <TodayBand {...props} />;
+  if (look === 'og') return tintedPage() ? <TodayBand {...props} /> : <OgBand {...props} />;
   if (look.startsWith('today-')) return <TodayBand {...props} hue={look.slice('today-'.length) as WashColour} />;
-  return <LookBand {...props} look={look as Exclude<TennisWash, 'today' | `today-${WashColour}`>} />;
+  return <LookBand {...props} look={look as Exclude<TennisWash, 'today' | 'og' | `today-${WashColour}`>} />;
 }
 
 /** Today's band: the veil and the light, as it shipped (Dec 16); `hue` swaps only its two colours (Dec 17). */
@@ -122,6 +123,72 @@ function TodayBand({ bleed, below = 0, rise = 0.26, fall = 0.6, hue, surface }: 
         <G mask={feather ? `url(#m${id})` : undefined}>
           <Rect x="0" y="0" width="100" height="100" fill={`url(#v${id})`} />
           <Rect x="0" y="0" width="100" height="100" fill={`url(#l${id})`} />
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+/*
+ * The first card's wash, edge to edge (Dec 17, owner, of the Dec 14 card: "Yes more toward that theme, for the cards on
+ * the gradient I jus think the green looks like slime"). Its shape exactly: a straight diagonal from the top-left
+ * corner towards 90% across the bottom, the tint at the corner and gone by three quarters of the way (as CardWash's
+ * 'soft' wash and the Dec 14 Tennis profile card drew it). Its colour, not slime: the court green made greyer, a touch
+ * cooler (a fifth of the hard-court blue) and paler than the old mint, a pale sage. Night: the same sage, dark and
+ * faint. The city courts keep today's band. Without the card's box it is eased in over the first few points under the
+ * hairline and out before the row below, so no edge of its own shows.
+ */
+const OG_FADE = [{ at: 0, a: 1 }, { at: 0.2, a: 0.74 }, { at: 0.4, a: 0.43 }, { at: 0.6, a: 0.15 }, { at: 0.75, a: 0 }];
+const OG_EDGES = [
+  ...EASE.map((e, i) => ({ at: (0.08 * i) / (EASE.length - 1), a: e })),
+  ...EASE.map((e, i) => ({ at: 0.72 + (0.28 * i) / (EASE.length - 1), a: 1 - e })),
+];
+
+function OgBand({ bleed, below = 0 }: BandProps) {
+  const { theme } = useTheme();
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const feather = width > 0 && window.width - width > 2;
+  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}og`;
+  const dark = pageIsDark();
+  const sage = mixHex(dark ? colors.court : colors.brand, colors.hard, 0.2);
+  const tint = dark ? lit(sage, 0.6, 0.18, 0.18) : lit(sage, 0.915, 0.2, 0.2);
+  const full = dark ? 0.2 : 1;
+  return (
+    <View
+      pointerEvents="none"
+      onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
+      style={[styles.band, { left: -bleed, right: -bleed, bottom: -below }]}
+    >
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`d${id}`} x1="0" y1="0" x2="0.9" y2="1">
+            {OG_FADE.map((s, i) => <Stop key={i} offset={s.at} stopColor={tint} stopOpacity={s.a * full} />)}
+          </LinearGradient>
+          <LinearGradient id={`v${id}`} x1="0" y1="0" x2="0" y2="1">
+            {OG_EDGES.map((s, i) => <Stop key={i} offset={s.at} stopColor="#fff" stopOpacity={s.a} />)}
+          </LinearGradient>
+          <Mask id={`m${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+            <Rect x="0" y="0" width="100" height="100" fill={`url(#v${id})`} />
+          </Mask>
+          {feather ? (
+            <>
+              <LinearGradient id={`e${id}`} x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#fff" stopOpacity={0} />
+                <Stop offset="0.12" stopColor="#fff" stopOpacity={1} />
+                <Stop offset="0.88" stopColor="#fff" stopOpacity={1} />
+                <Stop offset="1" stopColor="#fff" stopOpacity={0} />
+              </LinearGradient>
+              <Mask id={`s${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+                <Rect x="0" y="0" width="100" height="100" fill={`url(#e${id})`} />
+              </Mask>
+            </>
+          ) : null}
+        </Defs>
+        <G mask={feather ? `url(#s${id})` : undefined}>
+          <G mask={`url(#m${id})`}>
+            <Rect x="0" y="0" width="100" height="100" fill={`url(#d${id})`} />
+          </G>
         </G>
       </Svg>
     </View>

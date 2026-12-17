@@ -22,16 +22,21 @@ import { forced } from '@/features/noBoxes/demoForce';
  *    'today-sunset' Sunset (peach-pink) · 'today-mint' Mint · 'today-slate' Slate (grey-blue, barely a colour).
  * Night gets a darker version of each; the four city courts keep their own colour, as today.
  *
+ * Dec 17, owner, of those: "No these gradients are some dogshit", "Like way before", "The og gradients", and of the
+ * Dec 14 card's wash: "Yes more toward that theme, for the cards on the gradient I jus think the green looks like
+ * slime". So 'og' is that card's wash (a diagonal from the top-left corner) edge to edge, in a pale sage instead of
+ * the mint; Night a dark sage; the city courts keep today's band. On this branch TENNIS_WASH is 'og'.
+ *
  * Every look is built from the theme's own colours, so it follows Light, Night and the four city courts. Nothing on it
- * moves. To ship a pick: set TENNIS_WASH. Undo: back to 'today'. The demo website (no Supabase) shows any of them with
+ * moves. To ship a pick: set TENNIS_WASH. Undo: back to 'today' (the Dec 16 band). The demo website (no Supabase) shows any of them with
  * ?force=wash-today-sky (wash-today-clay, wash-court, …) for comparison pictures.
  */
 export type WashColour = 'court' | 'hard' | 'clay' | 'sand' | 'sky' | 'lilac' | 'sunset' | 'mint' | 'slate';
-export type TennisWash = 'today' | `today-${WashColour}` | 'court' | 'cream' | 'dusk' | 'lines' | 'accent' | 'plain';
-export const TENNIS_WASH: TennisWash = 'today';
+export type TennisWash = 'today' | 'og' | `today-${WashColour}` | 'court' | 'cream' | 'dusk' | 'lines' | 'accent' | 'plain';
+export const TENNIS_WASH: TennisWash = 'og';
 
 const COLOURS: readonly WashColour[] = ['court', 'hard', 'clay', 'sand', 'sky', 'lilac', 'sunset', 'mint', 'slate'];
-const LOOKS: readonly TennisWash[] = ['today', ...COLOURS.map((c) => `today-${c}` as const), 'court', 'cream', 'dusk', 'lines', 'accent', 'plain'];
+const LOOKS: readonly TennisWash[] = ['today', 'og', ...COLOURS.map((c) => `today-${c}` as const), 'court', 'cream', 'dusk', 'lines', 'accent', 'plain'];
 
 /** The look to draw: the demo's ?force=wash-… pick for this page load, else TENNIS_WASH. */
 export function tennisWash(): TennisWash {
