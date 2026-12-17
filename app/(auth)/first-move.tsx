@@ -73,7 +73,7 @@ const MOST = 8;
 const TEEN_COACHES: boolean = false;
 
 /** A teen row's line: their level, or nothing about them at all. */
-const levelLine = (u: User) => (u.profile && Number.isFinite(u.profile.rating) && u.profile.rating > 0 ? levelBadge(u.profile).label : 'On CourtSide');
+const levelLine = (u: User) => (u.profile && Number.isFinite(u.profile.rating) && u.profile.rating > 0 ? levelBadge(u.profile).label || 'On CourtSide' : 'On CourtSide');
 
 /** One person offered, with the line under their name ("Invited you", "Followed by Om", "2 mi away"); a filled row names its group. */
 interface Pick { user: User; meta: string; section?: 'city' | 'coaches' }

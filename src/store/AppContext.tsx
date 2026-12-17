@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
@@ -60,6 +60,7 @@ import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, lo
 import { duration } from '@/lib/format';
 import { forgetReferrer, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
 import { asHitMiles, endOfToday } from '@/features/players/openToHit';
+import { asLink, proofLinkOk, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -116,6 +117,7 @@ import type {
   Answer,
   Coach,
   CoachApplication,
+  RatingCheckEntry,
   CoachingRequest,
   CoachQuestion,
   CoachReply,
@@ -1021,7 +1023,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   deleteAccount: () => Promise<void>;
   /** Everything of yours, as one object, for "download your data". */
   exportData: () => Record<string, unknown>;
-  completeOnboarding: (profile: PlayerProfile) => void;
+  /**
+   * Saves setup's answers (and the rating, from Edit profile). A rating above the line (features/players/ratingProof)
+   * goes with the UTR or USTA link given, for an admin to check; until then nobody else sees it.
+   */
+  completeOnboarding: (profile: PlayerProfile, proofLink?: string) => void;
   /** Only the fields given change: a new photo on its own leaves the name, bio and city as they are. */
   updateIdentity: (patch: Partial<Pick<User, 'name' | 'bio' | 'location'>> & { avatarUrl?: string; cityAt?: { lat: number; lng: number } | null }) => void;
   updateProfile: (patch: Partial<PlayerProfile>) => void;
@@ -1411,6 +1417,12 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadAllApplications: () => Promise<CoachApplication[]>;
   approveCoachApplication: (applicationId: ID, note?: string) => Promise<void>;
   rejectCoachApplication: (applicationId: ID, note?: string) => Promise<void>;
+  /** Your UTR or USTA link for your rating's check (migration 241), sent on its own: the check then waits for an admin. */
+  sendRatingLink: (link: string) => void;
+  /** Admin: the ratings waiting for a check (migration 241), and the two answers to one. False: no longer waiting. */
+  loadRatingChecks: () => Promise<RatingCheckEntry[]>;
+  approveRating: (check: RatingCheckEntry) => Promise<boolean>;
+  declineRating: (check: RatingCheckEntry, note?: string) => Promise<boolean>;
 
   /* Saved */
   toggleSavePost: (postId: ID, quiet?: boolean) => void;
@@ -4600,7 +4612,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     profileUnsaved.current = unsaved;
     // The save that sets the account up is also kept on this device until the server has it (setupUnsaved): put away
     // unsaved, it is not let go like any other change, or the next open would run setup again (sweep Dec 15).
-    if (patch.onboardedAt) void keepSetupUnsaved(me!, patch);
+    // (Never the rating link: it goes once, with this save, or it could start a turned-down check again later.)
+    if (patch.onboardedAt) { const { ratingProofLink: _link, ...held } = patch; void keepSetupUnsaved(me!, held); }
     // A later change carries this one as well: then that one is the one to send, and to speak up.
     const mine = () => profileUnsaved.current === unsaved && stateRef.current.currentUserId === me;
     // Whether what went last said the account is set up (then, once it is in, the copy kept for setup can go).
@@ -4619,22 +4632,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!mine()) return;
       if (r !== 'failed') { profileUnsaved.current = null; unsavedMine.current?.again.delete('profile'); return; }
       sayUnsaved(me!, 'profile', {
-        send: () => { patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...unsaved.patch } })); savePlayerProfile({}); },
+        send: () => { const { ratingProofLink: _link, ...shown } = unsaved.patch; patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...shown } })); savePlayerProfile({}); },
         drop: () => { if (mine()) profileUnsaved.current = null; },
       });
     })();
   }, [patchCurrentUser, sayUnsaved]);
 
   const completeOnboarding = useCallback(
-    (input: PlayerProfile) => {
-      // Stamped and saved with the account, so no device asks again.
-      const profile: PlayerProfile = { ...input, onboardedAt: input.onboardedAt ?? new Date().toISOString() };
+    (input: PlayerProfile, proofLink?: string) => {
       const was = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId)?.profile;
+      // Stamped and saved with the account, so no device asks again.
+      const { ratingProofLink: _sent, ...stamped }: PlayerProfile = { ...input, onboardedAt: input.onboardedAt ?? new Date().toISOString() };
+      // A rating above the line (migration 241): shown here as the server files it, waiting for its check. Only where
+      // the server keeps the rule (the demo plays it too); before it, the rating saves as it always did.
+      const gate = !isSupabaseConfigured || ratingGateIsLive();
+      const link = gate && proofLink && proofLinkOk(proofLink) ? asLink(proofLink) : undefined;
+      const profile: PlayerProfile = gate ? withClaim(stamped, was, link) : stamped;
       patchCurrentUser((u) => ({ ...u, profile }));
       setState((prev) => ({ ...prev, onboardingComplete: true }));
       // Only what changed is kept for another try: the rest, should it fail, may be newer from another phone by then.
       const keys = [...new Set([...Object.keys(was ?? {}), ...Object.keys(profile)])] as (keyof PlayerProfile)[];
-      savePlayerProfile(Object.fromEntries(keys.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(profile[k])).map((k) => [k, profile[k]])));
+      const changed = Object.fromEntries(keys.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(profile[k])).map((k) => [k, profile[k]]));
+      // The link goes once, with this save, when the check took it.
+      savePlayerProfile(link && profile.ratingClaim?.link === link ? { ...changed, ratingProofLink: link } : changed);
     },
     [patchCurrentUser, savePlayerProfile],
   );
@@ -9876,6 +9896,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     haptics.tap();
   }, []);
 
+  /* ---------------------------- Rating checks ---------------------------- */
+
+  // A high rating's link on its own (the Profile card's page, migration 241): your check waits for an admin from now,
+  // shown here at once. Sent with your profile, so a failed save says so and tries again like any other.
+  const sendRatingLink = useCallback((raw: string) => {
+    const self = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId);
+    if (!self?.profile.ratingClaim || !proofLinkOk(raw)) return;
+    // Where the server's rule is not known, the link has nowhere private to go: it is never put on the profile.
+    if (isSupabaseConfigured && !ratingGateIsLive()) return;
+    const link = asLink(raw);
+    haptics.commit();
+    patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ratingClaim: { status: 'pending', link } } }));
+    savePlayerProfile({ ratingProofLink: link });
+  }, [patchCurrentUser, savePlayerProfile]);
+  const loadRatingChecks = useCallback(async () => {
+    if (isSupabaseConfigured) return remote.fetchRatingChecks();
+    const list = await demoApi.fetchRatingChecks();
+    // The demo (?admin=1): your own check waits here too, so both ends can be tried on one phone.
+    const self = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId);
+    const claim = self?.profile.ratingClaim;
+    if (!self || !claim || claim.status === 'declined' || typeof self.profile.rating !== 'number') return list;
+    const approved = self.profile.ratingApproved;
+    return [{ userId: self.id, name: self.name, handle: self.handle, system: self.profile.skillSystem, rating: self.profile.rating, link: claim.link, status: claim.status, submittedAt: new Date().toISOString(), ...(approved ? { approved: { system: approved.skillSystem, rating: approved.rating } } : {}) }, ...list];
+  }, []);
+  // An admin's answer, shown in this app at once: approved, the number is on their profile; declined, it stays off.
+  const answerRating = useCallback(async (check: RatingCheckEntry, approve: boolean, note?: string) => {
+    const ok = isSupabaseConfigured
+      ? await (approve ? remote.approveRating(check.userId) : remote.declineRating(check.userId, note))
+      // (The demo's own check, which loadRatingChecks adds: still yours to answer while it waits.)
+      : check.userId === stateRef.current.currentUserId ? !!stateRef.current.users.find((u) => u.id === check.userId)?.profile.ratingClaim
+      : await demoApi.answerRatingCheck(check.userId);
+    if (!ok) return false;
+    if (approve) haptics.commit(); else haptics.tap();
+    const me = stateRef.current.currentUserId;
+    setState((prev) => ({
+      ...prev,
+      users: prev.users.map((u) => {
+        if (u.id !== check.userId) return u;
+        const { ratingCheck: _m, ratingClaim: _c, ...rest } = u.profile;
+        if (approve) return { ...u, profile: { ...rest, skillSystem: check.system, rating: check.rating, ...(u.id === me ? { ratingApproved: { skillSystem: check.system, rating: check.rating } } : {}) } };
+        return u.id === me ? { ...u, profile: { ...u.profile, ratingClaim: { status: 'declined', ...(note?.trim() ? { note: note.trim() } : {}) } } } : u;
+      }),
+    }));
+    return true;
+  }, []);
+  const approveRating = useCallback((check: RatingCheckEntry) => answerRating(check, true), [answerRating]);
+  const declineRating = useCallback((check: RatingCheckEntry, note?: string) => answerRating(check, false, note), [answerRating]);
+
   /* ------------------------------- Location ------------------------------- */
 
   /**
@@ -11325,6 +11393,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadAllApplications,
       approveCoachApplication,
       rejectCoachApplication,
+      sendRatingLink,
+      loadRatingChecks,
+      approveRating,
+      declineRating,
       setLocationEnabled,
       setMapVisibility,
       setAutoLogSharing,
@@ -11598,6 +11670,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadAllApplications,
       approveCoachApplication,
       rejectCoachApplication,
+      sendRatingLink,
+      loadRatingChecks,
+      approveRating,
+      declineRating,
       setLocationEnabled,
       setMapVisibility,
       setAutoLogSharing,

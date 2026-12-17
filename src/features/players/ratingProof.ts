@@ -1,0 +1,102 @@
+/*
+ * A high rating needs proof (Dec 16, owner: "how can we prevent people from setting their utr as like 16.5", then
+ * "any utr above 10 needs to link their utr or usta profile", then "nrtp above 4.5"). A rating above the line needs
+ * a link to the player's own UTR profile or USTA rating page. Until an admin opens that link by hand and approves
+ * it, nobody else is shown the number: no level pill, no big figure, never a made-up one in its place. The player
+ * sees their own number, marked as being checked. At or below the line nothing changes.
+ *
+ * The server keeps the same rule (migration 241: rating_needs_proof and the rating_proof_gate trigger), so an app
+ * that is older or changed can't publish 16.5 either. Change the two numbers in both places together.
+ *
+ * UTR and NTRP are only the names of a player's own rating here: CourtSide reads nothing from those sites, and an
+ * admin opens the link by hand.
+ */
+import type { PlayerProfile, RatingClaim, SkillSystem } from '@/data/types';
+
+/** The line: a rating above it needs a link, checked by an admin, before anyone else sees it. */
+export const PROOF_LINE = { UTR: 10, NTRP: 4.5 } as const;
+
+/** The one plain line under the link box, everywhere it shows. */
+export const PROOF_NOTE = `Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} need your UTR or USTA profile link. We’ll check it, then it shows on your profile.`;
+
+/** The longest link kept (the server keeps no longer). */
+export const PROOF_LINK_MAX = 300;
+
+/**
+ * Whether this rating needs a link before others see it. ITF is never set by the app, so any ITF number needs
+ * one; any other scale is read as NTRP, the way the level pill shows it.
+ */
+export function needsProof(system: string | undefined, rating: number): boolean {
+  if (!Number.isFinite(rating)) return false;
+  if (system === 'UTR') return rating > PROOF_LINE.UTR + 1e-9;
+  if (system === 'ITF') return true;
+  return rating > PROOF_LINE.NTRP + 1e-9;
+}
+
+/** "app.utrsports.net/profiles/123" and "https://…" both become a full link. */
+export const asLink = (raw: string) => {
+  const s = raw.trim();
+  if (!s) return '';
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+};
+// A UTR profile lives on utrsports.net; an NTRP rating on usta.com.
+export const isUtrLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*utrsports\.net\/\S+/i.test(asLink(raw));
+export const isUstaLink = (raw: string) => /^https?:\/\/([a-z0-9-]+\.)*usta\.com\/\S*/i.test(asLink(raw));
+
+/** A link that can prove a rating: a page on utrsports.net or usta.com, one piece, not too long (the server checks the same). */
+export function proofLinkOk(raw: string): boolean {
+  const link = asLink(raw);
+  return !!link && link.length <= PROOF_LINK_MAX && !/\s/.test(link) && (isUtrLink(link) || isUstaLink(link));
+}
+
+/** What the box says when what is typed is not such a link. */
+export const PROOF_LINK_BAD = 'That isn’t a UTR or USTA link. Copy the address of your profile page.';
+
+/** Someone else's rating that is waiting for its check: no number is shown for it anywhere. */
+export const ratingHidden = (p: Pick<PlayerProfile, 'ratingCheck' | 'ratingClaim'>) => !!p.ratingCheck && !p.ratingClaim;
+
+/** Your own open check, as the small word beside your number ('' when there is none). */
+export const claimWord = (p: Pick<PlayerProfile, 'ratingClaim'>) => (!p.ratingClaim ? '' : p.ratingClaim.status === 'pending' ? 'Checking' : 'Needs link');
+
+/** The approved number on file for your own profile, when it is above the line (a saved one shown to everyone is one). */
+function approvedOf(p: PlayerProfile): { skillSystem: SkillSystem; rating: number } | null {
+  if (p.ratingApproved) return p.ratingApproved;
+  if (!p.ratingClaim && !p.ratingCheck && needsProof(p.skillSystem, p.rating)) return { skillSystem: p.skillSystem, rating: p.rating };
+  return null;
+}
+
+/**
+ * Whether a rating typed on your own profile needs a link: above the line, and not the number an admin already
+ * approved (going back to it needs nothing).
+ */
+export function linkNeededFor(saved: PlayerProfile | undefined, system: string, rating: number): boolean {
+  if (!needsProof(system, rating)) return false;
+  const approved = saved ? approvedOf(saved) : null;
+  return !(approved && approved.skillSystem === system && Math.abs(approved.rating - rating) < 1e-9);
+}
+
+/**
+ * Your profile as the server files it after a save (migration 241), so the app shows the same at once: a rating at or
+ * below the line, or the approved one, has no open check; one above it is waiting, for a link or for an admin.
+ */
+export function withClaim(next: PlayerProfile, saved: PlayerProfile | undefined, link: string | undefined): PlayerProfile {
+  const { ratingProofLink: _sent, ...profile } = next;
+  if (!linkNeededFor(saved, profile.skillSystem, profile.rating)) {
+    const { ratingClaim: _c, ratingCheck: _m, ...open } = profile;
+    // The approved number stays on file (going back to it later needs nothing either).
+    const approved = saved ? approvedOf(saved) : null;
+    return approved && !open.ratingApproved ? { ...open, ratingApproved: approved } : open;
+  }
+  const was = saved?.ratingClaim;
+  const sameClaim = !!was && saved!.skillSystem === profile.skillSystem && saved!.rating === profile.rating;
+  // A link sent now; else the one already on file goes on with the new number (never one an admin turned down).
+  const keptLink = link ?? (was && was.status !== 'declined' ? was.link : undefined);
+  const claim: RatingClaim = sameClaim && !link ? was! : keptLink ? { status: 'pending', link: keptLink } : { status: 'needs_link' };
+  return { ...profile, ratingClaim: claim, ...(profile.ratingApproved ? {} : { ratingCheck: true }) };
+}
+
+/** An admin's decline note as one sentence (ends with one full stop, whatever was typed), then what to do next. */
+export const declinedWords = (note?: string) => {
+  const said = note?.trim().replace(/[\s.]+$/, '');
+  return `${said ? `${said}${/[!?]$/.test(said) ? '' : '.'} ` : ''}Send a different link, or change your rating.`;
+};

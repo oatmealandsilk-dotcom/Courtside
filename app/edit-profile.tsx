@@ -7,8 +7,10 @@ import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { Button, Field, Screen, SegmentedControl } from '@/components/ui';
+import { Button, Collapse, Field, Screen, SegmentedControl } from '@/components/ui';
 import { SCALES, ratingBand, roundRating } from '@/features/players/ratingScales';
+import { asLink, linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
+import { RatingProofField } from '@/components/RatingProofField';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -74,6 +76,18 @@ export default function EditProfile() {
   const typed = Number(ratingText.replace(',', '.'));
   const ratingEmpty = ratingText.trim() === '';
   const ratingOk = !ratingEmpty && Number.isFinite(typed) && typed >= scale.min && typed <= scale.max;
+  // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
+  // shows right under the rating, starting with the link already sent for it. A new number there can't be saved
+  // without one; the number already saved and waiting for its link stays as it is.
+  const claim = prof?.ratingClaim;
+  const [proofLink, setProofLink] = useState(claim?.status === 'pending' ? claim.link ?? '' : '');
+  const proofShown = !!prof && ratingOk && linkNeededFor(prof, system, roundRating(typed, scale.decimals));
+  const ratingNew = !!prof && ratingOk && (roundRating(typed, scale.decimals) !== prof.rating || system !== prof.skillSystem);
+  const proofTyped = proofLink.trim() !== '';
+  const proofOk = proofTyped && proofLinkOk(proofLink);
+  const proofHolds = !proofShown || (proofTyped ? proofOk : !ratingNew);
+  // A link typed for the number already waiting (the Profile card's ask, answered here): a change to save on its own.
+  const proofNew = proofShown && proofOk && !ratingNew && asLink(proofLink) !== claim?.link;
   // Game details (EDIT_PROFILE_V2's row) can change the rating too (Back to About you): back here, the box shows the new one, so Save never
   // puts the old one back. A number you had typed here yourself stays.
   const shownFor = (p?: typeof prof) => ({ text: p?.rating && p.skillSystem !== 'ITF' ? p.rating.toFixed(1) : '', system: p?.skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const });
@@ -124,9 +138,10 @@ export default function EditProfile() {
     });
   };
   const saveRating = () => {
-    if (!prof || !ratingOk) return;
+    if (!prof || !ratingOk || !proofHolds) return;
     const next = roundRating(typed, scale.decimals);
-    if (next !== prof.rating || system !== prof.skillSystem) actions.completeOnboarding({ ...prof, skillSystem: system, rating: next });
+    if (next !== prof.rating || system !== prof.skillSystem) actions.completeOnboarding({ ...prof, skillSystem: system, rating: next }, proofShown && proofOk ? proofLink : undefined);
+    else if (proofNew) actions.sendRatingLink(proofLink);
   };
 
   // The redraw (EDIT_PROFILE_V2). CourtSide's own account shows no rating anywhere, so it has no Tennis list here.
@@ -141,6 +156,7 @@ export default function EditProfile() {
     || location.trim() !== (currentUser.location ?? '').trim()
     || (!!location.trim() && !sameAt(cityAt, currentUser.cityAt))
     || ratingChanged
+    || proofNew
   );
   // Something you typed that going back would lose: it asks first. Not the photo (saved already), nor your town's spot on
   // its own (a refresh can round it while the page is open); a rating that won't do yet was typed too.
@@ -150,8 +166,9 @@ export default function EditProfile() {
     || bio.trim() !== (currentUser.bio ?? '').trim()
     || location.trim() !== (currentUser.location ?? '').trim()
     || (showRating && (ratingOk ? ratingChanged : ratingText.trim() !== shownRating.text))
+    || proofNew
   );
-  const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || !changed;
+  const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
 
   if (EDIT_PROFILE_V2) {
     return (
@@ -227,6 +244,10 @@ export default function EditProfile() {
                       {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
                     </Text>
                   </View>
+                  <Collapse open={proofShown}>
+                    <View style={styles.hairline} />
+                    <RatingProofField variant="row" value={proofLink} onChangeText={setProofLink} claim={claim} />
+                  </Collapse>
                   <View style={styles.hairline} />
                   {/* Plays, hand, backhand, surface: opens straight on the edit steps' Your game (step 1), not About you, which repeats this page. */}
                   <Pressable accessibilityRole="button" accessibilityLabel="Game details" onPress={() => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '1' } })} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
@@ -279,11 +300,14 @@ export default function EditProfile() {
               <Text style={[styles.ratingNote, !ratingEmpty && !ratingOk && styles.ratingBad]}>
                 {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
               </Text>
+              <Collapse open={proofShown}>
+                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} />
+              </Collapse>
             </View>
           ) : null}
           <Field label="Bio" value={bio} onChangeText={setBio} multiline />
           <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
-          <Button label="Save changes" disabled={!name.trim() || (!ratingEmpty && !ratingOk)} loading={checking} onPress={saveAll} />
+          <Button label="Save changes" disabled={!name.trim() || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
         </View>
       )}
     </Screen>

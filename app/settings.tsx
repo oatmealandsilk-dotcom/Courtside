@@ -269,6 +269,8 @@ export default function Settings() {
         // What each website link brought: his Facebook links and the rest (Oct 16, migration 161).
         { icon: 'link-outline' as const, label: 'Links', onPress: () => router.push('/admin-links') },
         { icon: 'school-outline' as const, label: 'Coaches and payments', onPress: () => router.push('/admin-coaches') },
+        // Ratings above the line waiting for a check (migration 241): beside Coaches, approved the same way.
+        { icon: 'speedometer-outline' as const, label: 'Ratings', onPress: () => router.push('/admin-ratings') },
       ],
     }] : []),
     {

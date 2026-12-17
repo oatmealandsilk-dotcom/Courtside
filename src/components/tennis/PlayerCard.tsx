@@ -17,6 +17,7 @@ import {
 } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
 import { isOfficial } from '@/features/players/official';
+import { claimWord, ratingHidden } from '@/features/players/ratingProof';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -108,7 +109,12 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   const system = p.skillSystem;
   // An official CourtSide account shows no rating (features/players/official): no big number, none said aloud.
   const official = isOfficial(user.id);
-  const rated = official ? '' : ` ${system} ${ratingText(p)}`;
+  // A rating waiting for its check (migration 241) shows no figure to anyone else, as an official account's does;
+  // your own shows, with the word for where its check stands.
+  const noFigure = official || ratingHidden(p);
+  const mark = claimWord(p);
+  const rated = noFigure ? '' : ` ${system} ${ratingText(p)}${mark ? `, ${mark === 'Checking' ? 'being checked' : 'needs your link'}` : ''}`;
+  const markText = mark ? <Text style={[styles.claimMark, { color: colors.textMuted }]}>{`  ·  ${mark}`}</Text> : null;
   // The system's name in the card's small ink (the deeper green on cream, the muted ink on a dark page): the level pill
   // beside the name already wears the system's own colour, and NTRP green beside New York's yellow figures fought them.
   const systemInk = look.eyebrow;
@@ -131,9 +137,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: colors.text }]}>Tennis profile</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
         </View>
-        {official ? null : <View style={styles.quietRating}>
+        {noFigure ? null : <View style={styles.quietRating}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}{markText}</Text>
         </View>}
         <GameLine p={p} look={plain} word={[styles.quietSmall, { color: colors.textMuted }]} max={TextScale.CARD} line={styles.quietPlay} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={false} even={PROFILE_POLISH} quiet /> : null}
@@ -164,9 +170,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
             <Text style={[styles.bannerTitle, { color: ink }]}>Tennis profile</Text>
             <Ionicons name="chevron-forward" size={15} color={soft ? colors.textFaint : look.muted} />
           </View>
-          {official ? null : <View style={[styles.heroRow, styles.bannerHero]}>
+          {noFigure ? null : <View style={[styles.heroRow, styles.bannerHero]}>
             <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}{markText}</Text>
           </View>}
           <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} />
           {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
@@ -185,9 +191,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text style={[styles.bannerTitle, { color: look.ink }]}>Tennis profile</Text>
           <Ionicons name="chevron-forward" size={15} color={look.muted} />
         </View>
-        {official ? null : <View style={[styles.heroRow, styles.bannerHero]}>
+        {noFigure ? null : <View style={[styles.heroRow, styles.bannerHero]}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
         </View>}
         <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
@@ -229,9 +235,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
         {LESS_AI ? null : <View style={styles.mark}><BrandMark size={22} color={ratingInk} /></View>}
       </View>
 
-      {official ? null : <View style={[styles.heroRow, styles.hero]}>
+      {noFigure ? null : <View style={[styles.heroRow, styles.hero]}>
         <CountUp value={Number(ratingText(p))} part={system === 'ITF' ? 'int' : 'dec1'} play={play} duration={700} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: ratingInk }, figureDown]} />
-        <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
       </View>}
 
       {/* With nothing picked and nothing else to say, no block at all (not an empty gap under the rating). */}
@@ -512,6 +518,8 @@ const styles = StyleSheet.create({
   bannerFigure: { ...font('600'), fontSize: 42, lineHeight: 46, letterSpacing: -1.3, fontVariant: ['tabular-nums'] },
   system: { ...font('600'), letterSpacing: 1.2 },
   heroSystem: { fontSize: 13, lineHeight: 16, marginTop: 1 },
+  // Your own number's check (migration 241), after the system's name: sentence case, no tracking, quieter.
+  claimMark: { ...font('500'), letterSpacing: 0 },
   bannerSystem: { fontSize: 11, lineHeight: 14, letterSpacing: 1, marginTop: 5 },
   // The profile polish: measured on the phone, the system's capitals stood 3pt below the rating's top; 2 puts the tops level.
   bannerSystemPolished: { marginTop: 2 },

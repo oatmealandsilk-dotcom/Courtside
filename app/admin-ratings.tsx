@@ -1,0 +1,132 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+
+import { CourtSpinner } from '@/components/CourtSpinner';
+import { Button, EmptyState, Field, Screen } from '@/components/ui';
+import type { RatingCheckEntry } from '@/data/types';
+import { PROOF_LINE } from '@/features/players/ratingProof';
+import { goBack } from '@/lib/goBack';
+import { relativeTime } from '@/lib/format';
+import { confirm } from '@/lib/confirm';
+import { useApp } from '@/store/AppContext';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { colors, font, spacing, typography } from '@/theme';
+import { corner } from '@/theme/look';
+import { TextScale } from '@/theme/textScale';
+
+const shownRating = (system: string, rating: number) => `${system} ${system === 'ITF' ? Math.round(rating) : rating.toFixed(1)}`;
+
+/**
+ * Admin: ratings above the line waiting for a check (Dec 16, owner: "any utr above 10 needs to link their utr or usta
+ * profile"; migration 241), beside Coaches in Settings → Admin. Each shows the number the player gave and the link
+ * they sent. Open the link by hand, look at the number on that page, then Approve (the number shows on their profile
+ * for everyone) or Decline (it stays hidden, and the app asks them, with your note, for a different link). CourtSide
+ * reads nothing from those sites itself.
+ */
+export default function AdminRatings() {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUser, actions } = useApp();
+  const [checks, setChecks] = useState<RatingCheckEntry[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setError('');
+    try { setChecks(await actions.loadRatingChecks()); } catch (e) { setChecks([]); setError(e instanceof Error ? e.message : 'Could not load the ratings.'); }
+  }, [actions]);
+  useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
+
+  if (!currentUser?.isAdmin) {
+    return <Screen title="Ratings" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+  }
+
+  const decide = async (check: RatingCheckEntry, approve: boolean) => {
+    setBusy(check.userId);
+    setError('');
+    try {
+      const done = approve ? await actions.approveRating(check) : await actions.declineRating(check, note.trim() || undefined);
+      if (!done) setError('That one was already answered.');
+      setNote('');
+      setOpenId(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That did not save.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const waiting = (checks ?? []).filter((c) => c.status === 'pending');
+  const noLink = (checks ?? []).filter((c) => c.status === 'needs_link').length;
+
+  return (
+    <Screen title="Ratings" compactTitle onBack={() => goBack()} onRefresh={load}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
+        {`Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} show to other players only once approved. Open the player’s link, check the number on that page, then approve or decline.`}
+      </Text>
+      {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+      {checks === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : waiting.length === 0 ? (
+        <EmptyState icon="checkmark-done-outline" title="No ratings waiting" body="A rating sent with a link arrives here." />
+      ) : (
+        <View style={styles.group}>
+          {waiting.map((c, index) => {
+            const expanded = openId === c.userId;
+            const claimed = shownRating(c.system, c.rating);
+            const meta = [`@${c.handle}`, c.approved ? `was ${shownRating(c.approved.system, c.approved.rating)}` : '', c.submittedAt ? relativeTime(c.submittedAt) : ''].filter(Boolean).join(' · ');
+            return (
+              <View key={c.userId} style={[index > 0 && styles.line]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${c.name}, ${claimed}. ${meta}`} onPress={() => { setOpenId(expanded ? null : c.userId); setNote(''); }} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{c.name || `@${c.handle}`}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={2}>{meta}</Text>
+                  </View>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.claimed}>{claimed}</Text>
+                  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textFaint} />
+                </Pressable>
+                {expanded ? (
+                  <View style={styles.detail}>
+                    <View style={{ gap: 2 }}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailLabel}>Their link</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailValue} selectable>{c.link}</Text>
+                    </View>
+                    <View style={styles.buttons}>
+                      {c.link ? <View style={{ flex: 1 }}><Button label="Open profile link" variant="secondary" size="sm" full onPress={() => void Linking.openURL(c.link!)} /></View> : null}
+                      <View style={{ flex: 1 }}><Button label="CourtSide profile" variant="secondary" size="sm" full onPress={() => router.push(`/user/${c.userId}`)} /></View>
+                    </View>
+                    <Field label="Note to them if you decline (optional)" value={note} onChangeText={setNote} multiline minHeight={60} maxLength={300} />
+                    <View style={styles.buttons}>
+                      <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" disabled={!!busy} full onPress={() => confirm({ title: 'Decline this rating?', message: `${c.name || `@${c.handle}`}’s ${claimed} stays hidden, and the app asks them for a different link.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(c, false) })} /></View>
+                      <View style={{ flex: 1 }}><Button label="Approve" loading={busy === c.userId} disabled={!!busy} full onPress={() => void decide(c, true)} /></View>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
+      {noLink ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footnote}>{`${noLink} more ${noLink === 1 ? 'player hasn’t' : 'players haven’t'} sent a link yet. Their number stays hidden until they do.`}</Text> : null}
+    </Screen>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  lead: { ...typography.small, lineHeight: 19, color: colors.textMuted, marginBottom: spacing.md },
+  wait: { paddingVertical: 48, alignItems: 'center' },
+  error: { ...typography.small, color: colors.danger, marginBottom: spacing.md },
+  group: { borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  name: { ...typography.body, ...font('600'), color: colors.text },
+  meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
+  claimed: { ...typography.body, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
+  detail: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  detailLabel: { ...typography.caption, color: colors.textFaint, letterSpacing: 0 },
+  detailValue: { ...typography.small, color: colors.text, lineHeight: 19 },
+  buttons: { flexDirection: 'row', gap: spacing.sm },
+  footnote: { ...typography.small, color: colors.textMuted, lineHeight: 18, marginTop: spacing.lg },
+});

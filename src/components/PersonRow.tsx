@@ -51,7 +51,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
   // anyone is (the same for every account, so it says nothing about age).
   const why = reason ?? '';
   const bold = (parts: { s: string; on: boolean }[]) => parts.map((p, i) => (p.on ? <Text key={i} style={styles.handleMatch}>{p.s}</Text> : p.s));
-  const label = `${user.name}${streakWords(streak)}, @${user.handle}, ${isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label}${user.isCoach ? ', coach' : ''}`;
+  const label = [`${user.name}${streakWords(streak)}`, `@${user.handle}`, isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label, user.isCoach ? 'coach' : ''].filter(Boolean).join(', ');
   const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
   const toggle = () => {
     if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }
