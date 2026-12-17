@@ -2179,12 +2179,12 @@ export interface RewardPick {
   affiliateId: ID;
   /** The step, in counted players (25, 50, 75). */
   tier: number;
-  /** The piece's id (src/features/invite/affiliate.ts, REWARD_ITEMS): 'cap', 'hoodie'… */
+  /** The piece's id (src/features/invite/affiliate.ts, REWARD_ITEMS): 'cap', 'hoodie'…, or 'cash' (the step's cash instead). */
   item: string;
-  /** 'cream' or 'green'. */
-  colour: string;
-  /** 'XS'…'XXL', or 'one-size' for the cap. */
-  size: string;
+  /** 'cream' or 'green'; none for cash. */
+  colour: string | null;
+  /** 'XS'…'XXL', or 'one-size' for the cap; none for cash. */
+  size: string | null;
   pickedAt: string;
   /** Set once sent: then it can no longer be changed. */
   sentAt?: string;

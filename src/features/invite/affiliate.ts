@@ -5,8 +5,8 @@ import type { Invitee, InviteeMissing } from '@/data/types';
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
  * Oct 6; gear changed Dec 17): $1 for every real player, paid every week;
- * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), the
- * Ambassador badge with the sweatpants at 75, and a shoutout on
+ * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), or 60% of
+ * the step in cash instead, the Ambassador badge at 75 either way, and a shoutout on
  * @courtsidebase for the month's #1. The gear is sent by hand; the page shows
  * how close someone is and, once a step is reached, what they picked
  * (RewardPicks, migration 244).
@@ -44,6 +44,10 @@ export const REWARD_ITEMS: Record<RewardItemId, RewardItem> = {
 };
 
 /** Every piece comes in the brand's two colours (the server keeps the id). */
+/** The pick that is cash, not a piece (the server keeps 'cash', with no colour or size). */
+export const CASH = 'cash';
+export type RewardChoice = RewardItemId | typeof CASH;
+
 export const REWARD_COLOURS = [
   { id: 'cream', name: 'Cream' },
   { id: 'green', name: 'Court green' },
@@ -53,6 +57,13 @@ export type RewardColour = (typeof REWARD_COLOURS)[number]['id'];
 export interface Reward {
   /** Players counted to unlock it. */
   at: number;
+  /**
+   * Cash in place of the gear, if they would rather (owner, Dec 17: "Or
+   * instead of a shot or hoodie etc they can pick to get 80% of the referral
+   * number in cash so 25 referred would be 20 dollars cash", then "Ok so
+   * 60%"): 60% of $1 a player. The Ambassador badge still comes with it.
+   */
+  cashCents: number;
   /** The pieces to pick from, in the order shown (REWARD_ITEMS' ids). One piece: they pick only its colour and size. */
   choices: readonly RewardItemId[];
   /** What comes with it whatever they pick ("Ambassador badge"). */
@@ -83,24 +94,32 @@ export const choiceWords = (choices: readonly RewardItemId[]) =>
  * steps, 25, 50 and 75, are migration 244's tier check).
  */
 export const REWARDS: readonly Reward[] = [
-  { at: 25, choices: ['tee', 'performance-tee', 'cap'], name: choiceWords(['tee', 'performance-tee', 'cap']), next: 'first pick', icon: 'shirt-outline' },
-  { at: 50, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the colour and size', next: 'hoodie', icon: 'gift-outline' },
+  { at: 25, cashCents: 1500, choices: ['tee', 'performance-tee', 'cap'], name: choiceWords(['tee', 'performance-tee', 'cap']), next: 'first pick', icon: 'shirt-outline' },
+  { at: 50, cashCents: 3000, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the colour and size', next: 'hoodie', icon: 'gift-outline' },
   // The top step: sweatpants, and the Ambassador badge with them.
-  { at: 75, choices: ['sweatpants'], extra: 'Ambassador badge', name: 'Sweatpants + Ambassador badge', note: 'pick the colour and size', next: 'sweatpants and Ambassador badge', icon: 'ribbon-outline' },
+  { at: 75, cashCents: 4500, choices: ['sweatpants'], extra: 'Ambassador badge', name: 'Sweatpants + Ambassador badge', note: 'pick the colour and size', next: 'sweatpants and Ambassador badge', icon: 'ribbon-outline' },
 ];
 
 /** A size as said: "M", or "one size". */
 export const sizeWord = (size: string) => (size === ONE_SIZE ? 'one size' : size);
 
+/** A step's cash in words: "$15 cash". */
+export const cashWords = (tier: number) => {
+  const r = REWARDS.find((x) => x.at === tier);
+  return r ? `${dollars(r.cashCents)} cash` : 'Cash';
+};
+
 /**
- * A pick in words: "Cap · Cream", "Hoodie · Court green · M". With `everything`
- * the cap's "one size" too (Admin → Invites, where it is what gets packed). A
- * piece or colour this app does not know (a newer list) is shown by its id.
+ * A pick in words: "Cap · Cream", "Hoodie · Court green · M", "$15 cash". With
+ * `everything` the cap's "one size" too (Admin → Invites, where it is what
+ * gets packed). A piece or colour this app does not know (a newer list) is
+ * shown by its id.
  */
-export function pickWords(p: { item: string; colour: string; size: string }, everything = false): string {
+export function pickWords(p: { tier: number; item: string; colour: string | null; size: string | null }, everything = false): string {
+  if (p.item === CASH) return cashWords(p.tier);
   const item = REWARD_ITEMS[p.item as RewardItemId]?.name ?? p.item;
   const colour = REWARD_COLOURS.find((c) => c.id === p.colour)?.name ?? p.colour;
-  const size = p.size === ONE_SIZE && !everything ? '' : sizeWord(p.size);
+  const size = !p.size || (p.size === ONE_SIZE && !everything) ? '' : sizeWord(p.size);
   return [item, colour, size].filter(Boolean).join(' · ');
 }
 

@@ -12,7 +12,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { REWARDS, REWARD_COLOURS, REWARD_ITEMS, ONE_SIZE, pickWords, type Reward, type RewardItemId } from './affiliate';
+import { CASH, REWARDS, REWARD_COLOURS, REWARD_ITEMS, ONE_SIZE, cashWords, pickWords, type Reward, type RewardItemId } from './affiliate';
 
 /*
  * Reward picks on an affiliate's Invites page (migration 244; owner, Dec 17:
@@ -109,7 +109,7 @@ export function PickAction({ reward, picks }: { reward: Reward; picks: RewardPic
   );
 }
 
-/** The small sheet: the step's pieces, the colour, the size, Save. */
+/** The small sheet: the step's pieces, the colour, the size, or the step's cash instead; Save. */
 function PickSheet({ reward, pick, onClose, onSave }: {
   reward: Reward | null;
   pick: RewardPick | undefined;
@@ -122,6 +122,8 @@ function PickSheet({ reward, pick, onClose, onSave }: {
   // What the sheet shows while it drops away, too.
   const [shown, setShown] = useState<Reward | null>(reward);
   const [item, setItem] = useState<RewardItemId | null>(null);
+  // Cash in place of the gear: the gear's choices stay as they were, faded, and a tap on any of them goes back to it.
+  const [cash, setCash] = useState(false);
   const [colour, setColour] = useState<string | null>(null);
   const [size, setSize] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -133,9 +135,10 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     // One piece on offer: it is chosen already, only its colour and size are theirs to pick.
     const known = pick && reward.choices.includes(pick.item as RewardItemId) ? (pick.item as RewardItemId) : reward.choices.length === 1 ? reward.choices[0] : null;
     setItem(known);
-    setColour(pick && REWARD_COLOURS.some((c) => c.id === pick.colour) ? pick.colour : null);
+    setCash(pick?.item === CASH);
+    setColour(pick?.colour && REWARD_COLOURS.some((c) => c.id === pick.colour) ? pick.colour : null);
     const fits = known ? (REWARD_ITEMS[known].sizes as readonly string[]) : [];
-    setSize(pick && fits.includes(pick.size) ? pick.size : fits.length === 1 ? fits[0] : null);
+    setSize(pick?.size && fits.includes(pick.size) ? pick.size : fits.length === 1 ? fits[0] : null);
     setError('');
     setSaving(false);
     // Only when it opens (or opens on another step): never while it is up.
@@ -146,10 +149,11 @@ function PickSheet({ reward, pick, onClose, onSave }: {
   const single = r.choices.length === 1;
   const sizes = item ? REWARD_ITEMS[item].sizes : [];
   const oneSize = sizes.length === 1 && sizes[0] === ONE_SIZE;
-  const ready = !!item && !!colour && (oneSize || !!size);
-  const same = !!pick && pick.item === item && pick.colour === colour && pick.size === (oneSize ? ONE_SIZE : size);
+  const ready = cash || (!!item && !!colour && (oneSize || !!size));
+  const same = !!pick && (cash ? pick.item === CASH : pick.item === item && pick.colour === colour && pick.size === (oneSize ? ONE_SIZE : size));
   const pickItem = (id: RewardItemId) => {
     haptics.tick();
+    setCash(false);
     setItem(id);
     setError('');
     const fits = REWARD_ITEMS[id].sizes;
@@ -162,7 +166,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     setSaving(true);
     setError('');
     try {
-      await onSave({ tier: r.at, item: item!, colour: colour!, size: oneSize ? ONE_SIZE : size! });
+      await onSave(cash ? { tier: r.at, item: CASH, colour: null, size: null } : { tier: r.at, item: item!, colour: colour!, size: oneSize ? ONE_SIZE : size! });
       haptics.commit();
       onClose();
     } catch (e) {
@@ -181,46 +185,63 @@ function PickSheet({ reward, pick, onClose, onSave }: {
           {`${single ? `${REWARD_ITEMS[r.choices[0]].name}${r.extra ? `, with the ${r.extra}` : ''}: pick the colour and size` : `Pick one${r.extra ? `; the ${r.extra} comes with it` : ''}`}. You can change it until it’s sent.`}
         </Text>
 
-        {single ? null : (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Item" style={styles.items}>
-            {r.choices.map((id, i) => {
-              const on = item === id;
-              return (
-                <Pressable
-                  key={id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={REWARD_ITEMS[id].name}
-                  onPress={() => pickItem(id)}
-                  style={({ pressed }) => [styles.item, i > 0 && styles.rule, pressed && { opacity: PRESS_DIM }]}
-                >
-                  <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+        <View style={cash && styles.faded}>
+          {single ? null : (
+            <View accessibilityRole="radiogroup" accessibilityLabel="Item" style={styles.items}>
+              {r.choices.map((id, i) => {
+                const on = !cash && item === id;
+                return (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={REWARD_ITEMS[id].name}
+                    onPress={() => pickItem(id)}
+                    style={({ pressed }) => [styles.item, i > 0 && styles.rule, pressed && { opacity: PRESS_DIM }]}
+                  >
+                    <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Colour</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.chips}>
-          {REWARD_COLOURS.map((c) => (
-            <Chip key={c.id} label={c.name} on={colour === c.id} onPress={() => { haptics.tick(); setColour(c.id); setError(''); }} />
-          ))}
-        </View>
-
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Size</Text>
-        {oneSize ? (
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.oneSize}>One size</Text>
-        ) : item ? (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Size" style={styles.chips}>
-            {sizes.map((s) => (
-              <Chip key={s} label={s} on={size === s} onPress={() => { haptics.tick(); setSize(s); setError(''); }} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Colour</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.chips}>
+            {REWARD_COLOURS.map((c) => (
+              <Chip key={c.id} label={c.name} on={!cash && colour === c.id} onPress={() => { haptics.tick(); setCash(false); setColour(c.id); setError(''); }} />
             ))}
           </View>
-        ) : (
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.oneSize}>Pick an item first</Text>
-        )}
+
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Size</Text>
+          {oneSize ? (
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.oneSize}>One size</Text>
+          ) : item ? (
+            <View accessibilityRole="radiogroup" accessibilityLabel="Size" style={styles.chips}>
+              {sizes.map((s) => (
+                <Chip key={s} label={s} on={!cash && size === s} onPress={() => { haptics.tick(); setCash(false); setSize(s); setError(''); }} />
+              ))}
+            </View>
+          ) : (
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.oneSize}>Pick an item first</Text>
+          )}
+        </View>
+
+        {/* Or the step's cash (owner: "Ok so 60%"): below the gear, quieter, a whole row to tap. */}
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: cash }}
+          accessibilityLabel={`Or take ${cashWords(r.at)} instead of the gear${r.extra ? `. You still get the ${r.extra}` : ''}`}
+          onPress={() => { haptics.tick(); setCash(true); setError(''); }}
+          style={({ pressed }) => [styles.cash, pressed && { opacity: PRESS_DIM }]}
+        >
+          <View style={[styles.radio, cash && styles.radioOn]}>{cash ? <View style={styles.radioDot} /> : null}</View>
+          <View style={styles.cashWords}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cashText, cash && styles.cashTextOn]}>{`Or take ${cashWords(r.at)} instead`}</Text>
+            {r.extra ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cashNote}>{`You still get the ${r.extra}`}</Text> : null}
+          </View>
+        </Pressable>
 
         {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
         <PlainActions style={styles.actions}>
@@ -275,6 +296,13 @@ const styleDefinitions = StyleSheet.create({
   chipText: { ...typography.smallStrong, color: colors.text },
   chipTextOn: { color: colors.brandInk },
   oneSize: { ...typography.body, color: colors.textMuted },
+  // The gear while cash is picked: still there, a tap away.
+  faded: { opacity: 0.4 },
+  cash: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, marginTop: spacing.lg, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  cashWords: { flex: 1 },
+  cashText: { ...typography.body, color: colors.textMuted },
+  cashTextOn: { color: colors.text, ...font('600') },
+  cashNote: { ...typography.small, color: colors.textFaint },
   error: { ...typography.small, color: colors.danger, marginTop: spacing.md },
   actions: { marginTop: spacing.lg },
 });

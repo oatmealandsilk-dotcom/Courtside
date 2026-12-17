@@ -1890,7 +1890,7 @@ const votedSurface = (v: unknown): 'hard' | 'clay' | 'grass' | null => (v === 'h
 
 /** A reward pick as the table keeps it (migration 244). */
 const REWARD_PICK_COLUMNS = 'affiliate_id, tier, item, colour, size, picked_at, sent_at';
-type RewardPickRow = { affiliate_id: string; tier: number; item: string; colour: string; size: string; picked_at: string; sent_at: string | null };
+type RewardPickRow = { affiliate_id: string; tier: number; item: string; colour: string | null; size: string | null; picked_at: string; sent_at: string | null };
 const toRewardPick = (r: RewardPickRow): RewardPick => ({
   affiliateId: r.affiliate_id, tier: r.tier, item: r.item, colour: r.colour, size: r.size, pickedAt: r.picked_at, ...(r.sent_at ? { sentAt: r.sent_at } : {}),
 });

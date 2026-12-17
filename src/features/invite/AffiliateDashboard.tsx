@@ -43,9 +43,9 @@ const played = new Set<string>();
  * 2. The rewards ladder: three steps (owner, Dec 17: "25,50,75"), "N more
  *    to your first pick", and the rewards on rows: at 25 a CourtSide tee,
  *    performance tee or cap, at 50 a hoodie, at 75 sweatpants and the
- *    Ambassador badge ("75 is sweapants and ambassador"), each theirs to pick
- *    once reached (Choose, then Change until it is sent: RewardPicks,
- *    migration 244).
+ *    Ambassador badge ("75 is sweapants and ambassador"), or the step's cash
+ *    instead ("Ok so 60%"), each theirs to pick once reached (Choose, then
+ *    Change until it is sent: RewardPicks, migration 244).
  * 3. Their link and code, with Share and Copy (the page's own actions). With
  *    a short code (migration 157, "blick") that is the code shown and the
  *    link is the short one, courtsidebase.com/?ref=blick; otherwise their

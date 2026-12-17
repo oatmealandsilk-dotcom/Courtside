@@ -3,7 +3,9 @@
 -- something. So tier 1 they can get a regular shirt or performance tee or
 -- cap, and tier two same and then 3 and 4 is joggers hoodie etc they can make
 -- an exchange"; then the steps themselves: "25,50,75", and "75 is sweapants
--- and ambassador").
+-- and ambassador"; and cash instead of the gear: "Or instead of a shot or
+-- hoodie etc they can pick to get 80% of the referral number in cash so 25
+-- referred would be 20 dollars cash", then "Ok so 60%").
 --
 -- NOT APPLIED. The lead applies it, through the owner's normal ship path for
 -- database changes. Run it in the Supabase SQL editor as one piece. It is
@@ -22,7 +24,9 @@
 --      picked for that step: the item (a tee, a performance tee or a cap at
 --      25, the hoodie at 50, the sweatpants at 75), the colour (cream or
 --      court green), the size, when they picked it, and when it was sent.
---      (The Ambassador badge at 75 is not a row: it comes with the step.)
+--      Or the item is 'cash' (60% of the step: $15, $30, $45, the app's
+--      sums), with no colour or size. (The Ambassador badge at 75 is not a
+--      row: it comes with the step, gear or cash.)
 --      The gear is still sent by hand;
 --      "sent" is the owner pressing Mark sent on Admin → Invites.
 --
@@ -85,12 +89,16 @@ create table if not exists public.affiliate_reward_picks (
   affiliate_id uuid not null references public.profiles(id) on delete cascade,
   -- The step, in counted players. To add or move a step, change this list and the app's REWARDS together.
   tier int not null constraint affiliate_reward_picks_tier check (tier in (25, 50, 75)),
-  -- The app's item id ('tee', 'performance-tee', 'cap', 'hoodie', 'sweatpants'): only its shape is checked here.
+  -- The app's item id ('tee', 'performance-tee', 'cap', 'hoodie', 'sweatpants', or 'cash'): only its shape is checked here.
   item text not null constraint affiliate_reward_picks_item check (item ~ '^[a-z][a-z0-9-]{1,31}$'),
-  -- 'cream' or 'green' today; the shape only, so a new colour is an app change.
-  colour text not null constraint affiliate_reward_picks_colour check (colour ~ '^[a-z][a-z0-9-]{1,31}$'),
-  -- Clothes XS to XXL; the cap 'one-size'.
-  size text not null constraint affiliate_reward_picks_size check (size in ('XS', 'S', 'M', 'L', 'XL', 'XXL', 'one-size')),
+  -- 'cream' or 'green' today; the shape only, so a new colour is an app change. None for cash.
+  colour text constraint affiliate_reward_picks_colour check (colour ~ '^[a-z][a-z0-9-]{1,31}$'),
+  -- Clothes XS to XXL; the cap 'one-size'. None for cash.
+  size text constraint affiliate_reward_picks_size check (size in ('XS', 'S', 'M', 'L', 'XL', 'XXL', 'one-size')),
+  -- Cash has no colour or size; a piece has both.
+  constraint affiliate_reward_picks_cash check (
+    case when item = 'cash' then colour is null and size is null else colour is not null and size is not null end
+  ),
   picked_at timestamptz not null default now(),
   -- Set when the owner marks it sent (Admin → Invites); then the affiliate cannot change it.
   sent_at timestamptz,

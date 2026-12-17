@@ -121,7 +121,7 @@ export default function AdminInvites() {
   });
 
   const markSent = (row: InviteSummaryRow, pick: RewardPick) => confirm({
-    title: `Mark @${row.handle}'s ${pick.tier}-player gear sent?`,
+    title: `Mark @${row.handle}'s ${pick.tier}-player reward sent?`,
     message: `${pickWords(pick, true)}${extraFor(pick.tier)}. Do this once it has gone out: after this they can't change it.`,
     confirmLabel: 'Mark sent',
     onConfirm: async () => {
