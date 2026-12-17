@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -8,17 +8,21 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, opensAtFor } from '@/features/hits/audience';
-import { FLEXIBLE_COURT, nearWord } from '@/features/hits/flexible';
+import { EVERYONE_FRIENDS_LINE, joinedCount, opensAtFor } from '@/features/hits/audience';
+import { FLEXIBLE_COURT, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
-import { hitShort, levelText } from '@/features/hits/format';
+import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
-import { isMapCourtId } from '@/features/places/courtName';
-import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
+import { isMapCourtId, labelOf } from '@/features/places/courtName';
+import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
+import { useCourtHits } from '@/features/places/useCourtHits';
+import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
+import { HeightGlide } from '@/components/ui/HeightGlide';
+import { CourtHeader, CourtStrip, FormRowE, GamePick, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { notKnownAdult } from '@/features/players/age';
 import { milesBetween } from '@/features/players/geo';
 import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
@@ -68,22 +72,34 @@ export default function NewHit() {
   const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
+  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
+  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
+  const look = useHitFormLook();
+  // "Play here" on a court's page or card: that court is chosen, its map id kept
+  // (when it has one) so the hit shows on the court's page.
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string }>();
+  // Look E: the court card's quick step hands over the day and time it had picked (?at=), within the week this sheet offers.
+  const [seedAt] = useState(() => {
+    if (look !== 'E' || !params.at) return null;
+    const d = new Date(params.at);
+    if (!Number.isFinite(d.getTime())) return null;
+    const ahead = daysAhead(d, new Date());
+    if (ahead < 0 || ahead > 6 || !HOURS.includes(d.getHours()) || (d.getMinutes() !== 0 && d.getMinutes() !== 30)) return null;
+    return { day: ahead, hour: d.getHours(), half: d.getMinutes() === 30 };
+  });
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
-  const [half, setHalf] = useState(false);
+  const [half, setHalf] = useState(seedAt?.half ?? false);
   // Late in the evening there is no time left today: start on tomorrow, and Today is not offered
   // (picked, it showed no times and kept a 9pm already under way). A time is left while it starts
   // at least LEAD_MS from now, at :00 or :30 as the switch says.
   const todayOpen = HOURS.some((h) => aheadToday(h, half));
-  const [day, setDay] = useState(todayOpen ? 0 : 1);
+  const [day, setDay] = useState(seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
-  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
-  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
-  // "Play here" on a court's page or card: that court is chosen, its map id kept
-  // (when it has one) so the hit shows on the court's page.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string }>();
+  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on (look E: at 6pm, the quick step's own pick for another day).
+  const [hour, setHour] = useState(seedAt?.hour ?? (todayOpen ? nextHour : look === 'E' ? 18 : 9));
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
   const asked = useMemo(() => (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
@@ -235,13 +251,25 @@ export default function NewHit() {
       setSaving(false);
       return;
     }
+    // Look E: the button says it went up ("Scheduled · Tomorrow 6pm", the court card's own words) a moment before the sheet goes.
+    if (look === 'E' && posted.current) {
+      setScheduled(true);
+      haptics.reward();
+      await new Promise((go) => setTimeout(go, 520));
+    }
     setCloseSignal((n) => n + 1);
   };
+  const [scheduled, setScheduled] = useState(false);
+  // Look E's "I'm in" on a hit already up then: the sheet goes first, then the hit's chat opens over the page under it.
+  const afterClose = useRef<(() => void) | null>(null);
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
   // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
   const done = () => {
     goBack();
+    const then = afterClose.current;
+    afterClose.current = null;
+    if (then) { then(); return; }
     const going = posting.current;
     if (!posted.current && going) {
       void going.then((failed) => {
@@ -300,9 +328,6 @@ export default function NewHit() {
   // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
   const keyboard = useFormKeyboard();
 
-  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): two new layouts of the same form, behind
-  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
-  const look = useHitFormLook();
   const whenWords = hitShort(start.toISOString());
   const stepFor = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
   const levelWords = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }) : 'Any level';
@@ -346,6 +371,18 @@ export default function NewHit() {
   const [openRow, setOpenRow] = useState<null | 'where' | 'when' | 'game' | 'level' | 'players'>(() => (place ? null : 'where'));
   const toggleRow = (r: NonNullable<typeof openRow>) => { haptics.untap(); Keyboard.dismiss(); setOpenRow((o) => (o === r ? null : r)); };
 
+  // E: court and time first (src/components/hits/HitFormE.tsx). The court's spot: a court picked from the list or the
+  // map has one; Flexible and a place only typed do not (no map, and no hits to show at it).
+  const spotE = useMemo(() => (place && !place.flexible && typeof place.lat === 'number' && typeof place.lng === 'number' ? { id: place.id, lat: place.lat, lng: place.lng } : null), [place]);
+  const hereHits = useCourtHits(look === 'E' ? spotE : null);
+  // The note is one quiet row until tapped (open from the start when it already says something: a rematch's score).
+  const [noteOpen, setNoteOpen] = useState(() => !!(params.note ?? '').trim());
+  const noteRef = useRef<TextInput>(null);
+  // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
+  const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
+  useEffect(() => { if (!nudged) return undefined; const t = setTimeout(() => setNudged(null), 1600); return () => clearTimeout(t); }, [nudged]);
+  const partY = useRef({ where: 0, when: 0 });
+
   const foot = (
     <View style={styles.footer}>
       {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
@@ -368,6 +405,143 @@ export default function NewHit() {
       <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
     </>
   );
+
+  if (look === 'E') {
+    const now = new Date();
+    const me = currentUser?.id ?? null;
+    // The hits up at this court (yours too), by the day they start, and on the day picked by the hour.
+    const hitsOn = (d: number) => hereHits.filter((x) => daysAhead(new Date(x.startsAt), now) === d);
+    const onDay = hitsOn(day);
+    const facesAt = (h: number) => onDay.filter((x) => new Date(x.startsAt).getHours() === h).flatMap((x) => { const u = users.find((p) => p.id === x.authorId); return u ? [u] : []; });
+    const weekDays = days.flatMap((d, i) => (i === 0 && !todayOpen ? [] : [{
+      value: i, top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }), main: String(d.getDate()),
+      a11y: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), hits: hitsOn(i).length,
+    }]));
+    // Every hour of the day in view; one already gone today is shown but not offered. The chosen one says its half past.
+    const grid = HOURS.map((h) => ({ value: h, label: timeLabel(h, half && h === hour), off: day === 0 && !aheadToday(h, half), faces: facesAt(h) }));
+    // What is up at the hour picked: a hit you could join first, else any (yours, one you're in, a full one).
+    const atPick = onDay.filter((x) => new Date(x.startsAt).getHours() === hour);
+    const joinable = (x: HitRequest) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && x.spots - joinedCount(x) > 0;
+    const hint = atPick.find(joinable) ?? atPick[0] ?? null;
+    const poster = hint ? users.find((u) => u.id === hint.authorId) : undefined;
+    // With none at the hour picked, one line says what the faces are, while one of them could be joined.
+    const facesToJoin = onDay.some(joinable);
+    const hintShown = !!hint || facesToJoin;
+    const dayWordE = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : days[day].toLocaleDateString([], { weekday: 'long' });
+    const whenHead = `${dayWordE} at ${timeLabel(hour, half)}`;
+    // The court as the list knows it (its count, lights, surface), and how far it is.
+    const chosenCourt = place?.id ? courts.find((c) => c.id === place.id) : undefined;
+    const milesAway = spotE && home ? milesBetween(home, spotE) : null;
+    // The nearest four, as Where's list has them (at most two unnamed "Tennis courts").
+    let unnamed = 0;
+    const nearest = courtRows(courts, home).filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, 4);
+    // The strip once the courts are in; until then, or with none (couldn't load), Where's own list says why.
+    const strip = courtsState === 'ready' && nearest.length > 0;
+    const typing = !!typed.trim();
+    const chooseCourt = (c: Court) => { haptics.untap(); Keyboard.dismiss(); setTyped(''); setPlace({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng }); };
+    const waitingE = past ? 'Pick a later time' : !where ? 'Choose where to play' : needsInvite ? 'Pick who to invite' : undefined;
+    const guide = () => {
+      haptics.tap();
+      Keyboard.dismiss();
+      const to = past ? 'when' : !where ? 'where' : 'invite';
+      if (to === 'invite') keyboard.scroller.current?.scrollToEnd({ animated: true });
+      else keyboard.scroller.current?.scrollTo({ y: Math.max(0, partY.current[to] - spacing.sm), animated: true });
+      setNudged(to);
+    };
+    const levelHint = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem) : undefined;
+    return (
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        <View style={styles.body}>
+          {/* First, so the page covers it: where a phone draws the court maps (a browser needs nothing here). */}
+          <CourtMapSnapshots />
+          {scroller(
+            <>
+              {/* Where: the court as its map once chosen; before that the nearest courts as small maps, and the search. */}
+              <View onLayout={(e) => { partY.current.where = e.nativeEvent.layout.y; }}>
+                <HeightGlide style={styles.eBleed}>
+                  <View style={[styles.ePart, styles.eInset]}>
+                    {place ? (
+                      <CourtHeader place={place} court={chosenCourt} miles={milesAway} onChange={() => { haptics.untap(); setPlace(null); setTyped(''); }} />
+                    ) : (
+                      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.eHead, nudged === 'where' && styles.eNudged]} accessibilityRole="header">Where are you playing?</Text>
+                    )}
+                    {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
+                    {place ? null : (
+                      <>
+                        <CourtSearch pillOnly={strip} home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={(c) => { if (c) haptics.untap(); setPlace(c); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+                        {strip && !typing ? <CourtStrip rows={nearest} flexible={!!flexible} onPick={chooseCourt} onFlexible={() => { if (flexible) { haptics.untap(); setPlace(flexiblePlace(flexible.near, flexible.hint)); } }} /> : null}
+                      </>
+                    )}
+                  </View>
+                </HeightGlide>
+              </View>
+
+              {/* When: the answer as the heading, the week, every hour of the day, and what is already up then at this court. */}
+              <View style={styles.ePart} onLayout={(e) => { partY.current.when = e.nativeEvent.layout.y; }}>
+                <View style={styles.eWhenHead}>
+                  <WhenHeading words={whenHead} nudged={nudged === 'when' ? 'danger' : null} />
+                  <HalfSwitch half={half} onChange={(v) => pickHalf(v ? 'half' : 'hour')} />
+                </View>
+                <WeekRow days={weekDays} value={day} onChange={pickDay} />
+                <HourGrid hours={grid} value={hour} onChange={pickHour} />
+                <HeightGlide style={[styles.eBleed, styles.eHintGlide]}>
+                  {hintShown ? (
+                    <View style={styles.eHint}>
+                      <HereHint hit={hint} poster={poster} me={me} faces={facesToJoin} onJoined={(open) => { afterClose.current = open; setCloseSignal((n) => n + 1); }} />
+                    </View>
+                  ) : null}
+                </HeightGlide>
+              </View>
+
+              <DottedRule gap={0} />
+
+              {/* The rest, compact: the game, then the rarely changed choices as rows on hairlines. */}
+              <View style={styles.eRest}>
+                <GamePick value={format} onChange={pickFormat} />
+                <View>
+                  <FormRowE first label="Level" hint={levelHint} right={(
+                    <PillsE label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: rating ? `Around ${rating.toFixed(1)}` : 'My level' }, { value: 'any', label: 'Any' }]} />
+                  )} />
+                  <FormRowE label="Players needed" hint="Not counting you" right={<StepperE value={spots} min={1} max={3} onStep={nudge} />} />
+                  <FormRowE label="Who sees it" onPress={() => { haptics.untap(); openMenu(); }} a11y={`Who sees it: ${nameOf(audience, forFriends)}. Opens the choices`} right={(
+                    <View style={styles.eValue}>
+                      <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.eValueText} numberOfLines={1}>{nameOf(audience, forFriends)}</Text>
+                      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+                    </View>
+                  )} />
+                  {inviting ? (
+                    <View style={styles.eInvite}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && styles.eNudgedLine]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
+                      <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
+                      {groupCount ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+                    </View>
+                  ) : null}
+                  {noteOpen || note.trim() ? (
+                    <View style={[styles.eNote, styles.rule]}>
+                      <Field soft inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Add a note (optional)" multiline minHeight={56} />
+                    </View>
+                  ) : (
+                    <FormRowE label="Add a note" hint="Pace, match play, who brings balls" a11y="Add a note"
+                      onPress={() => { haptics.untap(); setNoteOpen(true); setTimeout(() => noteRef.current?.focus(), 80); }}
+                      right={<Ionicons name="create-outline" size={19} color={colors.textMuted} />} />
+                  )}
+                </View>
+              </View>
+            </>,
+          )}
+          <View style={styles.footer}>
+            {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Submit label={scheduled ? `Scheduled · ${whenWords}` : `Schedule · ${whenWords}`} onPress={scheduled ? () => undefined : post}
+              disabled={!ready && !scheduled} busy={saving && !scheduled} waiting={waitingE} onWaiting={guide} />
+            <Fine>{fine}</Fine>
+          </View>
+          <AudienceMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />
+        </View>
+      </DragSheet>
+    );
+  }
 
   if (look === 'A') {
     return (
@@ -609,4 +783,21 @@ const styleDefinitions = StyleSheet.create({
   bValueMissing: { color: colors.brand, ...font('600') },
   bEditor: { gap: spacing.sm, paddingBottom: spacing.lg },
   halfRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  // E: court and time first.
+  // Out to the sheet's edges and back in, so a part that glides its height never clips the strip running to the edge.
+  eBleed: { marginHorizontal: -spacing.lg },
+  ePart: { gap: spacing.md },
+  eInset: { paddingHorizontal: spacing.lg },
+  eHead: { ...font('500'), fontSize: 20, lineHeight: 25, letterSpacing: -0.4, color: colors.text },
+  eNudged: { color: colors.brand },
+  eNudgedLine: { color: colors.brand, ...font('600') },
+  eWhenHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 36 },
+  // The line under the hours takes the part's gap inside its glide, so with nothing to say it takes no room at all.
+  eHintGlide: { marginTop: -spacing.md },
+  eHint: { paddingTop: spacing.md, paddingHorizontal: spacing.lg },
+  eRest: { gap: spacing.md },
+  eValue: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  eValueText: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
+  eInvite: { gap: spacing.sm, paddingBottom: spacing.md },
+  eNote: { paddingTop: spacing.md },
 });

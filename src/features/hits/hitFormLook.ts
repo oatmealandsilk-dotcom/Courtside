@@ -13,10 +13,14 @@ import { useApp } from '@/store/AppContext';
  * - 'B' The hit as it will look: the hit drawn the way players will see it in Open hits, live, and under it one row
  *   per choice (Where, When, Game, Level, Players, Who sees it) with its answer on the right; a tap opens that row's
  *   choices in place, one at a time.
+ * - 'E' Court and time first: the court as its own map (with no court yet, the nearest courts as small maps), then the
+ *   week and a grid of hours for that day, where a face marks a hit already up at that court, so you can say "I'm in"
+ *   instead of posting a twin; the game, level, players, who sees it and the note compact under it
+ *   (src/components/hits/HitFormE.tsx).
  *
  * Same fields, rules and post as today: only the layout changes.
  */
-export type HitFormLook = 'today' | 'A' | 'B';
+export type HitFormLook = 'today' | 'A' | 'B' | 'E';
 
 /** Which look ships. 'today' until the owner picks one. */
 export const HIT_FORM_LOOK = 'today' as HitFormLook;
@@ -25,11 +29,11 @@ export const HIT_FORM_LOOK = 'today' as HitFormLook;
 export const HIT_FORM_FOR = 'admins' as 'admins' | 'everyone';
 
 /**
- * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|today in its address (kept for that
+ * The demo website (no Supabase) can show any look for pictures: ?hitform=A|B|E|today in its address (kept for that
  * visit), or a demo build with EXPO_PUBLIC_HIT_FORM. The live website and the apps always follow the two switches.
  */
 const KEY = 'courtside-hitform';
-const asLook = (v: unknown): HitFormLook | null => (v === 'today' || v === 'A' || v === 'B' ? v : null);
+const asLook = (v: unknown): HitFormLook | null => (v === 'today' || v === 'A' || v === 'B' || v === 'E' ? v : null);
 let demoLook: HitFormLook | null | undefined;
 
 function demoAsked(): HitFormLook | null {

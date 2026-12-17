@@ -60,7 +60,7 @@ export type CourtsState = 'loading' | 'ready' | 'failed';
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
  */
-export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, pillOnly = false }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
@@ -72,6 +72,11 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   onType: (text: string) => void;
   /** Offers "Flexible": the town it is near, and where you are (rounded to a town-sized square before it is kept). */
   flexible?: { near?: string; hint: LatLng } | null;
+  /**
+   * The nearest courts (and Flexible) are shown by the page itself (the hit form's look E, as small maps): only the
+   * search box until something is typed, then what it finds as plain rows on hairlines, no box and no green tiles.
+   */
+  pillOnly?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -169,7 +174,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={styles.search}>
+      <View style={[styles.search, pillOnly && styles.searchFlat]}>
         <Ionicons name="search" size={16} color={colors.textFaint} />
         {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
         <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textFaint} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
@@ -177,12 +182,12 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={8} onPress={() => onType('')}><Ionicons name="close-circle" size={17} color={colors.textFaint} /></Pressable>
         ) : null}
       </View>
-      {/* Nothing in it (no courts around, no Flexible): no empty box. */}
-      {rows.length || note || query || flexible ? <View style={styles.list}>
+      {/* Nothing in it (no courts around, no Flexible): no empty box. With pillOnly, nothing until something is typed. */}
+      {pillOnly && !query ? null : rows.length || note || query || flexible ? <View style={[styles.list, pillOnly && styles.listPlain]}>
         {!query && rows.length ? <Text style={styles.listHead}>Near you</Text> : null}
         {rows.map(({ c, miles }, i) => (
           <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}, ${formatMiles(miles)}`} onPress={() => onChoose({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng })} style={({ pressed }) => [styles.row, i > 0 && styles.rule, pressed && styles.pressed]}>
-            <View style={styles.tile}><CourtGlyph size={14} color={colors.brand} /></View>
+            <View style={[styles.tile, pillOnly && styles.tilePlain]}><CourtGlyph size={14} color={pillOnly ? colors.textMuted : colors.brand} /></View>
             <View style={styles.rowWords}>
               <Highlighted text={labelOf(c)} words={words} style={styles.rowName} strong={styles.rowNameMatch} wordStart />
               <Text style={styles.rowMeta} numberOfLines={1}>{[formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ')}</Text>
@@ -202,7 +207,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
         ) : null}
         {query ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Use ${query}`} onPress={() => onChoose({ name: query.slice(0, 120) })} style={({ pressed }) => [styles.row, rows.length > 0 && styles.rule, pressed && styles.pressed]}>
-            <View style={styles.tile}><Ionicons name="location-outline" size={16} color={colors.textMuted} /></View>
+            <View style={[styles.tile, pillOnly && styles.tilePlain]}><Ionicons name="location-outline" size={16} color={colors.textMuted} /></View>
             <View style={styles.rowWords}>
               <Text style={styles.rowName} numberOfLines={2}>Use “<Text style={styles.rowNameMatch}>{query}</Text>”</Text>
               <Text style={styles.rowMeta}>Somewhere else: a club, a school, a friend’s court</Text>
@@ -225,6 +230,10 @@ const styleDefinitions = StyleSheet.create({
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { opacity: PRESS_DIM },
   tile: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  // pillOnly: the found courts as rows on the page itself, the glyph bare.
+  searchFlat: { boxShadow: 'none', backgroundColor: colors.surfaceAlt, minHeight: 46 },
+  listPlain: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0 },
+  tilePlain: { width: 24, backgroundColor: 'transparent' },
   tileOn: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   rowWords: { flex: 1, minWidth: 0, gap: 1 },
   rowName: { ...typography.body, color: colors.textMuted, lineHeight: 20 },

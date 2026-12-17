@@ -12,7 +12,13 @@ import { useApp } from '@/store/AppContext';
  * I'm in, from a row rather than a HitCard (the map's court card, COURT_SHEET_LOOK): exactly HitCard's join. The
  * hit's chat opens once you're in; without one, "You're in". Refused for age: why, and the one way in.
  */
-export function useJoinHit(hit: HitRequest) {
+export function useJoinHit(hit: HitRequest, opts?: {
+  /**
+   * In: where to go next (the hit's chat, or the "You're in" note) is handed here instead of done at once, for a sheet
+   * that closes first (the hit form's look E: "I'm in" on a hit already up at that court and time).
+   */
+  then?: (open: () => void) => void;
+}) {
   const { users, currentUser, actions } = useApp();
   const [busy, setBusy] = useState(false);
   const join = async () => {
@@ -27,8 +33,13 @@ export function useJoinHit(hit: HitRequest) {
       else showToast({ title: result.error, icon: 'alert-circle-outline' });
       return;
     }
-    if (result.conversationId) router.push(`/messages/${result.conversationId}`);
-    else showToast({ title: 'You’re in', body: `${posterFirst ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id) });
+    const chat = result.conversationId;
+    const open = () => {
+      if (chat) router.push(`/messages/${chat}`);
+      else showToast({ title: 'You’re in', body: `${posterFirst ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id) });
+    };
+    if (opts?.then) opts.then(open);
+    else open();
   };
   return { join, busy };
 }
