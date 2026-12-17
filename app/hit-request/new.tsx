@@ -1,27 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
-import { DottedRule, Field } from '@/components/ui';
+import { DottedRule, Field, Toggle } from '@/components/ui';
+import { AddRow, DayStrip, ExtraRow, FootButton, GameList, HitPreview, STEPS, Segments, StepBody, StepHeader, StepHeading, Stepper, TimeAnswer, TimeGrid, type HitStep } from '@/components/hits/HitSteps';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, opensAtFor } from '@/features/hits/audience';
-import { FLEXIBLE_COURT, nearWord } from '@/features/hits/flexible';
+import { EVERYONE_FRIENDS_LINE, audienceLine, opensAtFor } from '@/features/hits/audience';
+import { FLEXIBLE_COURT, nearWord, placeLabel } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
-import { hitShort, levelText } from '@/features/hits/format';
+import { hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isMapCourtId } from '@/features/places/courtName';
-import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
+import { fetchCourts, isClosedCourt, useLoadedSurface, type Court } from '@/features/players/courts';
+import { surfaceKind } from '@/features/places/courtSurface';
 import { notKnownAdult } from '@/features/players/age';
-import { milesBetween } from '@/features/players/geo';
-import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
+import { formatMiles, milesBetween } from '@/features/players/geo';
+import { clockWords, hitsWithinLine, onTheMinute } from '@/features/players/openToHit';
 import { homeFor, placeFor } from '@/features/players/positions';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
@@ -30,7 +32,7 @@ import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { TextScale, colors, font, lift, radius, readsOn, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
@@ -44,6 +46,24 @@ const LEAD_MS = 10 * 60_000;
 /** Whether h:00 (or h:30, `half`) today is still far enough ahead to offer. */
 const aheadToday = (h: number, half: boolean) => { const d = new Date(); d.setHours(h, half ? 30 : 0, 0, 0); return d.getTime() >= Date.now() + LEAD_MS; };
 const FORMAT_LABEL: Record<HitRequest['format'], string> = { singles: 'Singles', doubles: 'Doubles', hit: 'Just hitting' };
+/** D: how long "Scheduled · …" shows on the button before the sheet goes. */
+const DONE_MS = 650;
+/** D: how long a picked answer shows as picked before the next step comes. */
+const ADVANCE_MS = 200;
+/** D: another day starts at 6pm, as the court card's quick step does (components/map/QuickHit). */
+const LATER_PICK = 18;
+/**
+ * D: the day and hour the court card's quick step passed on (?day= days from today, ?hour=), each only if it is one
+ * this sheet offers: a day in its week (today only while it still has a time ahead), an hour on its list, and not
+ * one that has gone by today.
+ */
+function carryOver(dayParam: string | undefined, hourParam: string | undefined, todayOpen: boolean): { day?: number; hour?: number } {
+  const d = Number(dayParam);
+  const day = dayParam && Number.isInteger(d) && d >= 0 && d < 7 && (d > 0 || todayOpen) ? d : undefined;
+  const h = Number(hourParam);
+  const hour = day !== undefined && hourParam && HOURS.includes(h) && (day > 0 || aheadToday(h, false)) ? h : undefined;
+  return { day, hour };
+}
 
 /**
  * Looking for a hit: when (a day and an hour), where (a court near you, or
@@ -67,6 +87,12 @@ export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
+  // "Play here" on a court's page or card: that court is chosen, its map id kept
+  // (when it has one) so the hit shows on the court's page.
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; day?: string; hour?: string }>();
+  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
+  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
+  const look = useHitFormLook();
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   // Courts book on the half hour too: ":00 / :30" beside Time moves every hour in the row to its half past
   // (Oct 7: one row of times, not a second row repeating the chosen hour). It stays as picked across days and hours.
@@ -75,15 +101,14 @@ export default function NewHit() {
   // (picked, it showed no times and kept a 9pm already under way). A time is left while it starts
   // at least LEAD_MS from now, at :00 or :30 as the switch says.
   const todayOpen = HOURS.some((h) => aheadToday(h, half));
-  const [day, setDay] = useState(todayOpen ? 0 : 1);
+  // D: the day and time picked on the court card's quick step come along (?day=, days from today; ?hour=), when still ahead.
+  const carried = useMemo(() => (look === 'D' ? carryOver(params.day, params.hour, todayOpen) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [day, setDay] = useState(carried?.day ?? (todayOpen ? 0 : 1));
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayOpen && day === 0) setDay(1); }, [todayOpen, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
-  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on.
-  const [hour, setHour] = useState(todayOpen ? nextHour : 9);
-  // "Play here" on a court's page or card: that court is chosen, its map id kept
-  // (when it has one) so the hit shows on the court's page.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string }>();
+  // Opened after 9pm, tomorrow starts at 9am, not at the 9pm today ran out on (D: at 6pm, the court card's quick step's own pick).
+  const [hour, setHour] = useState(carried?.hour ?? (carried?.day !== undefined && carried.day > 0 ? LATER_PICK : todayOpen ? nextHour : look === 'D' ? LATER_PICK : 9));
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
   const asked = useMemo(() => (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
@@ -167,11 +192,14 @@ export default function NewHit() {
   const hours = day === 0 ? HOURS.filter((h) => aheadToday(h, half)) : HOURS;
   useEffect(() => { if (hours.length && !hours.includes(hour)) setHour(hours[0]); }, [day, half]); // eslint-disable-line react-hooks/exhaustive-deps
   const [format, setFormat] = useState<HitRequest['format']>(params.format === 'doubles' || params.format === 'hit' ? params.format : 'singles');
-  const [spots, setSpots] = useState(1);
+  // D: doubles from the court card's quick step (?format=doubles) needs three, as it would there.
+  const [spots, setSpots] = useState(look === 'D' && params.format === 'doubles' ? 3 : 1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
   const [note, setNote] = useState(() => (params.note ?? '').slice(0, 280));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // D: posted, the button says so with a tick for a moment before the sheet goes.
+  const [justDone, setJustDone] = useState(false);
   // The hit just posted, so the note after the sheet has gone can offer to send it.
   const posted = useRef<string | null>(null);
   const sentTo = useRef<typeof asked>([]);
@@ -233,6 +261,12 @@ export default function NewHit() {
     if (failed) {
       setError(failed);
       setSaving(false);
+      return;
+    }
+    // D: "Scheduled · Tomorrow 6pm" with a tick, as the court card says once its quick step has posted, then away.
+    if (look === 'D' && posted.current) {
+      setJustDone(true);
+      setTimeout(() => setCloseSignal((n) => n + 1), DONE_MS);
       return;
     }
     setCloseSignal((n) => n + 1);
@@ -300,9 +334,6 @@ export default function NewHit() {
   // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
   const keyboard = useFormKeyboard();
 
-  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): two new layouts of the same form, behind
-  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
-  const look = useHitFormLook();
   const whenWords = hitShort(start.toISOString());
   const stepFor = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
   const levelWords = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }) : 'Any level';
@@ -346,6 +377,37 @@ export default function NewHit() {
   const [openRow, setOpenRow] = useState<null | 'where' | 'when' | 'game' | 'level' | 'players'>(() => (place ? null : 'where'));
   const toggleRow = (r: NonNullable<typeof openRow>) => { haptics.untap(); Keyboard.dismiss(); setOpenRow((o) => (o === r ? null : r)); };
 
+  // D: one step at a time. A court already chosen (Play here, the court card) starts on the time; the court card's
+  // More options (its day and time come along) starts on the hit itself, with the rarer choices under it.
+  const [step, setStep] = useState<HitStep>(() => (!place ? 'where' : carried?.hour !== undefined ? 'review' : 'when'));
+  const [dir, setDir] = useState<1 | -1>(1);
+  // Once the hit itself has been seen, a step gone back to returns straight to it.
+  const [reached, setReached] = useState(step === 'review');
+  // Whether a step has been changed yet (the first one comes up with the sheet, with no slide of its own).
+  const [moved, setMoved] = useState(false);
+  // The time has been picked by hand: another day keeps it rather than starting at 6pm.
+  const hourPicked = useRef(carried?.hour !== undefined);
+  const [noteOpen, setNoteOpen] = useState(() => !!note.trim());
+  const noteInput = useRef<TextInput>(null);
+  // "Choose where to play" tapped before a court is: the search box takes the keyboard.
+  const [findCourt, setFindCourt] = useState(0);
+  // The court's surface on its card, once the courts on the phone know it (as HitCard says it).
+  const loadedSurface = useLoadedSurface(look === 'D' ? place?.id : undefined);
+  const advance = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(advance.current), []);
+  const go = (to: HitStep) => {
+    clearTimeout(advance.current);
+    Keyboard.dismiss();
+    setDir(STEPS.indexOf(to) >= STEPS.indexOf(step) ? 1 : -1);
+    setMoved(true);
+    setStep(to);
+    if (to === 'review') setReached(true);
+    keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
+  };
+  // After a pick: the next step, or the hit itself once it has been seen.
+  const nextAfter = (s: HitStep): HitStep => (reached ? 'review' : STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s) + 1)]);
+  const onAfter = (s: HitStep) => { clearTimeout(advance.current); advance.current = setTimeout(() => go(nextAfter(s)), ADVANCE_MS); };
+
   const foot = (
     <View style={styles.footer}>
       {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
@@ -368,6 +430,123 @@ export default function NewHit() {
       <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
     </>
   );
+
+  if (look === 'D') {
+    const back = STEPS.indexOf(step) > 0 ? () => { haptics.untap(); go(STEPS[STEPS.indexOf(step) - 1]); } : undefined;
+    const close = () => setCloseSignal((n) => n + 1);
+    const miles = where && where.lat !== undefined && where.lng !== undefined && home ? formatMiles(milesBetween(home, { lat: where.lat, lng: where.lng })) : null;
+    const placeLine = where ? [placeLabel(where), miles].filter(Boolean).join(' · ') : null;
+    // The day and time in words, as they will be said: "Tomorrow at 6pm", "Saturday at 9:30am".
+    const timeWords = `${dayWord} at ${timeLabel(hour, half)}`;
+    const pickCourt = (c: HitRequest['place'] | null) => { setPlace(c); if (c) { haptics.untap(); onAfter('where'); } };
+    const pickDayD = (d: number) => {
+      if (d === day) return;
+      haptics.untap(); setDay(d);
+      // Not picked by hand yet: today starts at the next time ahead, another day at 6pm (the quick step's own rule).
+      if (!hourPicked.current) setHour(d === 0 ? (HOURS.find((h) => aheadToday(h, half)) ?? hour) : LATER_PICK);
+    };
+    const pickTime = (h: number) => { hourPicked.current = true; if (h !== hour) { haptics.untap(); setHour(h); } onAfter('when'); };
+    const pickGame = (f: HitRequest['format']) => { pickFormat(f); onAfter('game'); };
+    const levelChoice = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem) : null;
+    const levelMine = rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem) : null;
+    const loaded = surfaceKind(loadedSurface);
+    // While it isn't out for everyone, the line its card will carry (HitCard's own words, from audienceLine).
+    const draft = { audience, opensAt: opensAt ? onTheMinute(opensAt).toISOString() : undefined, spots, joinedIds: [], authorId: currentUser?.id ?? '', invitedIds: pickedUsers.map((u) => u.id) } as unknown as HitRequest;
+    const audienceWords = inviting ? audienceLine(draft, currentUser?.id ?? null) : null;
+    // What still stands between you and Schedule, and where a tap on the waiting button takes you.
+    const waiting = past ? 'Pick a later time' : !where ? 'Choose where to play' : needsInvite ? 'Pick who to invite' : null;
+    const guide = () => {
+      haptics.reject();
+      if (past) go('when');
+      else if (!where) go('where');
+      else keyboard.scroller.current?.scrollToEnd({ animated: true });
+    };
+    const footLabel = step === 'review' ? `${justDone ? 'Scheduled' : 'Schedule'} · ${whenWords}` : reached ? 'Done' : 'Next';
+    const footPress = step === 'review' ? (waiting ? guide : () => { void post(); })
+      : step === 'where' && !where ? () => { haptics.untap(); setFindCourt((n) => n + 1); }
+        : () => { haptics.untap(); go(nextAfter(step)); };
+    const footWaiting = step === 'review' ? waiting : step === 'where' && !where ? 'Choose where to play' : null;
+    const openNote = () => { haptics.untap(); setNoteOpen(true); setTimeout(() => noteInput.current?.focus(), 60); };
+    const heading = step === 'where' ? { title: 'Which court?', line: farLine }
+      : step === 'when' ? { title: 'What time?', line: placeLine }
+        : step === 'game' ? { title: 'What game?', line: [placeLine, whenWords].filter(Boolean).join(' · ') }
+          : { title: 'Look good?', line: null };
+    return (
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<StepHeader title={title} step={step} onBack={back} onClose={close} />}>
+        <View style={styles.body}>
+          <KeyboardScrollContext.Provider value={keyboard.reveal}>
+            <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.formD} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+              onScroll={(e) => { const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
+              onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
+              <StepBody step={step} dir={dir} animate={moved}>
+                <StepHeading title={heading.title} line={heading.line} />
+                {step === 'where' ? (
+                  <CourtSearch asRows focusSignal={findCourt} home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={pickCourt} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+                ) : step === 'when' ? (
+                  <View style={styles.whenD}>
+                    <DayStrip value={day} onChange={pickDayD}
+                      days={days.flatMap((d, i) => (i === 0 && !todayOpen ? [] : [{ value: i, top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }), main: String(d.getDate()), a11y: i === 0 ? 'Today' : i === 1 ? `Tomorrow, ${d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}` : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) }]))} />
+                    <View style={styles.timesD}>
+                      <TimeAnswer words={timeWords} half={half} onHalf={(h) => pickHalf(h ? 'half' : 'hour')} />
+                      <TimeGrid value={hour} onChange={pickTime} options={hours.map((h) => ({ value: h, label: timeLabel(h, half) }))} />
+                    </View>
+                  </View>
+                ) : step === 'game' ? (
+                  <GameList value={format} onChange={pickGame} />
+                ) : (
+                  <>
+                    <HitPreview me={{ name: currentUser?.name ?? 'You', seed: currentUser?.avatarSeed ?? 'me', uri: currentUser?.avatarUrl }}
+                      when={hitWhen(start.toISOString())} place={where ? placeLabel(where) : null} miles={miles} surface={loaded}
+                      format={format} level={levelChoice ?? 'Any level'} spots={spots} note={note.trim()}
+                      audience={audienceWords ? { line: audienceWords, icon: audience === 'invite_only' ? 'lock-closed-outline' : 'time-outline' } : null}
+                      onWhen={() => go('when')} onWhere={() => go('where')} onGame={() => go('game')} />
+                    <View>
+                      <ExtraRow first label="Level" answer={levelMine ? undefined : 'Any level'}
+                        control={levelMine ? <Segments label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: levelMine, a11y: `Around your level, ${levelMine}` }, { value: 'any', label: 'Any' }]} /> : undefined} />
+                      <ExtraRow label="Players needed" hint="Not counting you" control={<Stepper value={spots} min={1} max={3} onChange={nudge} />} />
+                      <ExtraRow label="Who sees it" answer={nameOf(audience, forFriends)} onPress={() => { haptics.untap(); openMenu(); }}
+                        a11y={`Who sees it: ${nameOf(audience, forFriends)}. Opens the choices`} />
+                      {inviting ? (
+                        <View style={[styles.rule, styles.inviteD]}>
+                          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, needsInvite && styles.inviteNeeded, needsInvite && !readsOn(colors.brand, colors.bg) && { color: colors.text }]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
+                          <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
+                          {groupCount ? (
+                            <Pressable accessibilityRole="switch" accessibilityState={{ checked: withGroups }} accessibilityLabel="My groups"
+                              onPress={() => { (withGroups ? haptics.untap : haptics.tap)(); setWithGroups(!withGroups); }} style={({ pressed }) => [styles.groupsD, pressed && styles.rowPressed]}>
+                              <View style={styles.rowWords}>
+                                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupsTitle}>My groups</Text>
+                                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{withGroups ? `Everyone in your ${groupCount === 1 ? 'group' : `${groupCount} groups`} can see it and join.` : 'Only the people you tick.'}</Text>
+                              </View>
+                              <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Toggle value={withGroups} onChange={setWithGroups} /></View>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      {noteOpen ? (
+                        <View style={[styles.rule, styles.noteD]}>
+                          <Field inputRef={noteInput} soft well value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Pace, match play, who brings balls…" multiline minHeight={80} accessibilityLabel="Note" />
+                        </View>
+                      ) : <AddRow label="Add a note" icon="create-outline" onPress={openNote} />}
+                    </View>
+                  </>
+                )}
+              </StepBody>
+            </ScrollView>
+          </KeyboardScrollContext.Provider>
+          <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
+          <View style={styles.footerD}>
+            {step === 'review' && past ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.errorD}>That time has passed. Pick a later one.</Text> : null}
+            {step === 'review' && error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.errorD} accessibilityLiveRegion="polite">{error}</Text> : null}
+            <FootButton label={footLabel} waiting={footWaiting} busy={saving && !justDone} done={justDone} onPress={footPress}
+              a11y={step === 'review' && !waiting ? `Schedule: ${FORMAT_LABEL[format]}, ${whenWords}` : undefined} />
+            {step === 'review' ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fineD}>{fine}</Text> : null}
+          </View>
+          <AudienceMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />
+        </View>
+      </DragSheet>
+    );
+  }
 
   if (look === 'A') {
     return (
@@ -609,4 +788,16 @@ const styleDefinitions = StyleSheet.create({
   bValueMissing: { color: colors.brand, ...font('600') },
   bEditor: { gap: spacing.sm, paddingBottom: spacing.lg },
   halfRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  // D: one column on the sheet's 16 margins; the step's parts 24 apart; the foot's button over one quiet line.
+  formD: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
+  whenD: { gap: spacing.xl },
+  timesD: { gap: spacing.sm },
+  inviteD: { gap: spacing.md, paddingVertical: spacing.md },
+  inviteNeeded: { color: colors.brand, ...font('600') },
+  groupsD: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
+  groupsTitle: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
+  noteD: { paddingVertical: spacing.md },
+  footerD: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
+  errorD: { ...typography.small, color: colors.danger, textAlign: 'center' },
+  fineD: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
 });

@@ -59,8 +59,12 @@ export type CourtsState = 'loading' | 'ready' | 'failed';
  * no court: whoever joins picks it with you in the chat. Not while typing (a
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
+ *
+ * `asRows` (the hit sheet's step look, HIT_FORM_LOOK 'D'): the same search and the same rows, drawn as plain rows on
+ * hairlines with no box round them and no tiles, and the chosen one ticked in the list rather than folded into a
+ * card, so picking another is still one tap.
  */
-export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, asRows = false, focusSignal = 0 }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
@@ -72,6 +76,10 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   onType: (text: string) => void;
   /** Offers "Flexible": the town it is near, and where you are (rounded to a town-sized square before it is kept). */
   flexible?: { near?: string; hint: LatLng } | null;
+  /** Plain rows on hairlines, the chosen one ticked (see above). */
+  asRows?: boolean;
+  /** Changed (counted up): the search box takes the keyboard, for a sheet whose button asks you to choose where. */
+  focusSignal?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
@@ -80,6 +88,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   const [wide, setWide] = useState<Court[] | null>(null);
   const [wideState, setWideState] = useState<CourtsState>('loading');
   const query = typed.trim();
+  useEffect(() => { if (focusSignal) input.current?.focus(); }, [focusSignal]);
   const homeLat = home?.lat;
   const homeLng = home?.lng;
   // Only the latest ask's answer counts (a new home, or a retry, leaves the one before behind).
@@ -123,7 +132,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     return out.filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, query ? 8 : 4);
   }, [query, words, pool]);
 
-  if (chosen?.flexible) {
+  if (chosen?.flexible && !asRows) {
     return (
       <Animated.View entering={FadeIn.duration(160)} style={styles.chosen}>
         <View style={styles.tileOn}><Ionicons name="chatbubbles" size={17} color={colors.brandInk} /></View>
@@ -138,7 +147,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     );
   }
 
-  if (chosen) {
+  if (chosen && !asRows) {
     const court = chosen.lat !== undefined;
     return (
       <Animated.View entering={FadeIn.duration(160)} style={styles.chosen}>
@@ -167,6 +176,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     </View>
   ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
+  if (asRows) return <PlainCourts {...{ rows, note, query, words, flexible, chosen, home, input, typed, onType, onChoose, wideState }} />;
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={styles.search}>
@@ -214,6 +224,80 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   );
 }
 
+/** Whether a listed court is the place already chosen (by its map id, else by name and spot). */
+const isChosen = (c: Court, chosen: ChosenPlace | null) => !!chosen && !chosen.flexible
+  && (chosen.id ? chosen.id === c.id : chosen.name === labelOf(c) && chosen.lat === c.lat && chosen.lng === c.lng);
+
+/**
+ * The plain rows (CourtSearch `asRows`): a flat search pill, then the courts, Flexible and "Use …" as rows on
+ * hairlines, each a full-width tap. The chosen place is ticked; one that isn't among the rows (found further
+ * afield, or typed) leads the list, ticked, so you always see what is picked.
+ */
+function PlainCourts({ rows, note, query, words, flexible, chosen, home, input, typed, onType, onChoose, wideState }: {
+  rows: { c: Court; miles: number }[]; note: React.ReactNode; query: string; words: string[];
+  flexible?: { near?: string; hint: LatLng } | null; chosen: ChosenPlace | null; home: LatLng | null;
+  input: React.RefObject<TextInput | null>; typed: string; onType: (t: string) => void; onChoose: (p: ChosenPlace | null) => void; wideState: CourtsState;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const listed = rows.some(({ c }) => isChosen(c, chosen));
+  const extra = chosen && !chosen.flexible && !listed && !query ? chosen : null;
+  const tick = <Ionicons name="checkmark-circle" size={22} color={colors.brand} />;
+  // Each row: a small plain glyph, the name over a quiet line, a tick when it is the one picked.
+  const row = (key: string, a11y: string, on: boolean, glyph: React.ReactNode, name: React.ReactNode, meta: string, onPress: () => void, first: boolean) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={a11y} onPress={onPress}
+      style={({ pressed }) => [styles.plainPress, pressed && styles.plainPressed]}>
+      <View style={[styles.plainRow, !first && styles.rule]}>
+        <View style={styles.plainGlyph}>{glyph}</View>
+        <View style={styles.rowWords}>
+          {name}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta} numberOfLines={2}>{meta}</Text>
+        </View>
+        {on ? tick : null}
+      </View>
+    </Pressable>
+  );
+  const items: React.ReactNode[] = [];
+  if (extra) {
+    const court = extra.lat !== undefined;
+    items.push(row('chosen', `${extra.name}, picked`, true, court ? <CourtGlyph size={14} color={colors.textMuted} /> : <Ionicons name="location-outline" size={18} color={colors.textMuted} />,
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainName, styles.plainNameOn]} numberOfLines={2}>{extra.name}</Text>,
+      court && home ? awayWords(milesBetween(home, { lat: extra.lat!, lng: extra.lng! })) : 'The place you typed', () => onChoose(extra), true));
+  }
+  rows.forEach(({ c, miles }) => {
+    const on = isChosen(c, chosen);
+    items.push(row(c.id, `${labelOf(c)}, ${formatMiles(miles)}${on ? ', picked' : ''}`, on, <CourtGlyph size={14} color={on ? colors.brand : colors.textMuted} />,
+      <Highlighted text={labelOf(c)} words={words} style={[styles.plainName, on && styles.plainNameOn]} strong={styles.rowNameMatch} wordStart />,
+      [formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · '),
+      () => onChoose({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng }), items.length === 0));
+  });
+  // Why the list is empty (on their way, couldn't load), in its place among the rows.
+  if (note) items.push(<View key="note" style={[styles.plainNote, items.length ? styles.rule : undefined]}>{note}</View>);
+  if (!query && flexible) {
+    const on = !!chosen?.flexible;
+    items.push(row('flexible', `${FLEXIBLE_TITLE}. ${FLEXIBLE_LINE}${on ? ', picked' : ''}`, on, <Ionicons name="chatbubbles-outline" size={18} color={on ? colors.brand : colors.textMuted} />,
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.plainName, on && styles.plainNameOn]} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>,
+      FLEXIBLE_LINE, () => onChoose(flexiblePlace(flexible.near, flexible.hint)), items.length === 0));
+  }
+  if (query) {
+    items.push(row('typed', `Use ${query}`, false, <Ionicons name="location-outline" size={18} color={colors.textMuted} />,
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainName} numberOfLines={2}>Use “<Text style={styles.rowNameMatch}>{query}</Text>”</Text>,
+      'Somewhere else: a club, a school, a friend’s court', () => onChoose({ name: query.slice(0, 120) }), items.length === 0));
+  }
+  return (
+    <View style={styles.plainWrap}>
+      <View style={styles.plainSearch}>
+        <Ionicons name="search" size={17} color={colors.textMuted} />
+        {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
+        <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textMuted} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
+        {wideState === 'loading' && query ? <ActivityIndicator size="small" color={colors.textMuted} /> : typed ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={12} onPress={() => onType('')}><Ionicons name="close-circle" size={18} color={colors.textMuted} /></Pressable>
+        ) : null}
+      </View>
+      <View>{items}</View>
+    </View>
+  );
+}
+
 const styleDefinitions = StyleSheet.create({
   // The same lifted pill as the Coaching page's ask box.
   search: { ...lift, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.lg, minHeight: 50, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface },
@@ -236,4 +320,16 @@ const styleDefinitions = StyleSheet.create({
   chosen: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(18), backgroundColor: colors.surface },
   chosenName: { ...typography.bodyStrong, color: colors.text },
   change: { ...typography.smallStrong, color: colors.brand },
+  // `asRows`: a flat pill (no shadow: on the hit sheet only its one button casts one), rows on hairlines, no box.
+  plainWrap: { gap: spacing.sm },
+  plainSearch: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.lg, minHeight: 48, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surfaceAlt },
+  // A row reaches the sheet's edges (its press tint does too); its hairline stays in the column.
+  plainPress: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
+  plainRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64, paddingVertical: spacing.md },
+  plainPressed: { backgroundColor: colors.surfaceAlt },
+  plainGlyph: { width: 24, alignItems: 'center' },
+  plainNote: { minHeight: 56, justifyContent: 'center' },
+  plainName: { fontSize: 16, lineHeight: 21, ...font('500'), letterSpacing: -0.2, color: colors.text },
+  plainNameOn: { ...font('600') },
+  plainMeta: { ...typography.small, lineHeight: 18, color: colors.textMuted },
 });

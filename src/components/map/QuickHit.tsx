@@ -45,7 +45,9 @@ export interface QuickPosted { id: string; when: string }
  * The quick step comes as two parts for the card: `body` for its scrolling middle, `foot` (Schedule, More options) for its
  * fixed foot, so the button is never scrolled out of reach on a short phone or with big text.
  */
-export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place: HitRequest['place']; /** The open hits at this court, to spot one already up at the time picked. */ here: HitRequest[]; onPosted: (p: QuickPosted) => void; onCancel: () => void; onMore: (format: HitRequest['format']) => void }) {
+export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place: HitRequest['place']; /** The open hits at this court, to spot one already up at the time picked. */ here: HitRequest[]; onPosted: (p: QuickPosted) => void; onCancel: () => void;
+  /** Other time… and More options: the full hit sheet, with the game and day picked here (and, for More options, the time). */
+  onMore: (format: HitRequest['format'], day: number, hour?: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, actions } = useApp();
   const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
@@ -72,7 +74,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
     if (!timesFor(i).includes(hour)) setHour(pickFor(i));
   };
   const pickTime = (v: number | 'other') => {
-    if (v === 'other') { onMore(format); return; }
+    if (v === 'other') { onMore(format, day); return; }
     if (v !== hour) { haptics.untap(); setHour(v); setError(''); }
   };
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (f && f !== format) { haptics.untap(); setFormat(f); } };
@@ -120,7 +122,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const foot = (
     <View style={styles.actions}>
       <InkButton label={`Schedule · ${when}`} accessibilityLabel={`Schedule: ${FORMAT_LABEL[format]}, ${when}`} loading={saving} onPress={() => { void post(); }} style={styles.post} />
-      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => onMore(format)} style={styles.more} />
+      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => onMore(format, day, hour)} style={styles.more} />
     </View>
   );
   return { body, foot };

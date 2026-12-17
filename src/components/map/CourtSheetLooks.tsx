@@ -90,8 +90,9 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   const [scheduling, setScheduling] = useState(false);
   const [posted, setPosted] = useState<QuickPosted | null>(null);
   const post = () => { setPosted(null); setScheduling(true); };
-  // The full hit sheet keeps the game picked here (its ?format=); the time can't go along (it has no time to start on).
-  const fullSheet = (format?: HitRequest['format']) => { setScheduling(false); router.push({ pathname: '/hit-request/new', params: { ...playHereParams(place), ...(format && format !== 'singles' ? { format } : {}) } }); };
+  // The full hit sheet keeps the game picked here (its ?format=), and the day and time (?day=, days from today; ?hour=):
+  // its step look (HIT_FORM_LOOK 'D') starts from them, the other looks start as they always have.
+  const fullSheet = (format?: HitRequest['format'], day?: number, hour?: number) => { setScheduling(false); router.push({ pathname: '/hit-request/new', params: { ...playHereParams(place), ...(format && format !== 'singles' ? { format } : {}), ...(day !== undefined ? { day: String(day) } : {}), ...(hour !== undefined ? { hour: String(hour) } : {}) } }); };
   const quickHit = useQuickHit({ place, here: hits, onCancel: () => setScheduling(false), onMore: fullSheet,
     onPosted: (p) => { setScheduling(false); setPosted(p); if (look === 'C') setTab('play'); } });
   const quick = scheduling && !closed;
