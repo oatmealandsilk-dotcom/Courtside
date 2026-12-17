@@ -7,7 +7,8 @@ import { forced } from '@/features/noBoxes/demoForce';
  *   today  the session box's own colours: the green card on Clean, the dark
  *          court card on Night (as it shipped).
  *   a      No card: the figure and Paid / Owed / Players counted sit on the
- *          page itself, as Profile's own words do.
+ *          page itself, as Profile's own words do, with a soft light of the
+ *          court's colour behind them (EarningsGlow). The one in use.
  *   b      A light card: the page's own card (the surface, a hairline round
  *          it), dark words, the figure in the brand's green.
  *   c      How it adds up: the figure, then rows on hairlines (players,
@@ -20,7 +21,8 @@ import { forced } from '@/features/noBoxes/demoForce';
  */
 export type EarningsLook = 'today' | 'a' | 'b' | 'c';
 
-export const EARNINGS_LOOK: EarningsLook = 'today';
+// His pick (Dec 17): "a no card is good, add tiny graident" (A, with EarningsGlow behind it).
+export const EARNINGS_LOOK: EarningsLook = 'a';
 
 const LOOKS: readonly EarningsLook[] = ['today', 'a', 'b', 'c'];
 

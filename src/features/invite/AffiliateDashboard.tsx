@@ -19,6 +19,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { webHitArea } from '@/lib/webHitArea';
 import { TextScale } from '@/theme/textScale';
 import { earningsLook } from './earningsLook';
+import { EarningsGlow } from './EarningsGlow';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -37,9 +38,10 @@ const played = new Set<string>();
  * plain Invite friends page; this is the same route, for the people on the
  * server's affiliates list (migration 147). Top to bottom:
  *
- * 1. What they have earned, big, in the session box's own colours (the same
- *    look and fade as the Tennis profile card on every court), with what has
- *    been paid and what is owed under it. The numbers are the ones Admin →
+ * 1. What they have earned, big, with what has been paid and what is owed
+ *    under it: on the page itself with a soft light of the court's colour
+ *    behind it (earningsLook 'a', Dec 17); the session box's own colours
+ *    before that ('today'). The numbers are the ones Admin →
  *    Invites shows for them.
  * 2. The rewards ladder: three steps (the tee at 20, the performance tee at
  *    40, the hoodie and badge at 75), "N more to your CourtSide tee", and
@@ -216,9 +218,11 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
         </View>
       );
     }
-    // A: on the page, as Profile's words are. B: the page's own card with a hairline round it, the mark in its corner.
+    // A (the pick): on the page, as Profile's words are, with a soft light behind it (EarningsGlow). B: the page's own card with a hairline round it, the mark in its corner.
     return (
       <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={card ? [styles.card, styles.cardEdge] : styles.onPage}>
+        {/* A's light on the page (owner, Dec 17: "a no card is good, add tiny graident"): laid first, under the words. */}
+        {card ? null : <EarningsGlow />}
         <View style={styles.heroHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardTitle}>Your earnings</Text>
           {card ? <BrandMark size={20} color={colors.brand} /> : null}
