@@ -43,7 +43,9 @@ export const TAPPABLE_FACES = true;
 export const FIND_PLAYERS_PAGE = true;
 export const DISCOVER_STRIP = true;
 export const CARD_FOLLOW = true;
-export const DISCOVER_PEOPLE_FOR: 'admins' | 'everyone' = 'admins';
+export const DISCOVER_PEOPLE_FOR: 'admins' | 'everyone' = 'everyone';
+/** CARD_FOLLOW alone keeps its own audience: admins until the owner has seen it (Dec 17: the five above went to everyone, "all 5 go on everywhere"). */
+export const CARD_FOLLOW_FOR: 'admins' | 'everyone' = 'admins';
 
 export interface DiscoverPeople { profileMore: boolean; betterOrder: boolean; tappableFaces: boolean; findPage: boolean; discoverStrip: boolean; cardFollow: boolean }
 
@@ -65,8 +67,10 @@ const DEMO_OFF = (() => {
 /** Which placements an account gets: everyone's once DISCOVER_PEOPLE_FOR is 'everyone', admins' until then; the demo's for all. */
 export function discoverPeopleFor(isAdmin: boolean): DiscoverPeople {
   if (DEMO_OFF) return NONE;
-  if (!isSupabaseConfigured || (DISCOVER_PEOPLE_FOR as string) === 'everyone' || isAdmin) return ALL;
-  return NONE;
+  if (!isSupabaseConfigured) return ALL;
+  const five = (DISCOVER_PEOPLE_FOR as string) === 'everyone' || isAdmin;
+  const cardFollow = CARD_FOLLOW && ((CARD_FOLLOW_FOR as string) === 'everyone' || isAdmin);
+  return five ? { ...ALL, cardFollow } : { ...NONE, cardFollow };
 }
 
 /** The placements on for you. */
