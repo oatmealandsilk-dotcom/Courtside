@@ -26,6 +26,7 @@ import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/fe
 import { canScore } from '@/features/activity/score';
 import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
+import { useAutoPhotosOn } from '@/features/activity/autoPhotos';
 import { ATTACH_DAYS, pickSource, postOf, postedIndex, sourceOn, type SessionPick } from '@/features/activity/recent';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { askWithSharing, formatDistance, isTennisActivity, workoutIcon, WORKOUTS_ASK } from '@/features/activity/workouts';
@@ -238,6 +239,8 @@ export default function YourSessions() {
   }, [detectedActivities, posts, users, sessionTags, currentUserId]);
   // Old enough that its tracker numbers are gone (30 days, migration 58) is too old to post: the same two weeks "Add session stats" offers.
   const firstPostable = localDay(Date.now() - ATTACH_DAYS * 86_400_000);
+  // One that logged itself and is not posted yet (features/activity/autoPhotos): "Add photos", for the whole two weeks.
+  const autoPhotosOn = useAutoPhotosOn();
 
   // Personal records (Oct 5): from 3 sessions on. The sessions holding one wear a gold "Record", the best week "Best week".
   const tennisCount = useMemo(() => sessions.filter((s) => s.userId === currentUserId && s.kind !== 'fitness').length, [sessions, currentUserId]);
@@ -430,8 +433,10 @@ export default function YourSessions() {
                     far={activity && !isTennisActivity(activity) ? formatDistance(activity.distanceM) : null}
                     postId={postId}
                     post={itsPost}
-                    // Post it only on the last 7 days' sessions under the hand-made look (Oct 24): an old one is quieter as it is.
-                    postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
+                    // Post it only on the last 7 days' sessions under the hand-made look (Oct 24): an old one is quieter as it is. One that
+                    // logged itself and is not posted (autoPhotos): "Add photos" for the whole two weeks, its tracker's numbers read that long.
+                    postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || (autoPhotosOn && !!s.autoLogged) || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
+                    postWord={autoPhotosOn && s.autoLogged ? 'Add photos' : undefined}
                     onPost={() => router.push({ pathname: '/compose', params: pick.type === 'tracker' ? { activity: pick.activity.id } : { session: s.id } })}
                     onShare={share}
                     onRemove={() => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) })}
@@ -641,7 +646,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
  * where it came from ("WHOOP", "with Mira") reads on the day's line, so
  * nothing on the big line is ever squeezed to fit beside the buttons.
  */
-function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, post, postable, onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null, mark = null }: {
+function Logged({ session: s, people, onOpen, openWord, hideNote = false, source, far = null, postId, post, postable, postWord = 'Post it', onPost, onShare, onRemove, onNotTennis, line, record = false, flyby = null, mark = null }: {
   session: PracticeSession;
   /** "vs Mira" (accepted), "vs June · Waiting", "with Dev", a name you typed. */
   people: PeopleLine | null;
@@ -654,7 +659,7 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
   source: string;
   /** A workout's distance from its tracker ("3.1 mi"). */
   far?: string | null;
-  postId?: string; postable: boolean; onPost: () => void; onShare: () => void;
+  postId?: string; postable: boolean; postWord?: string; onPost: () => void; onShare: () => void;
   /** Its post, when it is here: Posted opens it directly (openPost), and it says where when the log does not. */
   post?: Post;
   /** A hold on the row: remove it from your log (after a yes). Offered to a screen reader as an action of its own. */
@@ -753,8 +758,8 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
               <Text style={styles.postedText}>Posted</Text>
             </Pressable>
           ) : postable ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Post it: ${title}`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 8 }} onPress={onPost} style={({ pressed }) => [LESS_AI_SESSIONS ? styles.postWord : styles.action, pressed && styles.pressed]}>
-              <Text style={[styles.actionText, LESS_AI_SESSIONS && styles.postWordText]}>Post it</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${postWord}: ${title}`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 8 }} onPress={onPost} style={({ pressed }) => [LESS_AI_SESSIONS ? styles.postWord : styles.action, pressed && styles.pressed]}>
+              <Text numberOfLines={1} style={[styles.actionText, LESS_AI_SESSIONS && styles.postWordText]}>{postWord}</Text>
             </Pressable>
           ) : null}
         </View>

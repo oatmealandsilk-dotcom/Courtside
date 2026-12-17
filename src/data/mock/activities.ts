@@ -21,6 +21,16 @@ const startedAt = isoDaysAgo(0, 3);
 const weekStart = (() => { const d = new Date(); d.setDate(d.getDate() - 7); d.setHours(18, 12, 0, 0); return d.toISOString(); })();
 const watchStart = (() => { const d = new Date(); d.setDate(d.getDate() - 2); d.setHours(18, 4, 0, 0); return d.toISOString(); })();
 // A morning run this morning (Oct 5: every workout from Apple Health, migration 107), waiting to be logged, with its "Workout detected" row.
+// Two WHOOP sessions the server logged for you (5 and 10 days ago), not posted yet (Dec 17, features/activity/autoPhotos).
+const autoAt = (days: number, h: number, m: number) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+const autoWhoop = (days: number, h: number, m: number, minutes: number, more: Partial<DetectedActivity>): DetectedActivity => {
+  const start = autoAt(days, h, m);
+  return {
+    id: `act-demo-auto-${days}`, userId: CURRENT_USER_ID, source: 'whoop', sport: 'tennis', startedAt: start,
+    endedAt: new Date(Date.parse(start) + minutes * 60_000).toISOString(), tzOffsetMin: -new Date().getTimezoneOffset(), minutes,
+    device: 'WHOOP', status: 'logged', sessionId: `ses-demo-auto-${days}`, createdAt: start, ...more,
+  };
+};
 const runStart = (() => { const d = new Date(); d.setHours(7, 2, 0, 0); if (d.getTime() > Date.now() - 45 * 60_000) d.setDate(d.getDate() - 1); return d.toISOString(); })();
 
 export const detectedActivities: DetectedActivity[] = [
@@ -96,6 +106,8 @@ export const detectedActivities: DetectedActivity[] = [
     sessionId: 'ses-demo-2',
     createdAt: watchStart,
   },
+  autoWhoop(5, 18, 32, 84, { avgHr: 141, maxHr: 171, kcal: 612, strain: 14.2, zones: [11, 18, 27, 21, 7] }),
+  autoWhoop(10, 7, 50, 70, { avgHr: 129, maxHr: 158, kcal: 488, strain: 11.6, zones: [16, 22, 20, 10, 2] }),
 ];
 
 /*

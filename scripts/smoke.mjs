@@ -2613,7 +2613,7 @@ const STEPS = [
   {
     // Oct 24 (migration 185): a tracker's tennis the server logged for you. Your sessions says
     // "Logged for you" with a "Not tennis? Remove" (asked first; Cancel here, so nothing is removed), and its
-    // Post it opens the post page: "Logged for you · Only you can see it" (the demo's is from an Apple Watch,
+    // Add photos opens the post page: "Logged for you · Only you can see it" (the demo's is from an Apple Watch,
     // and nobody chose who sees them yet: Apple Health's stay private until then, migration 193), the kind
     // chips, Keep private and Not tennis? Remove. Closed again, nothing posted.
     name: 'auto-logged',
@@ -2627,8 +2627,8 @@ const STEPS = [
       await page.waitFor({ text: 'It comes off your streak and totals, and won’t come back.' });
       await page.tap({ label: 'Cancel' });
       await page.gone({ text: 'It comes off your streak and totals, and won’t come back.' });
-      // Its own Post it, in the same row as its Not tennis? link.
-      await page.tap({ css: 'div:has(> [aria-label^="Not tennis? Remove: "]) [aria-label^="Post it: "]' });
+      // Its own Add photos (Dec 17, features/activity/autoPhotos; Post it with that switch off), in the same row as its Not tennis? link.
+      await page.tap({ css: 'div:has(> [aria-label^="Not tennis? Remove: "]) :is([aria-label^="Add photos: "], [aria-label^="Post it: "])' });
       await page.waitFor({ text: /^Logged for you · Only you can see it/ });
       // At the foot of the page, under the buttons until scrolled to.
       await page.reveal({ label: 'Not tennis? Remove this session' });

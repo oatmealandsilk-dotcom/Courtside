@@ -50,10 +50,13 @@ export const demoSessions: PracticeSession[] = [
   { id: 'ses-demo-3', userId: CURRENT_USER_ID, day: dayAgo(4), minutes: 45, kind: 'drills', createdAt: loggedAt(4, 8) },
   // Mira's practice, from her tag: accepted with "Add to my sessions".
   { id: 'ses-demo-11', userId: CURRENT_USER_ID, day: dayAgo(5), minutes: 60, kind: 'practice', opponent: 'Mira', fromSessionId: 'ses-mira-1', createdAt: isoDaysAgo(4, 2) },
+  // Two more the server logged from WHOOP (Dec 17), not posted: with ses-demo-2, the "Add photos" tiles on Activity (features/activity/autoPhotos).
+  { id: 'ses-demo-auto-5', userId: CURRENT_USER_ID, day: dayAgo(5), minutes: 84, kind: 'practice', activityId: 'act-demo-auto-5', autoLogged: true, trackerMinutes: null, createdAt: loggedAt(5, 20) },
   { id: 'ses-demo-4', userId: CURRENT_USER_ID, day: dayAgo(6), minutes: 75, kind: 'practice', note: 'At Cypress Hollow Park · with Dev', courtId: at(3), createdAt: loggedAt(6, 18) },
   // A week ago from WHOOP (act-demo-3), a match won against Mira: on your post p-demo-whoop.
   { id: 'ses-demo-13', userId: CURRENT_USER_ID, day: dayAgo(7), minutes: 96, kind: 'match', won: true, activityId: 'act-demo-3', createdAt: loggedAt(7, 20) },
   { id: 'ses-demo-5', userId: CURRENT_USER_ID, day: dayAgo(8), minutes: 50, kind: 'fitness', createdAt: loggedAt(8, 7) },
+  { id: 'ses-demo-auto-10', userId: CURRENT_USER_ID, day: dayAgo(10), minutes: 70, kind: 'practice', activityId: 'act-demo-auto-10', autoLogged: true, trackerMinutes: null, createdAt: loggedAt(10, 9) },
   { id: 'ses-demo-6', userId: CURRENT_USER_ID, day: dayAgo(9), minutes: 120, kind: 'match', won: false, sets: [[4, 6], [6, 7, 4]], createdAt: loggedAt(9, 12) },
   // The partner streaks' practices (sweep R12), dated by the week, not by days ago.
   { id: 'ses-demo-14', userId: CURRENT_USER_ID, day: calDay(W_MIRA_0), minutes: 60, kind: 'practice', note: 'With Mira', createdAt: W_MIRA_0 ? loggedAt(W_MIRA_0, 18) : isoDaysAgo(0) },

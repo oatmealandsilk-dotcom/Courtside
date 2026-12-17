@@ -20,6 +20,10 @@ import { SectionPager } from '@/components/SectionPager';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
 import { SessionTile } from '@/components/session/SessionTile';
+import { AUTO_PHOTOS_MAX, addPhotosParams, autoPhotos, useAutoPhotosOn, type AutoPhoto } from '@/features/activity/autoPhotos';
+import { pickCaption } from '@/features/activity/recent';
+import { useTennisFlags } from '@/features/activity/useTennisFlags';
+import { duration } from '@/lib/format';
 import { hasSessionStats, sessionOnly } from '@/features/activity/format';
 import type { Post } from '@/data/types';
 import Reanimated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
@@ -100,7 +104,7 @@ function inSection(p: Post, section: string): boolean {
 
 function Profile({ previewSection }: { previewSection?: string } = {}) {
   const styles = useThemedStyles(styleDefinitions);
- const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
+ const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, sessions, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
  // A coach's studio, first of your links: what is waiting there, or how far setup has got.
  const myCoach = coaches.find((c) => c.userId === currentUserId);
  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
@@ -177,11 +181,19 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // A post shared to a group lives in that group's feed only (migration 67).
  const own = posts.filter(p => p.authorId === user?.id && !p.archived && !p.groupId);
  const tagged = user ? taggedPosts(posts, user.id, blockedIds, mutedIds) : [];
+ // Your sessions that logged themselves and are not posted yet (features/activity/autoPhotos): on Activity, each at its
+ // time with "Add photos", its server-made card's tile standing in for it. Only once your posts are all here, so a
+ // session already posted never offers itself again. This page is only ever your own: nobody else sees these.
+ const autoPhotosOn = useAutoPhotosOn();
+ const tennisFlags = useTennisFlags();
+ const toPhoto = useMemo(() => (autoPhotosOn && loads.state === 'done' ? autoPhotos({ me: user?.id, sessions, activities: detectedActivities, posts, flags: tennisFlags }) : []),
+   [autoPhotosOn, loads.state, user?.id, sessions, detectedActivities, posts, tennisFlags]);
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
    Posts: own.filter(p => inSection(p, 'Posts')).length,
    Clips: own.filter(p => p.kind === 'clip').length,
-   Activity: own.filter(p => inSection(p, 'Activity')).length,
+   // With the sessions waiting for photos it shows that have no server-made card here (those are counted already).
+   Activity: own.filter(p => inSection(p, 'Activity')).length + toPhoto.slice(0, AUTO_PHOTOS_MAX).filter((a) => !a.autoPostId).length,
    Tagged: tagged.length,
  };
  // People asking to join the groups you run.
@@ -214,9 +226,23 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
-   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   const posted = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   // Activity: the newest of your sessions waiting for photos among them, at their time (after anything pinned); a
+   // server-made card of one is that tile, not a second.
+   const adding = selected === 'Activity' ? toPhoto.slice(0, AUTO_PHOTOS_MAX) : [];
+   const cards = new Set(adding.map((a) => a.autoPostId).filter(Boolean));
+   const tiles: (Post | AutoPhoto)[] = adding.length
+     ? [...posted.filter((p) => !cards.has(p.id)), ...adding].sort((a, b) => Number(!!('pinned' in b && b.pinned)) - Number(!!('pinned' in a && a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt))
+     : posted;
+   const items = adding.length ? posted.filter((p) => !cards.has(p.id)) : posted;
+   const more = selected === 'Activity' ? toPhoto.length - adding.length : 0;
    return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
-     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
+     {more > 0 ? <Pressable accessibilityRole="link" accessibilityLabel={`${more} more sessions to add photos to. Open Your sessions`} onPress={() => router.push('/your-sessions')} hitSlop={6} style={({ pressed }) => [styles.addMore, pressed && { opacity: PRESS_DIM }]}>
+       <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={1} style={styles.addMoreText}>{more} more to add photos to <Text style={styles.addMoreLink}>Your sessions</Text></Text>
+     </Pressable> : null}
+     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{tiles.map((p, i) => 'pick' in p ? <SwipePressable key={p.key} accessibilityRole="button" accessibilityLabel={`Add photos: ${pickCaption(p.pick)}, ${duration(p.detail.minutes)}`} onPress={() => router.push({ pathname: '/compose', params: addPhotosParams(p.pick) })} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
+       <SessionTile session={p.detail} width={tileW} action="Add photos"/>
+     </SwipePressable> : <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
        {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -231,17 +257,17 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {p.removed ? <TileRemoved /> : null}
      </SwipePressable>)}
      {/* Still on their way: quiet tiles where they will be, never "none". */}
-     {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>
-     {!items.length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }}/> : null}
+     {!tiles.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>
+     {!tiles.length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }}/> : null}
      {/* Never a dead end (Oct 5): your own grid, empty, offers the first clip, unless the
          "Make your first move" card at the top of the page is already asking for it. */}
-     {!items.length && loads.state === 'done' && <EmptyState title={selected==='Tagged'?'No tagged posts yet':selected==='Activity'?'No activity yet':`No ${selected.toLowerCase()} yet`} body={selected==='Tagged' ? 'Posts you’re tagged in will appear here.' : selected==='Activity' ? 'Hits and matches you post with their stats show up here.' : 'Your shared moments will appear here.'} action={selected==='Tagged' || !hasMoved ? undefined : selected==='Activity' ? { label: 'Log a session', onPress: () => router.push('/log-session') } : { label: 'Post your first clip', onPress: () => router.push('/compose') }}/>}
+     {!tiles.length && loads.state === 'done' && <EmptyState title={selected==='Tagged'?'No tagged posts yet':selected==='Activity'?'No activity yet':`No ${selected.toLowerCase()} yet`} body={selected==='Tagged' ? 'Posts you’re tagged in will appear here.' : selected==='Activity' ? 'Hits and matches you post with their stats show up here.' : 'Your shared moments will appear here.'} action={selected==='Tagged' || !hasMoved ? undefined : selected==='Activity' ? { label: 'Log a session', onPress: () => router.push('/log-session') } : { label: 'Post your first clip', onPress: () => router.push('/compose') }}/>}
    </View>;
  };
  // The four grids are rebuilt only when the posts change, so switching
  // section (which re-renders this page) does not rebuild every tile.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds, floor]);
+ const grids = useMemo(() => TABS.map((t) => content(t)), [posts, user?.id, styles, tileW, hasMoved, loads.state, blockedIds, mutedIds, floor, toPhoto]);
  // A guest (guest mode, Oct 17): your profile is what an account is for.
  if (!user && isGuest) {
    return <Screen memoryKey="profile" title="Profile" wash slimTop={topBarSlim} fadeTop={topFade} right={<GuestSignIn floating={floatTop} />}><View style={{ paddingTop: spacing.lg }}><GuestJoinCard profile title="Your tennis, in one place" body="Make a free account to post your clips, log your sessions and find people to hit with." /></View></Screen>;
@@ -634,6 +660,10 @@ const styleDefinitions = StyleSheet.create({
  tile:{borderWidth:1,borderColor:colors.bg,backgroundColor:colors.surfaceAlt,overflow:'hidden'},
  tileBlank:{padding:10,justifyContent:'center'},
  tileText:{fontSize:11,lineHeight:15,color:colors.textMuted},
+ // Above Activity's grid, only when more sessions wait for photos than it shows: plain words, Your sessions in the brand.
+ addMore:{alignSelf:'flex-start',paddingHorizontal:spacing.lg,paddingVertical:spacing.sm},
+ addMoreText:{...typography.small,color:colors.textMuted},
+ addMoreLink:{...typography.smallStrong,color:colors.brand},
  tilePlay:{position:'absolute',top:6,right:6,textShadowColor:'rgba(0,0,0,0.6)',textShadowRadius:3},
  tilePlayFlat:{textShadowColor:'transparent',textShadowRadius:0},
  // Polished (profilePolish): the play mark's middle on the pin's, both 6 in from their corners' edges.
