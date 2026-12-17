@@ -148,13 +148,16 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
       <>
         {closed ? null : hits.length ? (
           <View>
-            <View style={styles.sectionHead}>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.section} accessibilityRole="header">Open hits here <Text style={styles.sectionCount}>· {hits.length}</Text></Text>
-              <TextAction small tone="brand" label="Post a hit" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} />
-            </View>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.section, styles.sectionAlone]} accessibilityRole="header">Open hits here <Text style={styles.sectionCount}>· {hits.length}</Text></Text>
             {postedLine}
             {hits.slice(0, HERE_ROWS).map((h, i) => <HitRow key={h.id} hit={h} first={i === 0} fresh={h.id === fresh} />)}
             {seeAll}
+            {/* Your own hit, always in sight under the list (owner, Dec 16: "there is nowhere to start your own hit"):
+                outlined, so the ink I'm in on each row stays the first thing to tap. */}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Post a hit at ${court.name}`} onPress={post} style={({ pressed }) => [styles.startHit, pressed && styles.shrink]}>
+              <Ionicons name="add" size={18} color={colors.text} />
+              <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.startHitText}>Post a hit here</Text>
+            </Pressable>
           </View>
         ) : (
           <View style={styles.empty}>
@@ -463,7 +466,6 @@ const styleDefinitions = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.lg },
 
   // A section's title: medium, 17, the sheet's one size step above its rows.
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm, minHeight: 32 },
   section: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, flexShrink: 1 },
   sectionAlone: { paddingHorizontal: spacing.lg, paddingBottom: 2 },
   sectionCount: { ...font('400'), color: colors.textMuted },
@@ -472,6 +474,9 @@ const styleDefinitions = StyleSheet.create({
   // A hit as a row: rows on hairlines, never boxes.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginLeft: spacing.lg, paddingRight: spacing.lg, minHeight: 58, paddingVertical: spacing.sm },
   rowRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // A: start your own hit, under the list. The secondary pill (strong tan edge, ink words), full width, 44pt.
+  startHit: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: buttonShape.height, marginHorizontal: spacing.lg, marginTop: spacing.sm, borderRadius: radius.md, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong },
+  startHitText: { ...typography.bodyStrong, fontSize: buttonShape.label, color: colors.text },
   // The hit just posted from this card: a faint wash of the brand, so the eye finds it.
   rowFresh: { backgroundColor: colors.brandDim, marginLeft: 0, paddingLeft: spacing.lg, borderTopColor: 'transparent' },
   postedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: 32 },
