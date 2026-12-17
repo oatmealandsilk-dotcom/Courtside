@@ -72,6 +72,9 @@ import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/secti
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
 import { WashBand } from '@/components/tennis/makeover/SoftWash';
+import { ACTIVITY_SAMPLE_ON, PROFILE_ACTIVITY_LOOK_NOW } from '@/features/profile/activityLook';
+import { activitySample } from '@/features/profile/activitySample';
+import { ActivityLayout, CourtTile, hasPhoto } from '@/features/profile/ActivityLooks';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -92,6 +95,9 @@ function linkParts(styles: { linkLead: ViewStyle; linkBody: ViewStyle; linkLine:
   if (!PROFILE_POLISH) return <>{icon}{rest}</>;
   return <><View style={styles.linkLead}>{icon}</View><View style={[styles.linkBody, line && styles.linkLine]}>{rest}</View></>;
 }
+
+/** The demo website's sample sessions for picturing the Activity looks (?activitysample=1), made once. */
+const SAMPLE = ACTIVITY_SAMPLE_ON ? activitySample() : [];
 
 /** Whether a post of yours belongs in a section of the grid: Posts has every one but a session with no photo or clip (sessionOnly: those are Activity's alone), Clips the clips, Activity those carrying a hit's or a match's numbers. */
 function inSection(p: Post, section: string): boolean {
@@ -175,7 +181,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const [tabWidth, setTabWidth] = useState(0);
  const underline = useTabUnderline(tabIndex, TABS.length, tabWidth);
  // A post shared to a group lives in that group's feed only (migration 67).
- const own = posts.filter(p => p.authorId === user?.id && !p.archived && !p.groupId);
+ const ownPosts = posts.filter(p => p.authorId === user?.id && !p.archived && !p.groupId);
+ // (The demo website's pictures of the Activity looks: the sample sessions in place of the demo's own few.)
+ const own = SAMPLE.length ? [...ownPosts.filter((p) => !inSection(p, 'Activity')), ...SAMPLE] : ownPosts;
  const tagged = user ? taggedPosts(posts, user.id, blockedIds, mutedIds) : [];
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
@@ -215,10 +223,15 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    if (!user) return null;
    // Pinned first, then newest.
    const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   // Activity's look (features/profile/activityLook): today's grid ('today'), the grid with court tiles ('courts'), only
+   // the photos in the grid with the rest listed under it ('split'), or no grid at all ('list', 'weeks', 'pairs').
+   const look = selected === 'Activity' ? PROFILE_ACTIVITY_LOOK_NOW : 'today';
+   const gridItems = look === 'split' ? items.filter(hasPhoto) : items;
+   const open = (p: Post) => openGridTile(p, user.id, 'activity', items, user.id);
    return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
-     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
+     {look === 'today' || look === 'courts' || look === 'split' ? <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{gridItems.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
-       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
+       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? (look === 'courts' ? <CourtTile session={p.session} width={tileW}/> : <SessionTile session={p.session} width={tileW}/>) : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
        <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined}/>
        {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
@@ -231,7 +244,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {p.removed ? <TileRemoved /> : null}
      </SwipePressable>)}
      {/* Still on their way: quiet tiles where they will be, never "none". */}
-     {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>
+     {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View> : null}
+     {(look === 'list' || look === 'split' || look === 'weeks' || look === 'pairs') && items.length ? <ActivityLayout look={look} items={items} width={windowWidth} onOpen={open}/> : null}
      {!items.length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }}/> : null}
      {/* Never a dead end (Oct 5): your own grid, empty, offers the first clip, unless the
          "Make your first move" card at the top of the page is already asking for it. */}

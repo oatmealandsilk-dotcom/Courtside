@@ -263,7 +263,7 @@ function threeStats(s: SessionDetail): { label: string; value: string; unit?: st
  * The same two numbers as one line, Hevy's way: figures, and the words around them quieter.
  * "Won 6–3 7–5 · 1h 28m", "55m on court · 128 bpm". Each piece says whether it is a figure.
  */
-function inlineStats(s: SessionDetail): { text: string; figure: boolean }[] {
+export function inlineStats(s: SessionDetail): { text: string; figure: boolean }[] {
   const score = scoreLine(s);
   const time = duration(s.minutes);
   if (score) {

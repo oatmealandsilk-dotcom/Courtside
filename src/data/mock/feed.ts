@@ -61,6 +61,9 @@ const BALLS_BY_THE_NET = svg(800, 1000, `
 <rect x="250" y="560" width="300" height="300" rx="24" fill="#8A8F94"/>
 <g fill="#E3EF5A">${Array.from({ length: 15 }, (_, i) => `<circle cx="${290 + (i % 5) * 55}" cy="${590 - Math.floor(i / 5) * 40}" r="26"/>`).join('')}</g>`);
 
+/** The demo's drawn photos, for the Activity looks' sample sessions (features/profile/activitySample). */
+export const DEMO_DRAWN_PHOTOS = { dusk: DUSK_COURT, morning: MORNING_COURT, above: COURT_FROM_ABOVE, balls: BALLS_BY_THE_NET } as const;
+
 const allPosts: Post[] = [
   {
     // Dev's clip from WHOOP, heart rate and zones shared: the glass "See stats" pill over it, the stats over the playing clip.
