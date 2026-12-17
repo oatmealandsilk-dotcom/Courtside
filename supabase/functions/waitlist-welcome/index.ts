@@ -21,7 +21,7 @@
 //           BETA_LIVE                 ("on" the day Apple approves the beta: new sign-ups
 //                                      get the beta email instead of the welcome, and an
 //                                      admin can send it to everyone already waiting)
-//           BETA_LINK                 (optional, default the TestFlight public link)
+//           BETA_LINK                 (optional, default CourtSide's App Store page; was TestFlight until Dec 16)
 //           WAITLIST_DAILY_CAP        (optional, default 150: welcomes a day, everyone together;
 //                                      Resend's free plan sends 100 a day in all)
 //
@@ -48,7 +48,7 @@ const HEADER_CLEAR = 'https://app.courtsidebase.com/email/header-clear.png';
 const WASH = 'https://app.courtsidebase.com/email/wash.jpg';
 const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const SHARE_BASE = 'https://courtsidebase.com/';
-const BETA_LINK = Deno.env.get('BETA_LINK') ?? 'https://testflight.apple.com/join/21UJPuny';
+const BETA_LINK = Deno.env.get('BETA_LINK') ?? 'https://apps.apple.com/us/app/courtside-tennis-community/id6816828306';
 const BETA_LIVE = Deno.env.get('BETA_LIVE') === 'on';
 /** Welcome emails a day, everyone together. */
 const DAILY_CAP = Math.max(1, Number(Deno.env.get('WAITLIST_DAILY_CAP')) || 150);
@@ -106,31 +106,25 @@ ${p('Also, who&rsquo;s your GOAT? Reply and tell me, I&rsquo;m curious.')}
   return { text, html };
 }
 
-/** The beta is live: how to get it, in Robert's words. */
+/**
+ * CourtSide is on the App Store: where to get it, in Robert's words (owner, Dec 17, approving this text: "Switch enail";
+ * it was the TestFlight beta letter until the App Store release on Dec 16).
+ */
 function betaLetter(first: string | null) {
   const hey = first ? `Hey ${first}` : 'Hey';
   const text = `${hey},
 
-As promised, with everyone's interest, the beta is live!
+CourtSide is out on the App Store!
 
-To get it on your iPhone:
-1. Download TestFlight from the App Store (it's Apple's app for testing new apps)
-2. Open this email on your phone and tap the link below
-3. Hit Install
+Get it on your iPhone: ${BETA_LINK}
+Not on iPhone? Use it in your browser at app.courtsidebase.com.
 
-${BETA_LINK}
+It's brand new, so if something looks off, reply with a screenshot and I'll fix it.
 
-Not on iPhone? You can use it in your browser at app.courtsidebase.com.
+Also, share it with anyone you play with. It's way more fun when your friends are on it.
 
-It's a beta, so some stuff will break. If something looks off, reply with a screenshot and I'll fix it.
-
-Also, share the link with anyone interested. It's way more fun when your friends are on it.
-
-Robert
-
-P.S. If you want to have an affiliate code, just let me know. You guys are early to it, so I can make you guys a deal 😎`;
+Robert`;
   const p = (inner: string) => `<p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#3A3A33">${inner}</p>`;
-  const step = (n: number, inner: string) => `<tr><td valign="top" style="width:28px;padding:0 0 10px;font-family:${FONT};font-size:16px;line-height:1.6;color:#3F7049;font-weight:600">${n}.</td><td style="padding:0 0 10px;font-family:${FONT};font-size:16px;line-height:1.6;color:#3A3A33">${inner}</td></tr>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet"></head>
 <body style="margin:0;padding:0;background:#F8F7F2">
@@ -139,22 +133,15 @@ P.S. If you want to have an affiliate code, just let me know. You guys are early
 <tr><td><img src="${HEADER_CLEAR}" width="560" alt="CourtSide" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>
 <tr><td style="padding:8px 28px 8px;font-family:${FONT}">
 ${p(`${esc(hey)},`)}
-${p('As promised, with everyone&rsquo;s interest, the beta is live!')}
-${p('To get it on your iPhone:')}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px">
-${step(1, 'Download <b style="color:#24251F">TestFlight</b> from the App Store (it&rsquo;s Apple&rsquo;s app for testing new apps)')}
-${step(2, 'Open this email on your phone and tap the button below')}
-${step(3, 'Hit <b style="color:#24251F">Install</b>')}
-</table>
+${p('CourtSide is out on the App Store!')}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:2px 0 10px"><tr><td style="border-radius:999px;background:#3F7049">
-<a href="${BETA_LINK}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#FAF8F0;text-decoration:none;border-radius:999px">Get the beta</a>
+<a href="${BETA_LINK}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#FAF8F0;text-decoration:none;border-radius:999px">Get it on your iPhone</a>
 </td></tr></table>
 <p style="margin:0 0 26px;font-size:13px;color:#6C665A"><a href="${BETA_LINK}" style="color:#3F7049">${BETA_LINK.replace('https://', '')}</a></p>
-${p('Not on iPhone? You can use it in your browser at <a href="https://app.courtsidebase.com" style="color:#3F7049">app.courtsidebase.com</a>.')}
-${p('It&rsquo;s a beta, so some stuff will break. If something looks off, reply with a screenshot and I&rsquo;ll fix it.')}
-${p('Also, share the link with anyone interested. It&rsquo;s way more fun when your friends are on it.')}
+${p('Not on iPhone? Use it in your browser at <a href="https://app.courtsidebase.com" style="color:#3F7049">app.courtsidebase.com</a>.')}
+${p('It&rsquo;s brand new, so if something looks off, reply with a screenshot and I&rsquo;ll fix it.')}
+${p('Also, share it with anyone you play with. It&rsquo;s way more fun when your friends are on it.')}
 <p style="margin:26px 0 0;font-size:16px;line-height:1.5;color:#24251F">Robert</p>
-<p style="margin:22px 0 0;font-size:15px;line-height:1.6;color:#5D584C">P.S. If you want to have an affiliate code, just let me know. You guys are early to it, so I can make you guys a deal 😎</p>
 </td></tr>
 <tr><td style="padding:36px 28px 40px;font-family:${FONT};font-size:12px;line-height:1.6;color:#8A8577">You&rsquo;re getting this because you joined the CourtSide waitlist at courtsidebase.com.</td></tr>
 </table></td></tr></table>
@@ -175,7 +162,7 @@ function send(to: string, subject: string, text: string, html: string) {
 async function invite(row: { id: string; email: string; name: string | null }) {
   const first = row.name ? (String(row.name).trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || null) : null;
   const { text, html } = betaLetter(first);
-  const res = await send(row.email, "you're in 🎾", text, html);
+  const res = await send(row.email, "CourtSide is on the App Store 🎾", text, html);
   if (!res.ok) {
     await admin.from('waitlist').update({ beta_invited_at: null }).eq('id', row.id);
     return `resend ${res.status}`;
