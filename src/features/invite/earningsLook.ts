@@ -7,8 +7,9 @@ import { forced } from '@/features/noBoxes/demoForce';
  *   today  the session box's own colours: the green card on Clean, the dark
  *          court card on Night (as it shipped).
  *   a      No card: the figure and Paid / Owed / Players counted sit on the
- *          page itself, as Profile's own words do, with a soft light of the
- *          court's colour behind them (EarningsGlow). The one in use.
+ *          page itself, as Profile's own words do. The one in use. A soft
+ *          light of the court's tint can sit behind it (EarningsGlow), off
+ *          for now: EARNINGS_GLOW.
  *   b      A light card: the page's own card (the surface, a hairline round
  *          it), dark words, the figure in the brand's green.
  *   c      How it adds up: the figure, then rows on hairlines (players,
@@ -21,8 +22,20 @@ import { forced } from '@/features/noBoxes/demoForce';
  */
 export type EarningsLook = 'today' | 'a' | 'b' | 'c';
 
-// His pick (Dec 17): "a no card is good, add tiny graident" (A, with EarningsGlow behind it).
+// His pick (Dec 17): "a no card is good, add tiny graident".
 export const EARNINGS_LOOK: EarningsLook = 'a';
+
+/**
+ * The tiny gradient behind look A (EarningsGlow). Off until the wash he picks
+ * for the Tennis profile card (Dec 17: "Gradient needs to look significantly
+ * better give some options. They might not even have to be green") can be the
+ * one here too. The demo website shows it with ?force=earnings-glow.
+ */
+export const EARNINGS_GLOW = false;
+
+export function earningsGlow(): boolean {
+  return EARNINGS_GLOW || forced('earnings-glow');
+}
 
 const LOOKS: readonly EarningsLook[] = ['today', 'a', 'b', 'c'];
 
