@@ -71,7 +71,8 @@ export function appStoreUrl(): string {
   if (!web) return IPHONE_APP_URL;
   const handle = referrerHandleOnWeb();
   const ct = (handle ? `ref-${handle}` : savedCampaign() ?? '').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
-  return ct ? IPHONE_APP_URL.replace(/([?&]ct=)[^&]*/, `$1${ct}`) : IPHONE_APP_URL;
+  // A function, not '$1' + ct: a label that starts with a digit (?src=10s) would read as '$10'.
+  return ct ? IPHONE_APP_URL.replace(/([?&]ct=)[^&]*/, (_, key: string) => key + ct) : IPHONE_APP_URL;
 }
 
 /**

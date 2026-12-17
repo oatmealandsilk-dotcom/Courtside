@@ -97,6 +97,16 @@
     var own = !!label && CAMPAIGNS.indexOf(label) >= 0;
     var appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
     var toStore = goApp || (own && appleMobile && !/^[0-9a-f]{8}$/.test(code));
+    // Only once per tab (found in review, Dec 17): back on this page (Back from the web app, a
+    // reload after the App Store opened) it shows its buttons and stays, so Back never opens the
+    // App Store again and again. Shared with welcome.html (the same mark).
+    var again = false;
+    try {
+      var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+      again = nav ? nav.type === 'back_forward' : !!(performance.navigation && performance.navigation.type === 2);
+    } catch (e) {}
+    try { if (sessionStorage.getItem('courtside-store-sent') === location.pathname + location.search) again = true; } catch (e) {}
+    var stay = toStore && again;
     // The iPhone app on the App Store as Apple's campaign link (Dec 17), so App Store Connect →
     // Analytics counts installs per link: ct=<the label> for our own, ct=ref-<handle> for a
     // player's or an affiliate's, ct=site for none (Apple allows 40 characters). The same link as
@@ -141,7 +151,7 @@
         } catch (e) {}
       };
       note('visit', 'courtside-seen-' + label);
-      if (toStore) note('app', 'courtside-seen-app-' + label);
+      if (toStore && !stay) note('app', 'courtside-seen-app-' + label);
     }
 
     // 2. On into the app, carrying the person who shared it (?ref=: a handle or a code) or the
@@ -159,8 +169,23 @@
     document.getElementById('go').setAttribute('href', to);
     document.getElementById('store-go').setAttribute('href', APP_URL);
     document.getElementById('web-go').setAttribute('href', web);
+    // 3. Still here after 2.5 seconds on the way to the App Store (an app's own browser refused it,
+    //    or the App Store opened and they came back): the App Store button, and the web app. Shown
+    //    in place, never another hop, so an App Store page still loading is not cut off. Back on
+    //    this page after the App Store (stay): shown at once.
+    var buttons = function () {
+      document.getElementById('opening').hidden = true;
+      document.getElementById('store').hidden = false;
+      document.getElementById('web').hidden = false;
+    };
+    if (stay) { buttons(); return; }
     var left = false;
-    var leave = function () { if (left) return; left = true; location.replace(to); };
+    var leave = function () {
+      if (left) return;
+      left = true;
+      if (toStore) { try { sessionStorage.setItem('courtside-store-sent', location.pathname + location.search); } catch (e) {} }
+      location.replace(to);
+    };
     // The notes go with keepalive either way. Going to the app, wait for them a little (the
     // Facebook and Instagram in-app browsers can drop a request once the page is left), but
     // never long: a slow note never holds anyone up.
@@ -171,16 +196,7 @@
       // A moment for the visit's note to leave.
       setTimeout(leave, 60);
     }
-    // 3. Still here after 2.5 seconds on the way to the App Store (an app's own browser refused it,
-    //    or the App Store opened and they came back): the App Store button, and the web app. Shown
-    //    in place, never another hop, so an App Store page still loading is not cut off.
-    if (toStore) {
-      setTimeout(function () {
-        document.getElementById('opening').hidden = true;
-        document.getElementById('store').hidden = false;
-        document.getElementById('web').hidden = false;
-      }, 2500);
-    }
+    if (toStore) setTimeout(buttons, 2500);
   })();
 </script>
 </body>

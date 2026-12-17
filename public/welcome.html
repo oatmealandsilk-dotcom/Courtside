@@ -26,8 +26,10 @@
      decided here, before anything is drawn, so the page waits under a plain cover with the mark (countLink
      counts the visit and an app tap, then opens the App Store). Still here after 2.5 seconds (an app's own
      browser refused, or they came back from the App Store): the cover lifts on the page as usual. A friend's
-     ?r= code riding along keeps the page, which asks for their email so the friend gets the credit. -->
-<script>var COURTSIDE_CAMPAIGNS=['instagram','ig','insta','courtsidebase','courtside','reddit','tiktok','facebook','fb','fbdm','fbgroup','twitter','threads','youtube','snapchat','whatsapp','discord','linktree','linkinbio','bio','email','newsletter','qr','flyer','poster','google','share','web','app','testflight','beta','robertzchen','robchzn','gipsperformance'];(function(){try{var q=new URLSearchParams(location.search),r=(q.get('ref')||'').trim().toLowerCase().replace(/^@+/,''),friend=(q.get('r')||'').toLowerCase().replace(/[^0-9a-f]/g,''),n=navigator,apple=/iPhone|iPad|iPod/i.test(n.userAgent||'')||(n.platform==='MacIntel'&&(n.maxTouchPoints||0)>1),h=document.documentElement;if(!apple||friend||!/^[a-z0-9_]{2,24}$/.test(r)||COURTSIDE_CAMPAIGNS.indexOf(r)<0)return;h.classList.add('to-store');setTimeout(function(){h.classList.remove('to-store');},2500);}catch(e){}})();</script>
+     ?r= code riding along keeps the page, which asks for their email so the friend gets the credit. Once per
+     tab (found in review): back on the page (Back, or a reload after the App Store opened) it just shows the
+     page, so Back never opens the App Store again (the courtside-store-sent mark, shared with waitlist.html). -->
+<script>var COURTSIDE_CAMPAIGNS=['instagram','ig','insta','courtsidebase','courtside','reddit','tiktok','facebook','fb','fbdm','fbgroup','twitter','threads','youtube','snapchat','whatsapp','discord','linktree','linkinbio','bio','email','newsletter','qr','flyer','poster','google','share','web','app','testflight','beta','robertzchen','robchzn','gipsperformance'];(function(){try{var q=new URLSearchParams(location.search),r=(q.get('ref')||'').trim().toLowerCase().replace(/^@+/,''),friend=(q.get('r')||'').toLowerCase().replace(/[^0-9a-f]/g,''),n=navigator,apple=/iPhone|iPad|iPod/i.test(n.userAgent||'')||(n.platform==='MacIntel'&&(n.maxTouchPoints||0)>1),h=document.documentElement;if(!apple||friend||!/^[a-z0-9_]{2,24}$/.test(r)||COURTSIDE_CAMPAIGNS.indexOf(r)<0)return;try{var v=performance.getEntriesByType?performance.getEntriesByType('navigation')[0]:null;if(v?v.type==='back_forward':performance.navigation&&performance.navigation.type===2)return;}catch(e){}try{if(sessionStorage.getItem('courtside-store-sent')===location.pathname+location.search)return;}catch(e){}h.classList.add('to-store');setTimeout(function(){h.classList.remove('to-store');},2500);}catch(e){}})();</script>
 <style>
   /* One file, every weight from thin to black: the page asks for 400, 500 and 600. */
   @font-face {
@@ -159,7 +161,7 @@
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 24px; padding-bottom: 24px; }
   /* On the way to the App Store (our own link on an iPhone or iPad, Dec 17): a plain page with the mark, over the page. */
   .store-cover { display: none; }
-  .to-store .store-cover { display: flex; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center; gap: 10px; background: var(--bg); color: var(--brand); }
+  .to-store .store-cover { display: flex; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; align-items: center; justify-content: center; gap: 10px; background: var(--bg); color: var(--brand); }
   .to-store body { overflow: hidden; }
   .store-cover svg { width: 32px; height: 32px; }
   .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; color: var(--brand); }
@@ -1295,7 +1297,12 @@
     if (document.documentElement.classList.contains('to-store')) {
       notes.push(note('app'));
       let left = false;
-      const leave = () => { if (left) return; left = true; location.replace(APP_URL); };
+      const leave = () => {
+        if (left) return;
+        left = true;
+        try { sessionStorage.setItem('courtside-store-sent', location.pathname + location.search); } catch {}
+        location.replace(APP_URL);
+      };
       Promise.all(notes.filter(Boolean)).then(leave, leave);
       setTimeout(leave, 700);
     }
