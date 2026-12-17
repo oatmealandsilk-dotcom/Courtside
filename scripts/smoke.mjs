@@ -196,6 +196,34 @@ async function openHitSheet(page) {
   await page.tap({ label: 'Find someone to play. Schedule a hit at Bellwood Recreation Center' }, 20000);
 }
 /**
+ * Waits for the open sheet to stop changing size: its own height and its contents' (Schedule a hit's lines). A pick that
+ * folds a line (a court picked under Where) shrinks the sheet to fit, but only once the fold has measured, a moment later:
+ * the lines above it hold still for that moment (about 170ms) and then slide down. A tap timed by stillness alone (two
+ * looks) could land in that pause and lift after the line had moved, on the blank strip above it, so When never opened
+ * (Dec 17, step "Schedule a hit: Flexible, no court yet", red on main). Still for three looks in a row, it has settled.
+ */
+async function sheetSettled(page) {
+  let last = null;
+  let same = 0;
+  await page.waitUntil(async () => {
+    const now = await page.call(() => {
+      const sheet = [...document.querySelectorAll('[role="dialog"]')].pop();
+      if (!sheet) return 'none';
+      const scroller = [...sheet.querySelectorAll('div')].find((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY));
+      const contents = scroller?.firstElementChild?.getBoundingClientRect().height ?? 0;
+      return `${Math.round(sheet.getBoundingClientRect().height)}:${Math.round(contents)}`;
+    });
+    same = now === last ? same + 1 : 0;
+    last = now;
+    return same >= 2;
+  }, TIMEOUT, 'the sheet to stop changing size');
+}
+/** Taps one of Schedule a hit's lines (When, Where, Game…) once the sheet has settled (sheetSettled). */
+async function tapLine(page, spec) {
+  await sheetSettled(page);
+  await page.tap(spec);
+}
+/**
  * Community's city board ("Cities this month"…). With Community in the iPhone's order (PHONE_COMMUNITY) it is a row well
  * down the friends' activity, which draws only the rows near the screen: the page is scrolled down, as a thumb would,
  * until the board is drawn, then brought into view.
@@ -2475,12 +2503,12 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
       await page.waitFor({ text: /^Schedule · .+/ });
-      await page.tap({ label: /^Where: / });
+      await tapLine(page, { label: /^Where: / });
       await page.tap({ label: 'Where' });
       await page.type('Cypress');
       await page.tap({ label: /^Cypress Hollow Park, [\d.]+ mi$/ });
       await page.waitFor({ label: /^Where: Cypress Hollow Park/ });
-      await page.tap({ label: /^When: / });
+      await tapLine(page, { label: /^When: / });
       await page.waitFor({ label: 'Start time' });
       await page.tap({ text: 'Tomorrow' });
       await page.waitFor({ label: /^When: Tomorrow at / });
@@ -2491,13 +2519,13 @@ const STEPS = [
       for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
       await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
       if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
-      await page.tap({ label: /^When: Tomorrow at 6pm/ });
+      await tapLine(page, { label: /^When: Tomorrow at 6pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine · Tomorrow 6pm$/ });
-      await page.tap({ label: /^Game: / });
+      await tapLine(page, { label: /^Game: / });
       await page.tap({ label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
-      await page.tap({ label: /^Where: / });
+      await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
@@ -2515,7 +2543,7 @@ const STEPS = [
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
       await openHitSheet(page);
       await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
-      await page.tap({ label: /^Where: / });
+      await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       // "Schedule · Tomorrow 6pm" (look 1 names the time it posts).
