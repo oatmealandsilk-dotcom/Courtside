@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -11,6 +12,7 @@ import { localDay } from '@/features/practice/stats';
 import { useSessionSheetLook } from '@/features/session/sessionSheetLook';
 import { SessionSheetBody } from '@/features/sessionChooser/looks';
 import { ByHandRow, PartHead, StartHero, WaitingRow, WeekStrip } from '@/features/sessionChooser/parts';
+import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { goLogByHand, goLogTracker, goStart, useSessionChoices } from '@/features/sessionChooser/useSessionChoices';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, withAlpha } from '@/theme';
@@ -42,8 +44,19 @@ import { corner } from '@/theme/look';
  * drag down or a tap above closes it), fitted to its contents; on a small
  * phone it scrolls, a soft fade at its foot saying there is more.
  */
-export default function NewSession() {
+export default function NewSessionRoute() {
+  const params = useLocalSearchParams<Record<string, string>>();
+  const nudged = params.nudged === '1';
+  // A player with no watch connected may get "Let your watch log it" first, when it is its turn
+  // (features/activity/sessionNudge). Sent on from it, Start and Log one yourself never show it a second time.
+  const nudge = useSessionNudge(() => sessionHref('/new-session', params), nudged);
+  if (nudge) return <Redirect href={nudge} />;
+  return <NewSession nudged={nudged} />;
+}
+
+function NewSession({ nudged }: { nudged: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
+  const pass = nudged ? { nudged: '1' } : undefined;
   // Today's look, or the refined A, B or C (SESSION_SHEET_LOOK, features/session/sessionSheetLook).
   const look = useSessionSheetLook();
   const { waiting, court, streak, week, weekMinutes } = useSessionChoices();
@@ -104,14 +117,14 @@ export default function NewSession() {
             court={court}
             waiting={waiting}
             hint={hint}
-            onStart={() => go(goStart)}
+            onStart={() => go(() => goStart(pass))}
             onLog={(id) => go(() => goLogTracker(id))}
-            onByHand={() => go(goLogByHand)}
+            onByHand={() => go(() => goLogByHand(pass))}
           />
         ) : (
           <>
           <WeekStrip minutes={weekMinutes} streak={streak} days={week} />
-          <StartHero court={court} onPress={() => go(goStart)} />
+          <StartHero court={court} onPress={() => go(() => goStart(pass))} />
           {waiting.length ? (
             <View style={styles.part}>
               <PartHead title="Log one you played" count={waiting.length} hint={hint} />
@@ -120,7 +133,7 @@ export default function NewSession() {
               </View>
             </View>
           ) : null}
-          <ByHandRow onPress={() => go(goLogByHand)} />
+          <ByHandRow onPress={() => go(() => goLogByHand(pass))} />
           </>
         )}
       </ScrollView>

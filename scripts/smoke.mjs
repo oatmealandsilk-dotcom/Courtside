@@ -2749,7 +2749,7 @@ const STEPS = [
     // "Connect your watch" (Oct 28, owner: "Auto log should be very pushed hard"). A player with nothing connected
     // (?new=1): the card is at the top of Activities; Not now puts it away (for two days, then it comes back).
     name: 'connect-card',
-    title: 'Activities: "Connect your watch" for a player with nothing connected, and its Not now',
+    title: 'Activities: "Connect your watch" for a player with nothing connected, its Not now, and "Let your watch log it" before Log a session',
     async run(page) {
       await page.goto('/sign-in?new=1');
       const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
@@ -2771,6 +2771,16 @@ const STEPS = [
       await page.tap({ label: 'Not now: connect your watch' });
       await page.gone({ text: 'Connect your watch' });
       await page.waitFor({ label: 'Log a session' });
+      // "Let your watch log it" (Dec 16, owner: "if someone cliciks session they should immediatly get a page that
+      // nudges"; features/activity/sessionNudge): with nothing connected, Log a session shows it first, and
+      // "Not now, log it myself" goes straight on to the log sheet that was tapped.
+      await page.tap({ label: 'Log a session' });
+      await page.waitFor({ text: 'Let your watch log it' }, 20000);
+      await page.tap({ label: 'Not now, log it myself' });
+      await page.waitFor({ text: 'Counts toward your streak. Only you see it.' }, 20000);
+      await page.gone({ text: 'Let your watch log it' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Counts toward your streak. Only you see it.' });
       // An ordinary player again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },
