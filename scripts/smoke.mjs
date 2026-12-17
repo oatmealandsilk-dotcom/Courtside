@@ -180,9 +180,9 @@ async function openSignedIn(page, address) {
   await page.waitFor(ON_COMMUNITY, 45000);
 }
 /**
- * The hit sheet with no court picked yet ("Choose where to play"). Community's "Schedule a hit" box; with Community in the
- * iPhone's order (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the
- * demo's), its "Find someone to play", then Change where.
+ * Opens the Schedule a hit sheet ("Ready to go", filled in). Community's "Schedule a hit" box; with Community in the iPhone's
+ * order (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the demo's),
+ * then its "Find someone to play". The steps then open Where themselves.
  */
 async function openHitSheet(page) {
   if (!PHONE_COMMUNITY) {
@@ -194,7 +194,6 @@ async function openHitSheet(page) {
   await page.reveal({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ }, 20000);
   await page.tap({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ });
   await page.tap({ label: 'Find someone to play. Schedule a hit at Bellwood Recreation Center' }, 20000);
-  await page.tap({ label: 'Change where: Bellwood Recreation Center' }, 20000);
 }
 /**
  * Community's city board ("Cities this month"…). With Community in the iPhone's order (PHONE_COMMUNITY) it is a row well
@@ -935,7 +934,7 @@ class Page {
   async type(text) { await this.send('Input.insertText', { text }); }
   /** A key on a computer's keyboard (Escape), pressed and let go. */
   async key(key) {
-    const code = { Escape: 27, Tab: 9, Enter: 13 }[key];
+    const code = { Escape: 27, Tab: 9, Enter: 13, End: 35, Home: 36, ArrowUp: 38, ArrowDown: 40 }[key];
     const k = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
     log('key', key);
     await this.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k });
@@ -2457,9 +2456,12 @@ const STEPS = [
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
     // Find Players lists Rosa's hit with no court yet ("Court flexible · near Glendale", plain words, not a
     // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
-    // Dec 16 (look E, "Court and time first"): first a court with hits on it, Cypress Hollow. Priya's Singles there
-    // tomorrow at 6pm is offered with I'm in at that time and game, and not once the game is Doubles (the quick step's
-    // twin rule: same start, same game); Change puts the nearest courts back, with Flexible under them.
+    // Dec 17 (look 1, "Ready to go": owner, "1 is best show all screens in 1 like the drop downs" and "I like the apple
+    // dropdown more where you scroll on their thing for time"): the sheet opens filled in, Schedule ready at once. Where
+    // opens in place with a search; Cypress Hollow is found by name. When opens the day and time wheels: Tomorrow tapped,
+    // the time wheel turned to 6pm with the keyboard (End is 10pm, 16 quarter-hours back). Priya's Singles there then is
+    // offered with I'm in once the wheel is folded, and not once the game is Doubles (same start, same game). Flexible
+    // sits under the courts in Where's list.
     name: 'flexible-hit',
     title: 'Schedule a hit: Flexible, no court yet',
     async run(page) {
@@ -2471,31 +2473,38 @@ const STEPS = [
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
       await openHitSheet(page);
-      await page.waitFor({ text: 'Choose where to play' });
-      // Found by its name: the strip of nearest courts scrolls sideways, and the search is what a person far from it uses.
+      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.tap({ label: /^Where: / });
       await page.tap({ label: 'Where' });
       await page.type('Cypress');
       await page.tap({ label: /^Cypress Hollow Park, [\d.]+ mi$/ });
-      await page.waitFor({ label: 'Change where: Cypress Hollow Park' });
-      await page.reveal({ label: /^Tomorrow(, \d+ open hits? here)?$/ }, 20000);
-      await page.tap({ label: /^Tomorrow(, \d+ open hits? here)?$/ });
-      await page.reveal({ label: /^6pm, Priya’s hit is up here then$/ }, 20000);
-      await page.tap({ label: /^6pm, Priya’s hit is up here then$/ });
+      await page.waitFor({ label: /^Where: Cypress Hollow Park/ });
+      await page.tap({ label: /^When: / });
+      await page.waitFor({ label: 'Start time' });
+      await page.tap({ text: 'Tomorrow' });
+      await page.waitFor({ label: /^When: Tomorrow at / });
+      // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
+      await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
+      await page.key('End');
+      await page.waitFor({ text: /^Schedule · Tomorrow 10pm$/ });
+      for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
+      await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
+      if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
+      await page.tap({ label: /^When: Tomorrow at 6pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
-      await page.reveal({ label: 'Doubles' }, 20000);
+      await page.waitFor({ text: /^Schedule mine · Tomorrow 6pm$/ });
+      await page.tap({ label: /^Game: / });
       await page.tap({ label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
-      await page.reveal({ text: /^Priya · 1 spot left · pick Singles to join$/ }, 20000);
-      await page.reveal({ label: 'Change where: Cypress Hollow Park' }, 20000);
-      await page.tap({ label: 'Change where: Cypress Hollow Park' });
-      // Under the nearest courts, maybe below Schedule at the sheet's foot: brought up first.
+      await page.tap({ label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
       if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { text: 'Pick the court together in the chat' }, { label: 'Change where: Flexible' }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Pick the court together in the chat' }); },
+    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule · Tomorrow 6pm$/ }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Whoever joins picks the court with you in the chat.' }); },
   },
   {
     // Oct 25, owner: "Flexible is good add set court button". Your own flexible hit, posted, has Set court at
@@ -2505,10 +2514,11 @@ const STEPS = [
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
       await openHitSheet(page);
-      await page.waitFor({ text: 'Choose where to play' });
+      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.tap({ label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      // "Schedule · Today 7pm" (look E names the time it posts; the page as it was says "Schedule").
+      // "Schedule · Tomorrow 6pm" (look 1 names the time it posts).
       await page.tap({ text: /^Schedule( · .+)?$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       // (Posted from a court's page, PHONE_COMMUNITY: back to Community's Open hits, where your hit is.)

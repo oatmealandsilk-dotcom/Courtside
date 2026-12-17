@@ -87,6 +87,7 @@ export function DragSheet({
   plain = false,
   slideOpen = false,
   bleed = false,
+  refitAfterKeyboard = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -128,6 +129,8 @@ export function DragSheet({
   slideOpen?: boolean;
   /** A phone's sheet: what is in it runs to the screen's bottom edge and leaves the home bar's room itself (see the native twin). The box and the side panel have no home bar. */
   bleed?: boolean;
+  /** A fitted sheet the keyboard took up fits its contents again once the keyboard goes, unless a finger moved it (see the native twin). */
+  refitAfterKeyboard?: boolean;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
@@ -135,7 +138,7 @@ export function DragSheet({
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
   if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed}>{children}</Sheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard}>{children}</Sheet>;
 }
 
 let sheetTitles = 0;
@@ -362,6 +365,7 @@ function Sheet({
   plain = false,
   slideOpen = false,
   bleed = false,
+  refitAfterKeyboard = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -377,6 +381,7 @@ function Sheet({
   plain?: boolean;
   slideOpen?: boolean;
   bleed?: boolean;
+  refitAfterKeyboard?: boolean;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -388,6 +393,7 @@ function Sheet({
   const fit = useRef(contentHeight ?? 0);
   fit.current = contentHeight ?? 0;
   const touched = useRef(false);
+  const byFinger = useRef(false);
   const sheet = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   // Its contents (the header under the grabber, and the body): what fades as it hands over, or comes in handed over.
@@ -461,7 +467,18 @@ function Sheet({
     window.addEventListener('resize', measure);
     // A phone's keyboard shrinks the visible area without a window resize; the sheet re-measures and keeps its box above it.
     const vv = window.visualViewport;
-    const onViewport = () => { measure(); touched.current = true; place(0, 160); };
+    // refitAfterKeyboard: back to the full visible height (the keyboard gone) with no finger on it since, it fits its contents again.
+    const tallest = vv?.height ?? 0;
+    const onViewport = () => {
+      measure();
+      if (refitAfterKeyboard && !byFinger.current && fit.current && vv && vv.height >= tallest - 1) {
+        touched.current = false;
+        place(geometry.current.openOffset, 160);
+        return;
+      }
+      touched.current = true;
+      place(0, 160);
+    };
     vv?.addEventListener('resize', onViewport);
     return () => { cancelAnimationFrame(frame); clearTimeout(late); clearTimeout(settled); window.removeEventListener('resize', measure); vv?.removeEventListener('resize', onViewport); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -519,6 +536,7 @@ function Sheet({
     if (!event.isPrimary || event.button !== 0) return;
     drag.current = { startY: event.clientY, originY: current.current, lastY: event.clientY, lastT: performance.now(), velocity: 0, moved: false };
     touched.current = true;
+    byFinger.current = true;
   };
   const onPointerMove = (event: React.PointerEvent) => {
     const d = drag.current;
