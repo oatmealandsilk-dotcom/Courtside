@@ -18,6 +18,7 @@ import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { webHitArea } from '@/lib/webHitArea';
 import { TextScale } from '@/theme/textScale';
+import { earningsLook } from './earningsLook';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -167,6 +168,69 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
     { key: 'owed', figure: dollars(money.owedCents), label: 'Owed' },
     { key: 'counted', figure: String(stats.qualified), label: stats.qualified === 1 ? 'Player counted' : 'Players counted' },
   ];
+  const rateLine = `$${stats.rateCents % 100 ? (stats.rateCents / 100).toFixed(2) : stats.rateCents / 100} for every real player · paid every week`;
+  const view = earningsLook();
+
+  // A, B and C (earningsLook; Dec 17, owner: "not the biggest fan of the dark green card"): the page's own inks.
+  if (view !== 'today') {
+    const card = view === 'b';
+    // "$13.50 earned" as one lockup, as in the box: the dollar sign small with its top on the figure's, the word on its baseline.
+    const figure = [view === 'c' ? styles.figureMid : styles.figureCalm, card ? styles.inkBrand : styles.inkText];
+    const sign = [view === 'c' ? styles.dollarMid : styles.dollarCalm, card ? styles.inkBrand : styles.inkText];
+    const lockup = (
+      <View style={[styles.earnedRow, view === 'c' ? styles.earnedRowMid : styles.earnedRowCalm]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={sign}>$</Text>
+        {whole ? (
+          <CountUp value={money.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={TextScale.CARD} style={figure} />
+        ) : (
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[...figure, styles.tabular]}>{(money.earnedCents / 100).toFixed(2)}</Text>
+        )}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.earnedWordCalm}>earned</Text>
+      </View>
+    );
+    if (view === 'c') {
+      // How it adds up: what was earned and from what, then the same money as paid and owed, the rows the page's
+      // own (Downloaded from your link's). A firmer rule where the sum turns into paid and owed, as on a receipt.
+      const linkCents = (stats.link?.paidCents ?? 0) + (stats.link?.owedCents ?? 0);
+      const rows: { key: string; label: string; note?: string; figure: string; owed?: boolean }[] = [
+        { key: 'players', label: `${stats.qualified} ${stats.qualified === 1 ? 'player' : 'players'} counted`, note: `${centsWord(stats.rateCents)} each`, figure: dollars(stats.earnedCents) },
+        ...(fromLink > 0 ? [{ key: 'link', label: `${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link`, note: `${centsWord(stats.link?.rateCents || LINK_RATE_CENTS)} each`, figure: dollars(linkCents) }] : []),
+        { key: 'paid', label: 'Paid', note: lastPaid ? `Last paid ${lastPaid}` : undefined, figure: dollars(money.paidCents) },
+        { key: 'owed', label: 'Owed', note: 'Paid every week', figure: dollars(money.owedCents), owed: true },
+      ];
+      return (
+        <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={styles.onPage}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardTitle}>Your earnings</Text>
+          {lockup}
+          <View style={styles.ledger}>
+            {rows.map((r, i) => (
+              <View key={r.key} style={[styles.linkRow, i > 0 && styles.rowLine, r.key === 'paid' && styles.sumLine]}>
+                <View style={styles.linkWords}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkLabel}>{r.label}</Text>
+                  {r.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkNote}>{r.note}</Text> : null}
+                </View>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.linkFigure, r.owed && styles.inkBrand]}>{r.figure}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+    // A: on the page, as Profile's words are. B: the page's own card with a hairline round it, the mark in its corner.
+    return (
+      <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={card ? [styles.card, styles.cardEdge] : styles.onPage}>
+        <View style={styles.heroHead}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardTitle}>Your earnings</Text>
+          {card ? <BrandMark size={20} color={colors.brand} /> : null}
+        </View>
+        {lockup}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroLine, styles.inkMuted]}>{rateLine}</Text>
+        <Strip cells={cells} look={{ figure: colors.text, muted: colors.textMuted, lines: colors.border }} calm />
+        {lastPaid ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroNote, styles.inkMuted]}>{`Last paid ${lastPaid}`}</Text> : null}
+      </View>
+    );
+  }
+
   return (
     <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={[styles.hero, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered]}>
       <CardWash look={look} radius={corner(20)} />
@@ -183,23 +247,24 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
         )}
         <Text maxFontSizeMultiplier={1.3} style={[styles.earnedWord, { color: look.ink }]}>earned</Text>
       </View>
-      <Text style={[styles.heroLine, { color: look.muted }]}>
-        {`$${stats.rateCents % 100 ? (stats.rateCents / 100).toFixed(2) : stats.rateCents / 100} for every real player · paid every week`}
-      </Text>
+      <Text style={[styles.heroLine, { color: look.muted }]}>{rateLine}</Text>
       <Strip cells={cells} look={look} />
       {lastPaid ? <Text style={[styles.heroNote, { color: look.muted }]}>{`Last paid ${lastPaid}`}</Text> : null}
     </View>
   );
 }
 
-/** The box's numbers on hairlines, as the Tennis profile card sets its own. */
-function Strip({ cells, look }: { cells: { key: string; figure: string; label: string }[]; look: CardLook }) {
+/**
+ * The box's numbers on hairlines, as the Tennis profile card sets its own. `calm` (looks A and B): the figures at
+ * the page's 500, as nothing above 17 points is set heavier (DESIGN.md, the Medium Top Rule).
+ */
+function Strip({ cells, look, calm = false }: { cells: { key: string; figure: string; label: string }[]; look: Pick<CardLook, 'figure' | 'muted' | 'lines'>; calm?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={[styles.strip, { borderTopColor: look.lines }]}>
       {cells.map((c, i) => (
         <View key={c.key} style={[styles.cell, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, calm && styles.cellFigureCalm, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.cellLabel, { color: look.muted }]}>{c.label}</Text>
         </View>
       ))}
@@ -425,6 +490,25 @@ const styleDefinitions = StyleSheet.create({
   cell: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 2 },
   cellFigure: { ...font('600'), fontSize: 22, lineHeight: 26, letterSpacing: -0.6 },
   cellLabel: { ...font('400'), fontSize: 12, lineHeight: 16 },
+
+  // Looks A, B and C (earningsLook): the page's own inks, the figure at 500 (the Medium Top Rule).
+  // A and C sit on the page, on the section heads' edge; B is the page's card with a hairline round it.
+  onPage: { paddingHorizontal: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  cardEdge: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  earnedRowCalm: { marginTop: 14 },
+  earnedRowMid: { marginTop: 10 },
+  figureCalm: { ...font('500'), fontSize: 56, lineHeight: 60, letterSpacing: -2, marginVertical: -4, minWidth: 32 },
+  dollarCalm: { ...font('500'), fontSize: 28, lineHeight: 32, letterSpacing: -0.5, alignSelf: 'flex-start', marginTop: 4, marginRight: 2 },
+  figureMid: { ...font('500'), fontSize: 44, lineHeight: 48, letterSpacing: -1.5, marginVertical: -3, minWidth: 26 },
+  dollarMid: { ...font('500'), fontSize: 22, lineHeight: 26, letterSpacing: -0.4, alignSelf: 'flex-start', marginTop: 3, marginRight: 2 },
+  earnedWordCalm: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, marginLeft: 8, marginBottom: 3, color: colors.textMuted },
+  cellFigureCalm: { ...font('500'), letterSpacing: -0.66 },
+  inkText: { color: colors.text },
+  inkBrand: { color: colors.brand },
+  inkMuted: { color: colors.textMuted },
+  ledger: { marginTop: spacing.md },
+  // Where the sum turns into paid and owed: the firmer of the page's two rules.
+  sumLine: { borderTopColor: colors.borderStrong },
 
   // A card on the sheet: the grouped list's (Archive, Change handle).
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, padding: spacing.lg },
