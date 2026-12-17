@@ -96,7 +96,11 @@
     // (?ref=fb&r=…) keeps the page's usual way, so the friend still gets the credit.
     var own = !!label && CAMPAIGNS.indexOf(label) >= 0;
     var appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-    var toStore = goApp || (own && appleMobile && !/^[0-9a-f]{8}$/.test(code));
+    // Dec 17, owner, later the same night: "ok so lets just make it so it send straight to app store and ill
+    // tell them to use their link": an affiliate's or player's ?ref=<handle> goes straight to the App Store on
+    // an iPhone too (ct=ref-<handle>, so Apple counts each link's installs); the credit comes from the code
+    // they type at "Invited by?". Only a friend's ?r= code still keeps the page's usual way.
+    var toStore = goApp || (!!label && appleMobile && !/^[0-9a-f]{8}$/.test(code));
     // Only once per tab (found in review, Dec 17): back on this page (Back from the web app, a
     // reload after the App Store opened) it shows its buttons and stays, so Back never opens the
     // App Store again and again. Shared with welcome.html (the same mark).
