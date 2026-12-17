@@ -69,6 +69,9 @@ import { useCardWatch, type CardWatch } from './cardWatch';
 import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
 import { WebCardClip } from './WebCardClip';
 import { shownName } from '@/features/people/shownName';
+import { CardFollow } from '@/features/people/CardFollow';
+import { discoverPeopleFor } from '@/features/people/discoverPeople';
+import type { FollowShown } from '@/components/FollowPill';
 
 /** On screen this long before a row counts as seen (Home's GLANCE_MS): one flown past mid-fling never does. */
 const GLANCE_MS = 300;
@@ -125,6 +128,11 @@ type CardProps = {
   onOpenPhoto: (post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void) => void;
   /** A "near you" player you don't follow yet: the "Near you" line with Follow under the name, as before. */
   near?: boolean;
+  /**
+   * A Follow at the end of the name row (discoverPeople's CARD_FOLLOW): what the app says for its author now (following,
+   * asked to, or neither), handed in only when one may show (CardFollow decides from it). Unset: no Follow, as before.
+   */
+  follow?: FollowShown;
   /** The list's first card right under a page's own row (Discover's Posts): no band above it. */
   flush?: boolean;
   /**
@@ -422,9 +430,10 @@ const simLikes = new Map<string, () => void>();
 
 /* ------------------------------------------------------------------ a card's pieces */
 
-function GalleryHead({ post, author, ago, edited = false, menu = false }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string;
+function GalleryHead({ post, author, ago, edited = false, menu = false, follow }: { post: Post; author: User; /** How long ago, as the list last worked it out. */ ago?: string;
   /** A person's posts page: " · Edited" after when, as the old post page said it. */ edited?: boolean;
-  /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean }) {
+  /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean;
+  /** A Follow at the end of the row, before any •••, for someone you can follow (CardFollow; CardProps' `follow`). */ follow?: FollowShown }) {
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
@@ -442,6 +451,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false }: { post
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
         </View>
       </Pressable>
+      {follow ? <CardFollow user={author} shown={follow} /> : null}
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.headMore, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
           <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
@@ -1022,7 +1032,7 @@ function PageRemoved({ post }: { post: Post }) {
 }
 
 /** One card: a session with a photo or clip (Activities holds sessions only; a plain one falls back to its numbers). */
-const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false, scoreFirst = false }: CardProps) {
+const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onOpenClip, onTapClip, onOpenPhoto, near = false, follow, width, computer, flush = false, ig = false, pictureFirst = false, page = false, onPictureLayout, pictureOnly = false, scoreFirst = false }: CardProps) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the actions, never the whole app: a card is drawn again when its own post changes, not on every change anywhere.
   const actions = useActions();
@@ -1152,7 +1162,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-plain" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} follow={follow} />
         {nearLine}
         {s ? <GalleryStats post={post} /> : (
           // A text post: its words in the title's and numbers' place, three lines at most.
@@ -1212,7 +1222,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-photo" style={[styles.card, ig && styles.cardIg, flush && styles.cardFlush, ig && postGapOn ? styles.cardIgWords : null]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} edited={page} menu />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} menu follow={follow} />
         {nearLine}
         <GalleryStats post={post} three />
         <ScoreWho post={post} />
@@ -1231,7 +1241,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardPictureFirst]}>
         {picture}
-        <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} ago={ago} /></View>
+        <View style={styles.pictureFirstHead}><GalleryHead post={post} author={author} ago={ago} follow={follow} /></View>
         {nearLine}
         {s ? <GalleryStats post={post} inline /> : null}
         {captionView()}
@@ -1243,7 +1253,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     return (
       <View testID="acts-photo" style={[styles.card, styles.cardIg, flush && styles.cardFlush, postGapOn && (s || caption) ? styles.cardIgWords : null]}>
         {page ? <PageRemoved post={post} /> : null}
-        <GalleryHead post={post} author={author} ago={ago} edited={page} />
+        <GalleryHead post={post} author={author} ago={ago} edited={page} follow={follow} />
         {nearLine}
         {picture}
         <GalleryActions post={post} me={me} like={cardLike} pop={bloom} page={page}>{photos ? <Dots n={photos} at={photoAt} inline={page} /> : null}</GalleryActions>
@@ -1255,7 +1265,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   }
   return (
     <View testID="acts-photo" style={[styles.card, flush && styles.cardFlush]}>
-      <GalleryHead post={post} author={author} ago={ago} />
+      <GalleryHead post={post} author={author} ago={ago} follow={follow} />
       {nearLine}
       {s ? <GalleryStats post={post} inline /> : null}
       {s ? captionView() : null}
@@ -2046,6 +2056,13 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const { users, currentUserId, followingIds, actions } = app;
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
+  // A Follow on the cards of people you don't follow (discoverPeople's CARD_FOLLOW, admins first), never on a person's
+  // own posts page (their Follow is on their profile, a tap away). Whom you have asked to follow (a private account), and
+  // who is blocked either way (the lists leave them out already; never a Follow for them should one slip through).
+  const cardFollow = discoverPeopleFor(!!app.currentUser?.isAdmin).cardFollow && !page;
+  const { followRequests, blockedIds, blockedMeIds } = app;
+  const askedIds = useMemo(() => new Set(followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId)), [followRequests, currentUserId]);
+  const blockedEither = useMemo(() => new Set([...blockedIds, ...blockedMeIds]), [blockedIds, blockedMeIds]);
   // `startAfterPicture` (headingTweaks 4A): the follow block after the first item with a picture, or after the 2nd as
   // today when that picture comes sooner; with no picture among the items loaded, today's place. Kept once the posts are
   // in, so a later page never moves it under the reader's thumb; a pull (reopen) places it again.
@@ -2851,15 +2868,19 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
+    // (A "Near you" card has its Follow on its Near you line already: never a second one.)
+    const follow: FollowShown | undefined = cardFollow && !nearOne && !!currentUserId && author.id !== currentUserId && !blockedEither.has(author.id)
+      ? (following.has(author.id) ? 'following' : askedIds.has(author.id) ? 'requested' : 'none')
+      : undefined;
     return (
       <View style={[styles.column, { maxWidth: cardW }]}>
         <CardPlayContext.Provider value={cardPlay}>
-          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
+          <GalleryCard post={r.post} author={author} ago={agoInWords(r.post.createdAt)} me={currentUserId} onOpenClip={openClip} onTapClip={tapClip} onOpenPhoto={openPhoto} near={nearOne} follow={follow} width={cardW} computer={computer} flush={everything && r === rows[0]} ig={everything} pictureFirst={leadPictureFirst && r === rows[0]} page={page} scoreFirst={scoreFirst} />
         </CardPlayContext.Provider>
         {gap}
       </View>
     );
-  }, [usersById, near, currentUserId, following, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
+  }, [usersById, near, currentUserId, following, cardFollow, askedIds, blockedEither, openClip, tapClip, cardPlay, openPhoto, cardW, computer, styles, rows, nearCount, posts.length, paused, rollup, openDays, toggleDay, start, inPage, everything, leadPictureFirst, openWeeks, toggleWeek, showAllWeek, openGaps, toggleGap, showAllGap, startLeaving, onStartGone, startCame, page, scoreFirst]);
 
   // Nothing from anyone else yet, and nothing older to ask for (or many pages asked already): say why, calmly. A new
   // player (following fewer than five) has the start block, with its follow suggestions, instead.

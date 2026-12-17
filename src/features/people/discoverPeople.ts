@@ -7,7 +7,7 @@ import { useApp, useMyId, useUsers } from '@/store/AppContext';
 /**
  * More places to find players to follow (Dec 17, owner: "since it is new, we want to add a bit more places to find new
  * peple to follow or places to explore peopel sprofile"). The App Store version went out on Dec 16, so most people are
- * brand new and follow nobody yet; until now the trail stopped on most pages. Five placements, each with its own switch:
+ * brand new and follow nobody yet; until now the trail stopped on most pages. Six placements, each with its own switch:
  *
  *  - PROFILE_MORE_PLAYERS: Follow someone on their profile and a row of a few more players opens under the button
  *    (people they follow, people in their town, people at your level). The x closes it for that visit.
@@ -21,6 +21,13 @@ import { useApp, useMyId, useUsers } from '@/store/AppContext';
  *    may know, and from Find players on your own empty Following list.
  *  - DISCOVER_STRIP: one sideways row of players to follow in the Feed's posts, after the ninth post, for someone who
  *    follows fewer than 10. Its Not now and x are People you may know's own (hiding it anywhere hides it everywhere).
+ *  - CARD_FOLLOW (Dec 17, owner: "also do ppl that you dont follow is there a easy way to follow them if your on
+ *    community and see thier post/activities"): a Follow at the end of the name row on a post or activity card by
+ *    someone you don't follow (Discover's Posts, the Activities cards; the website's too), the very follow the clip
+ *    reel's Follow makes. Tapped, it says Following (or Requested, for a private account) for a moment, then fades
+ *    away in its own place, so nothing on the card moves. Never on your own posts, someone you follow or have asked
+ *    to follow, anyone blocked either way, a person's own posts page (their Follow is on their profile), or a "Near
+ *    you" card (its Near you line already has one).
  *
  * Who may be shown never changes: every list goes through the same suggestions (src/features/people/suggestions.ts):
  * nobody blocked either way, no suspended account, the server's teen check (a teen is never put in front of an adult
@@ -35,12 +42,13 @@ export const BETTER_ORDER = true;
 export const TAPPABLE_FACES = true;
 export const FIND_PLAYERS_PAGE = true;
 export const DISCOVER_STRIP = true;
+export const CARD_FOLLOW = true;
 export const DISCOVER_PEOPLE_FOR: 'admins' | 'everyone' = 'admins';
 
-export interface DiscoverPeople { profileMore: boolean; betterOrder: boolean; tappableFaces: boolean; findPage: boolean; discoverStrip: boolean }
+export interface DiscoverPeople { profileMore: boolean; betterOrder: boolean; tappableFaces: boolean; findPage: boolean; discoverStrip: boolean; cardFollow: boolean }
 
-const NONE: DiscoverPeople = { profileMore: false, betterOrder: false, tappableFaces: false, findPage: false, discoverStrip: false };
-const ALL: DiscoverPeople = { profileMore: PROFILE_MORE_PLAYERS, betterOrder: BETTER_ORDER, tappableFaces: TAPPABLE_FACES, findPage: FIND_PLAYERS_PAGE, discoverStrip: DISCOVER_STRIP };
+const NONE: DiscoverPeople = { profileMore: false, betterOrder: false, tappableFaces: false, findPage: false, discoverStrip: false, cardFollow: false };
+const ALL: DiscoverPeople = { profileMore: PROFILE_MORE_PLAYERS, betterOrder: BETTER_ORDER, tappableFaces: TAPPABLE_FACES, findPage: FIND_PLAYERS_PAGE, discoverStrip: DISCOVER_STRIP, cardFollow: CARD_FOLLOW };
 
 /** The demo website's ?people=off (kept for the visit): everything as it is today. Never read with Supabase set. */
 const DEMO_OFF = (() => {
