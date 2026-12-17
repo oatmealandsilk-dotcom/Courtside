@@ -10,7 +10,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * A scroll wheel for the "Schedule a hit" sheet's When line (look 1, Dec 17; owner: "I like the apple dropdown more where
  * you scroll on their thing for time etc ... Or something more like that in our way"). The phone's own scroll view does
  * the scrolling (its flick, its slow-down) and snaps a row at a time; each row that comes to the middle is felt as a light
- * tick and told to the page at once, so the line's heading and the Schedule button change as it turns. Rows ease back and
+ * tick and told to the page at once, so the line's heading and the Schedule button change as it turns (a flick spins on
+ * the phone's normal slow-down, as Apple's own picker does: "fast" stopped a strong flick after five rows). Rows ease back and
  * fade the further they are from the middle, a drum seen side on. The band behind the middle row is the page's (it spans
  * the day and the time wheels: HitForm1's WhenPanel). No new native module: it goes out in an update.
  * The browser's twin (WhenWheel.web.tsx) does the same with the mouse wheel, a trackpad, a drag and the arrow keys.
@@ -109,7 +110,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
       <Animated.ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
-        snapToOffsets={offsets} decelerationRate="fast" contentOffset={{ x: 0, y: index * WHEEL_ROW }}
+        snapToOffsets={offsets} decelerationRate="normal" contentOffset={{ x: 0, y: index * WHEEL_ROW }}
         contentContainerStyle={styles.content} nestedScrollEnabled overScrollMode="never">
         {items.map((it, i) => (
           <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />

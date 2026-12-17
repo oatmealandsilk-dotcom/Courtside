@@ -439,7 +439,7 @@ export default function NewHit() {
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
   const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'who' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
-  const scrollAt = useRef({ y: 0, h: 0 });
+  const scrollAt = useRef({ y: 0, h: 0, c: 0 });
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
   // Counted up when Schedule asks you to choose where: the court search takes the keyboard.
@@ -543,13 +543,20 @@ export default function NewHit() {
   );
 
   const title = asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit';
+  // Look 1: the lines all fit again (a line folded, the keyboard gone): the hairline under the title goes with the scroll
+  // (the phone puts the form back at its top without a scroll event to say so).
+  const settleTop = (contentH: number, viewH: number) => {
+    if (!viewH || contentH > viewH + 1) return;
+    scrollAt.current.y = 0;
+    setScrolled(false);
+  };
   const scroller = (children: React.ReactNode) => (
     <>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { scrollAt.current.y = e.nativeEvent.contentOffset.y; const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
-          onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; }}
-          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') setFormH(Math.ceil(h)); }}>
+          onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; if (look === '1') settleTop(scrollAt.current.c, e.nativeEvent.layout.height); }}
+          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; setFormH(Math.ceil(h)); settleTop(h, scrollAt.current.h); } }}>
           {children}
         </ScrollView>
       </KeyboardScrollContext.Provider>
@@ -671,7 +678,7 @@ export default function NewHit() {
     const guess = guessWhen || guessWhere;
     const overflow = !!formH && !!scrollAt.current.h && formH > scrollAt.current.h + 1;
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard
         contentHeight={filled && formH && footH ? formH + footH : undefined}
         header={<SheetTitle title={title} line={guess ? 'A first guess. Tap a line to change it.' : 'Ready to go. Tap a line to change it.'} onClose={() => setCloseSignal((n) => n + 1)} />}>
         <View style={styles.body}>
