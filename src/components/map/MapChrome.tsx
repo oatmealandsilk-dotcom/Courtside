@@ -60,6 +60,8 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { PlayingHereRow } from '@/components/place/PlayingHere';
 import { CourtSheetNew } from '@/components/map/CourtSheetLooks';
 import { useCourtSheetLook } from '@/features/places/courtSheetLook';
+import { useCourtActionsLook } from '@/features/places/courtActionsLook';
+import { CourtActions } from '@/components/map/CourtActions';
 import { tillWords } from '@/features/places/courtTime';
 import { sheetFling } from '@/components/map/sheetFling';
 import { useGlideHeight } from '@/components/map/glide';
@@ -1619,7 +1621,13 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // stays in sight. (The name row and the buttons take about 190pt; the
   // "I'm playing here" row under them about 50 more, so the card is no taller
   // with it: the middle scrolls a little sooner instead.)
-  const middleMax = Math.max(160, Math.round(windowH * 0.6) - 190 - (extras ? 50 : 0));
+  // The new looks' feet (COURT_ACTIONS_LOOK) carry I'm playing here among their buttons, and are measured: the 190 above
+  // holds today's one row of pills (34pt), so the rest of it, and the foot as tall as it is (about 100pt till measured).
+  const actionsLook = useCourtActionsLook();
+  const [footH, setFootH] = useState(0);
+  const middleMax = actionsLook === 'today'
+    ? Math.max(160, Math.round(windowH * 0.6) - 190 - (extras ? 50 : 0))
+    : Math.max(160, Math.round(windowH * 0.6) - 156 - (footH || 100));
   // The three pills at the foot fit the card (Dec 15, fix 9): "Find someone to play", the court page's name for it, is
   // long, so where Directions, it and Post with its word would run past the card's edge (a 375pt phone, big text), Post
   // shows only its camera, and past even that the middle one's words shrink a little (a phone) rather than run off.
@@ -1702,9 +1710,11 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
         </View>
       ) : null}
       </GHScrollView>
+      {/* COURT_ACTIONS_LOOK (Dec 17, owner: "This part does not highlight schedule a hit enough"): Schedule a hit here first. */}
+      {actionsLook !== 'today' ? <CourtActions look={actionsLook} court={court} place={place} mapCourt={mapCourt} closed={closed} extras={extras} access={access} onHeight={(h) => setFootH((was) => (Math.abs(was - h) < 2 ? was : h))} /> : null}
       {/* "I'm playing here" in one tap, right above Directions (Oct 29, owner: "There's not a I'm playing here button on the courts page"). */}
-      {extras ? <PlayingHereRow courtId={court.id} access={access} name={court.name} /> : null}
-      <View style={[styles.personActions, styles.courtActions]} onLayout={measure('row')}>
+      {actionsLook === 'today' && extras ? <PlayingHereRow courtId={court.id} access={access} name={court.name} /> : null}
+      {actionsLook !== 'today' ? null : <View style={[styles.personActions, styles.courtActions]} onLayout={measure('row')}>
         {/* Three pills, a little tighter than the player card's, so they fit (see postCamOnly). */}
         <Pressable onLayout={measure('dir')} accessibilityRole="link" accessibilityLabel="Directions" onPress={() => directionsTo(court)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, styles.pillCourt, pressed && styles.glassPressed]}>
           <BrandWash radius={buttonShape.smallRadius} curve />
@@ -1723,7 +1733,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
             {postCamOnly ? null : <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Post</Text>}
           </Pressable>
         ) : null}
-      </View>
+      </View>}
     </Animated.View>
     </GestureDetector>
   );
