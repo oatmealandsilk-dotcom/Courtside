@@ -27,7 +27,7 @@ import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 export const HIT_INVITE_MAX = 20;
 
 /** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is their followers, and says so (the stored answer stays 'everyone'). */
-const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Followers' : AUDIENCES.find((o) => o.value === v)!.title);
+export const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Followers' : AUDIENCES.find((o) => o.value === v)!.title);
 /** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only their followers and says so. */
 const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
 

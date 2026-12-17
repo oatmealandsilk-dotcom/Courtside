@@ -5,13 +5,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
-import { Field } from '@/components/ui';
+import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, opensAtFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
-import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow } from '@/features/hits/WhoSeesFirst';
+import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
+import { hitShort, levelText } from '@/features/hits/format';
+import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
@@ -28,7 +30,7 @@ import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
@@ -298,6 +300,182 @@ export default function NewHit() {
   // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
   const keyboard = useFormKeyboard();
 
+  // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): two new layouts of the same form, behind
+  // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post as below; only the layout changes.
+  const look = useHitFormLook();
+  const whenWords = hitShort(start.toISOString());
+  const stepFor = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
+  const levelWords = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }) : 'Any level';
+  const spotsWords = `${spots} ${spots === 1 ? 'spot' : 'spots'}`;
+  const placeWords = where?.flexible ? FLEXIBLE_COURT : where?.name;
+  const dayChip = (i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${days[i].toLocaleDateString([], { weekday: 'short' })} ${days[i].getDate()}`);
+  const dayOptions = days.flatMap((d, i) => (i === 0 && !todayOpen ? [] : [{ value: i, label: dayChip(i), a11y: d.toDateString() }]));
+  const halfSwitch = (
+    <Chips soft small label="Minutes past the hour" value={half ? 'half' : 'hour'} onChange={pickHalf}
+      options={[{ value: 'hour', label: ':00', a11y: 'On the hour' }, { value: 'half', label: ':30', a11y: 'Half past' }]} />
+  );
+  const dayStrip = <ChipStrip soft reveal label="Day" value={day} onChange={pickDay} options={dayOptions} />;
+  const timeStrip = <ChipStrip soft reveal label="Start time" value={hour} onChange={pickHour} options={hours.map((h) => ({ value: h, label: timeLabel(h, half) }))} />;
+  const gameChips = <Chips soft fill label="Game" value={format} onChange={pickFormat} options={[{ value: 'singles', label: 'Singles' }, { value: 'doubles', label: 'Doubles' }, { value: 'hit', label: 'Just hitting' }]} />;
+  const courtPicker = <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={(c) => { setPlace(c); if (c && look === 'B') setOpenRow(null); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />;
+  const levelChips = <Chips soft label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: rating ? `Around ${rating.toFixed(1)}` : 'My level' }, { value: 'any', label: 'Any' }]} />;
+  const stepper = (
+    <View style={styles.stepper}>
+      <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} hitSlop={4} onPress={() => nudge(-1)} style={({ pressed }) => [styles.step, spots <= 1 && styles.stepOff, pressed && styles.stepPressed]}>
+        <Ionicons name="remove" size={18} color={colors.text} />
+      </Pressable>
+      <Text style={styles.stepValue} accessibilityLiveRegion="polite">{spots}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= 3 && styles.stepOff, pressed && styles.stepPressed]}>
+        <Ionicons name="add" size={18} color={colors.text} />
+      </Pressable>
+    </View>
+  );
+  const inviteBlock = inviting ? (
+    <Section title="Invite" hint={pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}>
+      <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
+      {groupCount ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+    </Section>
+  ) : null;
+  const noteField = <Field soft value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Add a note (optional)" multiline minHeight={56} />;
+  // A: the rarely changed choices folded into one row. Open from the start when something there needs a look
+  // (an invite to tick, a note already written).
+  const [moreOpen, setMoreOpen] = useState(() => inviting || !!(params.note ?? '').trim());
+  useEffect(() => { if (needsInvite) setMoreOpen(true); }, [needsInvite]);
+  const moreWords = [level === 'mine' && rating ? `Around ${rating.toFixed(1)}` : 'Any level', `${spots} ${spots === 1 ? 'player' : 'players'}`, nameOf(audience, forFriends), note.trim() ? 'Note' : null].filter(Boolean).join(' · ');
+  // B: one row open at a time; Where first while no court is chosen.
+  const [openRow, setOpenRow] = useState<null | 'where' | 'when' | 'game' | 'level' | 'players'>(() => (place ? null : 'where'));
+  const toggleRow = (r: NonNullable<typeof openRow>) => { haptics.untap(); Keyboard.dismiss(); setOpenRow((o) => (o === r ? null : r)); };
+
+  const foot = (
+    <View style={styles.footer}>
+      {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Submit label={look === 'today' ? 'Schedule' : `Schedule · ${whenWords}`} onPress={post} disabled={!ready} busy={saving} waiting={past ? 'Pick a later time' : !where ? 'Choose where to play' : 'Pick who to invite'} />
+      <Fine>{fine}</Fine>
+    </View>
+  );
+
+  const title = asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit';
+  const scroller = (children: React.ReactNode) => (
+    <>
+      <KeyboardScrollContext.Provider value={keyboard.reveal}>
+        <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+          onScroll={(e) => { const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
+          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
+          {children}
+        </ScrollView>
+      </KeyboardScrollContext.Provider>
+      <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
+    </>
+  );
+
+  if (look === 'A') {
+    return (
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        <View style={styles.body}>
+          {scroller(
+            <>
+              <Section title="Where" hint={farLine ?? undefined}>{courtPicker}</Section>
+              {/* When: its label and the :00 / :30 switch on one line, the days and the times under it. */}
+              <View style={styles.whenGroup}>
+                <View style={styles.labelRow}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupLabel} accessibilityRole="header">When</Text>
+                  {halfSwitch}
+                </View>
+                {dayStrip}
+                {timeStrip}
+              </View>
+              <Section title="Game">{gameChips}</Section>
+              <View>
+                <DottedRule gap={0} />
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} accessibilityLabel={`More: ${moreWords}`} onPress={() => { haptics.untap(); Keyboard.dismiss(); setMoreOpen((o) => !o); }} style={({ pressed }) => [styles.moreRow, pressed && styles.rowPressed]}>
+                  <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle}>More</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreWords} numberOfLines={1}>{moreWords}</Text>
+                  <Ionicons name={moreOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
+                </Pressable>
+                {moreOpen ? (
+                  <View style={styles.moreBody}>
+                    <View style={[styles.row, styles.rule]}>
+                      <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle} accessibilityRole="header">Level</Text>
+                      {levelChips}
+                    </View>
+                    <View style={[styles.row, styles.rule]}>
+                      <View style={styles.rowWords}>
+                        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle} accessibilityRole="header">Players needed</Text>
+                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>Not counting you</Text>
+                      </View>
+                      {stepper}
+                    </View>
+                    <View style={[styles.rule, styles.audienceRow]}><AudienceSettingRow value={audience} onOpen={openMenu} forFriends={forFriends} /></View>
+                    {inviteBlock}
+                    {noteField}
+                  </View>
+                ) : null}
+              </View>
+            </>,
+          )}
+          {foot}
+          <AudienceMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />
+        </View>
+      </DragSheet>
+    );
+  }
+
+  if (look === 'B') {
+    // One row per choice, its answer on the right; a tap opens its choices under it.
+    const row = (key: NonNullable<typeof openRow>, label: string, value: string, editor: React.ReactNode, missing = false) => {
+      const open = openRow === key;
+      return (
+        <View key={key} style={styles.bRowWrap}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}: ${value}`} onPress={() => toggleRow(key)} style={({ pressed }) => [styles.bRow, pressed && styles.rowPressed]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle}>{label}</Text>
+            <View style={styles.bValue}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.bValueText, open && styles.bValueOpen, missing && styles.bValueMissing]} numberOfLines={1}>{value}</Text>
+              <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={missing ? colors.brand : colors.textMuted} />
+            </View>
+          </Pressable>
+          {open ? <View style={styles.bEditor}>{editor}</View> : null}
+        </View>
+      );
+    };
+    const whatWords = [FORMAT_LABEL[format], levelWords, spotsWords].join(' · ');
+    return (
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        <View style={styles.body}>
+          {scroller(
+            <>
+              {/* The hit as players will see it in Open hits, live as you choose. */}
+              <View style={styles.preview} accessible accessibilityLabel={`How players will see it: ${whenWords}, ${whatWords}, ${placeWords ?? 'no court yet'}`}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.previewLabel}>How players will see it</Text>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.previewWhen} numberOfLines={1}>{whenWords}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.previewWhat} numberOfLines={1}>{whatWords}</Text>
+                <View style={styles.previewWhere}>
+                  <Ionicons name="location-outline" size={15} color={placeWords ? colors.textMuted : colors.brand} />
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.previewWhereText, !placeWords && styles.bValueMissing]} numberOfLines={1}>{placeWords ?? 'Pick a court below'}</Text>
+                </View>
+                {note.trim() ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.previewNote} numberOfLines={2}>{note.trim()}</Text> : null}
+              </View>
+              <View style={styles.bRows}>
+                {row('where', 'Where', placeWords ?? 'Choose', <>{farLine ? <Text style={styles.rowHint}>{farLine}</Text> : null}{courtPicker}</>, !placeWords)}
+                {row('when', 'When', whenWords, <View style={styles.strips}><View style={styles.halfRow}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>Starts on the hour or half past</Text>{halfSwitch}</View>{dayStrip}{timeStrip}</View>)}
+                {row('game', 'Game', FORMAT_LABEL[format], gameChips)}
+                {row('level', 'Level', level === 'mine' && rating ? `Around ${rating.toFixed(1)}` : 'Any', levelChips)}
+                {row('players', 'Players needed', String(spots), <View style={styles.halfRow}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>Not counting you</Text>{stepper}</View>)}
+                <View style={styles.bRowWrap}><AudienceSettingRow value={audience} onOpen={openMenu} forFriends={forFriends} /></View>
+              </View>
+              {inviteBlock}
+              {noteField}
+            </>,
+          )}
+          {foot}
+          <AudienceMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />
+        </View>
+      </DragSheet>
+    );
+  }
+
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
       header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
@@ -403,4 +581,32 @@ const styleDefinitions = StyleSheet.create({
   stepOff: { opacity: 0.3 },
   stepPressed: { backgroundColor: colors.surfaceAlt },
   stepValue: { minWidth: 28, textAlign: 'center', fontSize: 17, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
+  // A and B (HIT_FORM_LOOK).
+  strips: { gap: spacing.sm },
+  whenGroup: { gap: spacing.sm },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 36 },
+  groupLabel: { ...typography.smallStrong, color: colors.textMuted },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
+  // A: More, one calm row under a dotted break; open, its rows on hairlines.
+  moreRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
+  moreWords: { ...typography.small, color: colors.textMuted, flex: 1, textAlign: 'right' },
+  moreBody: { gap: spacing.lg, paddingBottom: spacing.sm },
+  // B: a little less air between parts, the rows carry the rhythm.
+  formB: { gap: spacing.lg },
+  preview: { gap: 3, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, marginHorizontal: -spacing.xs, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
+  previewLabel: { ...typography.smallStrong, color: colors.textMuted, marginBottom: 4 },
+  previewWhen: { ...font('500'), fontSize: 22, lineHeight: 28, letterSpacing: -0.66, color: colors.text },
+  previewWhat: { ...typography.body, color: colors.textMuted },
+  previewWhere: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  previewWhereText: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
+  previewNote: { ...typography.small, color: colors.textMuted, marginTop: 4 },
+  bRows: { marginHorizontal: -spacing.lg },
+  bRowWrap: { paddingHorizontal: spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  bRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
+  bValue: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  bValueText: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
+  bValueOpen: { color: colors.text },
+  bValueMissing: { color: colors.brand, ...font('600') },
+  bEditor: { gap: spacing.sm, paddingBottom: spacing.lg },
+  halfRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
 });
