@@ -4,8 +4,8 @@ import type { Invitee, InviteeMissing } from '@/data/types';
 
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
- * Oct 6): $1 for every real player, paid every week; a CourtSide tee at 20
- * players, a performance tee at 40, a hoodie and the Ambassador badge at 75,
+ * Oct 6; gear changed Dec 17): $1 for every real player, paid every week; a CourtSide performance tee at 20
+ * players, a cap at 40, a hoodie and the Ambassador badge at 75, joggers at 100,
  * and a shoutout on @courtsidebase for the month's #1. The gear is sent by
  * hand; this only shows how close someone is.
  */
@@ -20,9 +20,12 @@ export interface Reward {
 }
 
 export const REWARDS: readonly Reward[] = [
-  { at: 20, name: 'CourtSide tee', next: 'CourtSide tee', icon: 'shirt-outline' },
-  { at: 40, name: 'Performance tee', next: 'performance tee', icon: 'shirt' },
+  // Dec 17 (owner: "20 should courtside dri fit tee", then 40 a cap, "75 is hoodie and 100 is joggers"). "Dri-FIT" is
+  // another brand's name, so the tee is called a performance tee here.
+  { at: 20, name: 'CourtSide performance tee', next: 'performance tee', icon: 'shirt-outline' },
+  { at: 40, name: 'CourtSide cap', next: 'cap', icon: 'sunny-outline' },
   { at: 75, name: 'Hoodie + Ambassador badge', next: 'hoodie and Ambassador badge', icon: 'ribbon-outline' },
+  { at: 100, name: 'CourtSide joggers', next: 'joggers', icon: 'walk-outline' },
 ];
 
 /** The first reward not reached yet, or null once every one is. */
