@@ -4,6 +4,7 @@ import { GlassFill, liquidGlass } from '@/components/ui/Glass';
 
 import { levelBadge } from '@/lib/badges';
 import { isOfficial } from '@/features/players/official';
+import { claimWord, ratingHidden } from '@/features/players/ratingProof';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { PlayerProfile } from '@/data/types';
 import { colors, font, pageIsDark, radius } from '@/theme';
@@ -33,22 +34,29 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   // Without this the pill keeps the colours of whichever theme it first drew in.
   useTheme();
   if (isOfficial(userId)) return null;
+  // Someone's rating waiting for its check (migration 241): nothing, rather than a number nobody approved.
+  if (ratingHidden(profile)) return null;
   const badge = levelBadge(profile);
   const space = badge.label.indexOf(' ');
   const system = space > 0 ? badge.label.slice(0, space) : '';
   const value = space > 0 ? badge.label.slice(space + 1) : badge.label;
+  // Your own number while its check is open: a quiet word after it ("Checking"), which only you ever see.
+  const mark = claimWord(profile);
+  const said = mark ? `${badge.label}, ${mark === 'Checking' ? 'being checked' : 'needs your link'}` : badge.label;
   if (plain) {
     return (
-      <Text accessibilityLabel={badge.label} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
+      <Text accessibilityLabel={said} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
         {system ? <Text style={{ color: colors.textMuted }}>{`${system} `}</Text> : null}{value}
+        {mark ? <Text style={[styles.markPlain, { color: colors.textMuted }]}>{`  ·  ${mark}`}</Text> : null}
       </Text>
     );
   }
   if (neutral && !onMedia) {
     return (
-      <View accessible accessibilityLabel={badge.label} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
+      <View accessible accessibilityLabel={said} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
         {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, styles.systemNeutral, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: colors.text }]}>{value}</Text>
+        {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: colors.textMuted }]}>{`· ${mark}`}</Text> : null}
       </View>
     );
   }
@@ -59,12 +67,13 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   return (
     <View
       accessible
-      accessibilityLabel={badge.label}
+      accessibilityLabel={said}
       style={[styles.pill, small && styles.small, onMedia ? [styles.frost, liquidGlass && styles.frostLiquid] : { backgroundColor: tintFill(tone) }, style]}
     >
       {onMedia ? <GlassFill radius={10} tint={tone} strength={0.18} fill="rgba(16, 18, 17, 0.38)" /> : null}
       {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, small && styles.systemSmall, { color: onMedia ? tone : ink }, onMedia && styles.systemOnMedia, onMedia && small && styles.systemOnMediaSmall]}>{system}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: ink }]}>{value}</Text>
+      {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: onMedia ? 'rgba(255, 255, 255, 0.82)' : colors.textMuted }]}>{`· ${mark}`}</Text> : null}
     </View>
   );
 });
@@ -105,4 +114,7 @@ const styles = StyleSheet.create({
   valueSmall: { fontSize: 12 },
   // Plain (the quieter Profile): the system in the muted ink, the number in the text's, one line at the body's size.
   plain: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, fontVariant: ['tabular-nums'] },
+  // Your own number's check (migration 241): the word after it, quieter than the number, at the system's size.
+  mark: { ...font('500'), fontSize: 10.5, letterSpacing: 0.2, marginLeft: 1 },
+  markPlain: { ...font('400'), fontSize: 14 },
 });

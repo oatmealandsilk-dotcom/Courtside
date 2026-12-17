@@ -139,6 +139,35 @@ async function pickFeedSection(page, label, timeout) {
   }
   throw new Error(`the Feed's ${label} would not stay on show (${taps} taps)`);
 }
+/**
+ * Opens an address the demo reads as it opens (?admin=1, ?board=none, ?new=1, ?clips=1) and goes on to Community.
+ * Still signed in from the steps above, it goes straight there (it can show the sign-in page for a moment first);
+ * signed out, it signs in to the demo first. A page that has gone to neither 20s after Log in (on GitHub's machines,
+ * Dec 17, three runs in four at "Connect your watch", never on a Mac) is written down, with what it showed, and the
+ * address opened once more: a second time is a failure.
+ */
+async function openSignedIn(page, address) {
+  for (let attempt = 1; ; attempt += 1) {
+    await page.goto(address);
+    const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
+    if (opened.index === 0) break;
+    try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
+    let next;
+    try {
+      next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], attempt === 1 ? 20000 : 45000);
+    } catch (err) {
+      if (attempt > 1) throw err;
+      let seen = '';
+      try { const h = await page.health(); seen = `${h.path}, showing "${h.words}"`; } catch { /* the page is gone */ }
+      page.warnings.push(`${address}: neither the demo's sign-in nor Community 20s after Log in (${seen}), so it was opened again`);
+      continue;
+    }
+    // (Still signed in, the demo's sheet can show for a moment and the app go on by itself: Enter is then gone.)
+    if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
+    break;
+  }
+  await page.waitFor(ON_COMMUNITY, 45000);
+}
 /** Community as one page (ONE_COMMUNITY) has no row of sections over its map, and no Discussions in it (the Feed's own row may still sit under it, out of sight). */
 async function communityIsOnePage(page) {
   for (const word of ['Find Players', 'Discussions']) {
@@ -1006,7 +1035,8 @@ async function guestShowsOnlyAdults(page) {
 /**
  * The website's "straight to the app" link (Oct 18, owner: "so how will we tell if courtside is
  * coming from Facebook"): public/waitlist.html?ref=fb&go=app notes an app tap for fb, then goes on
- * to the iPhone app, the same address as the app's own IPHONE_APP_URL. Tried in a tab of its own,
+ * to the iPhone app, the same address as the app's own IPHONE_APP_URL with the link's own campaign
+ * (Apple's campaign link, Dec 17: ct=fb where the app's says ct=webapp). Tried in a tab of its own,
  * so the app's tab is left as it was. Nothing leaves this machine: the note to the database is
  * blocked (and only looked at), and the iPhone app's page is answered here, never loaded.
  */
@@ -1037,7 +1067,8 @@ async function checkAppHop(page) {
     await send('Fetch.enable', { patterns: [{ urlPattern: `${new URL(appUrl).origin}/*` }] });
     await send('Page.navigate', { url: `${page.origin}/waitlist.html?ref=fb&go=app` });
     await page.waitUntil(async () => seen.hop, TIMEOUT, 'the link to go on to the iPhone app');
-    if (seen.hop !== appUrl) throw new Error(`the link went to ${seen.hop}, not the app's IPHONE_APP_URL (${appUrl}); keep public/waitlist.html's APP_URL the same`);
+    const want = appUrl.replace(/([?&]ct=)[^&]*/, '$1fb');
+    if (seen.hop !== want) throw new Error(`the link went to ${seen.hop}, not the app's IPHONE_APP_URL with ct=fb (${want}); keep public/waitlist.html's APP_URL the same`);
     const kinds = seen.notes.map((n) => { try { const b = JSON.parse(n); return `${b.p_label}:${b.p_kind}`; } catch { return '?'; } });
     if (!kinds.includes('fb:app') || !kinds.includes('fb:visit')) throw new Error(`the link did not note a visit and an app tap for fb (noted: ${kinds.join(', ') || 'nothing'})`);
     if (seen.errors.length) throw new Error(`the link's page threw: ${seen.errors[0]}`);
@@ -2691,16 +2722,7 @@ const STEPS = [
     async run(page) {
       // The app opened again as an admin: the demo reads ?admin=1 as it opens. Still signed in from the steps
       // above, it goes straight to Find Players; signed out, it signs in to the demo first.
-      await page.goto('/sign-in?admin=1');
-      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
-      if (opened.index === 1) {
-        // (A signed-in visit can show the sign-in page for a moment before it moves on by itself.)
-        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
-        // (Still signed in, the demo's sheet can show for a moment and the app go on by itself: Enter is then gone.)
-        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
-      }
-      await page.waitFor(ON_COMMUNITY, 45000);
+      await openSignedIn(page, '/sign-in?admin=1');
       // "Cities" (the all-time board, CITY_BOARD_ALL_TIME), "Cities this month" (or, on the 1st, last month's final board: "Cities in October").
       await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
@@ -2743,14 +2765,7 @@ const STEPS = [
     name: 'city-board-none',
     title: 'City boards: a month with none ranked still lists every city at 0',
     async run(page) {
-      await page.goto('/sign-in?board=none');
-      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
-      if (opened.index === 1) {
-        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
-        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
-      }
-      await page.waitFor(ON_COMMUNITY, 45000);
+      await openSignedIn(page, '/sign-in?board=none');
       await page.reveal({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       // The card: your city first (a dash: not ranked yet), then the biggest at 0 (New York, Chicago…).
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
@@ -2771,14 +2786,7 @@ const STEPS = [
     name: 'connect-card',
     title: 'Activities: "Connect your watch" for a player with nothing connected, its Not now, and "Let your watch log it" before Log a session',
     async run(page) {
-      await page.goto('/sign-in?new=1');
-      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
-      if (opened.index === 1) {
-        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
-        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
-      }
-      await page.waitFor(ON_COMMUNITY, 45000);
+      await openSignedIn(page, '/sign-in?new=1');
       await page.tap({ label: 'Feed' });
       await pickFeedSection(page, 'Activities', 20000);
       // The gallery (Nov 28) opens on pictures: the card sits after the first two items, so it is scrolled to.
@@ -2813,14 +2821,7 @@ const STEPS = [
     name: 'post-clip-plays',
     title: 'A video on a post: its first frame, then playing by itself',
     async run(page) {
-      await page.goto('/sign-in?clips=1');
-      const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
-      if (opened.index === 1) {
-        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
-        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ON_COMMUNITY], 45000);
-        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
-      }
-      await page.waitFor(ON_COMMUNITY, 45000);
+      await openSignedIn(page, '/sign-in?clips=1');
       await page.eval(WATCH_CLIPS);
       await page.tap({ label: 'Feed' });
       await pickFeedSection(page, 'Posts', 20000);
@@ -2947,8 +2948,9 @@ async function run() {
       } catch (err) {
         try { await page.screenshot(path.join(OPTS.out, `${number}-${step.name}-FAILED.png`)); } catch { /* the page is gone */ }
         let where = '';
-        try { where = (await page.health()).path; } catch { /* the page is gone */ }
-        results.push({ step, ok: false, ms: Date.now() - stepStarted, error: err.message, where, problems: err.problems ?? takeProblems(page, since) });
+        let showing = '';
+        try { const h = await page.health(); where = h.path; showing = h.words; } catch { /* the page is gone */ }
+        results.push({ step, ok: false, ms: Date.now() - stepStarted, error: err.message, where, showing, problems: err.problems ?? takeProblems(page, since) });
         break; // later steps start where this one should have ended
       }
     }
@@ -3016,10 +3018,13 @@ function report(results, page) {
     try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Auto-tester\n\n${line}\n\n${extra}`); } catch { /* not important */ }
   }
   // Why it failed, as a note on the run itself, which anyone can read: the log and the summary ask for a GitHub login.
+  // Where it was and what the screen showed, and each warning as a note of its own, for the same reason.
+  const escape = (text) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   if (failed && process.env.GITHUB_ACTIONS) {
-    const note = [line, ...(failed.problems ?? []).map((p) => `${p.kind}: ${p.text}`)].join('\n');
-    console.log(`::error title=Auto-tester::${note.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
+    const note = [line, ...(failed.where ? [`on ${failed.where}, showing "${failed.showing}"`] : []), ...(failed.problems ?? []).map((p) => `${p.kind}: ${p.text}`)].join('\n');
+    console.log(`::error title=Auto-tester::${escape(note)}`);
   }
+  if (process.env.GITHUB_ACTIONS) for (const warning of page?.warnings ?? []) console.log(`::warning title=Auto-tester::${escape(warning)}`);
   return failed ? 1 : 0;
 }
 

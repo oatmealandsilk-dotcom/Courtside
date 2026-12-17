@@ -29,6 +29,7 @@ import { canReadContacts } from '@/features/contacts/phoneContacts';
 import { CONTACTS_LABEL, CONTACTS_NOTE } from '@/features/invite/friendsWords';
 import { useFindable } from '@/features/people/findable';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
+import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { usePymkMemory } from '@/features/people/pymk';
 import { KnownRow, SearchFirstLinks, knownLine } from '@/features/inspo/SearchFirstRows';
 import { searchFirstAsked, useSearchFirstLook } from '@/features/inspo/searchfirst';
@@ -215,6 +216,9 @@ export default function Search() {
   const noteFollowed = useCallback((id: string) => setFollowedHere((cur) => (cur.includes(id) ? cur : [...cur, id])), []);
   const suggestedAll = useSuggestedPlayers({ keep: followedHere, exclude: searchFirst ? mutedIds : [] });
   const suggested = suggestedAll.slice(0, 5);
+  // See all (discoverPeople's FIND_PLAYERS_PAGE): the whole page of players to follow.
+  const { findPage } = useDiscoverPeople();
+  const seePlayers = useCallback(() => router.push('/people'), []);
   // Players you may know (searchfirst): the same people, those who follow you first (Follow back), each with one reason
   // line; the x hides one for 30 days (the same memory as Find Players' People you may know). Waits for that memory, so a
   // hidden person never flashes.
@@ -236,7 +240,7 @@ export default function Search() {
   const allNear = suggested.length > 0 && suggested.every((s) => !!myTown && townOf(s.user.location) === myTown);
   // Short enough to fit beside the Follow button on a phone.
   const suggestionReason = (user: User, reason: string) =>
-    myTown && townOf(user.location) === myTown ? 'Your town' : user.isCoach ? 'Coach' : /^(Liked your|Commented on your|You liked their|In a chat with you|Followed by )/.test(reason) ? reason : '';
+    myTown && townOf(user.location) === myTown ? 'Your town' : user.isCoach ? 'Coach' : /^(Liked your|Commented on your|You liked their|In a chat with you|Followed by |Your level$|New on CourtSide$)/.test(reason) ? reason : '';
 
   /* ---------------------------------- Courts --------------------------------- */
   // Once, as the page opens: the courts about 15 miles around you, or none after eight seconds.
@@ -555,7 +559,7 @@ export default function Search() {
           <>
             {known.length ? (
               <View style={styles.gapAbove}>
-                {head('Players you may know', !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
+                {head('Players you may know', findPage ? seePlayers : !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
                 <FoldList items={known} keyOf={(k) => k.user.id} render={(k, i) => (
                   <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={() => openPerson(k.user)} onFollowed={noteFollowed} onHide={hideKnown} />
                 )} />
@@ -565,7 +569,7 @@ export default function Search() {
           </>
         ) : suggested.length ? (
           <View style={styles.gapAbove}>
-            {head(allNear ? 'Players in your town' : 'Suggested players')}
+            {head(allNear ? 'Players in your town' : 'Suggested players', findPage ? seePlayers : undefined)}
             {suggested.map((s, i) => (
               <PersonRow key={s.user.id} user={s.user} reason={suggestionReason(s.user, s.reason)} first={i === 0} onPress={() => openPerson(s.user)} onFollowed={noteFollowed} />
             ))}
@@ -628,7 +632,7 @@ export default function Search() {
         </>
       ) : suggested.length ? (
         <>
-          {head(allNear ? 'Players in your town' : 'Suggested players')}
+          {head(allNear ? 'Players in your town' : 'Suggested players', findPage ? seePlayers : undefined)}
           {suggested.map((sg, i) => <PersonRow key={sg.user.id} user={sg.user} reason={suggestionReason(sg.user, sg.reason)} first={i === 0} onPress={() => openPerson(sg.user)} onFollowed={noteFollowed} />)}
         </>
       ) : (

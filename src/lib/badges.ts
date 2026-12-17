@@ -1,6 +1,7 @@
 import { colors } from '@/theme';
 import type { Achievement, AchievementTier, FitnessLevel, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
 import { achievements, retiredAchievements } from '@/data/mock/achievements';
+import { ratingHidden } from '@/features/players/ratingProof';
 
 export interface LevelBadge {
   label: string;
@@ -16,6 +17,10 @@ const UTR_MAX = 16;
 
 export function levelBadge(profile: PlayerProfile): LevelBadge {
   const { skillSystem, rating } = profile;
+
+  // Someone's rating waiting for its check (migration 241): no words, and no place on the ladder (so My level never
+  // matches it either). Never the number an empty profile reads as.
+  if (ratingHidden(profile)) return { label: '', tint: colors.borderStrong, ink: colors.text, progress: NaN };
 
   if (skillSystem === 'UTR') {
     const progress = clamp01(rating / UTR_MAX);

@@ -26,7 +26,7 @@ import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -333,6 +333,18 @@ function media(url: string | null | undefined): string | undefined;
 function media(url: string | null | undefined): string | undefined {
   if (!url) return url ?? undefined;
   return APP_STORAGE && RAW_STORAGE.test(url) ? url.replace(RAW_STORAGE, APP_STORAGE) : url;
+}
+
+/**
+ * Your tennis profile as it is sent. Your own check's state (ratingClaim, ratingApproved) and the server's marker
+ * (ratingCheck) are never sent: the server files them itself (migration 241). Since 241 the save says it knows the
+ * rule, so the server takes the rating from it, and may carry the link a high rating needs; before it (or with your
+ * check not read), neither, and a link is never put on the public profile.
+ */
+function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
+  const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingProofLink, ...rest } = profile;
+  if (!ratingGateLive) return rest;
+  return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
 
 const toUser = (row: ProfileRow, followers: number, following: number): User => ({
@@ -1263,6 +1275,55 @@ async function fetchPlans(): Promise<Map<ID, TournamentEntry[]> | undefined> {
   }
 }
 /**
+ * Set once your own rating check (migration 241) has been read this session, the table there or not: then a save of
+ * your tennis profile says it knows the rule ("ratingCheckLive"), and may carry the UTR or USTA link a high rating
+ * needs. Without it (a database before 241, or your check not read), a save carries neither, so a link never lands on
+ * the public profile, and the server leaves a check it has open as it is.
+ */
+let ratingGateLive = false;
+/** Whether this session knows the server keeps the rating rule (migration 241): see ratingGateLive. */
+export const ratingGateIsLive = () => ratingGateLive;
+interface RatingCheckRow { system: string; rating: number | string; link: string | null; status: string; note: string | null; approved_system: string | null; approved_rating: number | string | null }
+const asSystem = (v: unknown): SkillSystem => (v === 'UTR' || v === 'ITF' ? v : 'NTRP');
+/** Your own rating check (migration 241): null when there is none; undefined when it could not be read. */
+async function fetchOwnRatingCheck(me: ID): Promise<RatingCheckRow | null | undefined> {
+  try {
+    const { data, error } = await need().from('rating_checks').select('system, rating, link, status, note, approved_system, approved_rating').eq('user_id', me).maybeSingle();
+    // Not read (a database before 241, or the ask failed): this load does not know your check, so no save says it
+    // does, and the server keeps whatever check it has open as it is.
+    if (error) { ratingGateLive = false; return undefined; }
+    ratingGateLive = true;
+    return (data as RatingCheckRow | null) ?? null;
+  } catch {
+    ratingGateLive = false;
+    return undefined;
+  }
+}
+/**
+ * Your own profile with your check laid on: the number you gave (the server keeps it off your profile until it is
+ * approved) and where its check stands, which only you see. Not read: the profile as the server has it (no number
+ * shown, even to you, rather than a made-up one).
+ */
+function withOwnCheck(user: User, row: RatingCheckRow | null | undefined): User {
+  if (!row) return user;
+  const rating = Number(row.rating);
+  const approvedRating = row.approved_rating == null ? NaN : Number(row.approved_rating);
+  const approved = Number.isFinite(approvedRating) ? { skillSystem: asSystem(row.approved_system), rating: approvedRating } : undefined;
+  const open = row.status === 'needs_link' || row.status === 'pending' || row.status === 'declined';
+  const { ratingClaim: _c, ratingApproved: _a, ...profile } = user.profile;
+  if (!open || !Number.isFinite(rating)) return { ...user, profile: { ...profile, ...(approved ? { ratingApproved: approved } : {}) } };
+  return {
+    ...user,
+    profile: {
+      ...profile,
+      skillSystem: asSystem(row.system),
+      rating,
+      ratingClaim: { status: row.status as 'needs_link' | 'pending' | 'declined', ...(row.link ? { link: row.link } : {}), ...(row.note ? { note: row.note } : {}) },
+      ...(approved ? { ratingApproved: approved } : {}),
+    },
+  };
+}
+/**
  * player_streaks (migration 134): each streak of 3 days or more whose last
  * day is recent enough that it may still be running somewhere, by person.
  * Only the number and that day: the sessions and posts behind it stay with
@@ -1426,6 +1487,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   // Streaks of 3 days or more that may still be running (migration 134), for
   // the flame beside names: only the number and its last day ever come.
   const streaksLoad = fetchStreaks();
+  // Your own rating check (migration 241): the number you gave while it waits, which only you see.
+  const ownCheckLoad = fetchOwnRatingCheck(me);
   // Comments your Hidden words hid on what you posted (migration 117), read before any comment is mapped.
   const commentHolds = refreshHeld(me);
   // Messages your Hidden words hid (migration 117), newest first: none on a database without them.
@@ -1495,6 +1558,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const ownCity = await cityLoad;
   const plans = await plansLoad;
   const streaks = await streaksLoad;
+  const ownCheck = await ownCheckLoad;
   setSessionTagNamesLive(tagsReady);
   if (qs.error) console.warn('[remote] community tables missing; run the pending migrations', qs.error.message);
   const byTime = <T extends { created_at: string }>(a: T, b: T) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
@@ -1578,7 +1642,9 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
       ? { ...row, ...(ownCity ?? {}), age_group: ownAge, open_to_hit_until: row.open_to_hit_until ?? ownState?.open_to_hit_until ?? null, open_to_hit_miles: ownState?.open_to_hit_miles ?? null }
       : { ...row, city_lat: null, city_lng: null }, followers.get(row.id) ?? 0, following.get(row.id) ?? 0), streaks))
       // Skipped the birthday (migration 162): the app does not ask again, on any phone.
-      .map((u) => (u.id === me && ownState?.age_skipped_at ? { ...u, birthdaySkipped: true } : u)),
+      .map((u) => (u.id === me && ownState?.age_skipped_at ? { ...u, birthdaySkipped: true } : u))
+      // Your own rating while it waits for its check (migration 241).
+      .map((u) => (u.id === me ? withOwnCheck(u, ownCheck) : u)),
     posts: postRows.map(toPost),
     comments: [
       ...postRows.flatMap((row) => (row.comments ?? []).map(toComment)),
@@ -1615,7 +1681,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   // app ever takes you for a new account (see ownProfileRow).
   if (!loaded.users.some((u) => u.id === me)) {
     const own = await ownProfileRow(db, me);
-    if (own) throw new ProfileMissedError(loaded, toUser(own, 0, 0));
+    if (own) throw new ProfileMissedError(loaded, withOwnCheck(toUser(own, 0, 0), ownCheck));
     loaded.noProfileRow = true;
   }
   return loaded;
@@ -3020,6 +3086,42 @@ export const remote = {
   async rejectCoach(applicationId: ID, note?: string) {
     const { error } = await need().rpc('reject_coach', { p_application: applicationId, p_note: note ?? null });
     if (error) throw new Error(error.message);
+  },
+  /** Admin: every rating above the line waiting for a check (migration 241), those with a link first. Throws when it could not be read. */
+  async fetchRatingChecks(): Promise<RatingCheckEntry[]> {
+    const { data, error } = await need().rpc('rating_checks_for_review');
+    if (error) throw new Error(missingFunction(error) ? 'Run migration 241 in Supabase first.' : error.message);
+    return (Array.isArray(data) ? data as Record<string, unknown>[] : []).flatMap((r): RatingCheckEntry[] => {
+      const rating = Number(r.rating);
+      if (typeof r.user_id !== 'string' || !Number.isFinite(rating)) return [];
+      const was = r.approved_rating == null ? NaN : Number(r.approved_rating);
+      return [{
+        userId: r.user_id,
+        name: typeof r.name === 'string' ? r.name : '',
+        handle: typeof r.handle === 'string' ? r.handle : '',
+        system: asSystem(r.system),
+        rating,
+        ...(typeof r.link === 'string' && r.link ? { link: r.link } : {}),
+        status: r.status === 'pending' ? 'pending' : 'needs_link',
+        ...(typeof r.submitted_at === 'string' ? { submittedAt: r.submitted_at } : {}),
+        ...(Number.isFinite(was) ? { approved: { system: asSystem(r.approved_system), rating: was } } : {}),
+      }];
+    });
+  },
+  /**
+   * Admin: the rating goes on their profile, only as the admin was shown it (its scale and number). False when it was
+   * no longer waiting, or the player changed it meanwhile (another admin got there first, or a new number came).
+   */
+  async approveRating(userId: ID, system: SkillSystem, rating: number): Promise<boolean> {
+    const { data, error } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
+    if (error) throw new Error(error.message);
+    return data === true;
+  },
+  /** Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. */
+  async declineRating(userId: ID, note?: string): Promise<boolean> {
+    const { data, error } = await need().rpc('decline_rating', { p_user: userId, p_note: note ?? null });
+    if (error) throw new Error(error.message);
+    return data === true;
   },
   /** A short-lived link to an applicant's résumé (admins only). */
   async resumeLink(path: string): Promise<string | null> {
@@ -5146,7 +5248,7 @@ export const remote = {
     // profile is saved; the flag says this app knows that, so the plans sent
     // are the whole list (none clears them). Without the flag (an older app)
     // the database only ever adds plans.
-    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive ? { ...patch.profile, tournamentsPrivate: true } : patch.profile;
+    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive ? { ...profileToSend(patch.profile), tournamentsPrivate: true } : profileToSend(patch.profile);
     let { error } = await need().from('profiles').update(row).eq('id', me);
     // A database without the town's position yet (migration 49): save the rest.
     if (error && /city_l(at|ng)/.test(error.message) && ('city_lat' in row || 'city_lng' in row)) {
@@ -6382,6 +6484,8 @@ function guestUser(row: GuestPersonRow, coachIds: Set<string>): User | null {
     profile: {
       ...(row.skill_system === 'NTRP' || row.skill_system === 'UTR' || row.skill_system === 'ITF' ? { skillSystem: row.skill_system } : {}),
       ...(typeof row.rating === 'number' ? { rating: row.rating } : {}),
+      // A scale with no number: the rating is waiting for its check (migration 241), so none is shown (never 3.0).
+      ...(typeof row.rating !== 'number' && row.skill_system ? { ratingCheck: true } : {}),
     },
   }, 0, 0);
 }

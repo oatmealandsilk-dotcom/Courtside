@@ -168,13 +168,25 @@ const SETTLE_PAD_MS = 60;
  * does exactly the same and reads "Requested" until they accept; tapping
  * it again takes the ask back.
  */
-export function FollowPill({ following, onPress, small = false, name, userId, wide = false, soft = false, back = false }: { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean; /** They follow you: says Follow back rather than Follow (Search's Players you may know, inspo/searchfirst). Same size. */ back?: boolean }) {
-  useTheme();
+export function FollowPill({ following, ...rest }: FollowPillProps) {
   const { followRequests, currentUserId } = useApp();
+  const { userId } = rest;
   const asked = !following && !!userId && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === userId);
+  return <FollowPillAs {...rest} stored={following ? 'following' : asked ? 'requested' : 'none'} />;
+}
+
+type FollowPillProps = { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean; /** They follow you: says Follow back rather than Follow (Search's Players you may know, inspo/searchfirst). Same size. */ back?: boolean };
+
+/**
+ * FollowPill, told what the app says for them (`stored`: following, asked to, or neither) rather than reading it from
+ * the whole app: for a pill drawn on many cards of a long list at once (a post card's Follow, CardFollow), so a like or
+ * a message elsewhere in the app does not draw every one of them again. Looks and behaves exactly as FollowPill.
+ */
+export function FollowPillAs({ stored, onPress, small = false, name, userId, wide = false, soft = false, back = false }: Omit<FollowPillProps, 'following'> & { stored: FollowShown }) {
+  useTheme();
   // On the tap itself, with taps answering sooner (useQuickFollow); otherwise exactly what the app says.
   // The app's redraw for it waits until the colour fade below has played.
-  const quick = useQuickFollow(following ? 'following' : asked ? 'requested' : 'none', userId, onPress, FADE_MS + SETTLE_PAD_MS);
+  const quick = useQuickFollow(stored, userId, onPress, FADE_MS + SETTLE_PAD_MS);
   const requested = quick.shown === 'requested';
   const filled = quick.shown !== 'none';
   const said = quick.shown === 'following' ? 'Following' : requested ? 'Requested' : back ? 'Follow back' : 'Follow';
