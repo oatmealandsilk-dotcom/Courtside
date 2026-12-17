@@ -2169,6 +2169,31 @@ export interface Invitee {
 }
 
 /**
+ * What an affiliate picked for a reward step they reached (migration 244,
+ * affiliate_reward_picks; owner, Dec 17: "each tier people should be able to
+ * switch for something"). One per step. Theirs to change until the owner
+ * marks it sent.
+ */
+export interface RewardPick {
+  /** Whose: only Admin → Invites needs it (an affiliate only ever gets their own). */
+  affiliateId: ID;
+  /** The step, in counted players (20, 40, 75, 100). */
+  tier: number;
+  /** The piece's id (src/features/invite/affiliate.ts, REWARD_ITEMS): 'cap', 'hoodie'… */
+  item: string;
+  /** 'cream' or 'green'. */
+  colour: string;
+  /** 'XS'…'XXL', or 'one-size' for the cap. */
+  size: string;
+  pickedAt: string;
+  /** Set once sent: then it can no longer be changed. */
+  sentAt?: string;
+}
+
+/** What the pick sheet saves. */
+export type RewardPickInput = Pick<RewardPick, 'tier' | 'item' | 'colour' | 'size'>;
+
+/**
  * An affiliate's own numbers (migration 147, my_affiliate_stats): the paid
  * invite partners named in the server's 'affiliates' list. The same counts
  * Admin → Invites shows for them. Only ever the signed-in person's own.

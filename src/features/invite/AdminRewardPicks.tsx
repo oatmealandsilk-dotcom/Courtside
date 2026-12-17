@@ -1,0 +1,69 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import type { RewardPick } from '@/data/types';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { colors, radius, spacing, typography } from '@/theme';
+import { pickWords } from './affiliate';
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** One pick's key, for which one is saving. */
+export const pickKey = (p: Pick<RewardPick, 'affiliateId' | 'tier'>) => `${p.affiliateId}:${p.tier}`;
+
+/**
+ * Admin → Invites: an affiliate's reward picks under their numbers (migration
+ * 244), one line each, "20: Cap · Cream · one size", with Mark sent until the
+ * owner has sent it, then "Sent 18 Dec". Nothing when they have picked none.
+ */
+export function AdminRewardPicks({ picks, busy, onMarkSent }: {
+  picks: RewardPick[] | undefined;
+  /** pickKey of the one saving. */
+  busy: string | null;
+  onMarkSent: (pick: RewardPick) => void;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  if (!picks?.length) return null;
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.head}>Gear picks</Text>
+      {[...picks].sort((a, b) => a.tier - b.tier).map((p) => {
+        const line = `${p.tier}: ${pickWords(p, true)}`;
+        const saving = busy === pickKey(p);
+        return (
+          <View key={p.tier} style={styles.row}>
+            <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{line}</Text>
+            {p.sentAt ? (
+              <Text style={styles.sent}>{`Sent ${shortDate(p.sentAt)}`}</Text>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Mark sent: ${line.replace(/ · /g, ', ')}`}
+                hitSlop={6}
+                disabled={saving}
+                onPress={() => onMarkSent(p)}
+                style={({ pressed }) => [styles.mark, (saving || pressed) && styles.markBusy]}
+              >
+                <Text style={styles.markText}>{saving ? 'Saving…' : 'Mark sent'}</Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  // Under the numbers, on their left edge (the avatar's width and gap in).
+  wrap: { gap: 6, paddingLeft: 40 + spacing.md },
+  head: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 30 },
+  line: { ...typography.smallStrong, color: colors.text, flex: 1, fontVariant: ['tabular-nums'] },
+  lineSent: { color: colors.textMuted },
+  sent: { ...typography.small, color: colors.textFaint },
+  // An outline beside the row's filled "Mark paid": the gear is not money.
+  mark: { height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  markBusy: { opacity: 0.6 },
+  markText: { ...typography.smallStrong, color: colors.text },
+});

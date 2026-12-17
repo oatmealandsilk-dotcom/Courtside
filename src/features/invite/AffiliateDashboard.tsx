@@ -17,6 +17,7 @@ import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/pl
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { webHitArea } from '@/lib/webHitArea';
+import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks } from './RewardPicks';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -39,9 +40,11 @@ const played = new Set<string>();
  *    look and fade as the Tennis profile card on every court), with what has
  *    been paid and what is owed under it. The numbers are the ones Admin →
  *    Invites shows for them.
- * 2. The rewards ladder: four steps (the performance tee at 20, the cap at
- *    40, the hoodie and badge at 75, joggers at 100), "N more to your performance tee", and
- *    the rewards on rows, the ones reached ticked.
+ * 2. The rewards ladder: four steps (20, 40, 75 and 100 players), "N more
+ *    to your next pick", and the rewards on rows: at 20 and 40 a CourtSide
+ *    tee, performance tee or cap, at 75 and 100 a hoodie or joggers (the
+ *    Ambassador badge with the one at 75), each theirs to pick once reached
+ *    (Choose, then Change until it is sent: RewardPicks, migration 244).
  * 3. Their link and code, with Share and Copy (the page's own actions). With
  *    a short code (migration 157, "blick") that is the code shown and the
  *    link is the short one, courtsidebase.com/?ref=blick; otherwise their
@@ -192,6 +195,8 @@ function Strip({ cells, look }: { cells: { key: string; figure: string; label: s
 /** The ladder to the next reward, and the rewards themselves. */
 function Rewards({ counted }: { counted: number }) {
   const styles = useThemedStyles(styleDefinitions);
+  // What they picked at each step reached, and the sheet to pick (migration 244).
+  const picks = useRewardPicks(counted);
   const next = nextReward(counted);
   const toGo = next ? next.at - counted : 0;
   return (
@@ -222,19 +227,16 @@ function Rewards({ counted }: { counted: number }) {
           const got = counted >= r.at;
           const isNext = next?.at === r.at;
           return (
-            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
+            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible={!got} accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
               <View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null]}>
                 <Ionicons name={r.icon} size={17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
               </View>
-              <View style={styles.rewardWords}>
-                <Text style={styles.rewardName} numberOfLines={1}>{r.name}</Text>
-                <Text style={styles.rewardAt}>{`${r.at} players`}</Text>
+              <View style={styles.rewardWords} accessible={got} accessibilityLabel={got ? stepSpoken(r, picks.of(r.at)) : undefined}>
+                <Text style={styles.rewardName} numberOfLines={2}>{got ? stepTitle(r, picks.of(r.at)) : r.name}</Text>
+                <Text style={styles.rewardAt}>{stepNote(r, got ? picks.of(r.at) : undefined)}</Text>
               </View>
               {got ? (
-                <View style={styles.unlocked}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.brand} />
-                  <Text style={styles.unlockedText}>Unlocked</Text>
-                </View>
+                <PickAction reward={r} picks={picks} />
               ) : isNext ? (
                 <Text style={styles.toGo}>{`${toGo} to go`}</Text>
               ) : null}
@@ -251,6 +253,7 @@ function Rewards({ counted }: { counted: number }) {
           </View>
         </View>
       </View>
+      {picks.sheet}
     </View>
   );
 }

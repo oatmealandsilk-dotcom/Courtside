@@ -35,6 +35,7 @@ import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
+import type { RewardPick, RewardPickInput } from './types';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -1887,6 +1888,13 @@ const unanswered = (error: { code?: string }, status: number) => !error.code || 
 /** Hard, Clay or Grass as the database says it (migration 186), or null. */
 const votedSurface = (v: unknown): 'hard' | 'clay' | 'grass' | null => (v === 'hard' || v === 'clay' || v === 'grass' ? v : null);
 
+/** A reward pick as the table keeps it (migration 244). */
+const REWARD_PICK_COLUMNS = 'affiliate_id, tier, item, colour, size, picked_at, sent_at';
+type RewardPickRow = { affiliate_id: string; tier: number; item: string; colour: string; size: string; picked_at: string; sent_at: string | null };
+const toRewardPick = (r: RewardPickRow): RewardPick => ({
+  affiliateId: r.affiliate_id, tier: r.tier, item: r.item, colour: r.colour, size: r.size, pickedAt: r.picked_at, ...(r.sent_at ? { sentAt: r.sent_at } : {}),
+});
+
 /** The same for a table: PostgREST's "Could not find the table" (PGRST205), or Postgres's "relation … does not exist". */
 const missingTable = (error: { code?: string; message: string }) =>
   error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|relation .* does not exist/i.test(error.message);
@@ -3431,6 +3439,64 @@ export const remote = {
         : /not an affiliate/.test(error.message) ? 'They are not on the affiliates list, so nothing is owed to them.'
         : error.message);
     }
+  },
+
+  /**
+   * Reward picks (migration 244, affiliate_reward_picks): what an affiliate
+   * picked for each reward step they reached. My own, oldest step first.
+   * Throws when it could not be asked (before migration 244 runs too), so the
+   * Invites page keeps showing "Unlocked" without a Choose it could not save.
+   */
+  async fetchMyRewardPicks(me: ID): Promise<RewardPick[]> {
+    const { data, error } = await need().from('affiliate_reward_picks').select(REWARD_PICK_COLUMNS).eq('affiliate_id', me).order('tier');
+    if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
+    return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
+  },
+  /**
+   * Saves my pick for a step: a new one, or a change to one not sent yet. The
+   * server refuses a step not reached and a pick already sent (row-level
+   * security, migration 244); each comes back as a plain sentence.
+   */
+  async saveRewardPick(me: ID, pick: RewardPickInput, existing: boolean): Promise<RewardPick> {
+    const db = need();
+    const fields = { item: pick.item, colour: pick.colour, size: pick.size };
+    const change = async () => {
+      const { data, error } = await db.from('affiliate_reward_picks').update(fields)
+        .eq('affiliate_id', me).eq('tier', pick.tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+      if (error) throw error;
+      // Nothing changed: it was sent in the meantime (or this step is not theirs).
+      if (!data) throw new Error('This one has been sent, so it can’t be changed now.');
+      return toRewardPick(data as RewardPickRow);
+    };
+    try {
+      if (existing) return await change();
+      const { data, error } = await db.from('affiliate_reward_picks').insert({ affiliate_id: me, ...fields, tier: pick.tier })
+        .select(REWARD_PICK_COLUMNS).single();
+      // Picked already (on another phone): change that one instead.
+      if (error?.code === '23505') return await change();
+      if (error) throw error;
+      return toRewardPick(data as RewardPickRow);
+    } catch (e) {
+      const err = e as { code?: string; message?: string };
+      if (err.code === '42501' || /row-level security/i.test(err.message ?? '')) throw new Error('That step isn’t unlocked yet, or it has been sent.');
+      if (err.code && missingTable({ code: err.code, message: err.message ?? '' })) throw new Error('Reward picks need migration 244 in Supabase.');
+      throw e instanceof Error ? e : new Error(err.message ?? 'That didn’t save.');
+    }
+  },
+  /** Admin: every affiliate's picks, the ones not sent yet first (migration 244). */
+  async fetchRewardPicks(): Promise<RewardPick[]> {
+    const { data, error } = await need().from('affiliate_reward_picks').select(REWARD_PICK_COLUMNS)
+      .order('sent_at', { ascending: false, nullsFirst: true }).order('tier').limit(1000);
+    if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
+    return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
+  },
+  /** Admin: marks one pick sent (the server stamps its own time). After this the affiliate can't change it. */
+  async markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+    const { data, error } = await need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
+      .eq('affiliate_id', affiliateId).eq('tier', tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
+    return toRewardPick(data as RewardPickRow);
   },
 
   /** Just enough of some posts to show them small: their picture and what kind they are. For notifications. */

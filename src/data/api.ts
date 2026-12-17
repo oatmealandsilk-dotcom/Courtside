@@ -22,6 +22,7 @@ import { healthHistory, integrations } from './mock/health';
 import { activityNotifications, demoFoundWorkouts, detectedActivities, foundWeek, whoopWeek } from './mock/activities';
 import { CURRENT_USER_ID, users } from './mock/users';
 import { DEMO_AFFILIATES, demoAffiliateStats, demoInvitees } from './mock/invites';
+import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
 import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -42,12 +43,15 @@ import { STREAK_FLAME_FROM } from '@/features/practice/streakFlame';
 import { notKnownAdult } from '@/features/players/age';
 import { lastWeekStart, weekRecap } from '@/features/recap/recap';
 import { supabase } from '@/lib/supabase';
+import type { InviteSummaryRow } from './remote';
 import { emptyProfile, guestCoaches, guestFeed, guestPostPage, guestStandIns, guestThreadPage, guestThreads, type GuestPage } from './remote';
 import { canTagKind, isActive, isClosed, maxTagsFor, mirrorCopy } from '@/features/activity/sessionTags';
 import type {
   Achievement,
   RatingCheckEntry,
   AffiliateStats,
+  RewardPick,
+  RewardPickInput,
   Answer,
   Coach,
   CoachApplication,
@@ -293,7 +297,93 @@ export async function countReferrals(me: ID): Promise<number> {
 
 /** `me`'s own numbers as an affiliate (my_affiliate_stats, migration 147), or null for anyone who is not one. */
 export async function fetchMyAffiliate(me: ID): Promise<AffiliateStats | null> {
-  return delay(DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoAffiliateStats() : null);
+  return delay(DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoReach(demoAffiliateStats()) : null);
+}
+
+/**
+ * Demo build in a browser: `?reached=1` (kept for the tab) makes the demo
+ * player's count 23, past the first reward step, so the Invites page offers
+ * Choose (migration 244's pick). The numbers move together (paid stays, the
+ * rest is owed). `?reached=0` turns it back.
+ */
+function demoReached(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return false;
+    const asked = new URLSearchParams(window.location.search).get('reached');
+    if (asked === '1') window.sessionStorage.setItem('courtside-demo-reached', '1');
+    if (asked === '0') window.sessionStorage.removeItem('courtside-demo-reached');
+    return window.sessionStorage.getItem('courtside-demo-reached') === '1';
+  } catch {
+    return false;
+  }
+}
+// Noted as the app loads, while the address still has it.
+if (!supabase) demoReached();
+
+function demoReach(stats: AffiliateStats): AffiliateStats {
+  if (!demoReached()) return stats;
+  const qualified = Math.max(stats.qualified, 23);
+  const owed = qualified - stats.paid;
+  return { ...stats, qualified, owed, owedCents: owed * stats.rateCents, earnedCents: qualified * stats.rateCents };
+}
+
+/* ---------------------------------------------- Reward picks (migration 244) */
+
+/**
+ * Every demo affiliate's picks: the demo player's own, as they make them, and
+ * a made-up affiliate's. Kept for the tab in a browser (so Admin → Invites,
+ * opened with ?admin=1, shows what was just picked), else while the app is open.
+ */
+const PICKS_KEY = 'courtside-demo-reward-picks';
+let demoPicks: RewardPick[] | null = null;
+const picksNow = (): RewardPick[] => {
+  if (demoPicks) return demoPicks;
+  try {
+    const kept = typeof window !== 'undefined' ? window.sessionStorage?.getItem(PICKS_KEY) : null;
+    if (kept) demoPicks = JSON.parse(kept) as RewardPick[];
+  } catch { /* none kept */ }
+  return (demoPicks ??= demoRewardPicksSeed());
+};
+const keepPicks = (list: RewardPick[]) => {
+  demoPicks = list;
+  try { if (typeof window !== 'undefined') window.sessionStorage?.setItem(PICKS_KEY, JSON.stringify(list)); } catch { /* kept in memory only */ }
+};
+
+/** My picks, oldest step first. */
+export async function fetchMyRewardPicks(me: ID): Promise<RewardPick[]> {
+  return delay(picksNow().filter((p) => p.affiliateId === me).sort((a, b) => a.tier - b.tier).map((p) => ({ ...p })));
+}
+
+/** Saves my pick, as the server's rules do: only an affiliate, only a step reached, never one sent. */
+export async function saveRewardPick(me: ID, pick: RewardPickInput): Promise<RewardPick> {
+  const stats = DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoReach(demoAffiliateStats()) : null;
+  if (!stats || stats.qualified < pick.tier) throw new Error('That step isn’t unlocked yet, or it has been sent.');
+  const list = picksNow();
+  const was = list.find((p) => p.affiliateId === me && p.tier === pick.tier);
+  if (was?.sentAt) throw new Error('This one has been sent, so it can’t be changed now.');
+  const saved: RewardPick = { affiliateId: me, tier: pick.tier, item: pick.item, colour: pick.colour, size: pick.size, pickedAt: new Date().toISOString() };
+  keepPicks([...list.filter((p) => p !== was), saved]);
+  return delay({ ...saved });
+}
+
+/** Admin: everyone's picks, the ones not sent yet first. */
+export async function fetchAllRewardPicks(): Promise<RewardPick[]> {
+  return delay([...picksNow()].sort((a, b) => Number(!!a.sentAt) - Number(!!b.sentAt) || a.tier - b.tier).map((p) => ({ ...p })));
+}
+
+/** Admin: one pick sent. */
+export async function markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+  const list = picksNow();
+  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && !p.sentAt);
+  if (!was) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
+  const sent = { ...was, sentAt: new Date().toISOString() };
+  keepPicks(list.map((p) => (p === was ? sent : p)));
+  return delay({ ...sent });
+}
+
+/** Admin → Invites in the demo: the demo player and a made-up affiliate. */
+export async function fetchDemoInviteSummary(): Promise<InviteSummaryRow[]> {
+  return delay(demoPicksInviteSummary(demoNotAffiliate() ? null : demoReach(demoAffiliateStats())));
 }
 
 /**
