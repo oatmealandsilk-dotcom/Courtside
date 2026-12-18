@@ -70,7 +70,7 @@ export const PLAYED_YESTERDAY: boolean = true;
  * (LIT_DAYS_FOR 'admins'); everyone else keeps today and yesterday until it says 'everyone'. The way back for all: LIT_DAYS 1.
  */
 export const LIT_DAYS = 7;
-export const LIT_DAYS_FOR = 'admins' as 'admins' | 'everyone';
+export const LIT_DAYS_FOR = 'everyone' as 'admins' | 'everyone'; // owner Dec 17: "Yes 7 day lit courts for wvehone"
 /** How many days back a court stays gold for this person: LIT_DAYS once released (admins until then), else 1 (yesterday). */
 export const litDaysFor = (me: User | null | undefined): number => (!PLAYED_YESTERDAY ? 0 : LIT_DAYS_FOR === 'everyone' || me?.isAdmin ? Math.max(1, LIT_DAYS) : 1);
 
