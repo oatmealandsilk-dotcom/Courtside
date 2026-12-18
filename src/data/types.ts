@@ -2220,6 +2220,46 @@ export interface AffiliateStats {
    * exactly as their @handle does. Absent: their code is their @handle.
    */
   code?: string;
+  /** Downloads from their link (migration 242). Absent before it runs. */
+  link?: LinkDownloads;
+}
+
+/**
+ * Downloads from an affiliate's link (migration 242, link_download_counts;
+ * owner, Dec 17: "downloaded with your code but didnt credit you. ythose
+ * could be 50c per" — "worth .5 of a person"). Apple's count of first-time
+ * App Store downloads through their link (ct=ref-<handle or code>) since the
+ * links went straight to the App Store, a day or two late and only once a
+ * row has 5 or more people. The money and players fields above stay the
+ * players' own; these are the downloads' (the page adds them up).
+ */
+export interface LinkDownloads {
+  /** First-time downloads Apple counted through their link. 0 until Apple's numbers arrive. */
+  downloads: number;
+  /** Of those, how many used their code: players credited to them since, never more than `downloads`. */
+  usedCode: number;
+  /** Didn't use their code: downloads − credited sign-ups, never below 0. */
+  uncredited: number;
+  /**
+   * Of those, how many count (50¢ each, half a player on the ladder): at most
+   * `capPerPlayer` for each real player of theirs who joined since (owner,
+   * Dec 17: "yes add the cap").
+   */
+  counted: number;
+  /** Real ($1) players of theirs who joined since the links changed, and the cap they make (capPerPlayer each). */
+  realPlayers: number;
+  cap: number;
+  /** The cap's number (3), as the server sets it. */
+  capPerPlayer: number;
+  /** Downloads paid for so far, and what that came to. */
+  paid: number;
+  paidCents: number;
+  /** Counted but not paid yet. */
+  owed: number;
+  owedCents: number;
+  /** What one is worth, in cents (50). */
+  rateCents: number;
+  lastPaidAt?: string;
 }
 
 /** A CourtSide player found in your phone's contacts (migration 88). `phone`/`email` is the contact detail that matched, as you sent it. */

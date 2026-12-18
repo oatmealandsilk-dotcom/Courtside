@@ -21,7 +21,7 @@ import { conversations, messages } from './mock/messages';
 import { healthHistory, integrations } from './mock/health';
 import { activityNotifications, demoFoundWorkouts, detectedActivities, foundWeek, whoopWeek } from './mock/activities';
 import { CURRENT_USER_ID, users } from './mock/users';
-import { DEMO_AFFILIATES, demoAffiliateStats, demoInvitees } from './mock/invites';
+import { DEMO_AFFILIATES, demoAffiliateStats, demoInviteSummary, demoInvitees } from './mock/invites';
 import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
 import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
@@ -384,9 +384,15 @@ export async function markRewardPickSent(affiliateId: ID, tier: number): Promise
   return delay({ ...sent });
 }
 
-/** Admin → Invites in the demo: the demo player and a made-up affiliate. */
+/**
+ * Admin → Invites in the demo: the demo player (with ?reached= applied) and a
+ * made-up affiliate with picks, then the made-up rows with link downloads.
+ */
 export async function fetchDemoInviteSummary(): Promise<InviteSummaryRow[]> {
-  return delay(demoPicksInviteSummary(demoNotAffiliate() ? null : demoReach(demoAffiliateStats())));
+  const first = demoPicksInviteSummary(demoNotAffiliate() ? null : demoReach(demoAffiliateStats()));
+  const mine = demoInviteSummary().find((r) => r.id === CURRENT_USER_ID);
+  const rest = demoInviteSummary().filter((r) => !first.some((f) => f.id === r.id));
+  return delay([...first.map((r) => (r.id === mine?.id ? { ...r, setUp: mine.setUp } : r)), ...rest]);
 }
 
 /**

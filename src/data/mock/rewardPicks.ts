@@ -33,7 +33,7 @@ export function demoPicksInviteSummary(mine: AffiliateStats | null): InviteSumma
     rows.push({
       id: me.id, name: me.name, handle: me.handle, avatarUrl: me.avatarUrl, isAffiliate: true,
       invited: mine.invited, setUp: mine.invited, qualified: mine.qualified,
-      paid: mine.paid, paidCents: mine.paidCents, owed: mine.owed, owedCents: mine.owedCents, lastPaidAt: mine.lastPaidAt,
+      paid: mine.paid, paidCents: mine.paidCents, owed: mine.owed, owedCents: mine.owedCents, lastPaidAt: mine.lastPaidAt, link: mine.link,
     });
   }
   const sam = users.find((u) => u.id === DEMO_PICKER);
