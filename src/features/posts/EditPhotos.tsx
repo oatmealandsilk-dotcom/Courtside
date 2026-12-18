@@ -13,7 +13,6 @@ import { useApp } from '@/store/AppContext';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale, colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { AddPhotosSpot } from './AddPhotosSpot';
 import { photosPage, pickPhotosFor } from './addPhotos';
 import { hasMedia } from './postMedia';
 
@@ -22,10 +21,10 @@ const TILE_W = 64;
 const TILE_H = 80;
 
 /**
- * Edit's photos (Dec 18, owner: adding a photo to a post already up "should never be hard to find"). With none, the
- * same "Add photos" as on the post itself. With photos, them small in order (the cover marked) and a +: a tap on one
+ * Edit's photos (Dec 18, owner: adding a photo to a post already up "should never be hard to find"). With none, a quiet
+ * Add photo button, the one ••• → Add photo opens (a post without a photo is complete as it is). With photos, them small in order (the cover marked) and a +: a tap on one
  * opens the post's photos page (app/post-photos: crop a new one, put one first, move one along, take one out, add more,
- * then Save); the + opens the picker first, as on the post. With a clip, its picture and Remove (asked first). Every
+ * then Save); the + opens the picker first. With a clip, its picture and Remove (asked first). Every
  * change goes on the same post (its likes, comments and date stay) and saves from there, on its own, not with Save here.
  */
 export function EditPhotos({ post }: { post: Post }) {
@@ -38,11 +37,26 @@ export function EditPhotos({ post }: { post: Post }) {
   const photos = clip ? [] : photosOf(post);
   const label = clip ? 'Clip' : photos.length > 1 ? `Photos · ${photos.length}` : 'Photo';
 
+  const add = () => pickPhotosFor(post, { sessions, activities: detectedActivities }, setBusy);
+  // None yet: the quiet way in, the form's own button (Tag players' look), never a box asking to be filled.
   if (!hasMedia(post)) {
     return (
       <View style={styles.wrap}>
-        <Text style={styles.label} maxFontSizeMultiplier={TextScale.CARD}>Photos</Text>
-        <AddPhotosSpot post={post} compact note="A photo, several, or a clip" />
+        <Text style={styles.label} maxFontSizeMultiplier={TextScale.CARD}>Photo</Text>
+        <Pressable
+          testID="edit-add-photo"
+          accessibilityRole="button"
+          accessibilityLabel="Add photo"
+          accessibilityHint="A photo, several, or a clip. It goes on this post."
+          accessibilityState={{ busy: turning, disabled: turning }}
+          disabled={turning}
+          hitSlop={2}
+          onPress={add}
+          style={({ pressed }) => [styles.addButton, pressed && { opacity: PRESS_DIM }]}
+        >
+          {turning ? <PreparingRing size={18} /> : <Ionicons name="camera-outline" size={18} color={colors.brand} />}
+          <Text style={styles.addButtonText} maxFontSizeMultiplier={TextScale.CARD}>{going ? 'Adding to your post…' : 'Add photo'}</Text>
+        </Pressable>
       </View>
     );
   }
@@ -86,7 +100,7 @@ export function EditPhotos({ post }: { post: Post }) {
             accessibilityLabel="Add more photos"
             accessibilityState={{ busy: turning, disabled: turning }}
             disabled={turning}
-            onPress={() => pickPhotosFor(post, { sessions, activities: detectedActivities }, setBusy)}
+            onPress={add}
             style={({ pressed }) => [styles.tile, styles.add, pressed && { opacity: PRESS_DIM }]}
           >
             {turning ? <PreparingRing size={20} /> : <Ionicons name="add" size={22} color={colors.textMuted} />}
@@ -123,6 +137,10 @@ const styleDefinitions = StyleSheet.create({
   coverTag: { position: 'absolute', left: 4, bottom: 4, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: colors.overlay },
   coverText: { ...font('600'), fontSize: 10, lineHeight: 13, color: colors.onMedia },
   actions: { flexDirection: 'row' },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
+  // 44 to a finger, the words where they were (the margin takes the extra height back).
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginVertical: -6 },
+  // Tag players' button (components/TagPlayers), so the form's two "add" buttons are one kind.
+  addButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, minHeight: 42, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.brandDim },
+  addButtonText: { ...typography.smallStrong, color: colors.brand },
   actionText: { ...font('600'), fontSize: 14, lineHeight: 19, color: colors.brand },
 });

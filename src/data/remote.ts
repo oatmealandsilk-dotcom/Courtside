@@ -789,7 +789,7 @@ export interface UserState {
   pushPartnerStreak?: boolean;
   /** "Catch-up alerts" (migration 201). Undefined on a database without it: the switch is not shown. */
   pushCatchUp?: boolean;
-  /** "Add a photo reminders" (migration 246). Undefined on a database without it: the switch is not shown. */
+  /** "Photo reminders" (migration 246). Undefined on a database without it: the switch is not shown. */
   pushAddPhoto?: boolean;
   /** "Log tennis automatically" (migration 185). Undefined on a database without it: the switch is not shown. */
   autoLog?: boolean;
@@ -2330,7 +2330,7 @@ export const remote = {
       ...(s.pushPartnerStreak !== undefined && !userStateLacksPushPartnerStreak ? { push_partner_streak: s.pushPartnerStreak } : {}),
       // "Catch-up alerts" (migration 201).
       ...(s.pushCatchUp !== undefined && !userStateLacksPushCatchUp ? { push_catch_up: s.pushCatchUp } : {}),
-      // "Add a photo reminders" (migration 246).
+      // "Photo reminders" (migration 246).
       ...(s.pushAddPhoto !== undefined && !userStateLacksPushAddPhoto ? { push_add_photo: s.pushAddPhoto } : {}),
       // "Log tennis automatically" (migration 185).
       ...(s.autoLog !== undefined && !userStateLacksAutoLog ? { auto_log: s.autoLog } : {}),

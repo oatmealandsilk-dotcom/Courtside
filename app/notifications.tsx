@@ -25,7 +25,7 @@ import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, 
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
-import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
+import { TextScale, colors, radius, readsOn, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { HitGlyph } from '@/components/HitGlyph';
@@ -44,6 +44,9 @@ import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 import { useAlertsLook } from '@/features/inspo/alerts';
+import { pickPhotosFor } from '@/features/posts/addPhotos';
+import { canAddPhotos, hasMedia } from '@/features/posts/postMedia';
+import { PreparingRing } from '@/components/PreparingRing';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { mapPeopleOn } from '@/features/players/mapPeople';
@@ -279,7 +282,8 @@ function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only
   // Posted by you since (the tap already opens that post, whereTo's workout()): never "Tap to post it" under "Your post is live".
   if (a.status === 'logged' && posted) return { who: `${what} posted.`, verb: 'Tap to see it.' };
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
-  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.` };
+  // Its photo is the row's own Add photo, at its right (a tap on the row still opens its page, for the score).
+  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}.` };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.' };
   // The tracker only said "Sport" (Fitbit, migration 185).
   if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.' };
@@ -355,6 +359,26 @@ function NotificationsBody() {
   }, [posts, currentUserId]);
   const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined,
     !!a && (postedOf.has(`a:${a.id}`) || (!!a.sessionId && postedOf.has(`s:${a.sessionId}`))));
+  // "Add photo" at the right of a session your watch logged (Dec 18, owner: "if a session is auto logged you'll get a
+  // notification and the right side there will be a button to say ad picture"): the row the server filed for that session
+  // (migration 185's "Tennis logged", the same event as its phone alert; nothing new is filed), so one row a session. Its
+  // post: yours of it if you posted it since, else the one it logged itself. Once it has a photo, that photo sits there
+  // instead, as a post's picture does on its rows. Gone for a session not logged, or not held here.
+  const sessionPhotoOf = (a: DetectedActivity | undefined): { post?: Post; auto: boolean } | undefined => {
+    if (!a || a.status !== 'logged' || a.userId !== currentUserId) return undefined;
+    const auto = autoLogged.has(a.id);
+    const own = posts.filter((p) => p.authorId === currentUserId && !p.removed && !!p.session
+      && (p.session.activityId === a.id || (!!a.sessionId && p.session.sessionId === a.sessionId)));
+    const post = own.find((p) => !p.autoLogged) ?? own.find((p) => p.autoLogged);
+    return post || auto ? { post, auto } : undefined;
+  };
+  const [photoBusy, setPhotoBusy] = useState<string | null>(null);
+  const addPhoto = (key: string, a: DetectedActivity, post: Post | undefined) => {
+    if (photoBusy) return;
+    if (post) pickPhotosFor(post, { sessions, activities: detectedActivities }, (on) => setPhotoBusy(on ? key : null));
+    // Its post not here (yet): its New post page, the picker opening by itself, as the post's own way goes.
+    else goTo(`/compose?activity=${encodeURIComponent(a.id)}&photo=1`);
+  };
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
@@ -804,6 +828,10 @@ function NotificationsBody() {
             const tagAsk = tag?.status === 'pending' && !tag.dropped ? tag : undefined;
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
             const logIt = onRow && logWaits(activity) ? activity : undefined;
+            // A logged session's photo: Add photo while it has none, then the photo itself.
+            const photoWay = sessionPhotoOf(activity);
+            const photoOn = photoWay?.post && hasMedia(photoWay.post) ? photoWay.post : undefined;
+            const photoAsk = activity && photoWay && !photoOn && (!photoWay.post || canAddPhotos(photoWay.post, currentUserId)) ? activity : undefined;
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
             const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
@@ -1016,6 +1044,28 @@ function NotificationsBody() {
                 ) : logIt ? (
                   // A session your tracker found: Log it opens the same New post page the row does.
                   sideYes('Log it', `Log it, ${who}`, () => open(group))
+                ) : photoAsk ? (
+                  // Logged with no photo: Add photo, drawn as Follow back is beside it on this page (the quiet ringed pill).
+                  <Pressable
+                    testID="alert-add-photo"
+                    accessibilityRole="button"
+                    accessibilityLabel="Add photo"
+                    accessibilityHint="Opens your photos. It goes on this session’s post."
+                    accessibilityState={{ busy: photoBusy === group.key, disabled: !!photoBusy }}
+                    disabled={!!photoBusy}
+                    hitSlop={6}
+                    onPress={() => addPhoto(group.key, photoAsk, photoWay?.post)}
+                    style={({ pressed }) => [styles.photoPill, pressed && styles.buttonPressed]}
+                  >
+                    {photoBusy === group.key ? <PreparingRing size={16} /> : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.photoPillText, { color: readsOn(colors.brand, colors.surface) ? colors.brand : colors.text }]}>Add photo</Text>}
+                  </Pressable>
+                ) : photoOn ? (
+                  <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0]
+                      ? <TileCover uri={(photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0])!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+                      : <View style={[StyleSheet.absoluteFill, styles.thumbTint, { backgroundColor: surfaceColorFor(photoOn.id) }]}><CourtGlyph size={14} color={colors.brandInk} /></View>}
+                    {photoOn.videoUrl ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
+                  </View>
                 ) : group.kind === 'hit-match' && first && first !== currentUserId ? (
                   // Someone after the same game: the message is one tap away.
                   <Pressable accessibilityRole="button" accessibilityLabel={`Message ${nameOf(first)}`} onPress={async () => {
@@ -1133,6 +1183,10 @@ const styleDefinitions = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
   // Square like Instagram's, rounded like everything else here.
   thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  thumbTint: { alignItems: 'center', justifyContent: 'center' },
+  // Add photo: Follow back's quiet look and size here (components/FollowPill, small and soft), 44pt with its slop.
+  photoPill: { width: 104, minHeight: 32, paddingVertical: 5, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.brand },
+  photoPillText: { ...typography.smallStrong, fontSize: 13 },
   thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs },
   accept: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },

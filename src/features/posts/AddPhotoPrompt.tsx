@@ -14,6 +14,7 @@ import { TextScale, buttonShape, colors, font, radius, spacing, typography } fro
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { pickPhotosFor } from './addPhotos';
 import { photolessSession } from './postMedia';
+import { usePromptSlotHeld } from './promptSlot';
 
 /** Accounts this launch has told the server about (markAddPhotoReady). */
 const toldReady = new Set<string>();
@@ -57,7 +58,9 @@ export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: strin
     const t = setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 60_000);
     return () => clearInterval(t);
   }, []);
-  const post = useMemo(() => (ready && !isGuest ? photolessSession(posts, currentUserId, gone, minute * 60_000) : null), [ready, isGuest, posts, currentUserId, gone, minute]);
+  // Never two prompts under the map: while "You're at <court>?" shows, this waits (promptSlot).
+  const held = usePromptSlotHeld();
+  const post = useMemo(() => (ready && !isGuest && !held ? photolessSession(posts, currentUserId, gone, minute * 60_000) : null), [ready, isGuest, held, posts, currentUserId, gone, minute]);
   const notNow = useCallback((postId: string) => {
     if (!currentUserId) return;
     setAway((was) => {
@@ -73,9 +76,10 @@ export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: strin
 const nameOf = (post: Post) => (post.session ? postWords(post).title || autoTitleOf(post, post.session) : 'your session');
 
 /**
- * The prompt itself: the photo's place (a small 4:5 frame with the camera mark), "Add a photo to <session>", Add photo,
- * and the (x). A tap anywhere on it but the (x) opens the picker, straight away (pickPhotosFor), and the photo goes on
- * that same post. Calm: the app's quiet green ground, as "You're at <court>?" has.
+ * The prompt itself, drawn as its neighbour under the map is ("You're at <court>?", components/place/PlayingHere): the
+ * app's quiet green ground, a small disc with the camera, "Add a photo to <session>", Add photo, and the (x). One light
+ * line, never a box that says the post is missing something. A tap anywhere on it but the (x) opens the picker, straight
+ * away (pickPhotosFor), and the photo goes on that same post. Every finger target is 44pt or more.
  */
 export function AddPhotoPrompt({ post, onNotNow }: { post: Post; onNotNow: (postId: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -85,54 +89,42 @@ export function AddPhotoPrompt({ post, onNotNow }: { post: Post; onNotNow: (post
   const go = () => { if (!busy) pickPhotosFor(post, { sessions, activities: detectedActivities }, setBusy); };
   return (
     <View testID="add-photo-prompt" style={styles.prompt}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Add a photo to ${name}`} accessibilityHint="Opens your photos. It goes on that post." onPress={go} style={({ pressed }) => [styles.main, pressed && { opacity: PRESS_DIM }]}>
-        <View style={styles.slot}>
-          <View pointerEvents="none" style={[styles.corner, styles.cornerTL]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerTR]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerBL]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerBR]} />
-          {busy ? <PreparingRing size={18} /> : <Ionicons name="camera-outline" size={18} color={colors.brand} />}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Add a photo to ${name}`} accessibilityHint="Opens your photos. It goes on that post." accessibilityState={{ busy }} onPress={go} style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
+        <View style={styles.disc}>
+          {busy ? <PreparingRing size={16} /> : <Ionicons name="camera-outline" size={15} color={colors.brand} />}
         </View>
         <Text style={styles.text} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>Add a photo to <Text style={styles.name}>{name}</Text></Text>
         <View style={styles.button}>
           <Text style={styles.buttonText} maxFontSizeMultiplier={TextScale.CARD}>Add photo</Text>
         </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={10} onPress={() => onNotNow(post.id)} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="close" size={16} color={colors.textMuted} />
       </Pressable>
     </View>
   );
 }
 
-const ARM = 8;
-const INSET = 4;
-
 const styleDefinitions = StyleSheet.create({
-  // In the column under the map, as "You're at <court>?" is (its padding is the page's).
+  // In the column under the map, with "You're at <court>?"'s ground, corners and padding (its promptRow), so the two
+  // read as one family. The padding is the button's own, so the whole height is the finger's: 46pt.
   prompt: {
     marginTop: spacing.sm,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: 8,
-    paddingLeft: 8,
-    paddingRight: 6,
+    alignItems: 'stretch',
     borderRadius: radius.lg,
     ...buttonShape.curve,
     backgroundColor: colors.brandDim,
   },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  // The photo's place, small: the page's own colour inside the green, so it reads as an empty frame in every palette.
-  slot: { width: 40, height: 50, borderRadius: 6, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  corner: { position: 'absolute', width: ARM, height: ARM, borderColor: colors.borderStrong },
-  cornerTL: { top: INSET, left: INSET, borderTopWidth: 1.5, borderLeftWidth: 1.5, borderTopLeftRadius: 2 },
-  cornerTR: { top: INSET, right: INSET, borderTopWidth: 1.5, borderRightWidth: 1.5, borderTopRightRadius: 2 },
-  cornerBL: { bottom: INSET, left: INSET, borderBottomWidth: 1.5, borderLeftWidth: 1.5, borderBottomLeftRadius: 2 },
-  cornerBR: { bottom: INSET, right: INSET, borderBottomWidth: 1.5, borderRightWidth: 1.5, borderBottomRightRadius: 2 },
+  main: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8, paddingLeft: 8 },
+  pressed: { transform: [{ scale: 0.98 }] },
+  // The neighbour's 28pt disc: the card's own colour on the green, so it shows in every palette.
+  disc: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   text: { ...typography.small, ...font('500'), flex: 1, color: colors.text },
   name: { ...font('700') },
+  // "Light it up"'s button, word for word in size.
   button: { minHeight: buttonShape.smallHeight - 4, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   buttonText: { ...typography.smallStrong, color: colors.brandInk },
-  close: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  // The (x): the row's full height and 38 wide, so a finger finds it; the mark sits where the neighbour's does.
+  close: { width: 38, alignItems: 'center', justifyContent: 'center' },
 });

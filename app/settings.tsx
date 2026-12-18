@@ -213,7 +213,7 @@ export default function Settings() {
         // (friends up for a hit, open hits nearby, a friend's new clip or session, your city on the board; migration 201). Shown once the database has it.
         ...(catchUpAlertsLive ? [{ icon: 'notifications-outline' as const, label: 'Catch-up alerts', detail: 'When you’ve been away 5 days', toggle: { value: prefs.pushCatchUp, onChange: (v: boolean) => actions.setPref('pushCatchUp', v) } }] : []),
         // One alert a few hours after a session with no photo (migration 246; Dec 18, owner).
-        ...(addPhotoAlertsLive ? [{ icon: 'camera-outline' as const, label: 'Add a photo reminders', detail: 'After a session with no photo', toggle: { value: prefs.pushAddPhoto, onChange: (v: boolean) => actions.setPref('pushAddPhoto', v) } }] : []),
+        ...(addPhotoAlertsLive ? [{ icon: 'camera-outline' as const, label: 'Photo reminders', detail: 'A few hours after a session with no photo', toggle: { value: prefs.pushAddPhoto, onChange: (v: boolean) => actions.setPref('pushAddPhoto', v) } }] : []),
         // The 7pm reminder, set on this phone (features/practice/reminder).
         { icon: 'flame-outline' as const, label: 'Streak reminders', detail: 'At 7pm, when today has nothing yet', toggle: { value: prefs.pushStreak, onChange: (v: boolean) => actions.setPref('pushStreak', v) } },
       ],

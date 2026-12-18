@@ -33,6 +33,8 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { useDemotedPosts } from '@/features/feed/demoted';
 import type { Post, Story } from '@/data/types';
 import { autoLogPage } from '@/features/activity/autoLogPage';
+import { addPhotoPage } from '@/features/posts/addPhotos';
+import { canAddPhotos } from '@/features/posts/postMedia';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -366,6 +368,12 @@ export default function PostMenu() {
     dangerRows.push({ key: 'delete', icon: 'trash-outline', label: 'Delete', danger: true, onPress: () => ask({ title: 'Delete Instant?', message: 'Its likes and comments go with it. This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => { void actions.deleteStory(story.id); close(); } }) });
   }
   if (mine && post) {
+    // "Add photo" (Dec 18, owner: "Ppl should be able to have a routine with it like they know exactly where to go"):
+    // the first thing in your own session's •••, wherever that session shows (its page, its card, its row in the feed),
+    // while it has no photo or clip. Never a box on the post itself: a post without a photo is complete as it is.
+    // It opens the photo picker on the same post (its photos page, as the push does: addPhotoPage).
+    const addTo = !removed && canAddPhotos(post, currentUserId) ? addPhotoPage(post, sessions, detectedActivities) : null;
+    if (addTo) rows.push({ key: 'add-photo', icon: 'camera-outline', label: 'Add photo', onPress: () => router.replace(addTo) });
     if (!removed && post.autoLogged) {
       // Your session that logged itself (migration 193): the server's card, seen by whoever you chose. A caption,
       // photo, score, tags or the court go on by posting it, from its own page, as from "Tennis logged". Past the
@@ -373,7 +381,8 @@ export default function PostMenu() {
       const open = autoLogPage(post, sessions, detectedActivities);
       const note = seenByLine(shownTo(autoLogSharing, post.session?.source, currentUser, !!post.autoHeld));
       if (open === 'list') rows.push({ key: 'edit', icon: 'create-outline', label: 'Add the score or post it', note, onPress: () => router.replace('/your-sessions') });
-      else if (open) rows.push({ key: 'edit', icon: 'camera-outline', label: 'Add a photo or score, and post it', note, onPress: () => router.replace(open) });
+      // (Add photo is the row above it.)
+      else if (open) rows.push({ key: 'edit', icon: addTo ? 'create-outline' : 'camera-outline', label: addTo ? 'Add the score or post it' : 'Add a photo or score, and post it', note, onPress: () => router.replace(open) });
       rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
     } else if (!removed) {
       rows.push({ key: 'edit', icon: 'create-outline', label: 'Edit', onPress: () => router.replace({ pathname: '/edit-post', params: { id: post.id, kind: 'post' } }) });

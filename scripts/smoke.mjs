@@ -2703,7 +2703,7 @@ const STEPS = [
         await page.screenshot(second);
         await page.reveal({ label: /^Log it: / });
         await page.tap({ label: /^Log it: / });
-        await page.tap({ label: POST_STEPS ? 'Add photos' : 'Add a photo' });
+        await page.tap({ label: POST_STEPS ? 'Add photos' : 'Add photo' });
         await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
         if (POST_STEPS) {
           // Step 1: "Add more photos" under the one photo makes it a carousel (Instagram's edit screen), then Next; step 2

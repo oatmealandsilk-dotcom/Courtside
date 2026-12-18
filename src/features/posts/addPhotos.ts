@@ -9,7 +9,7 @@ import { askMediaSource, fromSourceMany } from '@/features/compose/mediaSource';
 import { show as showToast } from '@/lib/toast';
 
 /**
- * "Add photos" on your own post (Dec 18, owner: "super super intuitive like it should never be hard to find"): the same
+ * "Add photo" on your own session (Dec 18, owner: "super super intuitive like it should never be hard to find"): the same
  * three choices as the New post page (Take photo, Record video, Choose from library: askMediaSource) and the same photo
  * picker, opened from the tap itself, as a browser needs. What was picked goes to the post's photos page (app/post-photos)
  * in memory, the way the camera's shot goes to the composer (pendingShot): never in the address.
@@ -41,7 +41,16 @@ export function autoPostPhotoPage(post: Post, sessions: PracticeSession[], activ
 }
 
 /**
- * The tap on "Add photos": where from, then the picker, then the post's photos page with what was picked. `onBusy` is
+ * Where "Add photo" goes from a page that is closing as it is tapped (your session's ••• menu): your post's photos page,
+ * where the picker opens by itself on a phone (a browser's tap is its Add photo there), or for a session that logged
+ * itself, its New post page with the picker open. The same place the push opens.
+ */
+export function addPhotoPage(post: Post, sessions: PracticeSession[], activities: DetectedActivity[]): Href | null {
+  return post.autoLogged ? autoPostPhotoPage(post, sessions, activities) : photosPage(post.id);
+}
+
+/**
+ * The tap on "Add photo": where from, then the picker, then the post's photos page with what was picked. `onBusy` is
  * told while a phone gets several photos ready after its library closes (a second or two), so the button can turn the
  * app's ring meanwhile. Nothing picked: nothing happens.
  */
