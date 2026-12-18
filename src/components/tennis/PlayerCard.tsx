@@ -57,7 +57,7 @@ const played = new Set<string>();
  * Oct 5, owner: no level words under the rating ("Advanced junior / D3"),
  * and no ruler of ticks under it: the number and its system say it.
  */
-export function PlayerCard({ user, variant, onPress, setup, quiet = false, between, wash = false }: {
+export function PlayerCard({ user, variant, onPress, setup, quiet = false, between, wash = false, edge = false }: {
   user: User;
   variant: 'full' | 'banner' | 'setup';
   /** The banner's link. */
@@ -73,9 +73,28 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
    * Profile tab on Clean (OLD_TENNIS_CARD): the old card's green, edge to edge behind the plain section or as the
    * card itself. 'card': the same on the other courts, in the court's own old card (cardLook with its fade). */
   wash?: boolean | 'green' | 'card';
+  /** Your own Profile tab with TENNIS_CARD_EDGE (makeover/tennisProfileLook): the banner on the card's own ground
+   * (CardGround) from one edge of the screen to the other, no frame, in the card's colours. */
+  edge?: boolean;
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
-  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={variant === 'banner' ? wash : false} />;
+  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={variant === 'banner' ? wash : false} edge={variant === 'banner' && edge} />;
+}
+
+/**
+ * The Tennis profile card's own ground, edge to edge (TENNIS_CARD_EDGE, Dec 18): the card's fill, its fade (Clean's old
+ * green, a court's shirt corners, a light court's soft corner) and the soft wash the light card adds (BANNER_POP), drawn
+ * exactly as the rounded card draws them, with no corner, edge, rim or shadow. `bleed` is the page's side margin it
+ * reaches past to the screen's edges. Lay it first; it fills its parent's height, and nothing on it moves.
+ */
+export function CardGround({ look, green, bleed }: { look: CardLook; green: boolean; bleed: number }) {
+  const pop = look.plain ? BANNER_POP : 'now';
+  return (
+    <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, backgroundColor: look.fill }]}>
+      {green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+      {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+    </View>
+  );
 }
 
 /**
@@ -111,7 +130,7 @@ type Between = 'mid1' | 'mid2' | 'mid3';
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean | 'green' | 'card' }) {
+function ShownCard({ user, variant, onPress, quiet = false, between, wash = false, edge = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean | 'green' | 'card'; edge?: boolean }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -159,23 +178,26 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
     const spoken = bannerSaid(user, rated, items);
-    // On the old card's fill (OLD_TENNIS_CARD) the same words in that card's own inks, for contrast on the fill.
-    const plain: CardLook = old ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
-    const muted = old ? look.muted : colors.textMuted;
+    // On the old card's fill (OLD_TENNIS_CARD) the same words in that card's own inks, for contrast on the fill. Edge to
+    // edge (TENNIS_CARD_EDGE) the section is on the card's own ground, so it takes the card's inks wherever it is.
+    const inked = old || edge;
+    const plain: CardLook = inked ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
+    const muted = inked ? look.muted : colors.textMuted;
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: old ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
+      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
-        {wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : oldCard ? 'card' : 'soft'} /> : null}
+        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : oldCard ? 'card' : 'soft'} /> : null}
         <View style={styles.headRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: old ? look.ink : colors.text }]}>Tennis profile</Text>
-          <Ionicons name="chevron-forward" size={16} color={old ? look.faint : colors.textFaint} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: inked ? look.ink : colors.text }]}>Tennis profile</Text>
+          {/* The card's chevron colour edge to edge (its muted ink); the old section's fainter one otherwise. */}
+          <Ionicons name="chevron-forward" size={16} color={edge ? look.muted : old ? look.faint : colors.textFaint} />
         </View>
         {noFigure ? null : <View style={styles.quietRating}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || old ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: old ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || inked ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
         </View>}
         <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
-        {items.length ? <Strip items={items} look={plain} size={20} filled={old && look.filled} even={PROFILE_POLISH} quiet /> : null}
+        {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
       </SwipePressable>
     );
   }
@@ -213,10 +235,13 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
       );
     }
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.banner, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift], pressed && styles.pressed]}>
-        {green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
+      // Edge to edge (TENNIS_CARD_EDGE): the same card on its own ground from one edge of the screen to the other, no
+      // corner, edge or lift, the words on the page's margin; pressed, it dims as the edge-to-edge section does (a
+      // shrink would pull the colour in from the screen's edges).
+      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => edge ? [styles.bannerEdge, pressed && styles.quietPressed] : [styles.banner, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift], pressed && styles.pressed]}>
+        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
         {/* A: a soft wash of the court's pale accent from the top corner (the quiet box's own tint), fading to the card by the middle. */}
-        {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
+        {!edge && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
         {/* B: a green edge down the left side. C: a thin green line along the top. */}
         {pop === 'B' ? <View pointerEvents="none" style={[styles.popEdge, { backgroundColor: colors.brand }]} /> : null}
         {pop === 'C' ? <View pointerEvents="none" style={[styles.popTop, { backgroundColor: colors.brand }]} /> : null}
@@ -516,6 +541,10 @@ const styles = StyleSheet.create({
   // No colour here: this sheet is made once, in the colours the app opened in; each use sets the live border colour.
   popLift: { borderWidth: StyleSheet.hairlineWidth, boxShadow: '0px 4px 16px rgba(42, 36, 24, 0.10)' },
   banner: { borderRadius: corner(16), paddingVertical: 14, paddingHorizontal: 16, overflow: 'hidden' },
+  // The banner edge to edge (TENNIS_CARD_EDGE): the card's rhythm top and bottom, the words on the page's margin, and
+  // nothing clipped, so its ground (CardGround) reaches past the margin to the screen's edges.
+  bannerEdge: { paddingVertical: 14 },
+  ground: { position: 'absolute', top: 0, bottom: 0 },
   // The quieter Profile's section: on the page, a hairline over it, the page's own gutter.
   quiet: { paddingTop: 16, paddingBottom: 18, borderTopWidth: StyleSheet.hairlineWidth },
   quietPressed: { opacity: 0.6 },
