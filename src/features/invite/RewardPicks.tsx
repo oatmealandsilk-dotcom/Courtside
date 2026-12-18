@@ -40,6 +40,8 @@ export interface RewardPicks {
   choose: (reward: Reward) => void;
   /** The sheet, drawn once by the page that uses this. */
   sheet: React.ReactNode;
+  /** The step just saved, and how many saves so far: its row answers each one (the tile settles in). */
+  saved: { tier: number; n: number } | null;
 }
 
 /** The picks for someone with `counted` players, and the sheet that makes them. Asks only once a step is reached. */
@@ -47,6 +49,7 @@ export function useRewardPicks(counted: number): RewardPicks {
   const { actions } = useApp();
   const [picks, setPicks] = useState<RewardPick[] | null>(null);
   const [open, setOpen] = useState<Reward | null>(null);
+  const [saved, setSaved] = useState<{ tier: number; n: number } | null>(null);
   const reachedAny = counted >= REWARDS[0].at;
   useEffect(() => {
     if (!reachedAny) return undefined;
@@ -58,6 +61,7 @@ export function useRewardPicks(counted: number): RewardPicks {
   const save = useCallback(async (input: RewardPickInput) => {
     const saved = await actions.saveRewardPick(input, !!picks?.some((p) => p.tier === input.tier));
     setPicks((was) => [...(was ?? []).filter((p) => p.tier !== saved.tier), saved].sort((a, b) => a.tier - b.tier));
+    setSaved((was) => ({ tier: saved.tier, n: (was?.n ?? 0) + 1 }));
   }, [actions, picks]);
   const sheet = (
     <PickSheet
@@ -67,7 +71,7 @@ export function useRewardPicks(counted: number): RewardPicks {
       onSave={save}
     />
   );
-  return { picks, of, choose: setOpen, sheet };
+  return { picks, of, choose: setOpen, sheet, saved };
 }
 
 /** A reached step's name on its row: what they picked, else the choice ("Pick one: CourtSide tee, performance tee or cap", "Hoodie"). */
@@ -93,11 +97,12 @@ export function stepSpoken(r: Reward, pick: RewardPick | undefined): string {
 export function PickAction({ reward, picks }: { reward: Reward; picks: RewardPicks }) {
   const styles = useThemedStyles(styleDefinitions);
   const pick = picks.of(reward.at);
-  if (!picks.picks || pick?.sentAt) {
+  if (pick?.sentAt) return <Text style={styles.sentText}>Sent</Text>;
+  if (!picks.picks) {
     return (
       <View style={styles.done}>
         <Ionicons name="checkmark-circle" size={16} color={colors.brand} />
-        <Text style={styles.doneText}>{pick?.sentAt ? 'Sent' : 'Unlocked'}</Text>
+        <Text style={styles.doneText}>Unlocked</Text>
       </View>
     );
   }
@@ -167,7 +172,8 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     setError('');
     try {
       await onSave(cash ? { tier: r.at, item: CASH, colour: null, size: null } : { tier: r.at, item: item!, colour: colour!, size: oneSize ? ONE_SIZE : size! });
-      haptics.commit();
+      // A light tap as it lands; the row then settles its tick in (AffiliateDashboard).
+      haptics.reward();
       onClose();
     } catch (e) {
       haptics.reject();
@@ -180,7 +186,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
       <View style={styles.grabber} />
       <View style={styles.body}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{`Your reward at ${r.at} players`}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
           {`${single ? `${REWARD_ITEMS[r.choices[0]].name}${r.extra ? `, with the ${r.extra}` : ''}: pick the colour and size` : `Pick one${r.extra ? `; the ${r.extra} comes with it` : ''}`}. You can change it until it’s sent.`}
         </Text>
@@ -273,6 +279,7 @@ const styleDefinitions = StyleSheet.create({
   // A reached step's end: as "Unlocked" always looked.
   done: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   doneText: { ...typography.smallStrong, color: colors.text },
+  sentText: { ...typography.smallStrong, color: colors.textMuted },
 
   // The sheet: the small menus' own (WhoSeesFirst, MenuSheet).
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm },

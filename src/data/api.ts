@@ -309,6 +309,9 @@ export async function fetchMyAffiliate(me: ID): Promise<AffiliateStats | null> {
  * `?reached=0` turns it back.
  */
 function demoReached(): number {
+  // The simulator's demo build has no address: EXPO_PUBLIC_SIM_REACHED=1|2|3 bundled in does the same (never set in a real build).
+  const sim = Number(process.env.EXPO_PUBLIC_SIM_REACHED ?? '');
+  if (sim >= 1 && sim <= 3) return sim;
   try {
     if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return 0;
     const asked = new URLSearchParams(window.location.search).get('reached');

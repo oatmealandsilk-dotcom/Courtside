@@ -1,17 +1,20 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Reanimated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { BrandMark } from '@/components/BrandMark';
 import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
 import { Avatar } from '@/components/ui';
 import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
+import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
-import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, dollars, ladderCount, moneyTotals, nextReward, notCountedReason, playersWord, stepFill, wontCount } from './affiliate';
+import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, dollars, ladderCount, moneyTotals, nextReward, notCountedReason, playersWord, wontCount, type Reward } from './affiliate';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
@@ -20,7 +23,7 @@ import { webHitArea } from '@/lib/webHitArea';
 import { TextScale } from '@/theme/textScale';
 import { earningsGlow, earningsLook } from './earningsLook';
 import { EarningsGlow } from './EarningsGlow';
-import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks } from './RewardPicks';
+import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks, type RewardPicks } from './RewardPicks';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -30,8 +33,11 @@ const shortDate = (iso: string) => {
   return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-/** The earnings count up once per person per time the app is open, never on every visit. */
+/** The earnings count up, and the ladder fills, once per person per time the app is open, never on every visit. */
 const played = new Set<string>();
+
+/** The highest reward step this phone has shown them reached: a step past it is new, and gets its moment once. */
+const seenKey = (userId: string) => `courtside-reward-seen:${userId}`;
 
 /**
  * The Invites page for an affiliate (Oct 6, owner: "for affiliates their
@@ -98,7 +104,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   return (
     <View style={styles.wrap}>
       <Earnings stats={stats} userId={userId} />
-      <Rewards counted={ladderCount(stats)} />
+      <Rewards counted={ladderCount(stats)} userId={userId} />
 
       <View style={styles.card}>
         <View style={styles.cardHead}>
@@ -168,13 +174,15 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
   const paidAt = [stats.lastPaidAt, stats.link?.lastPaidAt].filter((v): v is string => !!v).sort().pop();
   const lastPaid = paidAt ? shortDate(paidAt) : '';
   const fromLink = stats.link?.counted ?? 0;
-  const spoken = `${dollars(money.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}${fromLink ? ` and ${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link` : ''}. ${dollars(money.paidCents)} paid, ${dollars(money.owedCents)} owed. Paid every week${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
+  const spoken = `${dollars(money.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}${fromLink ? ` and ${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link` : ''}. ${dollars(money.paidCents)} paid, ${dollars(money.owedCents)} owed. Paid out weekly${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
   const cells: { key: string; figure: string; label: string }[] = [
     { key: 'paid', figure: dollars(money.paidCents), label: 'Paid' },
     { key: 'owed', figure: dollars(money.owedCents), label: 'Owed' },
     { key: 'counted', figure: String(stats.qualified), label: stats.qualified === 1 ? 'Player counted' : 'Players counted' },
   ];
-  const rateLine = `$${stats.rateCents % 100 ? (stats.rateCents / 100).toFixed(2) : stats.rateCents / 100} for every real player · paid every week`;
+  // Once per player, never weekly (owner, Dec 17: "Not every week it's a one time"); the weekly is the payout, on its own line.
+  const rateLine = `A one-time ${dollars(stats.rateCents)} for each real player you bring`;
+  const payLine = `Paid out weekly${lastPaid ? ` · last paid ${lastPaid}` : ''}`;
   const view = earningsLook();
 
   // A, B and C (earningsLook; Dec 17, owner: "not the biggest fan of the dark green card"): the page's own inks.
@@ -202,7 +210,7 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
         { key: 'players', label: `${stats.qualified} ${stats.qualified === 1 ? 'player' : 'players'} counted`, note: `${centsWord(stats.rateCents)} each`, figure: dollars(stats.earnedCents) },
         ...(fromLink > 0 ? [{ key: 'link', label: `${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link`, note: `${centsWord(stats.link?.rateCents || LINK_RATE_CENTS)} each`, figure: dollars(linkCents) }] : []),
         { key: 'paid', label: 'Paid', note: lastPaid ? `Last paid ${lastPaid}` : undefined, figure: dollars(money.paidCents) },
-        { key: 'owed', label: 'Owed', note: 'Paid every week', figure: dollars(money.owedCents), owed: true },
+        { key: 'owed', label: 'Owed', note: 'Paid out weekly', figure: dollars(money.owedCents), owed: true },
       ];
       return (
         <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={styles.onPage}>
@@ -234,7 +242,7 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
         {lockup}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroLine, styles.inkMuted]}>{rateLine}</Text>
         <Strip cells={cells} look={{ figure: colors.text, muted: colors.textMuted, lines: colors.border }} calm />
-        {lastPaid ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroNote, styles.inkMuted]}>{`Last paid ${lastPaid}`}</Text> : null}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroNote, styles.inkMuted]}>{payLine}</Text>
       </View>
     );
   }
@@ -257,7 +265,7 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
       </View>
       <Text style={[styles.heroLine, { color: look.muted }]}>{rateLine}</Text>
       <Strip cells={cells} look={look} />
-      {lastPaid ? <Text style={[styles.heroNote, { color: look.muted }]}>{`Last paid ${lastPaid}`}</Text> : null}
+      <Text style={[styles.heroNote, { color: look.muted }]}>{payLine}</Text>
     </View>
   );
 }
@@ -285,7 +293,7 @@ function Strip({ cells, look, calm = false }: { cells: { key: string; figure: st
  * hold a half: a download from their link that did not use the code counts
  * as half a player (migration 242), so it reads "13.5 of 20".
  */
-function Rewards({ counted }: { counted: number }) {
+function Rewards({ counted, userId }: { counted: number; userId: string }) {
   const styles = useThemedStyles(styleDefinitions);
   // What they picked at each step reached, and the sheet to pick (migration 244).
   const picks = useRewardPicks(counted);
@@ -300,34 +308,27 @@ function Rewards({ counted }: { counted: number }) {
         <Text style={styles.cardCount}>{next ? `${have} of ${next.at}` : `${have} players`}</Text>
       </View>
       <Text style={styles.nextLine}>{next ? `${more} more to your ${next.next}` : 'Every reward unlocked'}</Text>
-      <View
-        style={styles.ladder}
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={next ? `${have} counted. ${more} more to your ${next.next}.` : `${have} counted. Every reward unlocked.`}
-        accessibilityValue={{ now: Math.min(counted, REWARDS[REWARDS.length - 1].at), min: 0, max: REWARDS[REWARDS.length - 1].at }}
-      >
-        {REWARDS.map((r, i) => (
-          <View key={r.at} style={styles.step}>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.round(stepFill(counted, i) * 100)}%` }]} />
-            </View>
-            <Text style={[styles.stepAt, counted >= r.at && styles.stepAtOn]}>{r.at}</Text>
-          </View>
-        ))}
-      </View>
+      <Ladder
+        counted={counted}
+        userId={userId}
+        label={next ? `${have} counted. ${more} more to your ${next.next}.` : `${have} counted. Every reward unlocked.`}
+      />
       <View style={styles.rewardList}>
         {REWARDS.map((r, i) => {
           const got = counted >= r.at;
           const isNext = next?.at === r.at;
+          const pick = got ? picks.of(r.at) : undefined;
           return (
             <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible={!got} accessibilityLabel={`${r.name}${r.note ? `, ${r.note}` : ''}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${more} to go` : 'Not yet'}.`}>
-              <View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null]}>
-                <Ionicons name={r.icon} size={17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
-              </View>
-              <View style={styles.rewardWords} accessible={got} accessibilityLabel={got ? stepSpoken(r, picks.of(r.at)) : undefined}>
-                <Text style={styles.rewardName} numberOfLines={2}>{got ? stepTitle(r, picks.of(r.at)) : r.name}</Text>
-                <Text style={styles.rewardAt}>{stepNote(r, got ? picks.of(r.at) : undefined)}</Text>
+              <RewardTile reward={r} got={got} isNext={isNext} picked={!!pick} picks={picks} />
+              <View style={styles.rewardWords} accessible={got} accessibilityLabel={got ? stepSpoken(r, pick) : undefined}>
+                <Text style={styles.rewardName} numberOfLines={2}>{got ? stepTitle(r, pick) : r.name}</Text>
+                {/* Reached and theirs to choose: "Unlocked at 25", a shade firmer. Not reached yet: only where it unlocks (what to pick comes with Choose). */}
+                {got && !pick && picks.picks ? (
+                  <Text style={[styles.rewardAt, styles.rewardAtOn]}>{`Unlocked at ${r.at}`}</Text>
+                ) : (
+                  <Text style={styles.rewardAt}>{got ? stepNote(r, pick) : `${r.at} players`}</Text>
+                )}
               </View>
               {got ? (
                 <PickAction reward={r} picks={picks} />
@@ -349,6 +350,113 @@ function Rewards({ counted }: { counted: number }) {
       </View>
       {picks.sheet}
     </View>
+  );
+}
+
+/**
+ * The ladder: three tracks, one per step, filled by one count. The first time
+ * the page opens while the app is open it fills from nothing to where they
+ * are, easing out, and each step's number takes its tick as the fill passes
+ * it. A step reached since this phone last showed the page (seenKey) gets its
+ * moment there, once: the tick springs in, with a light tap on an iPhone for
+ * the highest one. Later visits draw it filled, still.
+ */
+function Ladder({ counted, userId, label }: { counted: number; userId: string; label: string }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const key = `ladder:${userId}`;
+  const [play] = useState(() => !played.has(key));
+  useEffect(() => { played.add(key); }, [key]);
+  const fill = useSharedValue(play ? 0 : counted);
+  // Unknown until read (no moment at all); then the highest step it had shown reached.
+  const seen = useSharedValue(Number.POSITIVE_INFINITY);
+  const top = [...REWARDS].reverse().find((r) => counted >= r.at)?.at ?? 0;
+  useEffect(() => {
+    let on = true;
+    AsyncStorage.getItem(seenKey(userId)).then((v) => {
+      if (!on) return;
+      const was = Number(v) || 0;
+      seen.value = was;
+      if (top > was) void AsyncStorage.setItem(seenKey(userId), String(top)).catch(() => undefined);
+    }, () => undefined);
+    return () => { on = false; };
+  }, [seen, top, userId]);
+  useEffect(() => {
+    fill.value = withDelay(play ? 250 : 0, withTiming(counted, { duration: play ? 1100 : 500, easing: Easing.out(Easing.cubic) }));
+  }, [counted, fill, play]);
+  return (
+    <View
+      style={styles.ladder}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ now: Math.min(counted, REWARDS[REWARDS.length - 1].at), min: 0, max: REWARDS[REWARDS.length - 1].at }}
+    >
+      {REWARDS.map((r, i) => (
+        <View key={r.at} style={styles.step}>
+          <Track from={i === 0 ? 0 : REWARDS[i - 1].at} to={r.at} fill={fill} />
+          <StepMark at={r.at} fill={fill} seen={seen} buzz={r.at === top} startOn={!play && counted >= r.at} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Track({ from, to, fill }: { from: number; to: number; fill: SharedValue<number> }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const width = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, (fill.value - from) / (to - from))) * 100}%` }));
+  return (
+    <View style={styles.track}>
+      <Reanimated.View style={[styles.fill, width]} />
+    </View>
+  );
+}
+
+/** A step's number under its track: a tick beside it once reached, sprung in when the fill reaches a new one. */
+function StepMark({ at, fill, seen, buzz, startOn }: { at: number; fill: SharedValue<number>; seen: SharedValue<number>; buzz: boolean; startOn: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const [on, setOn] = useState(startOn);
+  const scale = useSharedValue(1);
+  const tapNow = useCallback(() => haptics.reward(), []);
+  useAnimatedReaction(
+    () => fill.value >= at,
+    (now, was) => {
+      if (now === was) return;
+      runOnJS(setOn)(now);
+      if (!now || was !== false || at <= seen.value) return;
+      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 14, stiffness: 260 }));
+      if (buzz) runOnJS(tapNow)();
+    },
+    [at, buzz],
+  );
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Reanimated.View style={[styles.mark, pop]}>
+      {on ? <Ionicons name="checkmark-circle" size={13} color={colors.brand} /> : null}
+      <Text style={[styles.stepAt, on && styles.stepAtOn]}>{at}</Text>
+    </Reanimated.View>
+  );
+}
+
+/**
+ * A reward's round tile: muted before, the brand's tint for the next one, the
+ * brand once reached, and a tick once they have picked. A pick just saved
+ * settles in: the tile gives a little and springs back as the sheet goes.
+ */
+function RewardTile({ reward, got, isNext, picked, picks }: { reward: Reward; got: boolean; isNext: boolean; picked: boolean; picks: RewardPicks }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const scale = useSharedValue(1);
+  const n = picks.saved?.tier === reward.at ? picks.saved.n : 0;
+  const was = useRef(n);
+  useEffect(() => {
+    if (n === was.current) return;
+    was.current = n;
+    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 11, stiffness: 240 })));
+  }, [n, scale]);
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Reanimated.View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null, pop]}>
+      <Ionicons name={got && picked ? 'checkmark' : reward.icon} size={got && picked ? 19 : 17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
+    </Reanimated.View>
   );
 }
 
@@ -531,6 +639,8 @@ const styleDefinitions = StyleSheet.create({
   step: { flex: 1, gap: 6 },
   track: { height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
+  // A step's number, right under the end of its track; reached, a tick before it.
+  mark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, alignSelf: 'flex-end' },
   stepAt: { ...typography.small, color: colors.textMuted, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stepAtOn: { ...font('600'), color: colors.text },
   rewardList: { marginTop: spacing.sm },
@@ -542,8 +652,7 @@ const styleDefinitions = StyleSheet.create({
   rewardWords: { flex: 1, minWidth: 0 },
   rewardName: { ...typography.bodyStrong, color: colors.text },
   rewardAt: { ...typography.small, color: colors.textMuted },
-  unlocked: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  unlockedText: { ...typography.smallStrong, color: colors.text },
+  rewardAtOn: { ...typography.smallStrong, color: colors.text },
   toGo: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
 
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, marginTop: spacing.md },

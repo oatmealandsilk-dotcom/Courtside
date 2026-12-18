@@ -4,7 +4,7 @@ import type { AffiliateStats, Invitee, InviteeMissing } from '@/data/types';
 
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
- * Oct 6; gear changed Dec 17): $1 for every real player, paid every week;
+ * Oct 6; gear changed Dec 17): $1 once for every real player, paid out weekly;
  * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), or 60% of
  * the step in cash instead, the Ambassador badge at 75 either way, and a shoutout on
  * @courtsidebase for the month's #1. The gear is sent by hand; the page shows
@@ -125,13 +125,6 @@ export function pickWords(p: { tier: number; item: string; colour: string | null
 
 /** The first reward not reached yet, or null once every one is. */
 export const nextReward = (counted: number): Reward | null => REWARDS.find((r) => counted < r.at) ?? null;
-
-/** How full the ladder's step `i` is (0 to 1): each step runs from the reward before it to its own. */
-export function stepFill(counted: number, i: number): number {
-  const from = i === 0 ? 0 : REWARDS[i - 1].at;
-  const to = REWARDS[i].at;
-  return Math.max(0, Math.min(1, (counted - from) / (to - from)));
-}
 
 /** "$12", or "$12.50" when it is not whole dollars. */
 export const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : Math.round(cents / 100)}`;

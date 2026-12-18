@@ -7,7 +7,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { demoInviteeRows } from '@/data/mock/invites';
 import { remote, type InviteSummaryRow, type InviteeRow } from '@/data/remote';
-import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, pickWords } from '@/features/invite/affiliate';
+import { CASH, LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, pickWords } from '@/features/invite/affiliate';
 import { inviteLink } from '@/features/invite/referral';
 import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
 import type { RewardPick } from '@/data/types';
@@ -157,8 +157,8 @@ export default function AdminInvites() {
   };
 
   const markSent = (row: InviteSummaryRow, pick: RewardPick) => confirm({
-    title: `Mark @${row.handle}'s ${pick.tier}-player reward sent?`,
-    message: `${pickWords(pick, true)}${extraFor(pick.tier)}. Do this once it has gone out: after this they can't change it.`,
+    title: `Mark sent to @${row.handle}?`,
+    message: `${pick.tier} players: ${pickWords(pick, true)}${extraFor(pick.tier)}. Do this once ${pick.item === CASH ? 'the cash has' : 'it has'} gone out: after this they can’t change it.`,
     confirmLabel: 'Mark sent',
     onConfirm: async () => {
       setSending(pickKey(pick));
@@ -226,9 +226,26 @@ export default function AdminInvites() {
 
   return (
     <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={async () => { await Promise.all([load(), loadPicks()]); }}>
-      <Text style={styles.lead}>
-        Affiliates are paid $1 for each real player they bring: joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter’s phone. Since their links went straight to the App Store, a download from an affiliate’s link that didn’t use their code is {centsWord(LINK_RATE_CENTS)} and half a player, up to {LINK_CAP_PER_PLAYER} for each real player of theirs (Apple’s count, a day or two late, only once there are 5 or more). "Suspicious" means their people share phones, more than 10 joined in an hour, or over 20 counted in a day; nothing is held back. Anyone else who has invited people is listed after the affiliates with counts only: they are not paid. {rows?.length ? (owedTotal ? `${dollars(owedTotal)} owed to affiliates in all.` : 'Nothing owed right now.') : ''}
-      </Text>
+      {/* The total first, then the rules a paragraph each, each led by what it is about (it was one long paragraph). */}
+      <View style={styles.intro}>
+        {rows?.length && !unmarked ? <Text style={styles.total}>{owedTotal ? `${dollars(owedTotal)} owed to affiliates` : 'Nothing owed right now'}</Text> : null}
+        <Text style={styles.lead}>
+          <Text style={styles.leadStrong}>{`$1 for each real player. `}</Text>
+          Joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter’s phone.
+        </Text>
+        <Text style={styles.lead}>
+          <Text style={styles.leadStrong}>{`${centsWord(LINK_RATE_CENTS)} for each download `}</Text>
+          {`from an affiliate’s link that didn’t use their code, and half a player, up to ${LINK_CAP_PER_PLAYER} for each real player of theirs. Apple’s count: a day or two late, and only once there are 5 or more.`}
+        </Text>
+        <Text style={styles.lead}>
+          <Text style={styles.leadStrong}>{`Suspicious `}</Text>
+          means their people share phones, more than 10 joined in an hour, or over 20 counted in a day. Nothing is held back.
+        </Text>
+        <Text style={styles.lead}>
+          <Text style={styles.leadStrong}>{`Everyone else `}</Text>
+          who has invited people comes after the affiliates, with counts only: they aren’t paid.
+        </Text>
+      </View>
       {unmarked ? <Text style={styles.error}>Affiliates can’t be told apart until migration 156 runs in Supabase, so no money is shown.</Text> : null}
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
       {listed === null ? (
@@ -272,7 +289,7 @@ export default function AdminInvites() {
                 {affiliate ? (
                   <View style={styles.numbers}>
                     <Num label="Qualified" value={String(row.qualified)} />
-                    <Num label="Paid" value={String(row.paid)} />
+                    <Num label="Paid" value={dollars(row.paidCents + (row.link?.paidCents ?? 0))} />
                     <Num label="Owed" value={dollars(owedCentsOf(row))} strong={owedCentsOf(row) > 0} />
                     {owedCentsOf(row) > 0 ? (
                       <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${dollars(owedCentsOf(row))} paid to @${row.handle}`} hitSlop={6} disabled={busy === row.id} onPress={() => markPaid(row)} style={[styles.pay, busy === row.id && styles.payBusy]}>
@@ -327,7 +344,10 @@ function Num({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 const styleDefinitions = StyleSheet.create({
-  lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
+  intro: { gap: spacing.sm, paddingBottom: spacing.lg },
+  total: { ...typography.heading, color: colors.text, fontVariant: ['tabular-nums'], paddingBottom: spacing.xs },
+  lead: { ...typography.small, color: colors.textMuted, lineHeight: 20 },
+  leadStrong: { ...typography.smallStrong, color: colors.text },
   error: { ...typography.small, color: colors.danger, paddingBottom: spacing.md },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
   list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },

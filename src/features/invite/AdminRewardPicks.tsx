@@ -13,7 +13,7 @@ export const pickKey = (p: Pick<RewardPick, 'affiliateId' | 'tier'>) => `${p.aff
 
 /**
  * Admin → Invites: an affiliate's reward picks under their numbers (migration
- * 244), one line each, "25: Cap · Cream · one size", with Mark sent until the
+ * 244), one line each, "25  Cap · Cream · one size", with Mark sent until the
  * owner has sent it, then "Sent 18 Dec". Nothing when they have picked none.
  */
 export function AdminRewardPicks({ picks, busy, onMarkSent }: {
@@ -26,16 +26,19 @@ export function AdminRewardPicks({ picks, busy, onMarkSent }: {
   if (!picks?.length) return null;
   return (
     <View style={styles.wrap}>
-      <Text style={styles.head}>Gear picks</Text>
+      <Text style={styles.head}>Reward picks</Text>
       {[...picks].sort((a, b) => a.tier - b.tier).map((p) => {
-        const line = `${p.tier}: ${pickWords(p, true)}`;
+        const words = pickWords(p, true);
+        const line = `${p.tier} players: ${words}`;
         // What comes with it whatever they picked (the top step's Ambassador badge).
         const extra = REWARDS.find((r) => r.at === p.tier)?.extra;
         const saving = busy === pickKey(p);
         return (
           <View key={p.tier} style={styles.row}>
+            {/* The step in a column of its own, so the picks line up: "25  Cap · Court green · one size". */}
+            <Text style={styles.tier}>{p.tier}</Text>
             <View style={styles.words}>
-              <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{line}</Text>
+              <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{words}</Text>
               {extra ? <Text style={styles.extra}>{`+ ${extra}`}</Text> : null}
             </View>
             {p.sentAt ? (
@@ -64,6 +67,7 @@ const styleDefinitions = StyleSheet.create({
   wrap: { gap: 6, paddingLeft: 40 + spacing.md },
   head: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 30 },
+  tier: { ...typography.smallStrong, color: colors.textMuted, width: 20, fontVariant: ['tabular-nums'] },
   words: { flex: 1, minWidth: 0 },
   line: { ...typography.smallStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   extra: { ...typography.small, color: colors.textMuted },
