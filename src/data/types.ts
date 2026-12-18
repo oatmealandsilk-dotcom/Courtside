@@ -1755,9 +1755,9 @@ export interface CourtFollowCount { courtId: string; followers: number; followin
 /** A court ring on the map: a real court with a post or open hit there in the last 7 days that you may see (court_rings). */
 export interface CourtRing { courtId: string; name?: string; lat: number; lng: number; posts: number; hits: number; lastAt: string }
 /**
- * Played here today or yesterday (features/places/playedToday): something public at a court in your own last two days,
- * a post tagged there or an open hit there everyone may see (court_played_today, migrations 205 and 213). `lastAt`: the
- * latest of them, which says whether the court was played on today or yesterday. `authorIds`: who, so the app can leave
+ * Played here today or yesterday (features/places/playedToday): something public at a court in your own last two days
+ * (LIT_DAYS, admins first: the last 7), a post tagged there or an open hit there everyone may see (court_played_today,
+ * migrations 205, 213 and 245). `lastAt`: the latest of them, which says which day the court was last played on. `authorIds`: who, so the app can leave
  * out people you muted. `day`: which of your days it was asked on.
  */
 export interface CourtToday { courtId: string; posts: number; hits: number; lastAt: string; authorIds: ID[]; day: string }
@@ -2169,6 +2169,31 @@ export interface Invitee {
 }
 
 /**
+ * What an affiliate picked for a reward step they reached (migration 244,
+ * affiliate_reward_picks; owner, Dec 17: "each tier people should be able to
+ * switch for something"). One per step. Theirs to change until the owner
+ * marks it sent.
+ */
+export interface RewardPick {
+  /** Whose: only Admin → Invites needs it (an affiliate only ever gets their own). */
+  affiliateId: ID;
+  /** The step, in counted players (25, 50, 75). */
+  tier: number;
+  /** The piece's id (src/features/invite/affiliate.ts, REWARD_ITEMS): 'cap', 'hoodie'…, or 'cash' (the step's cash instead). */
+  item: string;
+  /** 'cream' or 'green'; none for cash. */
+  colour: string | null;
+  /** 'XS'…'XXL', or 'one-size' for the cap; none for cash. */
+  size: string | null;
+  pickedAt: string;
+  /** Set once sent: then it can no longer be changed. */
+  sentAt?: string;
+}
+
+/** What the pick sheet saves. */
+export type RewardPickInput = Pick<RewardPick, 'tier' | 'item' | 'colour' | 'size'>;
+
+/**
  * An affiliate's own numbers (migration 147, my_affiliate_stats): the paid
  * invite partners named in the server's 'affiliates' list. The same counts
  * Admin → Invites shows for them. Only ever the signed-in person's own.
@@ -2195,6 +2220,46 @@ export interface AffiliateStats {
    * exactly as their @handle does. Absent: their code is their @handle.
    */
   code?: string;
+  /** Downloads from their link (migration 242). Absent before it runs. */
+  link?: LinkDownloads;
+}
+
+/**
+ * Downloads from an affiliate's link (migration 242, link_download_counts;
+ * owner, Dec 17: "downloaded with your code but didnt credit you. ythose
+ * could be 50c per" — "worth .5 of a person"). Apple's count of first-time
+ * App Store downloads through their link (ct=ref-<handle or code>) since the
+ * links went straight to the App Store, a day or two late and only once a
+ * row has 5 or more people. The money and players fields above stay the
+ * players' own; these are the downloads' (the page adds them up).
+ */
+export interface LinkDownloads {
+  /** First-time downloads Apple counted through their link. 0 until Apple's numbers arrive. */
+  downloads: number;
+  /** Of those, how many used their code: players credited to them since, never more than `downloads`. */
+  usedCode: number;
+  /** Didn't use their code: downloads − credited sign-ups, never below 0. */
+  uncredited: number;
+  /**
+   * Of those, how many count (50¢ each, half a player on the ladder): at most
+   * `capPerPlayer` for each real player of theirs who joined since (owner,
+   * Dec 17: "yes add the cap").
+   */
+  counted: number;
+  /** Real ($1) players of theirs who joined since the links changed, and the cap they make (capPerPlayer each). */
+  realPlayers: number;
+  cap: number;
+  /** The cap's number (3), as the server sets it. */
+  capPerPlayer: number;
+  /** Downloads paid for so far, and what that came to. */
+  paid: number;
+  paidCents: number;
+  /** Counted but not paid yet. */
+  owed: number;
+  owedCents: number;
+  /** What one is worth, in cents (50). */
+  rateCents: number;
+  lastPaidAt?: string;
 }
 
 /** A CourtSide player found in your phone's contacts (migration 88). `phone`/`email` is the contact detail that matched, as you sent it. */
@@ -2214,18 +2279,18 @@ export interface ContactMatch {
 export type FoundVia = 'instagram' | 'tiktok' | 'facebook' | 'friend' | 'app_store' | 'other';
 
 /**
- * One piece on the Merch page (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"): a thing
- * in one colour, made to order by the print partner (Printful), whose own checkout opens over the app at `buyUrl`.
- * The list is the server's (server_settings 'merch', migration 243), so pieces, prices and links change without an
+ * One piece in the Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"): a thing in one
+ * colour, made to order by the print partner (Printful), whose own checkout opens over the app at `buyUrl`. The list
+ * is the server's (the merch_items table, migration 243: one row each), so pieces, prices and links change without an
  * app update. The same piece in another colour is another item with the same `name`; its page offers both.
  */
 export interface MerchItem {
   id: string;
-  /** "Hoodie", "Sweatpants". Items with the same name are one piece in different colours. */
+  /** "Hoodie", "Cap". Items with the same name are one piece in different colours. */
   name: string;
   /** "Cream", "Green". */
   colour: string;
-  /** US dollars, as 55 or 54.99. Absent only on a piece that is coming soon. */
+  /** US dollars, as 67 or 54.99. Absent only on a piece that is coming soon. */
   price?: number;
   /** An https picture of the piece; without one (or while it fails to load) a tinted court card stands in. */
   imageUrl?: string;

@@ -5,8 +5,12 @@ import { useBarInset } from '@/features/navigation/barInset';
 import { useResponsive } from '@/lib/useResponsive';
 import { spacing } from '@/theme';
 
-/** A page's top, near enough, in points: a tab's big title with the handle under it, or a pushed page's one-line title. */
-export const PAGE_TOP = { tab: 92, pushed: 64 } as const;
+/**
+ * A page's top, near enough, in points: a tab's big title with the handle under it, or a pushed page's one-line title.
+ * `floatTab`: under the floating top (topFade '7b'), where Profile's row of sections stays once scrolled up to it, just
+ * under the round buttons (the title's line 18 down, half its 36, half the 44 round, then 4 of air: ProfileTabRow's pin).
+ */
+export const PAGE_TOP = { tab: 92, pushed: 64, floatTab: 62 } as const;
 /** A profile's row of sections (ProfileTabRow's A look): 47 tall, under its 16 of air. */
 export const SECTION_ROW = 48;
 

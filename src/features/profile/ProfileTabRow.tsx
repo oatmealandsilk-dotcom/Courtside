@@ -1,8 +1,11 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Reanimated from 'react-native-reanimated';
+import React, { useCallback, useContext, useRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Reanimated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
+import { Wash } from '@/components/Wash';
+import { PAGE_WASH, PageWashContext } from '@/components/ui/pageWash';
+import { useFloatTop } from '@/features/topBar/topFade';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { compactNumber } from '@/lib/format';
 import type { useTabUnderline } from '@/features/navigation/useTabUnderline';
@@ -40,12 +43,56 @@ type Props = {
   onTabWidth: (width: number) => void;
   /** The line's glide (useTabUnderline().style) on the live page; left out for a still copy. */
   underlineStyle?: ReturnType<typeof useTabUnderline>['style'];
+  /**
+   * Your own Profile, live, under the floating top (topFade '7b'): scrolled up to the round buttons, the row stays just
+   * under them instead of running on under them, where they covered Clips and Tagged (owner's screenshot, Dec 17).
+   */
+  pin?: boolean;
 };
 
 const SHORT_LINE = 28;
+/** The row's air above it (row.marginTop), so where the row starts is known from the mark laid just before it. */
+const ROW_TOP = 16;
+/** Pinned: this far under the round buttons' foot. */
+const PIN_BELOW = spacing.xs;
+/** The page colour behind the pinned row comes in over the last stretch of scroll before it pins, never all at once. */
+const BAND_IN = 40;
+const WEB = Platform.OS === 'web';
 
-export function ProfileTabRow({ look, tabs, waiting = false, selected, onPress, tabWidth, onTabWidth, underlineStyle }: Props) {
+export function ProfileTabRow({ look, tabs, waiting = false, selected, onPress, tabWidth, onTabWidth, underlineStyle, pin = false }: Props) {
   const styles = useThemedStyles(styleDefinitions);
+  // Pinned under the floating top's round buttons (`pin`): on a phone carried down by the page's own scroll on the
+  // animation thread, in a browser by sticky positioning. Behind it, from the top of the screen down, the page's colour
+  // (and in a browser the page's wash, which stays put there), so nothing scrolling under it shows above or around it.
+  const float = useFloatTop();
+  const pinOn = pin && !!float && look !== 'C';
+  const none = useSharedValue(0);
+  const scrollY = float ? float.y : none;
+  const line = float ? float.under + PIN_BELOW : 0;
+  const room = float ? float.room : 0;
+  // Where the row starts in the page, from the mark laid just before it (the row itself moves; the mark never does).
+  // A phone hears it from the mark's own layout, which follows anything above it growing; a browser only tells a
+  // view's layout when its size changes, so there the mark is measured where it is on the screen as the page moves.
+  const at = useSharedValue(1e9);
+  const markRef = useRef<View>(null);
+  const measureWeb = useCallback((y: number) => {
+    const node = markRef.current as unknown as { getBoundingClientRect?: () => DOMRect } | null;
+    const top = node?.getBoundingClientRect?.().top;
+    if (typeof top === 'number') at.value = top - room + y + ROW_TOP;
+  }, [at, room]);
+  useAnimatedReaction(() => (WEB && pinOn ? scrollY.value : null), (y) => { if (y !== null) runOnJS(measureWeb)(y); }, [pinOn, measureWeb]);
+  const ride = useAnimatedStyle(() => {
+    if (!pinOn || WEB) return {};
+    return { transform: [{ translateY: Math.max(0, scrollY.value - (room + at.value - line)) }] };
+  }, [pinOn, room, line]);
+  // How far the row still is from pinning: the band comes in over the last BAND_IN points, scrubbed by the scroll.
+  const band = useAnimatedStyle(() => {
+    const gap = room + at.value - line - scrollY.value;
+    return { opacity: pinOn ? Math.min(1, Math.max(0, 1 - gap / BAND_IN)) : 0 };
+  }, [pinOn, room, line]);
+  // A browser's wash stays at the top of the screen: drawn in the band where it is, also while the band comes in.
+  const washFrame = useContext(PageWashContext);
+  const washAt = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.max(0, room + at.value - line - scrollY.value) }] }), [room, line]);
   const index = Math.max(0, tabs.findIndex((t) => t.key === selected));
   // The marker rides in a box one tab wide, moved by the same glide as today's line.
   const place = underlineStyle ? [{ width: tabWidth }, underlineStyle] : [{ width: tabWidth, left: index * tabWidth }];
@@ -81,16 +128,24 @@ export function ProfileTabRow({ look, tabs, waiting = false, selected, onPress, 
   }
 
   // Polished (profilePolish): VoiceOver hears the four as one set of tabs ("tab, 1 of 4").
-  return <View accessibilityRole={PROFILE_POLISH ? 'tablist' : undefined} style={styles.row} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
+  const row = <Reanimated.View accessibilityRole={PROFILE_POLISH ? 'tablist' : undefined} style={[styles.row, pinOn && (WEB ? ({ position: 'sticky', top: line } as unknown as ViewStyle) : ride)]} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
+    {pinOn ? <Reanimated.View pointerEvents="none" style={[styles.band, { top: -line }, band]}>
+      {WEB && washFrame ? <Reanimated.View style={[styles.bandWash, washAt]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
+    </Reanimated.View> : null}
     {buttons}
     {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.lineBox, ...place]}>
       <View style={look === 'A' ? styles.lineShort : styles.lineFull} />
     </Reanimated.View> : null}
-  </View>;
+  </Reanimated.View>;
+  if (!pinOn) return row;
+  return <>
+    <View ref={markRef} pointerEvents="none" style={styles.mark} onLayout={(e) => { if (WEB) measureWeb(scrollY.value); else at.value = e.nativeEvent.layout.y + ROW_TOP; }} />
+    {row}
+  </>;
 }
 
 const styleDefinitions = StyleSheet.create({
-  row: { flexDirection: 'row', marginTop: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, zIndex: 1 },
+  row: { flexDirection: 'row', marginTop: ROW_TOP, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, zIndex: 1 },
   tabA: { flex: 1, alignItems: 'center', paddingTop: 13, paddingBottom: 14 },
   tabB: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 11 },
   tabC: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
@@ -107,4 +162,8 @@ const styleDefinitions = StyleSheet.create({
   trackRow: { flexDirection: 'row' },
   thumb: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 8, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   segWord: { ...font('400'), fontSize: 14 },
+  // Pinned: the page's colour from the top of the screen to the row's foot, out over the page's 16-point gutters.
+  band: { position: 'absolute', left: -spacing.lg, right: -spacing.lg, bottom: 0, backgroundColor: colors.bg, overflow: 'hidden' },
+  bandWash: { position: 'absolute', top: 0, left: 0, right: 0 },
+  mark: { height: 0 },
 });

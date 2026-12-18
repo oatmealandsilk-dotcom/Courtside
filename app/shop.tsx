@@ -23,13 +23,14 @@ const SIDE = spacing.lg;
 const TILE_ASPECT = 4 / 5;
 
 /**
- * Merch (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; see features/merch/merch.ts):
+ * The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in the
+ * app"; see features/merch/merch.ts):
  * the pieces two to a row (three on a computer's wider column), each its picture, then its name, colour and price on
- * the page, with no box around them. A tap opens the piece's page (app/merch-item.tsx), where Buy opens the print
+ * the page, with no box around them. A tap opens the piece's page (app/shop-item.tsx), where Buy opens the print
  * partner's checkout over the app. The fine print closes the page under a dotted rule. With no pieces for this
- * account (none on the server, or Merch not theirs yet), there is no page: an address to it goes Home.
+ * account (none on the server, or the Shop not theirs yet), there is no page: an address to it goes Home.
  */
-export default function Merch() {
+export default function Shop() {
   const styles = useThemedStyles(styleDefinitions);
   const { items, failed } = useMerch(true);
   const { width: screen } = useWindowDimensions();
@@ -40,7 +41,7 @@ export default function Merch() {
   if (items && !items.length) return <Redirect href={HOME} />;
 
   return (
-    <Screen title="Merch" compactTitle onBack={() => goBack()}>
+    <Screen title="Shop" compactTitle onBack={() => goBack()}>
       {items ? (
         <>
           <View style={styles.grid} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== width) setWidth(w); }}>
@@ -50,12 +51,12 @@ export default function Merch() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>{MERCH_NOTE}</Text>
         </>
       ) : failed ? (
-        <EmptyState icon="cloud-offline-outline" title="Merch didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: refreshMerch }} />
+        <EmptyState icon="cloud-offline-outline" title="The Shop didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: refreshMerch }} />
       ) : (
-        <View style={styles.grid} accessibilityLabel="Loading merch" accessibilityState={{ busy: true }}>
+        <View style={styles.grid} accessibilityLabel="Loading the Shop" accessibilityState={{ busy: true }}>
           {[0, 1, 2, 3].map((i) => (
             <View key={i} style={{ width: tile, gap: spacing.sm }}>
-              <View style={[styles.picture, { width: tile }]} />
+              <View style={[styles.picture, styles.waiting, { width: tile }]} />
               <View style={[styles.blank, { width: tile * 0.55 }]} />
               <View style={[styles.blank, { width: tile * 0.3 }]} />
             </View>
@@ -76,7 +77,7 @@ function Piece({ item, width }: { item: MerchItem; width: number }) {
       accessibilityRole="button"
       accessibilityLabel={`${item.name}, ${item.colour}, ${price}`}
       accessibilityHint="Opens its page"
-      onPress={() => router.push({ pathname: '/merch-item', params: { id: item.id } })}
+      onPress={() => router.push({ pathname: '/shop-item', params: { id: item.id } })}
       style={({ pressed }) => [{ width }, pressed && { opacity: PRESS_DIM }]}>
       <View style={[styles.picture, { width }]}>
         {item.imageUrl && !broken
@@ -94,7 +95,10 @@ function Piece({ item, width }: { item: MerchItem; width: number }) {
 
 const styleDefinitions = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: spacing.xl, paddingTop: spacing.sm },
-  picture: { aspectRatio: TILE_ASPECT, borderRadius: corner(12), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // White behind every picture, on every court: the print partner's photos come on white or on nothing at all, so
+  // each piece sits on the same ground (a grey tile showed round the see-through ones only).
+  picture: { aspectRatio: TILE_ASPECT, borderRadius: corner(12), overflow: 'hidden', backgroundColor: colors.onMedia },
+  waiting: { backgroundColor: colors.surfaceAlt },
   blank: { height: 12, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   words: { paddingTop: 10, gap: 2 },
   name: { ...typography.body, ...font('500'), color: colors.text },

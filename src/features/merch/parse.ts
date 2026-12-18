@@ -22,15 +22,15 @@ function dollars(v: unknown): number | undefined {
 }
 
 /**
- * The server's 'merch' list (server_settings, typed by hand) as pieces the page can show. Either a JSON array or
- * {"items": [...]}; each piece is
+ * The server's list (the merch_items table's rows, migration 243, in its order) as pieces the page can show. Either a
+ * JSON array or {"items": [...]}; each piece is
  *
- *   {"id": "hoodie-cream", "name": "Hoodie", "colour": "Cream", "price": 55,
- *    "imageUrl": "https://…", "buyUrl": "https://…", "soon": false}
+ *   {"id": "hoodie-cream", "name": "Hoodie", "colour": "Cream", "price": 67,
+ *    "image_url": "https://…", "buy_url": "https://…", "soon": false}
  *
- * ("color", "image" and "buy"/"url" are read too). A piece with no name or colour is left out, and so is one for sale
- * (not `soon`) without a price and an https buyUrl. Pictures and links that are not https are dropped. Anything else
- * (no list, not JSON, the wrong shape) is no pieces at all, so the page and its ☰ row stay away.
+ * ("imageUrl"/"image", "buyUrl"/"buy"/"url" and "color" are read too). A piece with no name or colour is left out, and
+ * so is one for sale (not `soon`) without a price and an https buy link. Pictures and links that are not https are
+ * dropped. Anything else (no list, not JSON, the wrong shape) is no pieces at all, so the page and its ☰ row stay away.
  */
 export function parseMerch(raw: unknown): MerchItem[] {
   let value = raw;
@@ -49,12 +49,12 @@ export function parseMerch(raw: unknown): MerchItem[] {
     if (!name || !colour) continue;
     const soon = r.soon === true || r.soon === 'true';
     const price = dollars(r.price);
-    const buyUrl = https(r.buyUrl ?? r.buy ?? r.url);
+    const buyUrl = https(r.buyUrl ?? r.buy_url ?? r.buy ?? r.url);
     if (!soon && (price === undefined || !buyUrl)) continue;
     const id = words(r.id, 80) ?? `${name}-${colour}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image), buyUrl, soon: soon || undefined });
+    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image_url ?? r.image), buyUrl, soon: soon || undefined });
     if (out.length >= MOST) break;
   }
   return out;

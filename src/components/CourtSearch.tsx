@@ -60,7 +60,7 @@ export type CourtsState = 'loading' | 'ready' | 'failed';
  * name typed is a place), and never when where you are isn't known: the hit
  * would have no town to be near.
  */
-export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, pillOnly = false, focusSignal = 0 }: {
+export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onChoose, typed, onType, flexible, pillOnly = false, pillOnSurface = false, focusSignal = 0 }: {
   home: LatLng | null;
   /** The courts already loaded around you. */
   nearby: Court[];
@@ -77,6 +77,8 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
    * search box until something is typed, then what it finds as plain rows on hairlines, no box and no green tiles.
    */
   pillOnly?: boolean;
+  /** With pillOnly: the box in the page's white rather than its grey (the hit form's look 1, inside an open line's soft ground). */
+  pillOnSurface?: boolean;
   /** Counted up: the search box takes the keyboard (the hit form's look E, when Schedule asks you to choose where). */
   focusSignal?: number;
 }) {
@@ -177,7 +179,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={[styles.search, pillOnly && styles.searchFlat]}>
+      <View style={[styles.search, pillOnly && styles.searchFlat, pillOnly && pillOnSurface && styles.searchOnSurface]}>
         <Ionicons name="search" size={16} color={colors.textFaint} />
         {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
         <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textFaint} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
@@ -235,6 +237,7 @@ const styleDefinitions = StyleSheet.create({
   tile: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   // pillOnly: the found courts as rows on the page itself, the glyph bare.
   searchFlat: { boxShadow: 'none', backgroundColor: colors.surfaceAlt, minHeight: 46 },
+  searchOnSurface: { backgroundColor: colors.surface },
   listPlain: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0 },
   tilePlain: { width: 24, backgroundColor: 'transparent' },
   tileOn: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },

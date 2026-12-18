@@ -11,6 +11,7 @@ import { placeZoom, type FoundPlace } from '@/features/places/geocode';
 import { usePlaceCourts } from '@/features/places/usePlaceCourts';
 import { usePlaceSearch } from '@/features/places/usePlaceSearch';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
+import { fuzzyAny, fuzzyMatch } from '@/features/search/fuzzy';
 import { courtRows, fetchCourts, isClosedCourt, peekCourts, peekSavedCourts, type Court, type CourtRow } from '@/features/players/courts';
 import { milesBetween, spotMilesKey } from '@/features/players/geo';
 import { homeFor, homeIsKnown, isRoughSpot, positionFor, wideView, type LatLng, type ViewBounds } from '@/features/players/positions';
@@ -234,6 +235,17 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * map asks for as it opens, so it makes no call the full map would not. `opts.seed` (the full map a card grew into): the
  * courts that card was drawing, kept alongside whatever loads after, so its pins at the hand-over are the card's.
  */
+/**
+ * Whether a player answers the map's search: their name, handle or town with
+ * what was typed anywhere in it (as always), or their name or town a slip
+ * away (fuzzy.ts, Dec 17: "Jonh" still finds John).
+ */
+function personAnswers(typed: string, u: User): boolean {
+  const q = typed.trim().toLowerCase();
+  if (!q) return true;
+  return u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q) || u.location.toLowerCase().includes(q) || fuzzyAny(typed, [u.name, u.location]);
+}
+
 export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean; savedFirst?: boolean; townOnly?: boolean }) {
   const full = card && !!opts?.full;
   // headingTweaks MAP_ALIVE: the card's full courts from the ones kept on this phone (courts.ts) until the fresh answer comes,
@@ -441,7 +453,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       if (filter === 'near' && p.miles > IN_TOWN_MILES) return false;
       if (filter === 'coaches' && !p.user.isCoach) return false;
       if (filter === 'level' && !levelsClose(me.profile, p.user.profile)) return false;
-      if (q && !(p.user.name.toLowerCase().includes(q) || p.user.handle.toLowerCase().includes(q) || p.user.location.toLowerCase().includes(q))) return false;
+      if (q && !personAnswers(query, p.user)) return false;
       return true;
     });
   }, [ranked, filter, query, me.profile, followingIds]);
@@ -558,7 +570,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
 
   // Courts by name in the map's search: the ones loaded here at once, further
   // ones from our own database a beat later. The still card has no search.
-  const courtResults = useCourtSearch(card ? '' : query, home, courts);
+  const courtResults = useCourtSearch(card ? '' : query, home, courts, 6, { typos: true });
   /** A court picked from the search: shown (courts on, added if this area did not have it) with its card up, and the box cleared. */
   const pickCourt = useCallback((c: Court) => {
     setCourtsOn(true);
@@ -570,7 +582,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   }, []);
   // Places as you type (a city, a neighbourhood, an address, a park), leaning
   // toward where the map is looking. The still card has no search.
-  const placeSearch = usePlaceSearch(card ? '' : query, viewArea ?? home);
+  const placeSearch = usePlaceSearch(card ? '' : query, viewArea ?? home, 5, { typos: true });
   /** A place picked from the search: the map goes there (the canvases fly to `place`), its courts list, and the box clears. */
   const pickPlace = useCallback((p: FoundPlace) => {
     setPlace(p);
@@ -619,12 +631,20 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
           : filter === 'coaches' ? townList.filter((t) => t.user.isCoach)
             : filter === 'open' ? townList.filter((t) => isOpenToHit(t.user)) : null;
     if (!people) return around;
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const listed = new Set(around.map((p) => p.user.id));
-    const rest = people.filter((t) => !listed.has(t.user.id)
-      && (!q || t.user.name.toLowerCase().includes(q) || t.user.handle.toLowerCase().includes(q) || t.user.location.toLowerCase().includes(q)));
+    const rest = people.filter((t) => !listed.has(t.user.id) && (!q || personAnswers(query, t.user)));
     return [...around, ...rest];
   }, [shown, query, filter, townList, followRows, me.profile]);
+  // The players the search's list names (Dec 17): those the search keeps whose name or handle answers it (a town alone
+  // only narrows the pins and the players list), a few at most, so typing a friend's name finds them under the bar.
+  const searchPeople = useMemo<Listed[]>(() => {
+    const t = query.trim();
+    const handle = t.startsWith('@');
+    const h = t.replace(/^@/, '').toLowerCase();
+    if (h.length < 2) return [];
+    return tray.filter((p) => p.user.handle.toLowerCase().startsWith(h) || (!handle && fuzzyMatch(query, p.user.name) !== null)).slice(0, 3);
+  }, [tray, query]);
   /** The town Near me lists: the one on your profile ("Raleigh"), or none. */
   const nearTown = townLabel(me.location);
 
@@ -740,7 +760,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     home, homeKnown, homeView, mePos, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
     place, pickPlace, clearPlace, placeSearch, placeRows: placeCourts.rows, placeLoading: placeCourts.loading, placeFailed: placeCourts.failed, retryPlace: placeCourts.retry,
     courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
-    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts, courtsComing,
+    cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, searchPeople, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts, courtsComing,
   };
 }
 

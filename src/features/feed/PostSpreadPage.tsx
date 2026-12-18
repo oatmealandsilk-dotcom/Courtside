@@ -1,0 +1,54 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { router } from 'expo-router';
+import { Screen } from '@/components/ui';
+import { GalleryCardSpread } from '@/features/activity/feedLooks/ActivitiesList';
+import { usePostWide } from '@/features/feed/postWide';
+import { SpreadComments } from '@/features/feed/SpreadComments';
+import type { Post } from '@/data/types';
+import { goBack } from '@/lib/goBack';
+import { useComments, useUsers } from '@/store/AppContext';
+import { colors, spacing, typography } from '@/theme';
+import { TextScale } from '@/theme/textScale';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+
+/** Room above and below the picture on the page: the header and a margin under it. */
+const AROUND = 150;
+/** The picture's tallest, so a very tall window still leaves the words beside it in reach. */
+const TALLEST = 760;
+
+/**
+ * A post's own page on the website in the wide looks (features/feed/postWide, Dec 17, owner: "is there a way to utilize
+ * more of the screen when vewiing a psot/activity though"): the picture as large as the window allows on the left; who
+ * posted it, the title and numbers, the words, its newest comments, the buttons and the box to comment in on the right.
+ */
+export function PostSpreadPage({ post }: { post: Post }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const users = useUsers();
+  const comments = useComments();
+  const { height } = useWindowDimensions();
+  const wide = usePostWide();
+  const author = users.find((u) => u.id === post.authorId);
+  if (!author) return null;
+  const any = comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);
+  const openComments = () => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } });
+  const foot = (
+    <Pressable onPress={openComments} accessibilityRole="button" style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+      <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.addText}>{any ? 'Add a comment…' : 'Be the first to comment…'}</Text>
+    </Pressable>
+  );
+  return (
+    <Screen title="Post" compactTitle onBack={() => goBack()} column={wide.column}>
+      <View style={styles.page}>
+        <GalleryCardSpread post={post} author={author} width={wide.inner} height={Math.min(TALLEST, Math.max(420, height - AROUND))} aside={<SpreadComments postId={post.id} max={6} />} foot={foot} />
+      </View>
+    </Screen>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  page: { paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  add: { marginTop: spacing.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  addText: { ...typography.body, fontSize: 14, color: colors.textMuted },
+  pressed: { opacity: 0.6 },
+});

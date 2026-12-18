@@ -5,6 +5,7 @@ import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { simAction, simCheckIn, simLog, simThreadFetch, startSimPolling } from '@/lib/simDriver';
 import { startJsGapWatch } from '@/lib/simTrace';
 import { forceBarLook } from '@/features/navigation/barLens';
+import { forceCourtActionsLook } from '@/features/places/courtActionsLook';
 import { forceTapFast } from '@/features/navigation/pressV2';
 import { useApp } from '@/store/AppContext';
 import { setAutoDark, themes, useTheme, type ThemeName } from '@/theme/ThemeProvider';
@@ -81,6 +82,11 @@ export function SimDriverHost() {
         simLog(`[sim] tapfast ${q.on ?? 'switch'}`);
       }),
       // The admin bar look (barLens: the lens and the new bar) off or on for this build, or back to the switch.
+      // The map court card's buttons (COURT_ACTIONS_LOOK), for its pictures: look=today|A|B|C, none for the switch's own.
+      simAction('courtactions', (q) => {
+        forceCourtActionsLook(q.look === 'today' || q.look === 'A' || q.look === 'B' || q.look === 'C' ? q.look : null);
+        simLog(`[sim] courtactions ${q.look ?? 'switch'}`);
+      }),
       simAction('barlook', (q) => {
         forceBarLook(q.on === '1' ? true : q.on === '0' ? false : null);
         simLog(`[sim] barlook ${q.on ?? 'switch'}`);

@@ -26,7 +26,7 @@ import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -35,6 +35,7 @@ import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
+import type { RewardPick, RewardPickInput } from './types';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -58,6 +59,23 @@ export type HandleStatus = 'ok' | 'yours' | 'invalid' | 'taken' | 'held' | 'word
 export type FirstMove = 'post' | 'instant' | 'answer' | 'ask' | 'later' | 'invite' | 'follow' | 'find';
 /** What a profile save can change. */
 export type ProfilePatch = { name?: string; bio?: string; location?: string; cityAt?: { lat: number; lng: number } | null; avatarUrl?: string; profile?: PlayerProfile; isPrivate?: boolean; readReceipts?: boolean; openToHitUntil?: string | null; firstMove?: FirstMove };
+/**
+ * An affiliate's downloads from their link as the server sends them (migration 242's "link"
+ * block), every number made safe; undefined when there is none (before 242, or not an affiliate).
+ */
+export function readLinkDownloads(raw: unknown): LinkDownloads | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+  const downloads = n(r.downloads);
+  const uncredited = n(r.uncredited);
+  return {
+    downloads, usedCode: Math.min(n(r.usedCode), downloads), uncredited,
+    counted: Math.min(n(r.counted), uncredited), realPlayers: n(r.realPlayers), cap: n(r.cap), capPerPlayer: n(r.capPerPlayer) || 3,
+    paid: n(r.paid), paidCents: n(r.paidCents), owed: n(r.owed), owedCents: n(r.owedCents), rateCents: n(r.rateCents) || 50,
+    lastPaidAt: typeof r.lastPaidAt === 'string' ? r.lastPaidAt : undefined,
+  };
+}
 /** One person who has invited anyone, as the admin Invites page shows them (migration 71). */
 export interface InviteSummaryRow {
   id: ID; name: string; handle: string; avatarUrl?: string; suspended?: boolean;
@@ -75,7 +93,10 @@ export interface InviteSummaryRow {
   setUp: number;
   /** A real player (migration 80's test): what is paid for. */
   qualified: number;
+  /** The players' payouts ($1 each): what was paid and is owed for players only. */
   paid: number; paidCents: number; owed: number; owedCents: number; lastPaidAt?: string;
+  /** An affiliate's downloads from their link, 50¢ each under the cap (migration 242). Absent for anyone else, and before it runs. */
+  link?: LinkDownloads;
 }
 /**
  * Who invited me: their id and @handle once set; canSet while a code may
@@ -1887,6 +1908,13 @@ const unanswered = (error: { code?: string }, status: number) => !error.code || 
 /** Hard, Clay or Grass as the database says it (migration 186), or null. */
 const votedSurface = (v: unknown): 'hard' | 'clay' | 'grass' | null => (v === 'hard' || v === 'clay' || v === 'grass' ? v : null);
 
+/** A reward pick as the table keeps it (migration 244). */
+const REWARD_PICK_COLUMNS = 'affiliate_id, tier, item, colour, size, picked_at, sent_at';
+type RewardPickRow = { affiliate_id: string; tier: number; item: string; colour: string | null; size: string | null; picked_at: string; sent_at: string | null };
+const toRewardPick = (r: RewardPickRow): RewardPick => ({
+  affiliateId: r.affiliate_id, tier: r.tier, item: r.item, colour: r.colour, size: r.size, pickedAt: r.picked_at, ...(r.sent_at ? { sentAt: r.sent_at } : {}),
+});
+
 /** The same for a table: PostgREST's "Could not find the table" (PGRST205), or Postgres's "relation … does not exist". */
 const missingTable = (error: { code?: string; message: string }) =>
   error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|relation .* does not exist/i.test(error.message);
@@ -1983,6 +2011,9 @@ async function markHeld(me: ID, messages: Message[]): Promise<Message[]> {
  * where the label was kept, so without it the sign-up would never be counted
  * for the link. Only the label rides along, nothing about the person.
  */
+/** Where the sign-up email's link lands from the app: a page on the website saying to go back to the app (public/confirmed.html). */
+const CONFIRMED_PAGE = 'https://app.courtsidebase.com/confirmed.html';
+
 function confirmLinkHome(base: string): string {
   const label = savedCampaign();
   // The shared thing they signed up for (an open hit's "I'm in", a post they liked) rides along the same way, so
@@ -3243,6 +3274,7 @@ export const remote = {
       earnedCents: n(row.earnedCents) || paidCents + owedCents, rateCents: n(row.rateCents) || 100,
       lastPaidAt: typeof row.lastPaidAt === 'string' ? row.lastPaidAt : undefined,
       code: typeof row.code === 'string' && /^[a-z0-9_]{3,24}$/.test(row.code) ? row.code : undefined,
+      link: readLinkDownloads((row as { link?: unknown }).link),
     };
   },
 
@@ -3361,7 +3393,7 @@ export const remote = {
   async fetchInviteSummary(): Promise<InviteSummaryRow[]> {
     const { data, error } = await need().rpc('admin_invite_summary');
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
-    return (data ?? []) as InviteSummaryRow[];
+    return ((data ?? []) as (InviteSummaryRow & { link?: unknown })[]).map((r) => ({ ...r, link: readLinkDownloads(r.link) }));
   },
   /** Admin: what each website link brought in the last `days` days and all time (migration 161). */
   async fetchLinkStats(days: number): Promise<LinkStatRow[]> {
@@ -3423,6 +3455,20 @@ export const remote = {
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
     return (data ?? []) as InviteeRow[];
   },
+  /**
+   * Admin: one payout for an affiliate's players ($1 each) and downloads from their link (50¢
+   * each), together (migration 242). The server refuses more than is owed of either, and anyone
+   * not an affiliate. Before migration 242 runs, players alone go through markInvitesPaid.
+   */
+  async markAffiliatePaid(referrer: ID, players: number, downloads: number, note?: string): Promise<void> {
+    const { error } = await need().rpc('admin_mark_affiliate_paid', { referrer, players, downloads, note: note ?? null });
+    if (!error) return;
+    if (missingFunction(error) && downloads === 0) return remote.markInvitesPaid(referrer, players, note);
+    throw new Error(/only \d+ (downloads )?owed/.test(error.message) ? 'Some of that was already marked paid. The numbers are refreshed.'
+      : /not an affiliate/.test(error.message) ? 'They are not on the affiliates list, so nothing is owed to them.'
+      : missingFunction(error) ? 'Paying for downloads needs migration 242 in Supabase.'
+      : error.message);
+  },
   /** Admin: records a payout covering `count` qualified players. The server refuses more than is owed, and anyone not an affiliate (migration 156). */
   async markInvitesPaid(referrer: ID, count: number, note?: string): Promise<void> {
     const { error } = await need().rpc('admin_mark_invites_paid', { referrer, count, note: note ?? null });
@@ -3431,6 +3477,64 @@ export const remote = {
         : /not an affiliate/.test(error.message) ? 'They are not on the affiliates list, so nothing is owed to them.'
         : error.message);
     }
+  },
+
+  /**
+   * Reward picks (migration 244, affiliate_reward_picks): what an affiliate
+   * picked for each reward step they reached. My own, oldest step first.
+   * Throws when it could not be asked (before migration 244 runs too), so the
+   * Invites page keeps showing "Unlocked" without a Choose it could not save.
+   */
+  async fetchMyRewardPicks(me: ID): Promise<RewardPick[]> {
+    const { data, error } = await need().from('affiliate_reward_picks').select(REWARD_PICK_COLUMNS).eq('affiliate_id', me).order('tier');
+    if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
+    return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
+  },
+  /**
+   * Saves my pick for a step: a new one, or a change to one not sent yet. The
+   * server refuses a step not reached and a pick already sent (row-level
+   * security, migration 244); each comes back as a plain sentence.
+   */
+  async saveRewardPick(me: ID, pick: RewardPickInput, existing: boolean): Promise<RewardPick> {
+    const db = need();
+    const fields = { item: pick.item, colour: pick.colour, size: pick.size };
+    const change = async () => {
+      const { data, error } = await db.from('affiliate_reward_picks').update(fields)
+        .eq('affiliate_id', me).eq('tier', pick.tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+      if (error) throw error;
+      // Nothing changed: it was sent in the meantime (or this step is not theirs).
+      if (!data) throw new Error('This one has been sent, so it can’t be changed now.');
+      return toRewardPick(data as RewardPickRow);
+    };
+    try {
+      if (existing) return await change();
+      const { data, error } = await db.from('affiliate_reward_picks').insert({ affiliate_id: me, ...fields, tier: pick.tier })
+        .select(REWARD_PICK_COLUMNS).single();
+      // Picked already (on another phone): change that one instead.
+      if (error?.code === '23505') return await change();
+      if (error) throw error;
+      return toRewardPick(data as RewardPickRow);
+    } catch (e) {
+      const err = e as { code?: string; message?: string };
+      if (err.code === '42501' || /row-level security/i.test(err.message ?? '')) throw new Error('That step isn’t unlocked yet, or it has been sent.');
+      if (err.code && missingTable({ code: err.code, message: err.message ?? '' })) throw new Error('Reward picks need migration 244 in Supabase.');
+      throw e instanceof Error ? e : new Error(err.message ?? 'That didn’t save.');
+    }
+  },
+  /** Admin: every affiliate's picks, the ones not sent yet first (migration 244). */
+  async fetchRewardPicks(): Promise<RewardPick[]> {
+    const { data, error } = await need().from('affiliate_reward_picks').select(REWARD_PICK_COLUMNS)
+      .order('sent_at', { ascending: false, nullsFirst: true }).order('tier').limit(1000);
+    if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
+    return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
+  },
+  /** Admin: marks one pick sent (the server stamps its own time). After this the affiliate can't change it. */
+  async markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+    const { data, error } = await need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
+      .eq('affiliate_id', affiliateId).eq('tier', tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
+    return toRewardPick(data as RewardPickRow);
   },
 
   /** Just enough of some posts to show them small: their picture and what kind they are. For notifications. */
@@ -4887,9 +4991,10 @@ export const remote = {
   },
   /**
    * Played here today or yesterday (migration 205): for up to 50 courts, what public was there since `since` (your
-   * midnight of yesterday; the server goes back 50 hours at most since migration 213, 26 before it): posts tagged there
+   * midnight of yesterday, or 7 days back with LIT_DAYS; the server goes back 194 hours at most from migration 245, 50
+   * since migration 213, 26 before it): posts tagged there
    * and open hits there everyone may see, with who, so the app can leave out people you muted, and the latest time,
-   * which says which of the two days. Null when it could not be asked (or the database has no such function yet).
+   * which says which day. Null when it could not be asked (or the database has no such function yet).
    */
   async fetchCourtsToday(ids: string[], since: Date, day: string): Promise<CourtToday[] | null> {
     const { data, error } = await need().rpc('court_played_today', { ids: ids.slice(0, 50), since: since.toISOString() });
@@ -6139,8 +6244,9 @@ export const auth = {
       // it is not lost when the confirmation email opens in another browser.
       options: {
         data: { name: name.trim(), handle: handle.trim().toLowerCase(), terms_version: TERMS_VERSION, terms_accepted_at: new Date().toISOString(), ...(birthDate ? { birth_date: birthDate } : { age_13_plus: true }), ...(invitedBy ? { invited_by: invitedBy } : {}) },
-        // The confirmation link comes back to this same site, where the invite link was kept.
-        ...(Platform.OS === 'web' ? { emailRedirectTo: confirmLinkHome(base) } : {}),
+        // The confirmation link comes back to this same site, where the invite link was kept. From the
+        // app, to a page that only says to go back to the app (it carries on there by itself).
+        emailRedirectTo: Platform.OS === 'web' ? confirmLinkHome(base) : CONFIRMED_PAGE,
       },
     });
     if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return 'taken';
@@ -6332,15 +6438,28 @@ export const auth = {
     const { error } = await need().auth.resetPasswordForEmail(email.trim(), { redirectTo });
     if (error) throw signInTrouble(error);
   },
-  /** The sign-up confirmation email again, coming back to the same place the first one did. */
+  /** The sign-up confirmation email again (a new code), its link coming back to the same place the first one did. */
   async resendConfirmation(email: string) {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const { error } = await need().auth.resend({
       type: 'signup',
       email: email.trim(),
-      ...(Platform.OS === 'web' ? { options: { emailRedirectTo: confirmLinkHome(base) } } : {}),
+      options: { emailRedirectTo: Platform.OS === 'web' ? confirmLinkHome(base) : CONFIRMED_PAGE },
     });
     if (error) throw signInTrouble(error);
+  },
+  /**
+   * The 6-digit code from the sign-up email (the first one or one sent again: both are the
+   * sign-up's own code), typed into the app so nobody has to leave it. Signs in on success.
+   * A wrong code and an expired one come back the same from the server, so they are said the same.
+   */
+  async confirmSignUpCode(email: string, code: string) {
+    const { data, error } = await need().auth.verifyOtp({ email: email.trim(), token: code, type: 'signup' });
+    if (error) {
+      if (isAuthRetryableFetchError(error) || error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit') throw signInTrouble(error);
+      throw new Error('That code didn’t work. Check it, or tap Resend code for a new one.');
+    }
+    return data.session;
   },
   /**
    * The signed-in account as this phone's login has it, for the age check:

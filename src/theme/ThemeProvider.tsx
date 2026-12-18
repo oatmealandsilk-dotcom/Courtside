@@ -423,6 +423,12 @@ export function useAutoDark(): boolean {
 }
 /** The court picked (saved), whatever shows: with Match phone on and the phone dark, Night shows over it. */
 export const pickedTheme = (): ThemeName => chosen;
+/** The court under what shows: the court picked, or Clean for anyone signed out. Night shown over it is its dark mode. */
+const underneath = (): ThemeName => (signedOut ? DEFAULT_THEME : chosen);
+/** The court under what shows, kept up to date as the pick, Match phone or signing in or out changes. */
+export function useCourtUnderneath(): ThemeName {
+  return useSyncExternalStore(subscribeLook, underneath, underneath);
+}
 /** What would show with Match phone switched to `on`, now (the Theme page starts its fade only when that differs). */
 export const shownWithAutoDark = (on: boolean): ThemeName => shownFor(chosen, on && PHONE_APPEARANCE, phoneIsDark);
 

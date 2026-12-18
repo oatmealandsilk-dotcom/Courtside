@@ -51,6 +51,42 @@ export function PlayingHereRow({ courtId, access, name }: { courtId: string; acc
   );
 }
 
+/** What usePlayingHere says about one court (the card's buttons read the same one: COURT_ACTIONS_LOOK). */
+export type PlayingHereState = ReturnType<typeof usePlayingHere>;
+
+/**
+ * The court card's new looks (COURT_ACTIONS_LOOK A, B, C), where "I'm playing here" is one of the buttons: this is the
+ * rest of today's row, exactly as it is. Why it is not on offer, or "You're here · till 6:30pm" with Leave, and a
+ * refused tap's line; nothing while it is simply on offer (the button says it).
+ */
+export function PlayingHereNote({ p, access, quiet = false }: { p: PlayingHereState; access: CourtAccess; /** A court's page, whose own row says you're here (HereTag): only a refused tap's line. */ quiet?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  if (quiet) return p.error ? <View style={styles.wrapFlush}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error}>{p.error}</Text></View> : null;
+  if (p.why && !p.here) {
+    return (
+      <View style={styles.why} accessibilityLabel={p.why}>
+        <Ionicons name={access === 'private' ? 'home-outline' : 'lock-closed-outline'} size={13} color={colors.textFaint} />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.whyText} numberOfLines={2}>{p.why}</Text>
+      </View>
+    );
+  }
+  if (!p.here && !p.error) return null;
+  return (
+    <View style={styles.wrap}>
+      {p.here ? (
+        <View style={[styles.row, styles.rowOn]}>
+          <View style={styles.dot} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.onText} numberOfLines={1}>{p.till ? `You’re here · ${p.till}` : 'You’re here'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Leave: stop showing you’re playing here" hitSlop={10} onPress={() => { void p.leave(); }} style={({ pressed }) => [styles.leave, pressed && styles.pressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.leaveText}>Leave</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {p.error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error}>{p.error}</Text> : null}
+    </View>
+  );
+}
+
 /**
  * "You're at <court>? · Light it up" on Find Players (AT_COURT_PROMPT): when the phone already knows you are
  * standing at a court (useAtCourtPrompt), one tap opens "How long are you here?", exactly as the court card's
@@ -97,6 +133,7 @@ export function AtCourtPrompt({ active, onMap = false }: { active: boolean; /** 
 
 const styleDefinitions = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.lg, gap: 4 },
+  wrapFlush: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: buttonShape.smallHeight + 6, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
   rowOff: { justifyContent: 'center', backgroundColor: colors.brandDim },
   rowOn: { backgroundColor: colors.brandDim },

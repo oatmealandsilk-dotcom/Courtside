@@ -155,6 +155,8 @@ import type {
   Story,
   User,
   PlayerProfile,
+  RewardPick,
+  RewardPickInput,
   MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
@@ -994,6 +996,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    */
   /** With the sign-up form's birthday, which is saved as the account is made. */
   signUp: (email: string, password: string, name: string, handle: string, birthDate?: string) => Promise<'session' | 'confirm' | 'taken'>;
+  /** The 6-digit code from the sign-up email: confirms the email and signs in, the same as logging in does. */
+  confirmEmailCode: (email: string, code: string) => Promise<void>;
   /** Resolves once the account is loaded, or false if the person backed out. */
   signInWithGoogle: () => Promise<boolean>;
   signInWithApple: () => Promise<boolean>;
@@ -1352,6 +1356,14 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   fetchMyInvitees: () => Promise<Invitee[] | null>;
   /** My own earnings as an affiliate (migration 147), or null for anyone who is not one: the Invites page is then the plain one. Rejects when it could not be asked. */
   fetchMyAffiliate: () => Promise<AffiliateStats | null>;
+  /**
+   * My reward picks as an affiliate (migration 244): what I picked for each
+   * step I reached. Rejects when it could not be asked (or before 244 runs),
+   * so the Invites page keeps "Unlocked" and offers no Choose.
+   */
+  fetchMyRewardPicks: () => Promise<RewardPick[]>;
+  /** Saves my pick for a reached step, new or changed (`existing`), until it is sent. Rejects with a plain sentence. */
+  saveRewardPick: (pick: RewardPickInput, existing: boolean) => Promise<RewardPick>;
   /** Find friends from contacts (migration 88): which of these numbers and emails are players. */
   matchContacts: (phones: string[], emails: string[]) => Promise<ContactMatch[] | 'limit' | null>;
   /** Your linked phone number, confirmed by text, or null. */
@@ -2114,6 +2126,10 @@ const NO_IDS: ID[] = [];
  */
 const SavedPostIdsContext = createContext<ID[]>(NO_IDS);
 const BlockedIdsContext = createContext<ID[]>(NO_IDS);
+/** Every comment the app holds (the app state's `comments`) on its own: a part showing a post's comments (the website's
+ * wide posts, features/feed/postWide) is drawn again when they change, never for anything else. */
+const NO_COMMENTS: Comment[] = [];
+const CommentsContext = createContext<Comment[]>(NO_COMMENTS);
 
 const emptyBootstrap: Bootstrap = {
   users: [],
@@ -4347,6 +4363,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .finally(() => { if (live) setState((prev) => ({ ...prev, authResolved: true })); });
     return () => { live = false; };
   }, [signIn]);
+
+  const confirmEmailCode = useCallback(async (email: string, code: string) => {
+    if (!isSupabaseConfigured) {
+      // The demo has no email: 123456 stands in for the code that would come, so the page can be tried.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (code !== '123456') throw new Error('That code didn’t work. Check it, or tap Resend code for a new one.');
+      await signIn('you');
+      return;
+    }
+    const session = await remoteAuth.confirmSignUpCode(email, code);
+    if (session) await loadRemote(session.user.id, session.user.email);
+  }, [loadRemote, signIn]);
 
   const signUp = useCallback(async (email: string, password: string, name: string, handle: string, birthDate?: string) => {
     const invitedBy = await peekReferrer().catch(() => null);
@@ -10904,6 +10932,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unlinkPhone = useCallback(async () => { await remote.unlinkPhone(); }, []);
   const fetchMyInvitees = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyInvitees() : !isSupabaseConfigured && me ? demoApi.fetchMyInvitees(me) : []; }, []);
   const fetchMyAffiliate = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyAffiliate() : !isSupabaseConfigured && me ? demoApi.fetchMyAffiliate(me) : null; }, []);
+  const fetchMyRewardPicks = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyRewardPicks(me!) : !isSupabaseConfigured && me ? demoApi.fetchMyRewardPicks(me) : []; }, []);
+  const saveRewardPick = useCallback(async (pick: RewardPickInput, existing: boolean) => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.saveRewardPick(me!, pick, existing);
+    if (!isSupabaseConfigured && me) return demoApi.saveRewardPick(me, pick);
+    throw new Error('Sign in first.');
+  }, []);
 
   const pullFrom = useCallback(async (me: ID, provider: Integration['provider']): Promise<boolean> => {
     if (provider === 'apple-health') {
@@ -11443,6 +11478,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setReadReceiptsEnabled,
       signIn,
       signUp,
+      confirmEmailCode,
       signInWithGoogle,
       signInWithApple,
       signOut,
@@ -11537,6 +11573,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       countReferrals,
       fetchMyInvitees,
       fetchMyAffiliate,
+      fetchMyRewardPicks,
+      saveRewardPick,
       matchContacts,
       myPhone,
       startPhoneLink,
@@ -11714,6 +11752,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setReadReceiptsEnabled,
       signIn,
       signUp,
+      confirmEmailCode,
       signInWithGoogle,
       signInWithApple,
       signOut,
@@ -11808,6 +11847,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       countReferrals,
       fetchMyInvitees,
       fetchMyAffiliate,
+      fetchMyRewardPicks,
+      saveRewardPick,
       matchContacts,
       myPhone,
       startPhoneLink,
@@ -12241,7 +12282,7 @@ export function AppStateLater({ hidden, hold = false, children }: {
   const kept = useRef(live);
   if (!holding) kept.current = hidden ? later : live;
   const shown = holding ? kept.current : hidden ? later : live;
-  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}>{children}</BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}><CommentsContext.Provider value={shown?.comments ?? NO_COMMENTS}>{children}</CommentsContext.Provider></BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
 /** Everyone the app knows about (the app state's `users`), for a part that needs nothing else. */
@@ -12269,6 +12310,11 @@ export function useSavedPostIds(): ID[] {
 /** The people you blocked (the app state's `blockedIds`), for a part that needs nothing else. */
 export function useBlockedIds(): ID[] {
   return useContext(BlockedIdsContext);
+}
+
+/** Every comment the app holds (the app state's `comments`), for a part that needs nothing else. */
+export function useComments(): Comment[] {
+  return useContext(CommentsContext);
 }
 
 export function useApp(): AppContextValue {

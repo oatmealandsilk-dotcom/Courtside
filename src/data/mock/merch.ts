@@ -1,18 +1,19 @@
 import type { MerchItem } from '../types';
 
 /**
- * The demo's Merch page: the four pieces from the owner's mockups (Dec 17), each in cream and in court green. The
- * prices are stand-ins until the print partner's store exists, and Buy opens the partner's home page. No pictures
- * ship (the repo carries no binary assets), so each piece shows its tinted court card; the demo website's
- * ?merchimg=<address of a folder> puts the mockups in, served from that folder (for pictures of the page only).
+ * The demo's Shop: the live store's nine pieces as they were on Dec 18 (courtside.printful.me), with its prices and
+ * buy links, in the order migration 243 puts them in. No pictures ship (the repo carries no binary assets), so each
+ * piece shows its tinted court card; the demo website's ?merchimg=<address of a folder> puts pictures in, served from
+ * that folder as <picture>.jpg (for pictures of the page only).
  */
 export const DEMO_MERCH: (MerchItem & { picture: string })[] = [
-  { id: 'hoodie-cream', name: 'Hoodie', colour: 'Cream', price: 55, buyUrl: 'https://www.printful.com', picture: 'hoodie-cream-front' },
-  { id: 'hoodie-green', name: 'Hoodie', colour: 'Green', price: 55, buyUrl: 'https://www.printful.com', picture: 'hoodie-green-front' },
-  { id: 'sweatpants-cream', name: 'Sweatpants', colour: 'Cream', price: 48, buyUrl: 'https://www.printful.com', picture: 'sweatpants-cream' },
-  { id: 'sweatpants-green', name: 'Sweatpants', colour: 'Green', price: 48, buyUrl: 'https://www.printful.com', picture: 'sweatpants-green' },
-  { id: 'hat-cream', name: 'Hat', colour: 'Cream', price: 28, buyUrl: 'https://www.printful.com', picture: 'hat-cream' },
-  { id: 'hat-green', name: 'Hat', colour: 'Green', price: 28, buyUrl: 'https://www.printful.com', picture: 'hat-green' },
-  { id: 'tagline-cream', name: 'Growing the Game sweatpants', colour: 'Cream', soon: true, picture: 'sweatpants-cream-the' },
-  { id: 'tagline-green', name: 'Growing the Game sweatpants', colour: 'Green', soon: true, picture: 'sweatpants-green-the' },
+  { id: 'tee-cream', name: 'Tee', colour: 'Cream', price: 38, buyUrl: 'https://courtside.printful.me/product/courtside-tee-cream', picture: 'tee-cream' },
+  { id: 'tee-green', name: 'Tee', colour: 'Green', price: 38, buyUrl: 'https://courtside.printful.me/product/courtside-tee-green', picture: 'tee-green' },
+  { id: 'hoodie-cream', name: 'Hoodie', colour: 'Cream', price: 67, buyUrl: 'https://courtside.printful.me/product/courtside-hoodie-cream', picture: 'hoodie-cream' },
+  { id: 'hoodie-green', name: 'Hoodie', colour: 'Green', price: 67, buyUrl: 'https://courtside.printful.me/product/courtside-hoodie-green', picture: 'hoodie-green' },
+  { id: 'sweatpants-cream', name: 'Sweatpants', colour: 'Cream', price: 62, buyUrl: 'https://courtside.printful.me/product/courtside-sweatpants-cream-6b2534cc8b0c1', picture: 'sweatpants-cream' },
+  { id: 'joggers-green', name: 'Joggers', colour: 'Green', price: 62, buyUrl: 'https://courtside.printful.me/product/courtside-joggers-green', picture: 'joggers-green' },
+  { id: 'cap-cream', name: 'Cap', colour: 'Cream', price: 29, buyUrl: 'https://courtside.printful.me/product/courtside-cap-cream-6b25660919674', picture: 'cap-cream' },
+  { id: 'cap-green', name: 'Cap', colour: 'Green', price: 29, buyUrl: 'https://courtside.printful.me/product/courtside-cap-green', picture: 'cap-green' },
+  { id: 'performance-tee', name: 'Performance Tee', colour: 'Cream', price: 48, buyUrl: 'https://courtside.printful.me/product/courtside-performance-tee', picture: 'performance-tee' },
 ];

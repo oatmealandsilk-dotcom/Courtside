@@ -37,7 +37,7 @@ import { InboxButton, NotificationButton, UnreadBadge } from '@/components/Inbox
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
-import { PlayerCard } from '@/components/tennis/PlayerCard';
+import { PlayerCard, cleanGreenLook } from '@/components/tennis/PlayerCard';
 import { CardWash, boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
 import { compactNumber } from '@/lib/format';
 import { TileViews } from '@/components/TileViews';
@@ -65,13 +65,13 @@ import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { PROFILE_QUIET_FOR, useProfileLook } from '@/features/profile/profileQuiet';
-import { TENNIS_PROFILE_FOR, tennisLookFor, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
+import { TENNIS_PROFILE_FOR, tennisLookFor, useOldTennisCard, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
-import { WashBand } from '@/components/tennis/makeover/SoftWash';
+import { CleanGreen, OldCardFill, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { useMerch } from '@/features/merch/merch';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
@@ -138,7 +138,12 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // mid3 sets Coach studio / Saved as quieter's rows on hairlines; mid1 and mid2 keep the box, with no lift.
  const plainRows = quiet || between === 'mid3';
  // The Tennis profile's look 'B' (makeover/tennisProfileLook, owner Dec 16): the plain section on a soft wash, edge to edge.
- const tennisWash = useTennisProfileWash() && (quiet || between === 'mid3');
+ const softWash = useTennisProfileWash() && (quiet || between === 'mid3');
+ // The old card's colours (OLD_TENNIS_CARD, owner Dec 18): Clean's green, light or dark, or the court's own old card,
+ // in place of the soft wash, edge to edge behind the plain section, or as the card itself on today's card; the Light
+ // tint and Soft card looks keep theirs.
+ const oldTennis = useOldTennisCard();
+ const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
  // The floating top (topFade '7', on a phone): the same three in round glass, where the slim top has them.
  const floatTop = useFloatTopOn();
  const slimTop = (topBarSlim && isPhone) || floatTop;
@@ -211,7 +216,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const tileW = PROFILE_POLISH ? gridTile(gridW || windowWidth - spacing.lg * 2, pixelScale) : Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
  const tileH = Math.round((tileW * 4) / 3);
  // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
- const floor = useSectionFloor(PAGE_TOP.tab + SECTION_ROW, true);
+ // Under the floating top the row stays higher (pinned under the round buttons): room enough for it to stay there.
+ const floor = useSectionFloor((floatTop ? PAGE_TOP.floatTab : PAGE_TOP.tab) + SECTION_ROW, true);
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
@@ -323,7 +329,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    </View>}
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
-     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} />
+     // Under the floating top it stays just under the round buttons once scrolled up to them (`pin`, Dec 17).
+     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
      : <View style={styles.tabs} onLayout={e => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>{TABS.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:selected===t}} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, selected===t ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{LABEL[t]}<Text style={[styles.tabCount, selected===t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text></Pressable>)}
      {tabWidth > 0 && (live
        ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} />
@@ -367,7 +374,7 @@ function InboxTip({ eligible, live, style, slim = false }: { eligible: boolean; 
 }
 /**
  * ☰ at the top of your profile: a small menu under it with Groups (and how
- * many are asking to join the ones you run), Theme, Merch (only once the
+ * many are asking to join the ones you run), Theme, Shop (only once the
  * server has pieces for you: features/merch) and Settings. A brand dot
  * on the ☰ while someone is asking, or while Theme is new to you (Oct 24,
  * owner: "just have a dot on the 3 lines … once they change it or go into the
@@ -417,9 +424,9 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   };
   const close = () => setAt(null);
   const gone = useCallback(() => setUp(false), []);
-  // Merch (Dec 17): its row only once the server has pieces for this account (MERCH_FOR, features/merch).
+  // Shop (Dec 17; owner, Dec 18: "Put the shop in the app"): its row only once the server has pieces (features/merch).
   const merch = !!useMerch().items?.length;
-  const go = (path: '/groups' | '/theme' | '/merch' | '/settings') => { close(); router.push(path); };
+  const go = (path: '/groups' | '/theme' | '/shop' | '/settings') => { close(); router.push(path); };
   // Android: a message that arrives while the menu is open shows as the phone's own alert, not under it (see modalOpen).
   useModalOpenWhile(up);
   const place = at ?? last.current;
@@ -450,9 +457,9 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
           {themeNew ? <View style={styles.rowDot} /> : null}
           <ThemeTile name={theme} />
         </Pressable>
-        {merch ? <Pressable accessibilityRole="menuitem" accessibilityLabel="Merch" onPress={() => go('/merch')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
+        {merch ? <Pressable accessibilityRole="menuitem" accessibilityLabel="Shop" onPress={() => go('/shop')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
           <Ionicons name="shirt-outline" size={20} color={colors.text}/>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Merch</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Shop</Text>
         </Pressable> : null}
         <Pressable accessibilityRole="menuitem" accessibilityLabel="Settings" onPress={() => go('/settings')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
           <Ionicons name="settings-outline" size={20} color={colors.text}/>
@@ -543,7 +550,11 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
   const { theme } = useTheme();
   // The banner's own colours (the session box's: cream here, the court colour on the city courts), so it fades into the real one in place.
   // On Clean the banner is the stats sheet's light box (Oct 25, item 1), and on the other courts but Night the quiet box, so its blank is too.
-  const look = LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
+  // The old card's colours (OLD_TENNIS_CARD): the blank wears the loaded section's or card's fill, so nothing swaps in.
+  const oldTennis = useOldTennisCard();
+  const old = between === undefined ? oldTennis : null;
+  const green = old === 'green';
+  const look = green ? cleanGreenLook() : old === 'card' ? cardLook(theme) : LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   const breathe = useSharedValue(0);
   useEffect(() => {
     breathe.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
@@ -567,12 +578,12 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    {/* The Tennis profile banner's shape: its heading, the rating, the line under it and three numbers. */}
    {quiet ? <>
      {/* The quieter Profile's section and rows, blank: the same places on the page, no box. */}
-     <View style={styles.bannerBlankQuiet}>
-       {skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
-       <Blank w={120} h={17} />
-       <View style={styles.bannerBlankHero}><Blank w={64} h={30} /></View>
-       <Blank w={140} h={14} />
-       <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} /></View>)}</View>
+     <View style={[styles.bannerBlankQuiet, !!old && styles.bannerBlankOld]}>
+       {old ? <WashBand bleed={spacing.lg} tone={old} /> : skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
+       <Blank w={120} h={17} on={old ? ink : undefined} />
+       <View style={styles.bannerBlankHero}><Blank w={64} h={30} on={old ? ink : undefined} /></View>
+       <Blank w={140} h={14} on={old ? ink : undefined} />
+       <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} on={old ? ink : undefined} /></View>)}</View>
      </View>
      <View style={styles.quietLinks}>
        <View style={styles.quietRow}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text></View>
@@ -589,7 +600,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    </View>
    </> : <>
    <View style={[styles.bannerBlank, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
-     <CardWash look={look} radius={corner(16)} />
+     {green ? <CleanGreen radius={corner(16)} /> : old ? <OldCardFill radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
      <Blank w={120} h={17} on={ink} />
      <View style={styles.bannerBlankHero}><Blank w={64} h={36} on={ink} /></View>
      <Blank w={140} h={14} on={ink} />
@@ -623,6 +634,7 @@ const styleDefinitions = StyleSheet.create({
  // The quieter Profile (profileQuiet): the Tennis profile as a section on the page under a hairline, then Coach studio /
  // Saved as rows on hairlines, with no box, lift or tint.
  bannerBlankQuiet:{paddingTop:16,paddingBottom:18,gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
+ bannerBlankOld:{borderTopColor:'transparent'},
  quietLinks:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
  quietRow:{flexDirection:'row',alignItems:'center',gap:14,minHeight:52,paddingVertical:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
  quietRowPressed:{opacity:0.6},

@@ -118,6 +118,8 @@ export interface CanvasMarker {
    * steps out from under one (pinEngine's spread and room).
    */
   lit?: boolean;
+  /** Played on in the last days (features/places/playedToday, playedFade: 1 today and yesterday, fainter to 7 days): a crowd it is gathered into shows the gold (ClusterTemplates.courtLit). */
+  pf?: number;
   /**
    * All it reaches round its spot, where more than its own square (a lit court's faces and words, a court's words beside it):
    * boxes [left, top, right, bottom] in px from its spot at full size, flattened (markers.ts litFootprint, tagFootprint).
@@ -177,6 +179,8 @@ export interface ClusterTemplates {
   stack: string;
   /** A gathered court pin: "{n}" becomes how many places. */
   court: string;
+  /** A gathered court pin with a court played on in the last days in it (`pf`): "{n}" as `court`, "{o}" the freshest one's `pf`, "{g}" its light. Absent: `court`. */
+  courtLit?: string;
   /** The "+N" beside you (or whoever is picked): "{n}" becomes "+3". */
   chip: string;
   /** In the middle of a ring of players at a court, only when that court's own pin is not on the map: a small court mark. */
@@ -416,7 +420,9 @@ return function(map,ml,o){
         if(pl&&!roomy(g,lead,pl,per[lvl],peeks)){pl=pile(lead,m,g.sp-lvl,true);if(pl&&!roomy(g,lead,pl,per[lvl],peeks))pl=null}}
       if(pl)html=pl.html;
       else if(k==='p'||k==='h')html=lead.html.replace(BADGE,tpl.badge.replace('{n}','+'+(m.length-1))).replace(STACK,k==='p'?tpl.stack:'');
-      else{var total=m.reduce(function(t,id){return t+((items[id]&&items[id].n)||1)},0);html=tpl.court.replace('{n}',String(total))}
+      else{var total=m.reduce(function(t,id){return t+((items[id]&&items[id].n)||1)},0),pf=m.reduce(function(f,id){var x=items[id]&&items[id].pf;return x&&x>f?x:f},0);
+        // Any court in it played on in the last days: the crowd shows its gold, as fresh as the freshest one (Dec 17, owner).
+        html=(pf&&tpl.courtLit?tpl.courtLit.split('{o}').join(pf.toFixed(2)).split('{g}').join((0.65*pf).toFixed(2)):tpl.court).replace('{n}',String(total))}
       // A court crowd is wider than a court (cw: half its width), so room for players' faces and names counts all of it.
       out[cid]={id:cid,lat:lead.lat,lng:lead.lng,html:html,anchor:lead.anchor,offsetY:lead.offsetY,z:lead.z,cls:k==='p'?lead.cls:'',g:lead.g,k:k,ds:lead.ds,fw:k==='p'?lead.fw:undefined,fws:k==='p'?lead.fws:undefined,r:lead.r,cw:k==='c'?Math.round((30+7.2*String(total).length)/2):undefined,
         pv:pl?pl.pv:undefined,po:pl?pl.po:undefined,

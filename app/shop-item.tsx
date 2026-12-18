@@ -20,7 +20,7 @@ const TALLEST = 3 / 4;
 const WIDEST = 5 / 4;
 
 /**
- * A piece of merch, as a sheet over the Merch page (see features/merch/merch.ts): its name and price, the picture
+ * A piece in the Shop, as a sheet over the Shop page (see features/merch/merch.ts): its name and price, the picture
  * as large as the sheet allows (under half the screen, so Buy and the fine print stay in view), its colours when it comes in more than one (Cream / Green, the same piece's items on
  * the server's list), and Buy, which opens the print partner's checkout for exactly that colour over the app. A
  * piece coming soon has a quiet "Coming soon" where Buy would be. Opened with nothing to show (an old address, a
@@ -47,7 +47,7 @@ export default function MerchItemSheet() {
 
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} contentHeight={contentH || undefined}
-      header={<SheetTitle title={item?.name ?? 'Merch'} line={line} onClose={close} />}>
+      header={<SheetTitle title={item?.name ?? 'Shop'} line={line} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
@@ -97,6 +97,7 @@ function Picture({ item }: { item: MerchItem }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  picture: { alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // White behind the picture on every court, as in the Shop's grid (app/shop.tsx).
+  picture: { alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.onMedia },
   waiting: { paddingVertical: spacing.xxxl, alignItems: 'center' },
 });

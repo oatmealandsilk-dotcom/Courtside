@@ -21,7 +21,9 @@ import { conversations, messages } from './mock/messages';
 import { healthHistory, integrations } from './mock/health';
 import { activityNotifications, demoFoundWorkouts, detectedActivities, foundWeek, whoopWeek } from './mock/activities';
 import { CURRENT_USER_ID, users } from './mock/users';
-import { DEMO_AFFILIATES, demoAffiliateStats, demoInvitees } from './mock/invites';
+import { DEMO_AFFILIATES, demoAffiliateStats, demoInviteSummary, demoInvitees } from './mock/invites';
+import { ladderCount } from '@/features/invite/affiliate';
+import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
 import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -44,12 +46,15 @@ import { STREAK_FLAME_FROM } from '@/features/practice/streakFlame';
 import { notKnownAdult } from '@/features/players/age';
 import { lastWeekStart, weekRecap } from '@/features/recap/recap';
 import { supabase } from '@/lib/supabase';
+import type { InviteSummaryRow } from './remote';
 import { emptyProfile, guestCoaches, guestFeed, guestPostPage, guestStandIns, guestThreadPage, guestThreads, type GuestPage } from './remote';
 import { canTagKind, isActive, isClosed, maxTagsFor, mirrorCopy } from '@/features/activity/sessionTags';
 import type {
   Achievement,
   RatingCheckEntry,
   AffiliateStats,
+  RewardPick,
+  RewardPickInput,
   Answer,
   Coach,
   CoachApplication,
@@ -296,7 +301,106 @@ export async function countReferrals(me: ID): Promise<number> {
 
 /** `me`'s own numbers as an affiliate (my_affiliate_stats, migration 147), or null for anyone who is not one. */
 export async function fetchMyAffiliate(me: ID): Promise<AffiliateStats | null> {
-  return delay(DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoAffiliateStats() : null);
+  return delay(DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoReach(demoAffiliateStats()) : null);
+}
+
+/**
+ * Demo build in a browser: `?reached=1` (kept for the tab) makes the demo
+ * player's count 27, past the first reward step, so the Invites page offers
+ * Choose (migration 244's pick); `?reached=2` makes it 52, past the hoodie
+ * step too, and `?reached=3` 77, every step. The numbers move together (paid
+ * stays, the rest is owed).
+ * `?reached=0` turns it back.
+ */
+function demoReached(): number {
+  // The simulator's demo build has no address: EXPO_PUBLIC_SIM_REACHED=1|2|3 bundled in does the same (never set in a real build).
+  const sim = Number(process.env.EXPO_PUBLIC_SIM_REACHED ?? '');
+  if (sim >= 1 && sim <= 3) return sim;
+  try {
+    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return 0;
+    const asked = new URLSearchParams(window.location.search).get('reached');
+    if (asked === '1' || asked === '2' || asked === '3') window.sessionStorage.setItem('courtside-demo-reached', asked);
+    if (asked === '0') window.sessionStorage.removeItem('courtside-demo-reached');
+    return Number(window.sessionStorage.getItem('courtside-demo-reached')) || 0;
+  } catch {
+    return 0;
+  }
+}
+// Noted as the app loads, while the address still has it.
+if (!supabase) demoReached();
+
+function demoReach(stats: AffiliateStats): AffiliateStats {
+  const level = demoReached();
+  if (!level) return stats;
+  const qualified = Math.max(stats.qualified, [0, 27, 52, 77][level] ?? 27);
+  const owed = qualified - stats.paid;
+  return { ...stats, qualified, owed, owedCents: owed * stats.rateCents, earnedCents: qualified * stats.rateCents };
+}
+
+/* ---------------------------------------------- Reward picks (migration 244) */
+
+/**
+ * Every demo affiliate's picks: the demo player's own, as they make them, and
+ * a made-up affiliate's. Kept for the tab in a browser (so Admin → Invites,
+ * opened with ?admin=1, shows what was just picked), else while the app is open.
+ */
+const PICKS_KEY = 'courtside-demo-reward-picks';
+let demoPicks: RewardPick[] | null = null;
+const picksNow = (): RewardPick[] => {
+  if (demoPicks) return demoPicks;
+  try {
+    const kept = typeof window !== 'undefined' ? window.sessionStorage?.getItem(PICKS_KEY) : null;
+    if (kept) demoPicks = JSON.parse(kept) as RewardPick[];
+  } catch { /* none kept */ }
+  return (demoPicks ??= demoRewardPicksSeed());
+};
+const keepPicks = (list: RewardPick[]) => {
+  demoPicks = list;
+  try { if (typeof window !== 'undefined') window.sessionStorage?.setItem(PICKS_KEY, JSON.stringify(list)); } catch { /* kept in memory only */ }
+};
+
+/** My picks, oldest step first. */
+export async function fetchMyRewardPicks(me: ID): Promise<RewardPick[]> {
+  return delay(picksNow().filter((p) => p.affiliateId === me).sort((a, b) => a.tier - b.tier).map((p) => ({ ...p })));
+}
+
+/** Saves my pick, as the server's rules do: only an affiliate, only a step reached, never one sent. */
+export async function saveRewardPick(me: ID, pick: RewardPickInput): Promise<RewardPick> {
+  const stats = DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoReach(demoAffiliateStats()) : null;
+  // Reached on the ladder's count, as migration 244 does: real players plus half a player per counted download.
+  if (!stats || ladderCount(stats) < pick.tier) throw new Error('That step isn’t unlocked yet, or it has been sent.');
+  const list = picksNow();
+  const was = list.find((p) => p.affiliateId === me && p.tier === pick.tier);
+  if (was?.sentAt) throw new Error('This one has been sent, so it can’t be changed now.');
+  const saved: RewardPick = { affiliateId: me, tier: pick.tier, item: pick.item, colour: pick.colour, size: pick.size, pickedAt: new Date().toISOString() };
+  keepPicks([...list.filter((p) => p !== was), saved]);
+  return delay({ ...saved });
+}
+
+/** Admin: everyone's picks, the ones not sent yet first. */
+export async function fetchAllRewardPicks(): Promise<RewardPick[]> {
+  return delay([...picksNow()].sort((a, b) => Number(!!a.sentAt) - Number(!!b.sentAt) || a.tier - b.tier).map((p) => ({ ...p })));
+}
+
+/** Admin: one pick sent. */
+export async function markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+  const list = picksNow();
+  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && !p.sentAt);
+  if (!was) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
+  const sent = { ...was, sentAt: new Date().toISOString() };
+  keepPicks(list.map((p) => (p === was ? sent : p)));
+  return delay({ ...sent });
+}
+
+/**
+ * Admin → Invites in the demo: the demo player (with ?reached= applied) and a
+ * made-up affiliate with picks, then the made-up rows with link downloads.
+ */
+export async function fetchDemoInviteSummary(): Promise<InviteSummaryRow[]> {
+  const first = demoPicksInviteSummary(demoNotAffiliate() ? null : demoReach(demoAffiliateStats()));
+  const mine = demoInviteSummary().find((r) => r.id === CURRENT_USER_ID);
+  const rest = demoInviteSummary().filter((r) => !first.some((f) => f.id === r.id));
+  return delay([...first.map((r) => (r.id === mine?.id ? { ...r, setUp: mine.setUp } : r)), ...rest]);
 }
 
 /**
@@ -1601,10 +1705,10 @@ export async function markAutoLogAskReady(): Promise<void> {
   }
 }
 
-/* ------------------------------------------------------- Merch (243) ------------------------------------------------------- */
+/* ------------------------------------------------------- Shop (243) -------------------------------------------------------- */
 
 /**
- * The demo's own asks for the Merch page, read as the app opens (signing in moves to another page) and kept for the
+ * The demo's own asks for the Shop, read as the app opens (signing in moves to another page) and kept for the
  * visit: ?merch=none (no pieces: the ☰ row and the page gone) and ?merchimg=<a folder on this machine> (the mockups
  * drawn from there, for pictures of the page). Never with a database.
  */
@@ -1625,17 +1729,23 @@ function demoMerchAsk(): { none: boolean; pictures: string | null } {
 demoMerchAsk();
 
 /**
- * The Merch page's pieces (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"): the list
- * typed into server_settings under 'merch', read through merch_items() (migration 243; the shelf itself stays
- * private). [] when there is none, it is empty or not a list, or on a database a migration behind: the page and
- * its ☰ row then stay away. Null when it could not be asked (offline): the last answer is kept.
+ * The Shop's pieces (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop
+ * in the app"): the rows of merch_items (migration 243; anyone signed in reads them, only admins change them), in
+ * their own order. [] when there are none, or on a database a migration behind: the page and its ☰ row then stay
+ * away. Null when it could not be asked (offline): the last answer is kept.
  *
- * The demo answers with the mockups' eight pieces (mock/merch), or none with ?merch=none (demoMerchAsk).
+ * The demo answers with the live store's nine pieces (mock/merch), or none with ?merch=none (demoMerchAsk).
  */
 export async function fetchMerch(): Promise<MerchItem[] | null> {
   if (supabase) {
-    const { data, error } = await supabase.rpc('merch_items');
-    if (error) return noSuchFunction(error) ? [] : null;
+    const { data, error } = await supabase
+      .from('merch_items')
+      .select('id, name, colour, price, image_url, buy_url, soon')
+      .order('sort', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(60);
+    // No such table yet (PostgREST's PGRST205, Postgres's 42P01): a database a migration behind, so no Shop.
+    if (error) return error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|relation .* does not exist/i.test(error.message ?? '') ? [] : null;
     return parseMerch(data);
   }
   const { none, pictures } = demoMerchAsk();

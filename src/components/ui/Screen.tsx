@@ -188,6 +188,8 @@ interface Props {
    * whole window, each keeping its words in the column).
    */
   unconstrained?: boolean;
+  /** On a computer, the centred column's width (header and body) when it is not the usual 700 (features/feed/postWide). */
+  column?: number;
   /**
    * A scrolling page whose body takes at least the whole height under the header (a page that states one thing,
    * placed by PlainPage). It still scrolls when its words outgrow the screen.
@@ -284,6 +286,7 @@ const ScreenBody = React.memo(function ScreenBody({
   bleedTop = false,
   noteBelow = 0,
   unconstrained = false,
+  column,
   fill = false,
   themeFade,
   scrollEdge = false,
@@ -358,7 +361,8 @@ const ScreenBody = React.memo(function ScreenBody({
   // the page says (floatY).
   const floatOwnY = useSharedValue(float && scroll ? initial.current : 0);
   const floatPageY = floatY ?? floatOwnY;
-  const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY } : null), [float, floatY, floatOwnY]);
+  const floatUnder = rowMid + ROUND / 2;
+  const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY, under: floatUnder, room: fadeH } : null), [float, floatY, floatOwnY, floatUnder, fadeH]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);
@@ -762,7 +766,7 @@ const ScreenBody = React.memo(function ScreenBody({
 
   const showRail = Boolean(rail) && isDesktop;
   // Centred column, like Instagram's 935px container.
-  const columnWidth = showRail ? LAYOUT.feedColumn : LAYOUT.soloColumn;
+  const columnWidth = showRail ? LAYOUT.feedColumn : column ?? LAYOUT.soloColumn;
   const containerWidth = showRail ? columnWidth + LAYOUT.rail + spacing.xxl : columnWidth;
 
   // On a computer the page sits in a centred column. A page that does not

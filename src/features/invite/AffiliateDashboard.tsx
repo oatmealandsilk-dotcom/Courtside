@@ -1,22 +1,29 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Reanimated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { BrandMark } from '@/components/BrandMark';
 import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee } from '@/data/types';
+import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
+import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
-import { REWARDS, dollars, nextReward, notCountedReason, stepFill, wontCount } from './affiliate';
+import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, dollars, ladderCount, moneyTotals, nextReward, notCountedReason, playersWord, wontCount, type Reward } from './affiliate';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { webHitArea } from '@/lib/webHitArea';
+import { TextScale } from '@/theme/textScale';
+import { earningsGlow, earningsLook } from './earningsLook';
+import { EarningsGlow } from './EarningsGlow';
+import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks, type RewardPicks } from './RewardPicks';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
 const CODE_HIT = webHitArea(7, 0);
@@ -26,8 +33,11 @@ const shortDate = (iso: string) => {
   return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-/** The earnings count up once per person per time the app is open, never on every visit. */
+/** The earnings count up, and the ladder fills, once per person per time the app is open, never on every visit. */
 const played = new Set<string>();
+
+/** The highest reward step this phone has shown them reached: a step past it is new, and gets its moment once. */
+const seenKey = (userId: string) => `courtside-reward-seen:${userId}`;
 
 /**
  * The Invites page for an affiliate (Oct 6, owner: "for affiliates their
@@ -35,19 +45,34 @@ const played = new Set<string>();
  * plain Invite friends page; this is the same route, for the people on the
  * server's affiliates list (migration 147). Top to bottom:
  *
- * 1. What they have earned, big, in the session box's own colours (the same
- *    look and fade as the Tennis profile card on every court), with what has
- *    been paid and what is owed under it. The numbers are the ones Admin →
+ * 1. What they have earned, big, with what has been paid and what is owed
+ *    under it: on the page itself (earningsLook 'a', Dec 17), a soft light of
+ *    the court's tint behind it when EARNINGS_GLOW is on; the session box's
+ *    own colours before that ('today'). The numbers are the ones Admin →
  *    Invites shows for them.
- * 2. The rewards ladder: three steps (the tee at 20, the performance tee at
- *    40, the hoodie and badge at 75), "N more to your CourtSide tee", and
- *    the rewards on rows, the ones reached ticked.
+ * 2. The rewards ladder: three steps (owner, Dec 17: "25,50,75"), "N more
+ *    to your first pick", and the rewards on rows: at 25 a CourtSide tee,
+ *    performance tee or cap, at 50 a hoodie, at 75 sweatpants and the
+ *    Ambassador badge ("75 is sweapants and ambassador"), or the step's cash
+ *    instead ("Ok so 60%"), each theirs to pick once reached (Choose, then
+ *    Change until it is sent: RewardPicks, migration 244).
  * 3. Their link and code, with Share and Copy (the page's own actions). With
  *    a short code (migration 157, "blick") that is the code shown and the
  *    link is the short one, courtsidebase.com/?ref=blick; otherwise their
  *    @handle and their join link.
- * 4. Their players: counted first, newest first, each with "Counted" or
+ * 4. Downloaded from your link (migration 242; owner, Dec 17: "make them a
+ *    area under their invites that show like downloaded with your code but
+ *    didnt credit you. ythose could be 50c per" — "worth .5 of a person"):
+ *    Apple's count of App Store downloads through their link, how many used
+ *    their code, and how many did not (50¢ each, half a player on the ladder,
+ *    up to 3 for each player of theirs: "yes add the cap"). Until Apple's
+ *    numbers are in, one plain line instead of zeros.
+ * 5. Their players: counted first, newest first, each with "Counted" or
  *    "Not counted yet" and, when it is theirs to know, the one plain reason.
+ *
+ * The money at the top and the ladder add the downloads in: earned, paid and
+ * owed are the players' dollars plus the downloads' 50¢s; the ladder counts
+ * each real player as one and each download that counts as half.
  *
  * The page's ScrollView, the sheet and the actions belong to the page
  * (app/invite.tsx); this draws what is inside.
@@ -79,7 +104,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   return (
     <View style={styles.wrap}>
       <Earnings stats={stats} userId={userId} />
-      <Rewards counted={counted} />
+      <Rewards counted={ladderCount(stats)} userId={userId} />
 
       <View style={styles.card}>
         <View style={styles.cardHead}>
@@ -119,6 +144,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
         {tools ? <View style={styles.tools}>{tools}</View> : null}
       </View>
 
+      <FromYourLink link={stats.link} />
+
       <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
 
       <View style={styles.foot}>
@@ -141,14 +168,85 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
   // Decided once, on the first draw: a later redraw never starts it over.
   const [play] = useState(() => !reduced && !played.has(key));
   useEffect(() => { played.add(key); }, [key]);
-  const whole = stats.earnedCents % 100 === 0;
-  const lastPaid = stats.lastPaidAt ? shortDate(stats.lastPaidAt) : '';
-  const spoken = `${dollars(stats.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}. ${dollars(stats.paidCents)} paid, ${dollars(stats.owedCents)} owed. Paid every week${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
+  // The players' dollars and the downloads' 50¢s together (migration 242).
+  const money = moneyTotals(stats);
+  const whole = money.earnedCents % 100 === 0;
+  const paidAt = [stats.lastPaidAt, stats.link?.lastPaidAt].filter((v): v is string => !!v).sort().pop();
+  const lastPaid = paidAt ? shortDate(paidAt) : '';
+  const fromLink = stats.link?.counted ?? 0;
+  const spoken = `${dollars(money.earnedCents)} earned from ${stats.qualified} counted ${stats.qualified === 1 ? 'player' : 'players'}${fromLink ? ` and ${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link` : ''}. ${dollars(money.paidCents)} paid, ${dollars(money.owedCents)} owed. Paid out weekly${lastPaid ? `, last paid ${lastPaid}` : ''}.`;
   const cells: { key: string; figure: string; label: string }[] = [
-    { key: 'paid', figure: dollars(stats.paidCents), label: 'Paid' },
-    { key: 'owed', figure: dollars(stats.owedCents), label: 'Owed' },
+    { key: 'paid', figure: dollars(money.paidCents), label: 'Paid' },
+    { key: 'owed', figure: dollars(money.owedCents), label: 'Owed' },
     { key: 'counted', figure: String(stats.qualified), label: stats.qualified === 1 ? 'Player counted' : 'Players counted' },
   ];
+  // Once per player, never weekly (owner, Dec 17: "Not every week it's a one time"); the weekly is the payout, on its own line.
+  const rateLine = `A one-time ${dollars(stats.rateCents)} for each real player you bring`;
+  const payLine = `Paid out weekly${lastPaid ? ` · last paid ${lastPaid}` : ''}`;
+  const view = earningsLook();
+
+  // A, B and C (earningsLook; Dec 17, owner: "not the biggest fan of the dark green card"): the page's own inks.
+  if (view !== 'today') {
+    const card = view === 'b';
+    // "$13.50 earned" as one lockup, as in the box: the dollar sign small with its top on the figure's, the word on its baseline.
+    const figure = [view === 'c' ? styles.figureMid : styles.figureCalm, card ? styles.inkBrand : styles.inkText];
+    const sign = [view === 'c' ? styles.dollarMid : styles.dollarCalm, card ? styles.inkBrand : styles.inkText];
+    const lockup = (
+      <View style={[styles.earnedRow, view === 'c' ? styles.earnedRowMid : styles.earnedRowCalm]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={sign}>$</Text>
+        {whole ? (
+          <CountUp value={money.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={TextScale.CARD} style={figure} />
+        ) : (
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[...figure, styles.tabular]}>{(money.earnedCents / 100).toFixed(2)}</Text>
+        )}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.earnedWordCalm}>earned</Text>
+      </View>
+    );
+    if (view === 'c') {
+      // How it adds up: what was earned and from what, then the same money as paid and owed, the rows the page's
+      // own (Downloaded from your link's). A firmer rule where the sum turns into paid and owed, as on a receipt.
+      const linkCents = (stats.link?.paidCents ?? 0) + (stats.link?.owedCents ?? 0);
+      const rows: { key: string; label: string; note?: string; figure: string; owed?: boolean }[] = [
+        { key: 'players', label: `${stats.qualified} ${stats.qualified === 1 ? 'player' : 'players'} counted`, note: `${centsWord(stats.rateCents)} each`, figure: dollars(stats.earnedCents) },
+        ...(fromLink > 0 ? [{ key: 'link', label: `${fromLink} ${fromLink === 1 ? 'download' : 'downloads'} from your link`, note: `${centsWord(stats.link?.rateCents || LINK_RATE_CENTS)} each`, figure: dollars(linkCents) }] : []),
+        { key: 'paid', label: 'Paid', note: lastPaid ? `Last paid ${lastPaid}` : undefined, figure: dollars(money.paidCents) },
+        { key: 'owed', label: 'Owed', note: 'Paid out weekly', figure: dollars(money.owedCents), owed: true },
+      ];
+      return (
+        <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={styles.onPage}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardTitle}>Your earnings</Text>
+          {lockup}
+          <View style={styles.ledger}>
+            {rows.map((r, i) => (
+              <View key={r.key} style={[styles.linkRow, i > 0 && styles.rowLine, r.key === 'paid' && styles.sumLine]}>
+                <View style={styles.linkWords}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkLabel}>{r.label}</Text>
+                  {r.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkNote}>{r.note}</Text> : null}
+                </View>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.linkFigure, r.owed && styles.inkBrand]}>{r.figure}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+    // A (the pick): on the page, as Profile's words are, with a soft light behind it when EARNINGS_GLOW is on. B: the page's own card with a hairline round it, the mark in its corner.
+    return (
+      <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={card ? [styles.card, styles.cardEdge] : styles.onPage}>
+        {/* A's light on the page (owner, Dec 17: "add tiny graident"), off for now (EARNINGS_GLOW): laid first, under the words. */}
+        {!card && earningsGlow() ? <EarningsGlow /> : null}
+        <View style={styles.heroHead}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cardTitle}>Your earnings</Text>
+          {card ? <BrandMark size={20} color={colors.brand} /> : null}
+        </View>
+        {lockup}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroLine, styles.inkMuted]}>{rateLine}</Text>
+        <Strip cells={cells} look={{ figure: colors.text, muted: colors.textMuted, lines: colors.border }} calm />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.heroNote, styles.inkMuted]}>{payLine}</Text>
+      </View>
+    );
+  }
+
   return (
     <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={[styles.hero, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered]}>
       <CardWash look={look} radius={corner(20)} />
@@ -159,29 +257,30 @@ function Earnings({ stats, userId }: { stats: AffiliateStats; userId: string }) 
       <View style={styles.earnedRow}>
         <Text maxFontSizeMultiplier={1.3} style={[styles.dollar, { color: look.figure }]}>$</Text>
         {whole ? (
-          <CountUp value={stats.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: look.figure }]} />
+          <CountUp value={money.earnedCents / 100} play={play} duration={800} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: look.figure }]} />
         ) : (
-          <Text maxFontSizeMultiplier={1.3} style={[styles.figure, styles.tabular, { color: look.figure }]}>{(stats.earnedCents / 100).toFixed(2)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.figure, styles.tabular, { color: look.figure }]}>{(money.earnedCents / 100).toFixed(2)}</Text>
         )}
         <Text maxFontSizeMultiplier={1.3} style={[styles.earnedWord, { color: look.ink }]}>earned</Text>
       </View>
-      <Text style={[styles.heroLine, { color: look.muted }]}>
-        {`$${stats.rateCents % 100 ? (stats.rateCents / 100).toFixed(2) : stats.rateCents / 100} for every real player · paid every week`}
-      </Text>
+      <Text style={[styles.heroLine, { color: look.muted }]}>{rateLine}</Text>
       <Strip cells={cells} look={look} />
-      {lastPaid ? <Text style={[styles.heroNote, { color: look.muted }]}>{`Last paid ${lastPaid}`}</Text> : null}
+      <Text style={[styles.heroNote, { color: look.muted }]}>{payLine}</Text>
     </View>
   );
 }
 
-/** The box's numbers on hairlines, as the Tennis profile card sets its own. */
-function Strip({ cells, look }: { cells: { key: string; figure: string; label: string }[]; look: CardLook }) {
+/**
+ * The box's numbers on hairlines, as the Tennis profile card sets its own. `calm` (looks A and B): the figures at
+ * the page's 500, as nothing above 17 points is set heavier (DESIGN.md, the Medium Top Rule).
+ */
+function Strip({ cells, look, calm = false }: { cells: { key: string; figure: string; label: string }[]; look: Pick<CardLook, 'figure' | 'muted' | 'lines'>; calm?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={[styles.strip, { borderTopColor: look.lines }]}>
       {cells.map((c, i) => (
         <View key={c.key} style={[styles.cell, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, calm && styles.cellFigureCalm, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.cellLabel, { color: look.muted }]}>{c.label}</Text>
         </View>
       ))}
@@ -189,54 +288,52 @@ function Strip({ cells, look }: { cells: { key: string; figure: string; label: s
   );
 }
 
-/** The ladder to the next reward, and the rewards themselves. */
-function Rewards({ counted }: { counted: number }) {
+/**
+ * The ladder to the next reward, and the rewards themselves. `counted` may
+ * hold a half: a download from their link that did not use the code counts
+ * as half a player (migration 242), so it reads "13.5 of 20".
+ */
+function Rewards({ counted, userId }: { counted: number; userId: string }) {
   const styles = useThemedStyles(styleDefinitions);
+  // What they picked at each step reached, and the sheet to pick (migration 244).
+  const picks = useRewardPicks(counted);
   const next = nextReward(counted);
   const toGo = next ? next.at - counted : 0;
+  const have = playersWord(counted);
+  const more = playersWord(toGo);
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Text style={styles.cardTitle}>Rewards</Text>
-        <Text style={styles.cardCount}>{next ? `${counted} of ${next.at}` : `${counted} players`}</Text>
+        <Text style={styles.cardCount}>{next ? `${have} of ${next.at}` : `${have} players`}</Text>
       </View>
-      <Text style={styles.nextLine}>{next ? `${toGo} more to your ${next.next}` : 'Every reward unlocked'}</Text>
-      <View
-        style={styles.ladder}
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={next ? `${counted} counted. ${toGo} more to your ${next.next}.` : `${counted} counted. Every reward unlocked.`}
-        accessibilityValue={{ now: Math.min(counted, REWARDS[REWARDS.length - 1].at), min: 0, max: REWARDS[REWARDS.length - 1].at }}
-      >
-        {REWARDS.map((r, i) => (
-          <View key={r.at} style={styles.step}>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.round(stepFill(counted, i) * 100)}%` }]} />
-            </View>
-            <Text style={[styles.stepAt, counted >= r.at && styles.stepAtOn]}>{r.at}</Text>
-          </View>
-        ))}
-      </View>
+      <Text style={styles.nextLine}>{next ? `${more} more to your ${next.next}` : 'Every reward unlocked'}</Text>
+      <Ladder
+        counted={counted}
+        userId={userId}
+        label={next ? `${have} counted. ${more} more to your ${next.next}.` : `${have} counted. Every reward unlocked.`}
+      />
       <View style={styles.rewardList}>
         {REWARDS.map((r, i) => {
           const got = counted >= r.at;
           const isNext = next?.at === r.at;
+          const pick = got ? picks.of(r.at) : undefined;
           return (
-            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible accessibilityLabel={`${r.name}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${toGo} to go` : 'Not yet'}.`}>
-              <View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null]}>
-                <Ionicons name={r.icon} size={17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
-              </View>
-              <View style={styles.rewardWords}>
-                <Text style={styles.rewardName} numberOfLines={1}>{r.name}</Text>
-                <Text style={styles.rewardAt}>{`${r.at} players`}</Text>
+            <View key={r.at} style={[styles.reward, i > 0 && styles.rowLine]} accessible={!got} accessibilityLabel={`${r.name}${r.note ? `, ${r.note}` : ''}, at ${r.at} players. ${got ? 'Unlocked' : isNext ? `${more} to go` : 'Not yet'}.`}>
+              <RewardTile reward={r} got={got} isNext={isNext} picked={!!pick} picks={picks} />
+              <View style={styles.rewardWords} accessible={got} accessibilityLabel={got ? stepSpoken(r, pick) : undefined}>
+                <Text style={styles.rewardName} numberOfLines={2}>{got ? stepTitle(r, pick) : r.name}</Text>
+                {/* Reached and theirs to choose: "Unlocked at 25", a shade firmer. Not reached yet: only where it unlocks (what to pick comes with Choose). */}
+                {got && !pick && picks.picks ? (
+                  <Text style={[styles.rewardAt, styles.rewardAtOn]}>{`Unlocked at ${r.at}`}</Text>
+                ) : (
+                  <Text style={styles.rewardAt}>{got ? stepNote(r, pick) : `${r.at} players`}</Text>
+                )}
               </View>
               {got ? (
-                <View style={styles.unlocked}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.brand} />
-                  <Text style={styles.unlockedText}>Unlocked</Text>
-                </View>
+                <PickAction reward={r} picks={picks} />
               ) : isNext ? (
-                <Text style={styles.toGo}>{`${toGo} to go`}</Text>
+                <Text style={styles.toGo}>{`${more} to go`}</Text>
               ) : null}
             </View>
           );
@@ -251,6 +348,164 @@ function Rewards({ counted }: { counted: number }) {
           </View>
         </View>
       </View>
+      {picks.sheet}
+    </View>
+  );
+}
+
+/**
+ * The ladder: three tracks, one per step, filled by one count. The first time
+ * the page opens while the app is open it fills from nothing to where they
+ * are, easing out, and each step's number takes its tick as the fill passes
+ * it. A step reached since this phone last showed the page (seenKey) gets its
+ * moment there, once: the tick springs in, with a light tap on an iPhone for
+ * the highest one. Later visits draw it filled, still.
+ */
+function Ladder({ counted, userId, label }: { counted: number; userId: string; label: string }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const key = `ladder:${userId}`;
+  const [play] = useState(() => !played.has(key));
+  useEffect(() => { played.add(key); }, [key]);
+  const fill = useSharedValue(play ? 0 : counted);
+  // Unknown until read (no moment at all); then the highest step it had shown reached.
+  const seen = useSharedValue(Number.POSITIVE_INFINITY);
+  const top = [...REWARDS].reverse().find((r) => counted >= r.at)?.at ?? 0;
+  useEffect(() => {
+    let on = true;
+    AsyncStorage.getItem(seenKey(userId)).then((v) => {
+      if (!on) return;
+      const was = Number(v) || 0;
+      seen.value = was;
+      if (top > was) void AsyncStorage.setItem(seenKey(userId), String(top)).catch(() => undefined);
+    }, () => undefined);
+    return () => { on = false; };
+  }, [seen, top, userId]);
+  useEffect(() => {
+    fill.value = withDelay(play ? 250 : 0, withTiming(counted, { duration: play ? 1100 : 500, easing: Easing.out(Easing.cubic) }));
+  }, [counted, fill, play]);
+  return (
+    <View
+      style={styles.ladder}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ now: Math.min(counted, REWARDS[REWARDS.length - 1].at), min: 0, max: REWARDS[REWARDS.length - 1].at }}
+    >
+      {REWARDS.map((r, i) => (
+        <View key={r.at} style={styles.step}>
+          <Track from={i === 0 ? 0 : REWARDS[i - 1].at} to={r.at} fill={fill} />
+          <StepMark at={r.at} fill={fill} seen={seen} buzz={r.at === top} startOn={!play && counted >= r.at} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Track({ from, to, fill }: { from: number; to: number; fill: SharedValue<number> }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const width = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, (fill.value - from) / (to - from))) * 100}%` }));
+  return (
+    <View style={styles.track}>
+      <Reanimated.View style={[styles.fill, width]} />
+    </View>
+  );
+}
+
+/** A step's number under its track: a tick beside it once reached, sprung in when the fill reaches a new one. */
+function StepMark({ at, fill, seen, buzz, startOn }: { at: number; fill: SharedValue<number>; seen: SharedValue<number>; buzz: boolean; startOn: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const [on, setOn] = useState(startOn);
+  const scale = useSharedValue(1);
+  const tapNow = useCallback(() => haptics.reward(), []);
+  useAnimatedReaction(
+    () => fill.value >= at,
+    (now, was) => {
+      if (now === was) return;
+      runOnJS(setOn)(now);
+      if (!now || was !== false || at <= seen.value) return;
+      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 14, stiffness: 260 }));
+      if (buzz) runOnJS(tapNow)();
+    },
+    [at, buzz],
+  );
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Reanimated.View style={[styles.mark, pop]}>
+      {on ? <Ionicons name="checkmark-circle" size={13} color={colors.brand} /> : null}
+      <Text style={[styles.stepAt, on && styles.stepAtOn]}>{at}</Text>
+    </Reanimated.View>
+  );
+}
+
+/**
+ * A reward's round tile: muted before, the brand's tint for the next one, the
+ * brand once reached, and a tick once they have picked. A pick just saved
+ * settles in: the tile gives a little and springs back as the sheet goes.
+ */
+function RewardTile({ reward, got, isNext, picked, picks }: { reward: Reward; got: boolean; isNext: boolean; picked: boolean; picks: RewardPicks }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const scale = useSharedValue(1);
+  const n = picks.saved?.tier === reward.at ? picks.saved.n : 0;
+  const was = useRef(n);
+  useEffect(() => {
+    if (n === was.current) return;
+    was.current = n;
+    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 11, stiffness: 240 })));
+  }, [n, scale]);
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Reanimated.View style={[styles.rewardIcon, got ? styles.rewardIconOn : isNext ? styles.rewardIconNext : null, pop]}>
+      <Ionicons name={got && picked ? 'checkmark' : reward.icon} size={got && picked ? 19 : 17} color={got ? colors.brandInk : isNext ? colors.brand : colors.textMuted} />
+    </Reanimated.View>
+  );
+}
+
+/**
+ * Downloaded from your link (migration 242): Apple's count of first-time App
+ * Store downloads through their link, how many of those used their code, and
+ * how many did not (50¢ each, half a player, up to 3 for each player who
+ * used the code). Apple's numbers come a day or two late and only once a row
+ * has 5 or more people, so until there are any it says that, never zeros.
+ * Nothing here is tappable; the numbers are the ones Admin → Invites shows.
+ */
+function FromYourLink({ link }: { link?: LinkDownloads }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const waiting = !link || link.downloads === 0;
+  const per = link?.capPerPlayer || LINK_CAP_PER_PLAYER;
+  const each = centsWord(link?.rateCents || LINK_RATE_CENTS);
+  // The cap holds some back: say how many count for now.
+  const held = !!link && link.counted < link.uncredited;
+  const capLine = `Up to ${per} for each player who used your code`;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Downloaded from your link</Text>
+      {waiting || !link ? (
+        <Text style={styles.cardLead}>Downloads from your link show here a day or two after they happen, once there are 5 or more.</Text>
+      ) : (
+        <>
+          <View style={styles.linkRows}>
+            <LinkRow label="Downloads from your link" value={link.downloads} />
+            <LinkRow label="Used your code" value={link.usedCode} line />
+            <LinkRow label="Didn’t use your code" value={link.uncredited} line note={`${each} each · counts as half a player`} />
+          </View>
+          <Text style={styles.capLine}>
+            {held ? `${capLine}, so ${link.counted} ${link.counted === 1 ? 'counts' : 'count'} for now.` : `${capLine}.`}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+function LinkRow({ label, value, note, line }: { label: string; value: number; note?: string; line?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View style={[styles.linkRow, line && styles.rowLine]} accessible accessibilityLabel={`${label}: ${value}${note ? `. ${note}` : ''}`}>
+      <View style={styles.linkWords}>
+        <Text style={styles.linkLabel}>{label}</Text>
+        {note ? <Text style={styles.linkNote}>{note}</Text> : null}
+      </View>
+      <Text style={styles.linkFigure} maxFontSizeMultiplier={TextScale.CARD}>{value}</Text>
     </View>
   );
 }
@@ -352,6 +607,25 @@ const styleDefinitions = StyleSheet.create({
   cellFigure: { ...font('600'), fontSize: 22, lineHeight: 26, letterSpacing: -0.6 },
   cellLabel: { ...font('400'), fontSize: 12, lineHeight: 16 },
 
+  // Looks A, B and C (earningsLook): the page's own inks, the figure at 500 (the Medium Top Rule).
+  // A and C sit on the page, on the section heads' edge; B is the page's card with a hairline round it.
+  onPage: { paddingHorizontal: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  cardEdge: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  earnedRowCalm: { marginTop: 14 },
+  earnedRowMid: { marginTop: 10 },
+  figureCalm: { ...font('500'), fontSize: 56, lineHeight: 60, letterSpacing: -2, marginVertical: -4, minWidth: 32 },
+  dollarCalm: { ...font('500'), fontSize: 28, lineHeight: 32, letterSpacing: -0.5, alignSelf: 'flex-start', marginTop: 4, marginRight: 2 },
+  figureMid: { ...font('500'), fontSize: 44, lineHeight: 48, letterSpacing: -1.5, marginVertical: -3, minWidth: 26 },
+  dollarMid: { ...font('500'), fontSize: 22, lineHeight: 26, letterSpacing: -0.4, alignSelf: 'flex-start', marginTop: 3, marginRight: 2 },
+  earnedWordCalm: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, marginLeft: 8, marginBottom: 3, color: colors.textMuted },
+  cellFigureCalm: { ...font('500'), letterSpacing: -0.66 },
+  inkText: { color: colors.text },
+  inkBrand: { color: colors.brand },
+  inkMuted: { color: colors.textMuted },
+  ledger: { marginTop: spacing.md },
+  // Where the sum turns into paid and owed: the firmer of the page's two rules.
+  sumLine: { borderTopColor: colors.borderStrong },
+
   // A card on the sheet: the grouped list's (Archive, Change handle).
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, padding: spacing.lg },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
@@ -365,6 +639,8 @@ const styleDefinitions = StyleSheet.create({
   step: { flex: 1, gap: 6 },
   track: { height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
+  // A step's number, right under the end of its track; reached, a tick before it.
+  mark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, alignSelf: 'flex-end' },
   stepAt: { ...typography.small, color: colors.textMuted, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stepAtOn: { ...font('600'), color: colors.text },
   rewardList: { marginTop: spacing.sm },
@@ -376,8 +652,7 @@ const styleDefinitions = StyleSheet.create({
   rewardWords: { flex: 1, minWidth: 0 },
   rewardName: { ...typography.bodyStrong, color: colors.text },
   rewardAt: { ...typography.small, color: colors.textMuted },
-  unlocked: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  unlockedText: { ...typography.smallStrong, color: colors.text },
+  rewardAtOn: { ...typography.smallStrong, color: colors.text },
   toGo: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
 
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, marginTop: spacing.md },
@@ -392,6 +667,15 @@ const styleDefinitions = StyleSheet.create({
   secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   tools: { marginTop: spacing.sm },
+
+  // Downloaded from your link: label on the left, the figure on the right, hairlines between.
+  linkRows: { marginTop: spacing.sm },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
+  linkWords: { flex: 1, minWidth: 0, gap: 1 },
+  linkLabel: { ...typography.body, color: colors.text },
+  linkNote: { ...typography.small, color: colors.textMuted },
+  linkFigure: { ...typography.heading, color: colors.text, fontVariant: ['tabular-nums'] },
+  capLine: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
 
   section: { gap: spacing.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xs },
