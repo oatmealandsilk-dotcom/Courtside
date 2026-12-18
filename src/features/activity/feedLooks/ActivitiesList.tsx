@@ -6,6 +6,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
+import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
@@ -454,18 +455,37 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
   const styles = useThemedStyles(styleDefinitions);
   const place = placeOf(post, author);
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
+  // The court's name opens its page (Dec 17, owner: "Also the this button should take you to the location courts etc.
+  // or smth"): only a court on the map (its id); a place typed in stays words. The rest of the row opens their profile.
+  const court = place && post.court?.id ? post.court : undefined;
+  const toProfile = () => router.push(`/user/${author.id}`);
+  const toCourt = (e?: { stopPropagation?: () => void }) => { e?.stopPropagation?.(); if (court) openCourt(court); };
+  // A screen reader hears the row as one link; the court is its second action ("Open …").
+  const courtAction = court ? {
+    accessibilityActions: [{ name: 'activate' }, { name: 'court', label: `Open ${court.name}` }],
+    onAccessibilityAction: (e: AccessibilityActionEvent) => { if (e.nativeEvent.actionName === 'court') toCourt(); else toProfile(); },
+  } : {};
   return (
     <View style={styles.head}>
       {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
           its reel read as one person, and the words on screen are the words a screen reader says. */}
-      <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" style={[styles.who, menu && styles.whoScore]}>
+      <Pressable onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{shownName(author)}</Text>
             <PushedDownTag post={post} />
           </View>
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
+          {court ? (
+            <View style={styles.metaRow}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore, styles.metaWhen]}>{`${when} ·\u00A0`}</Text>
+              <Pressable accessibilityRole="link" accessibilityLabel={`Open ${court.name}`} hitSlop={PLACE_SLOP} onPress={toCourt} style={({ pressed }) => [styles.metaPlace, pressed && DIMMED]}>
+                <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{place}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
+          )}
         </View>
       </Pressable>
       {follow ? <CardFollow user={author} shown={follow} /> : null}
@@ -525,6 +545,8 @@ const SAVE_HIT = actHit(true);
 
 /** Held, an icon dims (theme/press): comment, share, save and •••. The heart keeps its own bounce instead. */
 const DIMMED = { opacity: PRESS_DIM };
+/** A card head's court name: easy to tap, never into the name above it. */
+const PLACE_SLOP = { top: 6, bottom: 10, left: 6, right: 12 };
 /** A person's posts page: the heart and its count each reach 8 past their outer side and meet halfway across the 5 between them. */
 const HEART_SLOP = { left: 8, right: 2.5 };
 const COUNT_SLOP = { left: 2.5, right: 8 };
@@ -3665,6 +3687,10 @@ const styleDefinitions = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { ...font('500'), fontSize: 15, lineHeight: 19, letterSpacing: -0.1, color: colors.text, flexShrink: 1 },
   meta: { ...typography.small, lineHeight: 16, color: colors.textMuted },
+  // When and the court, one line as before: the court's name gives way ("…") first.
+  metaRow: { flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  metaWhen: { flexShrink: 0 },
+  metaPlace: { flexShrink: 1, minWidth: 0 },
   // "Score before the photo" (features/inspo/score): the header a size up, its ••• at the row's end.
   nameScore: { fontSize: 16, lineHeight: 20 },
   metaScore: { fontSize: 14, lineHeight: 18 },
