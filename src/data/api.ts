@@ -1307,7 +1307,8 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
  * it came from anyone.
  */
 export async function fetchShareReferrer(handle: string): Promise<SharePerson | null> {
-  const clean = handle.trim().toLowerCase();
+  // Capitals, spaces and a leading @ ("?ref=@Blick") read as the handle, the way rememberReferrer reads it.
+  const clean = handle.trim().toLowerCase().replace(/^@+/, '');
   if (!/^[a-z0-9_]{2,24}$/.test(clean)) return null;
   if (supabase) {
     const { data, error } = await supabase.rpc('share_preview', { p_kind: 'referrer', p_id: clean });
