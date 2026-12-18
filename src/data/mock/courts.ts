@@ -5,7 +5,7 @@ import { plain, wordStartIndex } from '@/features/search/words';
 import { simMoved } from './simTown';
 
 /**
- * Demo courts: eight made-up parks around the demo player's city (Los
+ * Demo courts: nine made-up parks around the demo player's city (Los
  * Angeles, within about four kilometres of its centre), so the courts, their
  * pages and the map can be shown and photographed without the database or
  * the internet. Shaped like the courts table: one row per court, so a park
@@ -54,6 +54,9 @@ export const DEMO_COURT_ROWS: DemoCourtRow[] = [
   // A big club, 20 courts (Oct 29: "I'm playing here" reaches further at a big place, lightUp atCourtMiles).
   ...park(7, 'Hillcrest Tennis Club', 34.056, -118.212, 20, false, 'clay', { access: 'members' }),
   ...park(8, null, 34.045, -118.248, 2, false, null, { access: 'private' }),
+  // Named the way the map's own data often misspells a place (OpenStreetMap's "The Raleigh Raquet Club"), so the
+  // map's search can be seen finding it when "Raleigh Racquet" is typed (Dec 17, its forgiving matching: fuzzy.ts).
+  ...park(9, 'The Raleigh Raquet Club', 34.068, -118.272, 4, true, 'hard'),
 ];
 
 /** The first court of each demo park, the one its pin and page stand for: parks 1 and 3 hold the demo hits and posts. */

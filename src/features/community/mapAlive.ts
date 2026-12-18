@@ -9,7 +9,7 @@ import { mapMarkers, playerPinReach } from '@/components/map/pinList';
 import { CALM_LIT, CARD_LIVE, type AliveLook } from '@/features/community/headingTweaks';
 import { demotedPosts } from '@/features/feed/demoted';
 import { courtGlows, nearestKey, useLightUpCourts, type CourtGlow } from '@/features/places/lightUp';
-import { PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, playedDays, playedTodayKey, todayStart, yesterdayStart, type PlayedDay } from '@/features/places/playedToday';
+import { LIT_DAYS, PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, litDaysFor, playedAge, playedDay, playedDays, playedSince, playedTodayKey, type PlayedDay } from '@/features/places/playedToday';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
 
@@ -19,7 +19,7 @@ import { useApp } from '@/store/AppContext';
  * these differences, all so that it shows less, never more:
  *  - never you: no pin of yours, a court is never lit (nor said "You're here") by you being at it, your own open hits are
  *    left off (no "Hit 6pm" or flag of yours) and a court played today (or yesterday) only by you does not glow, nor, where
- *    the app can tell, does yours today brighten one someone else played on yesterday (onlyYoursToday): the card is kept
+ *    the app can tell, does yours brighten one someone else played on earlier (theirLatest): the card is kept
  *    as a picture on this phone (cardShot) and shows your town, never your spot in it;
  *  - nothing on top of another: friends' pins (face and name) first, then the liveliest lit courts, then courts with an
  *    open hit, then flags, then (C) courts played this week; one whose tile, faces or words would land on one already
@@ -61,7 +61,7 @@ type Box = [number, number, number, number];
 export interface CardAlive {
   /** The card's courts lit right now, without you (null: not on). */
   glow: Map<string, CourtGlow> | null;
-  /** Courts played on today or yesterday, not only by you, each with its day (C only; null otherwise). */
+  /** Courts played on today, yesterday or (LIT_DAYS) the days before, not only by you, each with its day (C only; null otherwise). */
   today: Map<string, PlayedDay> | null;
   /** Each answer asked for has come back for the courts the card has now (or there is nothing to ask about). */
   settled: boolean;
@@ -103,24 +103,28 @@ function useAsk(key: string, on: boolean, load: (ids: string[]) => Promise<void>
 }
 
 /**
- * PLAYED_YESTERDAY: an answer covers both days and has one time for a court, its latest. With you and someone else both
- * behind it, that time may be yours, and the card is never about you: when the app has all that the answer counted there,
- * the latest of it is yours, from today, and nobody else's is from today, the court is gold for theirs, from yesterday.
- * Anything counted that the app has not got: as the answer says. An open hit leaves the app's list an hour after it starts
- * (remote.fetchHits), so a court where you joined someone's hit this morning and then posted would else read as yesterday's.
+ * PLAYED_YESTERDAY: an answer covers every day asked for (today and yesterday; LIT_DAYS back for admins first) and has one
+ * time for a court, its latest. With you and someone else both behind it, that time may be yours, and the card is never
+ * about you: when the app has all that the answer counted there and the latest of it is yours, the court is gold for the
+ * latest of theirs (yours today, theirs yesterday: yesterday's; theirs four days ago: four days'). Returns that time, or null
+ * to take the answer as it says: anything counted that the app has not got, or the latest not yours. An open hit leaves
+ * the app's list an hour after it starts (remote.fetchHits), so a court where you joined someone's hit this morning and
+ * then posted would else read as yesterday's.
  */
-function onlyYoursToday(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], users: User[]): boolean {
-  if (!r.authorIds.includes(me)) return false;
+function theirLatest(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], users: User[], days: number): number | null {
+  if (!r.authorIds.includes(me)) return null;
   const latest = Date.parse(r.lastAt);
-  const from = yesterdayStart().getTime();
+  const from = playedSince(new Date(), days).getTime();
   const down = demotedPosts();
   // What the answer counted, as far as the app has it (a second to spare for how each time is written down).
   const counted = (x: { by: ID; at: number }) => x.at >= from && x.at <= latest + 1000 && r.authorIds.includes(x.by);
   const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
   const played = hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })).filter(counted);
-  if (posted.length < r.posts || played.length < r.hits) return false;
-  const today = [...posted, ...played].filter((x) => x.at >= todayStart().getTime());
-  return today.every((x) => x.by === me) && today.some((x) => x.at >= latest - 1000);
+  if (posted.length < r.posts || played.length < r.hits) return null;
+  const all = [...posted, ...played];
+  if (!all.some((x) => x.by === me && x.at >= latest - 1000)) return null;
+  const theirs = all.filter((x) => x.by !== me);
+  return theirs.length ? Math.max(...theirs.map((x) => x.at)) : null;
 }
 
 /**
@@ -133,7 +137,9 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
   const todayOn = o.on && o.today && PLAYED_TODAY_GLOW;
   const seen = useRef(o.seen);
   seen.current = o.seen;
-  const { courtNow, courtToday, actions, currentUserId, users, posts, hitRequests, blockedIds, mutedIds, followingIds } = useApp();
+  const { courtNow, courtToday, actions, currentUserId, currentUser, users, posts, hitRequests, blockedIds, mutedIds, followingIds } = useApp();
+  // How many days back a court stays gold (litDaysFor: a week for admins first, else yesterday), as on the full map.
+  const days = litDaysFor(currentUser);
   const pool = model.courts;
   const key = useMemo(() => (on || todayOn ? nearestKey(pool) : ''), [on, todayOn, pool]);
   const { loadCourtsNow, loadCourtsToday } = actions;
@@ -162,11 +168,20 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
     if (!todayOn) return null;
     void day;
     // A court played on only by you (your own post or hit) is quiet here.
-    const days = playedDays(courtToday, new Set([...blockedIds, ...mutedIds, ...(currentUserId ? [currentUserId] : [])]));
-    if (!PLAYED_YESTERDAY || !currentUserId) return days;
-    for (const [id, when] of days) if (when === 'today' && onlyYoursToday(courtToday[id], currentUserId, posts, hitRequests, users)) days.set(id, 'yesterday');
-    return days;
-  }, [todayOn, courtToday, blockedIds, mutedIds, currentUserId, day, posts, hitRequests, users]);
+    const now = new Date();
+    const gold = playedDays(courtToday, new Set([...blockedIds, ...mutedIds, ...(currentUserId ? [currentUserId] : [])]), now, days);
+    if (!PLAYED_YESTERDAY || !currentUserId) return gold;
+    // Your own latest there never makes it fresher: the day of theirs instead (theirLatest), when the app can tell.
+    for (const [id, when] of gold) {
+      if (when === 'yesterday' && days <= 1) continue;
+      const t = theirLatest(courtToday[id], currentUserId, posts, hitRequests, users, days);
+      if (t == null) continue;
+      const theirs = playedDay(new Date(t).toISOString(), now, days);
+      if (!theirs) gold.delete(id);
+      else if (theirs !== when) gold.set(id, theirs);
+    }
+    return gold;
+  }, [todayOn, courtToday, blockedIds, mutedIds, currentUserId, day, posts, hitRequests, users, days]);
   // Nothing to ask about (no courts known here): nothing to wait for.
   const settled = !o.on || !key || ((!on || nowFor === key) && (!todayOn || todayFor === key));
   const glowWord = glow ? [...glow].map(([id, g]) => `${id}:${g.level}:${g.label}:${g.people}:${g.friends.map((u) => `${u.id}${u.avatarUrl ?? ''}`).join(',')}`).join('|') : '';
@@ -205,7 +220,7 @@ const courtBox = (m: CanvasMarker): Box => {
 /**
  * What the card's list shows that must never be held back once it has gone (useHeldCardList): every pin (a lit court
  * as lit), every friend's face (their own pin, or on a lit court's corner), and each lit court's count; with
- * PLAYED_YESTERDAY how fresh each gold court is too (2 today, 1 yesterday), so none glows on past its midnight.
+ * PLAYED_YESTERDAY how fresh each gold court is too (today's highest, a step less each day back), so none glows on past its midnight.
  */
 export interface AliveFacts { ids: string[]; friends: string[]; counts: Record<string, number>; gold?: Record<string, number> }
 
@@ -311,7 +326,8 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
     facts.gold = {};
     for (const m of out) {
       const when = m.k === 'c' && !m.lit ? today.get(m.id.slice(2)) : undefined;
-      if (when) facts.gold[m.id] = when === 'today' ? 2 : 1;
+      // Fresher is more: today's highest, a step less each day back (LIT_DAYS).
+      if (when) facts.gold[m.id] = LIT_DAYS + 2 - playedAge(when);
     }
   }
   return { markers: out, facts };

@@ -45,6 +45,13 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-10', authorId: 'u-priya', startsAt: tomorrowAt(18), place: at(3), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'After work, an hour of rallies then points.', createdAt: hoursFromNow(-4), joinedIds: [] },
   { id: 'hit-demo-11', authorId: 'u-marcus', startsAt: daysFromNowAt(2, 10), place: at(3), format: 'hit', spots: 1, createdAt: hoursFromNow(-7), joinedIds: [] },
   { id: 'hit-demo-12', authorId: 'u-priya', startsAt: daysFromNowAt(3, 9), place: at(4), format: 'doubles', spots: 2, note: 'Weekend doubles, one more pair wanted.', createdAt: hoursFromNow(-9), joinedIds: [] },
+  // Gold for a week (playedToday LIT_DAYS, admins first): open hits played days ago, so the demo map has a court last
+  // played on 4 days back (Marigold Park), one 6 days back (Bellwood), and one 8 days back (Juniper Community Park), which
+  // is past the week and so stays as it was. With Kai's clip today at Larkspur, the posts 2 days back at Cypress Hollow
+  // and Sam and Marcus playing at Alder Park now, the map shows every step. Over long ago, so no list shows them.
+  { id: 'hit-demo-13', authorId: 'u-priya', startsAt: daysFromNowAt(-4, 17), place: at(4), format: 'singles', spots: 1, createdAt: hoursFromNow(-120), joinedIds: [] },
+  { id: 'hit-demo-14', authorId: 'u-marcus', startsAt: daysFromNowAt(-6, 9), place: at(2), format: 'hit', spots: 1, createdAt: hoursFromNow(-170), joinedIds: [] },
+  { id: 'hit-demo-15', authorId: 'u-priya', startsAt: daysFromNowAt(-8, 18), place: at(5), format: 'singles', spots: 1, createdAt: hoursFromNow(-220), joinedIds: [] },
   // Rosa's hit with no court yet: its town and a town-sized area (0.05°), the way the server keeps one (migration 187).
   { id: 'hit-demo-9', authorId: 'u-rosa', startsAt: tomorrowAt(17), place: { flexible: true, name: 'Court flexible · near Glendale', near: 'Glendale', area: { lat: 34.15, lng: -118.25 } }, levelMin: 3.0, levelMax: 4.0, format: 'hit', spots: 1, note: 'New to LA and still finding courts. Happy to play wherever suits you.', createdAt: hoursFromNow(-3), joinedIds: [] },
 ];

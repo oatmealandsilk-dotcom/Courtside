@@ -6,7 +6,7 @@ import { initials } from '@/lib/format';
 import { colors, surfaceColorFor, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
 import { surfaceKind } from '@/features/places/courtSurface';
-import { PLAYED_TODAY_GLOW, playedDot, playedLight, playedLook, playedTodayTone, type PlayedDay, type PlayedLook } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedDot, playedFade, playedLight, playedLook, playedShort, playedTodayTone, type PlayedDay, type PlayedLook } from '@/features/places/playedToday';
 
 /**
  * A court pin's colour by what it is played on (Oct 24, owner: "the courts near me hard grass
@@ -380,7 +380,7 @@ const storyRing = (gap: number, width: number) => `0 0 0 ${gap}px ${colors.bg},0
  * their lit courts with litCourtPinHtml): the words beside it with no glow at
  * all (an open hit on another day).
  */
-export function courtPinHtml(court: Court, on: boolean, ring = false, live?: string, glowOnly = false, plain = false, hits = 0, /** Played here today or yesterday (playedToday): the soft warm glow, yesterday's calmer, never on a glowing court. */ day: PlayedDay | null = null): string {
+export function courtPinHtml(court: Court, on: boolean, ring = false, live?: string, glowOnly = false, plain = false, hits = 0, /** Played here today or yesterday (playedToday): the soft warm glow, yesterday's calmer, never on a glowing court; the days after (LIT_DAYS): no glow, fainter each day. */ day: PlayedDay | null = null): string {
   // A light rounded square with the court drawn in its colour: a place, not a person (Oct 5, owner: courts and
   // players looked too alike). Picked, it fills in. People stay round, bigger, with their faces.
   const size = on ? 28 : 22;
@@ -389,11 +389,11 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
   const glowing = (!!live || glowOnly) && !plain;
   const warm = glowing ? null : day;
   const played = warm ? playedSize(on) : null;
-  const pill = `position:absolute;left:calc(100% + ${played ? playedGap() : live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : warm === 'yesterday' && !on ? 150 + YESTERDAY_WIDER : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
+  const pill = `position:absolute;left:calc(100% + ${played ? playedGap() : live ? 10 : ring ? 9 : 5}px);top:50%;transform:translateY(-50%);max-width:${live ? 190 : warm && warm !== 'today' && !on ? 150 + YESTERDAY_WIDER : 150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:999px;background:${colors.bg};box-shadow:0 1px 3px rgba(0,0,0,.14);${FONT}`;
   const dot = plain ? colors.brand : colors.open;
   const name = live
     ? `<span class="cs-court-tag" style="${pill};color:${colors.text}"><i style="display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:3px;vertical-align:1px;background:${dot}"></i>${nameText ? `<span class="cs-court-nm" style="color:${colors.textMuted};font-weight:500">${nameText} · </span>` : ''}${esc(live)}</span>`
-    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill}${played ? '' : ';left:calc(100% + 9px)'};color:${colors.text}">${todayWords()}Played ${warm}${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
+    : warm && !glowOnly ? `<span class="cs-court-name" style="${pill}${played ? '' : ';left:calc(100% + 9px)'};color:${colors.text}">${todayWords()}Played ${playedShort(warm)}${nameText ? `<span style="color:${colors.textMuted};font-weight:500"> · ${nameText}</span>` : ''}</span>`
     : nameText && !glowOnly ? `<span class="cs-court-name" style="${pill};color:${closed ? colors.textMuted : colors.text}">${nameText}</span>` : '';
   if (warm && played) {
     return `<div class="cs-court cs-pin cs-played${on ? ' cs-on' : ''}" style="position:relative;width:${played[0]}px;height:${played[1]}px;cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${playedCourt(court, on, closed, played, warm)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
@@ -420,12 +420,13 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
  */
 const todayRing = (day: PlayedDay) => {
   const tone = playedTodayTone();
-  return `0 0 0 2px ${colors.bg},0 0 0 3.5px ${withAlpha(tone, 0.75)},0 0 10px 3px ${withAlpha(tone, 0.3 * glowShare(day))},`;
+  return `0 0 0 2px ${colors.bg},0 0 0 3.5px ${withAlpha(tone, 0.75 * playedFade(day))},0 0 10px 3px ${withAlpha(tone, 0.3 * glowShare(day))},`;
 };
 const todayHalo = (size: number, day: PlayedDay) => {
   const reach = Math.round(size * 0.55);
   const tone = playedTodayTone();
   const share = glowShare(day);
+  if (!share) return '';
   return `<i${glowMoves(day)} style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(tone, 0.34 * share)} 0%,${withAlpha(tone, 0.16 * share)} 55%,${withAlpha(tone, 0)} 100%)"></i>`;
 };
 /** "Played today" (or "Played yesterday") before a court's name, zoomed in (or picked), so a long name never cuts it off: a small warm dot before it. */
@@ -438,8 +439,9 @@ const todayWords = () => `<i style="display:inline-block;width:6px;height:6px;ma
  * From the liveliest: a lit court moves, today's breathes, yesterday's rests.
  */
 const YESTERDAY_GLOW = 0.35;
-const glowShare = (day: PlayedDay) => (day === 'yesterday' ? YESTERDAY_GLOW : 1);
-const glowMoves = (day: PlayedDay) => (day === 'yesterday' ? '' : ' class="cs-today-glow"');
+/** Two days back and more (LIT_DAYS): no light round it at all; the court itself fades instead (playedFade). */
+const glowShare = (day: PlayedDay) => (day === 'today' ? 1 : day === 'yesterday' ? YESTERDAY_GLOW : 0);
+const glowMoves = (day: PlayedDay) => (day === 'today' ? ' class="cs-today-glow"' : '');
 /**
  * How much wider "Played yesterday" is than "Played today" in the pin's type, so a court's name beside it keeps the same
  * room. Not once the court is picked: it then stands in the middle of the phone, where today's words just fit, and its card
@@ -474,21 +476,24 @@ const playedGap = () => (playedLook() === 'more' ? 10 : 7);
  * court's square, a little bigger, in a gold ring with the same kind of glow. The glow is a layer of its own behind the
  * court, so only it breathes (opacity alone: TODAY_CSS, PLAYED_CSS). Nothing on it ever says who played. A members-only
  * or private court keeps its grey, the glow round it dimmed with it. Played on yesterday: all the same but a calmer glow,
- * which keeps still (YESTERDAY_GLOW).
+ * which keeps still (YESTERDAY_GLOW). Two days back and more (LIT_DAYS): no glow, and the court itself a step fainter each
+ * day (playedFade, its own opacity, set once here; nothing animates it), back in full while it is picked.
  */
 function playedCourt(court: Court, on: boolean, closed: boolean, [w, h]: readonly [number, number], day: PlayedDay): string {
   const look = playedLook() as Exclude<PlayedLook, 'today'>;
   const k = playedLight();
   const [reach, near, far] = PLAYED_GLOW[look];
   const dim = k.dim * glowShare(day);
-  const glow = `<i${glowMoves(day)} style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(k.light, near * dim)} 0%,${withAlpha(k.light, far * dim)} 52%,${withAlpha(k.light, far * dim * 0.32)} 76%,${withAlpha(k.light, 0)} 100%)"></i>`;
+  const glow = dim ? `<i${glowMoves(day)} style="position:absolute;left:-${reach}px;top:-${reach}px;right:-${reach}px;bottom:-${reach}px;border-radius:999px;pointer-events:none;background:radial-gradient(closest-side,${withAlpha(k.light, near * dim)} 0%,${withAlpha(k.light, far * dim)} 52%,${withAlpha(k.light, far * dim * 0.32)} 76%,${withAlpha(k.light, 0)} 100%)"></i>` : '';
+  const fade = on ? 1 : playedFade(day);
+  const faded = fade < 1 ? `;opacity:${fade}` : '';
   if (look === 'more') {
     const tint = closed ? colors.borderStrong : courtTone(court);
-    return `${glow}<div style="position:absolute;inset:0;border-radius:${on ? 8 : 7}px;box-sizing:border-box;background:${on ? (closed ? colors.borderStrong : k.gold) : colors.bg};border:${on ? `2px solid ${colors.bg}` : `1.5px solid ${tint}`};display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px ${colors.bg},0 0 0 4px ${k.gold},0 2px 6px rgba(0,0,0,.2)">${courtGlyph(on ? colors.bg : closed ? colors.textMuted : tint, 15)}</div>`;
+    return `${glow}<div style="position:absolute;inset:0${faded};border-radius:${on ? 8 : 7}px;box-sizing:border-box;background:${on ? (closed ? colors.borderStrong : k.gold) : colors.bg};border:${on ? `2px solid ${colors.bg}` : `1.5px solid ${tint}`};display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px ${colors.bg},0 0 0 4px ${k.gold},0 2px 6px rgba(0,0,0,.2)">${courtGlyph(on ? colors.bg : closed ? colors.textMuted : tint, 15)}</div>`;
   }
   const rim = 2;
   const r = Math.round(w * 0.22);
-  return `${glow}<div style="position:absolute;inset:0;border-radius:${r}px;background:${colors.bg};box-shadow:${on ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.text},` : ''}0 2px 7px rgba(0,0,0,.24)">`
+  return `${glow}<div style="position:absolute;inset:0${faded};border-radius:${r}px;background:${colors.bg};box-shadow:${on ? `0 0 0 2px ${colors.bg},0 0 0 4px ${colors.text},` : ''}0 2px 7px rgba(0,0,0,.24)">`
     + `<div style="position:absolute;inset:${rim}px;border-radius:${r - rim}px;overflow:hidden;background:${closed ? colors.surfaceAlt : `linear-gradient(170deg,${k.light} 0%,${k.gold} 100%)`};box-shadow:inset 0 0 0 1px ${closed ? colors.borderStrong : withAlpha(k.deep, 0.5)}">`
     + smallCourt(w - rim * 2, h - rim * 2, closed ? colors.textMuted : colors.bg)
     + '</div></div>';
@@ -1196,14 +1201,21 @@ export const pileFaceHtml = (user: User) => face(user, PILE_FACE);
  * peeking out behind it, each in a ring of the page colour (`pile`, round
  * a pileFaceHtml face), the way a likes row stacks faces.
  */
-export function clusterTemplates(): { badge: string; stack: string; court: string; chip: string; spot: string; pile: string } {
+export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; spot: string; pile: string } {
   const box = discSize(30);
+  // A crowd of courts with one played on in the last days in it (LIT_DAYS): the same chip, its court mark the gold court a played
+  // court is drawn as and a soft gold light round it, so zoomed out the yellow still shows (Dec 17, owner: "The yellow should still
+  // show when zoomed out"). "{o}": how fresh the freshest one in it is (playedFade, 1 today and yesterday, fainter to 7 days);
+  // "{g}": its light's strength.
+  const k = playedLight();
+  const light = withAlpha(k.light, 0.987).replace('0.987', '{g}');
   const inner = 30 + GAP * 2;
   const at = (box - inner) / 2;
   return {
     badge: `<div style="position:absolute;right:-7px;top:-3px;min-width:22px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.2)">{n}</div>`,
     stack: `<div style="position:absolute;left:${at - 9}px;top:${at - 2}px;width:${inner}px;height:${inner}px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,.2)"></div>`,
     court: `<div class="cs-pin" style="position:relative;display:flex;align-items:center;gap:3px;height:24px;padding:0 7px 0 5px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.2);color:${colors.court};white-space:nowrap;${FONT};font-size:12px;cursor:pointer">${courtGlyph(colors.court, 11)}{n}${hitDot()}</div>`,
+    courtLit: `<div class="cs-pin" style="position:relative;display:flex;align-items:center;gap:4px;height:24px;padding:0 7px 0 4px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;box-shadow:0 0 12px 5px ${light},0 2px 6px rgba(0,0,0,.2);color:${colors.court};white-space:nowrap;${FONT};font-size:12px;cursor:pointer"><span style="position:relative;width:13px;height:17px;border-radius:3px;opacity:{o};overflow:hidden;background:linear-gradient(170deg,${k.light} 0%,${k.gold} 100%);box-shadow:inset 0 0 0 1px ${withAlpha(k.deep, 0.5)}">${smallCourt(13, 17, colors.bg)}</span>{n}${hitDot()}</div>`,
     // Beside you (or whoever is picked): the others crowding your spot, as a small ink "+3" with a disc peeking behind it.
     chip: `<div class="cs-pin" style="position:relative;width:40px;height:30px;cursor:pointer"><div style="position:absolute;left:12px;top:2px;width:26px;height:26px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.18)"></div><div style="position:absolute;left:0;top:2px;min-width:28px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};box-shadow:0 2px 6px rgba(0,0,0,.22)">{n}</div></div>`,
     // In the middle of a ring of players at a court whose own pin is not on the map: a court mark, the way a court pin looks.

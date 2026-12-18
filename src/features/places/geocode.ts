@@ -3,6 +3,7 @@ import { US_STATES } from '@/features/places/search';
 import { milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain, startsWord } from '@/features/search/words';
+import { fuzzyMatch } from '@/features/search/fuzzy';
 
 /**
  * A place the map's search found (Oct 5, owner: "I should be able to type an
@@ -170,12 +171,14 @@ export async function searchMapPlaces(text: string, near: LatLng | null, signal?
  * was typed, nearest first, a few at most; for two letters only those within
  * a couple of hours' drive ("ra" is Raleigh, not Rabat).
  */
-export function localPlaces(text: string, near: LatLng | null, limit = 3): FoundPlace[] {
+export function localPlaces(text: string, near: LatLng | null, limit = 3, typos = false): FoundPlace[] {
   const words = plain(text).split(' ').filter(Boolean);
   if (!words.length || words.join('').length < 2) return [];
   const away = (p: { lat: number; lng: number }) => (near ? milesBetween(near, p) : 0);
   return PLACES
-    .filter((p) => startsWord(plain(p.name.split(',')[0]), words[0]) && words.every((w) => startsWord(plain(p.name), w)))
+    // `typos` (the full map's search): read the forgiving way (fuzzy.ts), "Ralegh" still Raleigh.
+    .filter((p) => (typos ? fuzzyMatch(text, p.name) !== null
+      : startsWord(plain(p.name.split(',')[0]), words[0]) && words.every((w) => startsWord(plain(p.name), w))))
     .filter((p) => words.join('').length >= 3 || !near || away(p) <= 150)
     .sort((a, b) => away(a) - away(b))
     .slice(0, limit)

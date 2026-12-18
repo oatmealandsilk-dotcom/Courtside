@@ -1496,6 +1496,9 @@ export function NearbyMap(props: NearbyMapProps) {
   useEffect(() => (expanded ? simAction('mapchip', (q) => { if (q.to) pickFilterNow.current(q.to as MapFilter); }) : undefined), [expanded]);
   // v8: opened by the zoom and not yet taken over, the buttons show their copies' picture (fz: ChromeData), never their own yet.
   const fz = growFrom?.v7 && !v7Live ? (v7ChromeNow() as unknown as ChromeData | null) : null;
+  // A player picked from the search's list (Dec 17): a friend on the map is shown there with their card, as a tap
+  // on their face in the players list does; someone listed by their town only opens their profile. The box clears.
+  const pickSearchPlayer = (p: Listed) => { model.setQuery(''); if ('town' in p) onOpen(p.user.id); else model.select(p.user.id); };
   const buttons = (pill: boolean) => <View pointerEvents="box-none" style={styles.crown}><MapButtons lead={pill ? <PlayersPill items={fz ? fz.tray : model.tray} query={model.query} filter={fz ? fz.filter : model.filter} courts={fz ? fz.nearestCourts : model.nearestCourts} courtsComing={fz ? false : model.courtsComing} lock={fz ? fz.lock : lock} nearTown={fz ? fz.nearTown : model.nearTown} onOpen={() => { setListTall(false); trayAt.current = 0; setListOpen(true); }} /> : undefined} onRecentre={() => { model.select(null); model.selectCourt(null); model.selectHit(null); model.clearPlace(); canvas.current?.flyTo(model.homeView.center, model.homeView.zoom ?? CITY_ZOOM, 600); }} /></View>;
   // Zoomed out past about a city with the courts on: "Zoom in to see courts" (not over a court's card, nor a search).
   const zoomNote = model.courtsOn && far && !model.selectedCourt && !model.query.trim();
@@ -1526,7 +1529,7 @@ export function NearbyMap(props: NearbyMapProps) {
       ) : null}
       <Reanimated.View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + spacing.sm }, growFrom || moveIn ? topSlide : null]}>
         {/* Two rows (Oct 11, owner: "Two rows weather in search"): Back, the search and Location, the city and its weather in the bar itself; then the filter chips. */}
-        <MapTopBar onBack={onBack} query={model.query} onQuery={model.setQuery} checkIn={onToggleLocation ? (fz && chromeControl ? chromeControl : checkIn) : undefined} results={model.courtResults} onPickCourt={model.pickCourt} places={model.placeSearch} onPickPlace={model.pickPlace} players={model.query.trim() ? model.tray.length : 0} cityName={fz ? (fz.homeKnown ? fz.cityName : '') : model.homeKnown ? cityName : ''} weather={fz ? (fz.homeKnown ? fz.weather : null) : model.homeKnown ? weather : null} copy={!!fz} />
+        <MapTopBar onBack={onBack} query={model.query} onQuery={model.setQuery} checkIn={onToggleLocation ? (fz && chromeControl ? chromeControl : checkIn) : undefined} results={model.courtResults} onPickCourt={model.pickCourt} places={model.placeSearch} onPickPlace={model.pickPlace} people={model.searchPeople} onPickPlayer={pickSearchPlayer} nearby={model.nearestCourts} from={model.home} cityName={fz ? (fz.homeKnown ? fz.cityName : '') : model.homeKnown ? cityName : ''} weather={fz ? (fz.homeKnown ? fz.weather : null) : model.homeKnown ? weather : null} copy={!!fz} />
         <View onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setChipsEnd(Math.round(y + height)); }}>
           <FilterChips filter={fz ? fz.filter : model.filter} onFilter={pickFilter} onAgain={(key) => { if (key !== 'all') pickFilter(key); }} courtsOn={fz ? fz.courtsOn : model.courtsOn} onCourts={model.toggleCourts} courtsLoading={fz ? fz.courtsLoading : model.courtsLoading} />
         </View>
@@ -1619,7 +1622,7 @@ export function ZoomChromeCopy({ p, slide }: { p: V7Chrome; slide: SharedValue<n
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Reanimated.View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + spacing.sm }, topSlide]}>
-        <MapTopBar onBack={none} query="" onQuery={none} checkIn={control ?? undefined} players={0} cityName={d.homeKnown ? d.cityName : ''} weather={d.homeKnown ? d.weather : null} copy />
+        <MapTopBar onBack={none} query="" onQuery={none} checkIn={control ?? undefined} cityName={d.homeKnown ? d.cityName : ''} weather={d.homeKnown ? d.weather : null} copy />
         <View>
           <FilterChips filter={d.filter} onFilter={none} courtsOn={d.courtsOn} onCourts={none} courtsLoading={d.courtsLoading} />
         </View>

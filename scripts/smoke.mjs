@@ -182,7 +182,8 @@ async function openSignedIn(page, address) {
 /**
  * Opens the Schedule a hit sheet ("Ready to go", filled in). Community's "Schedule a hit" box; with Community in the iPhone's
  * order (PHONE_COMMUNITY), which has none, from a court's page as on the iPhone: your open hit's court (Bellwood, the demo's),
- * then its "Find someone to play". The steps then open Where themselves.
+ * then its "Schedule a hit here" (Dec 17: the map card's buttons, COURT_ACTIONS_LOOK; "Find someone to play" before). The
+ * steps then open Where themselves.
  */
 async function openHitSheet(page) {
   if (!PHONE_COMMUNITY) {
@@ -193,7 +194,7 @@ async function openHitSheet(page) {
   await page.tap({ label: 'Community' });
   await page.reveal({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ }, 20000);
   await page.tap({ label: /^Bellwood Recreation Center, [\d.]+ mi\. See the court$/ });
-  await page.tap({ label: 'Find someone to play. Schedule a hit at Bellwood Recreation Center' }, 20000);
+  await page.tap({ label: 'Schedule a hit at Bellwood Recreation Center' }, 20000);
 }
 /**
  * Waits for the open sheet to stop changing size: its own height and its contents' (Schedule a hit's lines). A pick that

@@ -27,11 +27,13 @@ export const simTownOf = (location: string): string => (SIM_TOWN && location ===
  * Park, courts lit round town, open hits) but with Omar up to hit on his own away from any court, so the card shows a
  * friend's own pin beside the lit courts; 'quiet', nobody up and nothing lit (the open hits and the week's sessions as
  * they are). Either way the demo's parks stand SIM_SPREAD times further from the town's middle than round Los Angeles
- * (within about 10 km, as a real town's courts spread over it, not all under its name).
+ * (within about 10 km, as a real town's courts spread over it, not all under its name). 'week' (the full map's pictures of
+ * courts staying gold for a week, playedToday LIT_DAYS): only Alder Park lit (Sam and Marcus playing), nothing on at any
+ * other court, so the gold of the days before shows (the parks where they always stand round the town's middle).
  */
 const life = SIM_TOWN ? (process.env.EXPO_PUBLIC_SIM_LIFE ?? '').trim().toLowerCase() : '';
-export const SIM_LIFE: 'busy' | 'quiet' | null = life === 'busy' || life === 'quiet' ? life : null;
-const SIM_SPREAD = SIM_LIFE ? 2.6 : 1;
+export const SIM_LIFE: 'busy' | 'quiet' | 'week' | null = life === 'busy' || life === 'quiet' || life === 'week' ? life : null;
+const SIM_SPREAD = SIM_LIFE === 'busy' || SIM_LIFE === 'quiet' ? 2.6 : 1;
 
 /** A demo spot round Los Angeles, moved with it to SIM_TOWN (the same place relative to the city's middle; SIM_SPREAD times as far). */
 export function simMoved(lat: number, lng: number): { lat: number; lng: number } {
