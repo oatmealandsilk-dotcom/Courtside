@@ -2277,3 +2277,25 @@ export interface ContactMatch {
  * answer at setup. Kept privately on the server; only counts are shown.
  */
 export type FoundVia = 'instagram' | 'tiktok' | 'facebook' | 'friend' | 'app_store' | 'other';
+
+/**
+ * One piece in the Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"): a thing in one
+ * colour, made to order by the print partner (Printful), whose own checkout opens over the app at `buyUrl`. The list
+ * is the server's (the merch_items table, migration 243: one row each), so pieces, prices and links change without an
+ * app update. The same piece in another colour is another item with the same `name`; its page offers both.
+ */
+export interface MerchItem {
+  id: string;
+  /** "Hoodie", "Cap". Items with the same name are one piece in different colours. */
+  name: string;
+  /** "Cream", "Green". */
+  colour: string;
+  /** US dollars, as 67 or 54.99. Absent only on a piece that is coming soon. */
+  price?: number;
+  /** An https picture of the piece; without one (or while it fails to load) a tinted court card stands in. */
+  imageUrl?: string;
+  /** The print partner's https checkout page for exactly this piece and colour. Absent only on a piece that is coming soon. */
+  buyUrl?: string;
+  /** Shown, but not for sale yet: "Coming soon" in place of the price and no Buy. */
+  soon?: boolean;
+}

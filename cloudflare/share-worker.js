@@ -38,8 +38,9 @@ export default {
     if (!match) return Response.redirect(`${APP}${url.pathname}${url.search}`, 302);
     const [, kind, id] = match;
     // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
-    const ref = url.searchParams.get('ref') || '';
-    const target = `${APP}/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/i.test(ref) ? `?ref=${ref.toLowerCase()}` : ''}`;
+    // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
+    const ref = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
+    const target = `${APP}/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/.test(ref) ? `?ref=${ref}` : ''}`;
     const agent = request.headers.get('user-agent') || '';
     if (agent && !ROBOT.test(agent)) return Response.redirect(target, 302);
     let card = FALLBACK;
