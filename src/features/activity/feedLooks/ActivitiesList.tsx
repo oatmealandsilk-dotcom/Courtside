@@ -23,6 +23,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { PRESS_DIM } from '@/theme/press';
+import { AddPhotoChip, AddPhotosSpot } from '@/features/posts/AddPhotosSpot';
 import { useBarInset } from '@/features/navigation/barInset';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
@@ -656,6 +657,8 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
         {face ? <Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /> : null}
         {face ? <View style={styles.oWords}>{words}</View> : words}
       </Pressable>
+      {/* No photo yet: one tap adds one (features/posts/AddPhotosSpot; Dec 18, owner). */}
+      <AddPhotoChip post={post} />
       <Pressable onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
         <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
       </Pressable>
@@ -1209,6 +1212,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
             <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.words}>{post.body}</Text>
           </Pressable>
         )}
+        {/* Yours, with no photo or clip: "Add photos" right where its picture would be, under the numbers
+            (features/posts/AddPhotosSpot), for you alone. */}
+        {me && post.authorId === me ? <AddPhotosSpot post={post} /> : null}
         {s ? captionView() : null}
         {page ? <PageLines post={post} /> : null}
         <GalleryActions post={post} me={me} like={cardLike} page={page} />
@@ -1827,7 +1833,8 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemLine}>{numbers}</Text>
           </View>
         </Pressable>
-        {/* Your own keep their ••• (they had it as rows of their own). */}
+        {/* Your own keep their ••• (they had it as rows of their own), and with no photo yet, the way to add one. */}
+        {mine ? <AddPhotoChip post={p} /> : null}
         {mine ? (
           <Pressable onPress={() => openMenu(p)} style={styles.kMore} accessibilityRole="button" accessibilityLabel="More options">
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />

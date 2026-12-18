@@ -2,7 +2,7 @@ import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,7 +31,8 @@ import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { useOpenOutside } from '@/features/share/openOutside';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useDemotedPosts } from '@/features/feed/demoted';
-import type { DetectedActivity, Post, PracticeSession, Story } from '@/data/types';
+import type { Post, Story } from '@/data/types';
+import { autoLogPage } from '@/features/activity/autoLogPage';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -70,26 +71,6 @@ type Row = {
   waiting?: boolean;
   onPress: () => void | Promise<void>;
 };
-
-/** How long the server keeps a tracker's own record of a session (expire_activities, migration 58). */
-const TRACKER_KEPT_MS = 30 * 86_400_000;
-
-/**
- * Where your auto-logged session's card is posted from: the tracker's session while the server still
- * has it, the one in your log after that, null when neither is there. 'list' is Your sessions, for a
- * card that never said which tracker session it came from.
- */
-function autoLogPage(post: Post, sessions: PracticeSession[], activities: DetectedActivity[]): Href | 'list' | null {
-  const s = post.session;
-  const held = !!s?.activityId && activities.some((a) => a.id === s.activityId);
-  // Played that day at the earliest, so the last day before it goes counts as gone: never an empty page.
-  const played = Date.parse(s?.day ? `${s.day}T00:00:00` : post.createdAt);
-  if (held || Date.now() - played < TRACKER_KEPT_MS) {
-    return s?.activityId ? { pathname: '/log-session', params: { activity: s.activityId } } : 'list';
-  }
-  const logged = sessions.find((x) => x.userId === post.authorId && (x.id === s?.sessionId || (!!s?.activityId && x.activityId === s.activityId)));
-  return logged ? { pathname: '/compose', params: { session: logged.id } } : null;
-}
 
 /** What the sheet says once something has happened: a tick when it went, a warning (and Try again) when it did not. */
 type Done = { text: string; ok: boolean; retry?: () => void };

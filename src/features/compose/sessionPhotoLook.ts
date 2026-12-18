@@ -27,7 +27,9 @@ import { useApp } from '@/store/AppContext';
  */
 export type SessionPhotoLook = 'today' | 'A' | 'B' | 'C';
 export const SESSION_PHOTO_LOOK: SessionPhotoLook = 'A';
-export const SESSION_PHOTO_FOR: 'admins' | 'everyone' = 'admins';
+// Everyone since Dec 18 (owner: adding a photo to a logged session must be "super easy"; the lead: make it the obvious
+// first thing on the post step). Undo: 'admins'.
+export const SESSION_PHOTO_FOR: 'admins' | 'everyone' = 'everyone';
 
 const LOOKS: readonly SessionPhotoLook[] = ['today', 'A', 'B', 'C'];
 const ASK_KEY = 'courtside-sessionphoto';

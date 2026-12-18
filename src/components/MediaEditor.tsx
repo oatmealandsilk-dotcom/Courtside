@@ -95,7 +95,7 @@ const discIn = FadeIn.duration(120).reduceMotion(ReduceMotion.System);
  * remembered and honoured at playback, so it is instant and never touches
  * the original. A photo gets a turn, a frame and a crop, cut once on Next.
  */
-export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 / 16, foot }: {
+export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 / 16, foot, doneLabel = 'Next' }: {
   media: PickedMedia;
   /** Something of the caller's under the tools, on the same dark deck (posting as steps: "Add photos", to make a carousel). */
   foot?: React.ReactNode;
@@ -105,6 +105,8 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   onDone: (result: EditedMedia) => void;
   /** Width over height of a portrait frame: 4:5 for a post (as the feed shows it), 9:16 for a full-screen clip. Landscape is 16:9. */
   portraitRatio?: number;
+  /** The top corner's button: Next unless said (adding a clip to a post already up: Save). */
+  doneLabel?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -1148,7 +1150,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       <View style={[styles.bar, column]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Pressable>
         <View style={styles.barTitle}><View style={styles.ball} /><Text style={styles.barTitleText}>{isVideo ? 'Edit clip' : 'Edit photo'}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Next" accessibilityState={{ disabled: busy }} disabled={busy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>Next</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={doneLabel} accessibilityState={{ disabled: busy }} disabled={busy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>{doneLabel}</Text></Pressable>
       </View>
 
       <View ref={stageRoot} style={styles.stage} onLayout={(e) => { const l = e.nativeEvent.layout; setStageSize((st) => (st.w === l.width && st.h === l.height ? st : { w: l.width, h: l.height })); }}>

@@ -35,8 +35,8 @@ export interface UploadJob {
    * strip would sit over that page's title and Done. A failure always shows.
    */
   aside?: boolean;
-  /** What is going up, when it is not a post: an Instant, or a clip for a question to the coaches. A tap on "Posted" opens it. */
-  what?: 'instant' | 'coach-question';
+  /** What is going up, when it is not a post: an Instant, a clip for a question to the coaches, or photos (or a clip) added to a post already up. A tap on "Posted" opens it. */
+  what?: 'instant' | 'coach-question' | 'photos';
 }
 
 /** The words every "too big to send" reason carries, so the strip knows to offer the trim. */

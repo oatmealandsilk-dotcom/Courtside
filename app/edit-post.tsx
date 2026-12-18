@@ -17,6 +17,7 @@ import { TITLE_MAX, autoTitleOf, editsAsTitle, postWords, titledBody } from '@/f
 import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
+import { EditPhotos } from '@/features/posts/EditPhotos';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
@@ -203,6 +204,8 @@ export default function EditPost() {
           </>
         ) : (
           <>
+            {/* Its photos or clip: added, reordered or taken off on the same post (features/posts/EditPhotos; Dec 18). */}
+            {post ? <EditPhotos post={post} /> : null}
             {titled && post?.session ? (
               <>
                 <Field label="Title" labelRight={placeOk ? <LocationLink value={location} court={!!court && courtOk} onPress={() => pickPlace(location)} onClear={() => { setLocation(''); setCourt(null); }} /> : undefined} value={postTitle} onChangeText={(t) => setPostTitle(t.replace(/\n/g, ' '))} placeholder={autoTitleOf(post, post.session)} maxLength={TITLE_MAX} />

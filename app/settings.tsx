@@ -79,7 +79,7 @@ interface Row {
  */
 export default function Settings() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
+  const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, addPhotoAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
   const [locationNote, setLocationNote] = useState('');
   const toggleLocation = async (next: boolean) => {
     // Location here is this phone's own (courts near you): since migration 189 it never shares anything;
@@ -212,6 +212,8 @@ export default function Settings() {
         // Oct 29 (owner: "come back alerts every 5 days"): after 5 days away, one alert every 5 days, only with something real to say
         // (friends up for a hit, open hits nearby, a friend's new clip or session, your city on the board; migration 201). Shown once the database has it.
         ...(catchUpAlertsLive ? [{ icon: 'notifications-outline' as const, label: 'Catch-up alerts', detail: 'When you’ve been away 5 days', toggle: { value: prefs.pushCatchUp, onChange: (v: boolean) => actions.setPref('pushCatchUp', v) } }] : []),
+        // One alert a few hours after a session with no photo (migration 246; Dec 18, owner).
+        ...(addPhotoAlertsLive ? [{ icon: 'camera-outline' as const, label: 'Add a photo reminders', detail: 'After a session with no photo', toggle: { value: prefs.pushAddPhoto, onChange: (v: boolean) => actions.setPref('pushAddPhoto', v) } }] : []),
         // The 7pm reminder, set on this phone (features/practice/reminder).
         { icon: 'flame-outline' as const, label: 'Streak reminders', detail: 'At 7pm, when today has nothing yet', toggle: { value: prefs.pushStreak, onChange: (v: boolean) => actions.setPref('pushStreak', v) } },
       ],

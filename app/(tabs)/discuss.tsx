@@ -88,6 +88,7 @@ import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
 import { plain } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
+import { AddPhotoPrompt, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
 import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
@@ -660,7 +661,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [headingH, setHeadingH] = useState(0);
   // Under the map and Open to hit, in the head: "You're at <court>?" (when Open to hit is not there to carry it), "You're
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
-  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
+  // "Add a photo to <session>" (features/posts/AddPhotoPrompt; Dec 18, owner): your newest session of the last three days
+  // with no photo or clip, right under the map, so it is on the first screen as the app opens. Gone once it has one, or
+  // with its (x).
+  const photoAsk = useAddPhotoPrompt();
+  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly || (!!currentUser && !!photoAsk.post));
   const homeUnderOn = homeUnderWanted && !search;
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
@@ -986,6 +991,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {(() => {
           const under = <>
             {currentUser && pane === 'players' && !search && !stripOn ? <AtCourtPrompt active={!previewSection || section === 'players'} /> : null}
+            {currentUser && pane === 'players' && !search && photoAsk.post ? <AddPhotoPrompt post={photoAsk.post} onNotNow={photoAsk.notNow} /> : null}
             {/* Nobody sharing a spot within 30 miles: the way to fill the map,
                 right under it, so its button shows without scrolling (Oct 5: it
                 sat under the bar, below Open to hit). For a teen with no friend

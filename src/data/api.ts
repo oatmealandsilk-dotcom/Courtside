@@ -1683,6 +1683,23 @@ export async function setFoundVia(choice: FoundVia | null): Promise<boolean> {
 /** What the demo account answered this visit, if anything (the demo Links page adds it to its sample). */
 export const demoFoundViaAnswer = () => demoFoundVia;
 
+/* ------------------- "Add a photo to your session" (246) ------------------- */
+
+/**
+ * Tells the server this phone runs a version that has a post's photos page (app/post-photos), so the one alert a
+ * session with no photo gets may go to this account (migration 246 sends it only to accounts marked this way: an older
+ * version, as the App Store's build 31, could not open the page). Once is enough; asking again changes nothing. Best
+ * effort: a database a migration behind, offline, or the demo, and nothing happens.
+ */
+export async function markAddPhotoReady(): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.rpc('add_photo_ready');
+  } catch {
+    /* best effort */
+  }
+}
+
 /* ------------------- "Show your tennis to friends?" (200) ------------------- */
 
 /**

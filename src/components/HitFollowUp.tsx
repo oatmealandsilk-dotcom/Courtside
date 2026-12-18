@@ -19,7 +19,7 @@ import { useApp } from '@/store/AppContext';
  * Pages where someone is writing or posting: the question waits until they are done. Sharing a session
  * too, which opens by itself straight after posting one (Oct 15): the note would sit over its title and Done.
  */
-const BUSY = new Set(['/compose', '/edit-post', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-request/new', '/set-court', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge']);
+const BUSY = new Set(['/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-request/new', '/set-court', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge']);
 /**
  * The inbox and every chat: the note would sit over a chat's header and the inbox's title, mid-conversation. (Still playing? waits the same way.)
  * The clip player too (/reel, a court's reels): its Back and sound buttons sit where the note drops in, so a tap on Back
