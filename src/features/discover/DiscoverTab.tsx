@@ -27,6 +27,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { webHitArea } from '@/lib/webHitArea';
 import { PRESS_DIM } from '@/theme/press';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { usePostWide } from '@/features/feed/postWide';
 import { simAction } from '@/lib/simDriver';
 import { useSimTrace } from '@/lib/simTrace';
 import { useApp } from '@/store/AppContext';
@@ -491,7 +492,9 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // On a computer (the website's Feed) the row and Discussions keep to the page's column, as Community's do.
   const column = WEB_DISCOVER && !isPhone ? LAYOUT.soloColumn : undefined;
   // Posts' own head ("Your groups") keeps to the cards' column there, so it lines up with the cards under it.
-  const cardColumn = WEB_DISCOVER && screenW >= GALLERY.phoneUnder ? GALLERY.column : undefined;
+  // (The website's wide looks, features/feed/postWide: the posts take the window's width.)
+  const wideNow = usePostWide();
+  const cardColumn = WEB_DISCOVER && screenW >= GALLERY.phoneUnder ? wideNow.column || GALLERY.column : undefined;
   // Android's Back: from Discussions to Posts, then as usual.
   useAndroidBack(() => {
     if (section !== 'posts') { setSection('posts'); return true; }

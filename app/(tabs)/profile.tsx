@@ -210,7 +210,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const tileW = PROFILE_POLISH ? gridTile(gridW || windowWidth - spacing.lg * 2, pixelScale) : Math.floor((gridW || windowWidth - spacing.lg * 2) / 3);
  const tileH = Math.round((tileW * 4) / 3);
  // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
- const floor = useSectionFloor(PAGE_TOP.tab + SECTION_ROW, true);
+ // Under the floating top the row stays higher (pinned under the round buttons): room enough for it to stay there.
+ const floor = useSectionFloor((floatTop ? PAGE_TOP.floatTab : PAGE_TOP.tab) + SECTION_ROW, true);
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
@@ -322,7 +323,8 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    </View>}
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
-     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} />
+     // Under the floating top it stays just under the round buttons once scrolled up to them (`pin`, Dec 17).
+     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
      : <View style={styles.tabs} onLayout={e => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>{TABS.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:selected===t}} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, selected===t ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{LABEL[t]}<Text style={[styles.tabCount, selected===t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text></Pressable>)}
      {tabWidth > 0 && (live
        ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} />

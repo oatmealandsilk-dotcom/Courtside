@@ -15,6 +15,9 @@ import { newPostLookOn } from '@/features/posts/newPostLook';
 import { PersonPosts } from '@/features/posts/PersonPostsPage';
 import { isClipPost, keepShown, personPosts } from '@/features/posts/personPosts';
 import { reelIdsFrom } from '@/features/posts/openTile';
+import { usePostWide } from '@/features/feed/postWide';
+import { PostSpreadPage } from '@/features/feed/PostSpreadPage';
+import { hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
 
 /** How long the page is back on top before it says the post has gone: longer than any menu's close takes it away. */
 const GONE_AFTER_MS = 700;
@@ -58,6 +61,8 @@ function PostDetail() {
   const setFor = useRef<{ key: string; set: 'own' | 'archived' } | null>(null);
   // 'gone' only when the server says it is not there for you; 'failed' when it could not be asked (offline), with Try again.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  // The website's wide looks on a computer (features/feed/postWide): a photo's page is the post at the window's size.
+  const wide = usePostWide();
 
   // Shown to this account already: if it goes now, it was taken away here (deleted, reported), so it is never fetched again.
   // Its row may still be on the server for a moment, and that would put it back. Another login starts over.
@@ -87,6 +92,7 @@ function PostDetail() {
     );
     return left ? <Leaving>{words}</Leaving> : words;
   }
+  if (wide.look !== 'today' && !clip && !isGuest && hasPicture(post)) return <PostSpreadPage post={post} />;
   // A guest (guest mode, Oct 17) reads it right here, in the same full-screen feed page,
   // opened on this post: the author's other posts a guest may see follow it.
   if (newPostLookOn) {
