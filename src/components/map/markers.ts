@@ -1201,14 +1201,21 @@ export const pileFaceHtml = (user: User) => face(user, PILE_FACE);
  * peeking out behind it, each in a ring of the page colour (`pile`, round
  * a pileFaceHtml face), the way a likes row stacks faces.
  */
-export function clusterTemplates(): { badge: string; stack: string; court: string; chip: string; spot: string; pile: string } {
+export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; spot: string; pile: string } {
   const box = discSize(30);
+  // A crowd of courts with one played on in the last days in it (LIT_DAYS): the same chip, its court mark the gold court a played
+  // court is drawn as and a soft gold light round it, so zoomed out the yellow still shows (Dec 17, owner: "The yellow should still
+  // show when zoomed out"). "{o}": how fresh the freshest one in it is (playedFade, 1 today and yesterday, fainter to 7 days);
+  // "{g}": its light's strength.
+  const k = playedLight();
+  const light = withAlpha(k.light, 0.987).replace('0.987', '{g}');
   const inner = 30 + GAP * 2;
   const at = (box - inner) / 2;
   return {
     badge: `<div style="position:absolute;right:-7px;top:-3px;min-width:22px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.2)">{n}</div>`,
     stack: `<div style="position:absolute;left:${at - 9}px;top:${at - 2}px;width:${inner}px;height:${inner}px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,.2)"></div>`,
     court: `<div class="cs-pin" style="position:relative;display:flex;align-items:center;gap:3px;height:24px;padding:0 7px 0 5px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.2);color:${colors.court};white-space:nowrap;${FONT};font-size:12px;cursor:pointer">${courtGlyph(colors.court, 11)}{n}${hitDot()}</div>`,
+    courtLit: `<div class="cs-pin" style="position:relative;display:flex;align-items:center;gap:4px;height:24px;padding:0 7px 0 4px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;box-shadow:0 0 12px 5px ${light},0 2px 6px rgba(0,0,0,.2);color:${colors.court};white-space:nowrap;${FONT};font-size:12px;cursor:pointer"><span style="position:relative;width:13px;height:17px;border-radius:3px;opacity:{o};overflow:hidden;background:linear-gradient(170deg,${k.light} 0%,${k.gold} 100%);box-shadow:inset 0 0 0 1px ${withAlpha(k.deep, 0.5)}">${smallCourt(13, 17, colors.bg)}</span>{n}${hitDot()}</div>`,
     // Beside you (or whoever is picked): the others crowding your spot, as a small ink "+3" with a disc peeking behind it.
     chip: `<div class="cs-pin" style="position:relative;width:40px;height:30px;cursor:pointer"><div style="position:absolute;left:12px;top:2px;width:26px;height:26px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.18)"></div><div style="position:absolute;left:0;top:2px;min-width:28px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};box-shadow:0 2px 6px rgba(0,0,0,.22)">{n}</div></div>`,
     // In the middle of a ring of players at a court whose own pin is not on the map: a court mark, the way a court pin looks.
