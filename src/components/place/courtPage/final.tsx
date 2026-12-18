@@ -21,6 +21,8 @@ import { PRESS_DIM } from '@/theme/press';
 import { ListRow, SectionHead, useCourtNow } from './parts';
 import type { CourtView } from './view';
 import { TextAction } from '@/components/plain/Plain';
+import { CourtActions } from '@/components/map/CourtActions';
+import { useCourtActionsLook } from '@/features/places/courtActionsLook';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
@@ -152,6 +154,17 @@ export function NowRow({ view }: { view: CourtView }) {
  */
 export function PlayAndSquares({ view }: { view: CourtView }) {
   const styles = useThemedStyles(styleDefinitions);
+  // The map court card's buttons (COURT_ACTIONS_LOOK, B for everyone since Dec 17) here too (Dec 17, owner: "why is
+  // the page when you click on a court. The bottom buttons like direction schedule a hit etc that is not updated to
+  // the new"): Schedule a hit here and I'm playing here, then Directions, Post and Share small. The row below is 'today'.
+  const look = useCourtActionsLook();
+  if (look !== 'today') {
+    const court = { id: view.factsId ?? '', name: view.name, lat: view.here.lat, lng: view.here.lng };
+    return (
+      <CourtActions look={look} court={court} place={view.here} mapCourt={!!view.onPost} closed={view.closed} extras={view.extras && !!view.factsId} access={view.access}
+        page={{ onDirections: view.onDirections, onPost: view.onPost, onShare: view.onShare }} />
+    );
+  }
   return (
     <View style={styles.second}>
       <View style={styles.playGrow}>

@@ -59,8 +59,9 @@ export type PlayingHereState = ReturnType<typeof usePlayingHere>;
  * rest of today's row, exactly as it is. Why it is not on offer, or "You're here · till 6:30pm" with Leave, and a
  * refused tap's line; nothing while it is simply on offer (the button says it).
  */
-export function PlayingHereNote({ p, access }: { p: PlayingHereState; access: CourtAccess }) {
+export function PlayingHereNote({ p, access, quiet = false }: { p: PlayingHereState; access: CourtAccess; /** A court's page, whose own row says you're here (HereTag): only a refused tap's line. */ quiet?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
+  if (quiet) return p.error ? <View style={styles.wrapFlush}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error}>{p.error}</Text></View> : null;
   if (p.why && !p.here) {
     return (
       <View style={styles.why} accessibilityLabel={p.why}>
@@ -132,6 +133,7 @@ export function AtCourtPrompt({ active, onMap = false }: { active: boolean; /** 
 
 const styleDefinitions = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.lg, gap: 4 },
+  wrapFlush: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: buttonShape.smallHeight + 6, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
   rowOff: { justifyContent: 'center', backgroundColor: colors.brandDim },
   rowOn: { backgroundColor: colors.brandDim },
