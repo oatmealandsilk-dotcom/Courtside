@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CourtSide · Email confirmed</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F8F7F2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23F8F7F2'/%3E%3Cg transform='translate(41 50) skewX(-14) translate(-41 -50)' fill='none' stroke='%233F7049' stroke-width='7.5'%3E%3Crect x='19.75' y='17.75' width='42.5' height='64.5'/%3E%3C/g%3E%3Cg transform='translate(41 50) skewX(-14) translate(-41 -50)' fill='%233F7049'%3E%3Crect x='23.5' y='47.7' width='35' height='5.5'/%3E%3C/g%3E%3Cg transform='translate(80.75 50) skewX(-14) translate(-80.75 -50)' fill='%233F7049'%3E%3Crect x='77' y='14' width='7.5' height='72'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="waitlist/font/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<!-- The court picked in the app (same site, same storage); a phone in dark mode gets Night, as the app does with Match phone on (Nov 27). -->
+<script>(function(){var d=document.documentElement,t=null,a=null;try{t=localStorage.getItem('courtside-theme');a=localStorage.getItem('courtside-theme-auto-dark');}catch(e){}if(a!=='0'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='night';if(t){d.dataset.theme=t;try{var bg=getComputedStyle(d).getPropertyValue('--bg').trim();if(bg)document.querySelector('meta[name="theme-color"]').setAttribute('content',bg);}catch(e){}}})();</script>
+<style>
+  .done { padding-top: 12vh; max-width: 30rem; }
+  .done h1 { margin-bottom: 12px; }
+  .done .lead { font-size: 18px; color: var(--muted); margin-bottom: 28px; }
+  .open { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; border-radius: 999px; background: var(--brand-fill); color: var(--brand-ink); font-weight: 600; font-size: 16px; text-decoration: none; }
+  .open:hover { color: var(--brand-ink); opacity: 0.92; }
+  .done .fine { margin-top: 20px; font-size: 14px; color: var(--faint); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="mark" viewBox="0 0 100 100"><g transform="translate(41 50) skewX(-14) translate(-41 -50)"><rect x="19.75" y="17.75" width="42.5" height="64.5" fill="none" stroke="currentColor" stroke-width="7.5"/><rect x="23.5" y="47.7" width="35" height="5.5" fill="currentColor"/></g><g transform="translate(80.75 50) skewX(-14) translate(-80.75 -50)"><rect x="77" y="14" width="7.5" height="72" fill="currentColor"/></g></symbol></defs></svg>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <a class="brand" href="welcome.html" aria-label="CourtSide home"><svg aria-hidden="true"><use href="#mark"/></svg><span class="wordmark">CourtSide</span></a>
+  </div>
+</header>
+
+<!-- Where the sign-up email's link lands from the app (remote.ts, CONFIRMED_PAGE). The app carries on by itself
+     when they come back to it, so this page only sends them there. -->
+<main class="wrap done">
+  <h1 id="head">Email confirmed</h1>
+  <p class="lead" id="lead">Go back to the CourtSide app to carry on.</p>
+  <a class="open" href="courtside://confirmed">Open CourtSide</a>
+  <p class="fine" id="fine">On a computer? Open CourtSide on your phone.</p>
+</main>
+
+<script>
+(function () {
+  // The login the link carried sits in the address: off it straight away, so it is never kept or shared.
+  var hash = location.hash || '', search = location.search || '';
+  var failed = /error/.test(hash + search);
+  var expired = /otp_expired|expired/i.test(hash + search);
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (failed) {
+    document.getElementById('head').textContent = expired ? 'This link has expired' : 'This link didn’t work';
+    document.getElementById('lead').textContent = 'Go back to the CourtSide app and type the code from the email, or tap Resend code for a new one.';
+    document.title = 'CourtSide';
+  }
+})();
+</script>
+</body>
+</html>

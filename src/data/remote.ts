@@ -1983,6 +1983,9 @@ async function markHeld(me: ID, messages: Message[]): Promise<Message[]> {
  * where the label was kept, so without it the sign-up would never be counted
  * for the link. Only the label rides along, nothing about the person.
  */
+/** Where the sign-up email's link lands from the app: a page on the website saying to go back to the app (public/confirmed.html). */
+const CONFIRMED_PAGE = 'https://app.courtsidebase.com/confirmed.html';
+
 function confirmLinkHome(base: string): string {
   const label = savedCampaign();
   // The shared thing they signed up for (an open hit's "I'm in", a post they liked) rides along the same way, so
@@ -6140,8 +6143,9 @@ export const auth = {
       // it is not lost when the confirmation email opens in another browser.
       options: {
         data: { name: name.trim(), handle: handle.trim().toLowerCase(), terms_version: TERMS_VERSION, terms_accepted_at: new Date().toISOString(), ...(birthDate ? { birth_date: birthDate } : { age_13_plus: true }), ...(invitedBy ? { invited_by: invitedBy } : {}) },
-        // The confirmation link comes back to this same site, where the invite link was kept.
-        ...(Platform.OS === 'web' ? { emailRedirectTo: confirmLinkHome(base) } : {}),
+        // The confirmation link comes back to this same site, where the invite link was kept. From the
+        // app, to a page that only says to go back to the app (it carries on there by itself).
+        emailRedirectTo: Platform.OS === 'web' ? confirmLinkHome(base) : CONFIRMED_PAGE,
       },
     });
     if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return 'taken';
@@ -6333,15 +6337,28 @@ export const auth = {
     const { error } = await need().auth.resetPasswordForEmail(email.trim(), { redirectTo });
     if (error) throw signInTrouble(error);
   },
-  /** The sign-up confirmation email again, coming back to the same place the first one did. */
+  /** The sign-up confirmation email again (a new code), its link coming back to the same place the first one did. */
   async resendConfirmation(email: string) {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const { error } = await need().auth.resend({
       type: 'signup',
       email: email.trim(),
-      ...(Platform.OS === 'web' ? { options: { emailRedirectTo: confirmLinkHome(base) } } : {}),
+      options: { emailRedirectTo: Platform.OS === 'web' ? confirmLinkHome(base) : CONFIRMED_PAGE },
     });
     if (error) throw signInTrouble(error);
+  },
+  /**
+   * The 6-digit code from the sign-up email (the first one or one sent again: both are the
+   * sign-up's own code), typed into the app so nobody has to leave it. Signs in on success.
+   * A wrong code and an expired one come back the same from the server, so they are said the same.
+   */
+  async confirmSignUpCode(email: string, code: string) {
+    const { data, error } = await need().auth.verifyOtp({ email: email.trim(), token: code, type: 'signup' });
+    if (error) {
+      if (isAuthRetryableFetchError(error) || error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit') throw signInTrouble(error);
+      throw new Error('That code didn’t work. Check it, or tap Resend code for a new one.');
+    }
+    return data.session;
   },
   /**
    * The signed-in account as this phone's login has it, for the age check:
