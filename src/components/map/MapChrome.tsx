@@ -39,7 +39,8 @@ import { REASK_SHOW_MS, noteReaskNotNow, noteReaskShown, noteReaskYes } from '@/
 import { TIP_SHOW_MS as UTH_TIP_SHOW_MS } from '@/features/players/upToHitTip';
 import { router } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
-import { formatMiles } from '@/features/players/geo';
+import { formatMiles, milesBetween } from '@/features/players/geo';
+import type { LatLng } from '@/features/players/positions';
 import { relativeTime } from '@/lib/format';
 import { hitsWithinLine, isOpenToHit, tillLabel } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
@@ -78,6 +79,7 @@ import { formatSpotMiles } from '@/features/players/geo';
 import type { MapVisibility } from '@/data/types';
 import type { FoundPlace } from '@/features/places/geocode';
 import type { PlaceSearch } from '@/features/places/usePlaceSearch';
+import { useMapRecents } from '@/features/places/mapRecents';
 import { plain } from '@/features/search/words';
 import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
@@ -109,15 +111,26 @@ export { CourtGlyph };
  */
 export const PIN_FIT_TOP = 120;
 
+const NO_PEOPLE: Listed[] = [];
+const NO_ROWS: CourtRow[] = [];
+
 /**
  * Back, the search, and the location switch across the top. While the search
- * names courts (`results`), they list under it: a pick takes the map there
- * with the court's card up. Places come under them (a city, a neighbourhood,
+ * names players (`people`, by name or handle) or courts (`results`), they list
+ * under it: a court's pick takes the map there with its card up, a friend's
+ * shows them on the map. Places come under them (a city, a neighbourhood,
  * an address, a park: `places`), a pick taking the map there with that
  * place's courts listed. Return picks a court or place named exactly what
  * was typed ("Raleigh" is the city, not The Raleigh Racquet Club), else the
- * top row. Players still filter the pins and the players list as before (`players`
- * says how many match, so "No places found" never hangs over a name that found someone).
+ * top row. Players still filter the pins and the players list as before.
+ *
+ * Dec 17 (owner: "The search bar function is really bad, there are no dropdown
+ * list, no options, and also no autocorrect like apples"): names are matched
+ * the forgiving way (fuzzy.ts: "Raleigh Racquet" finds The Raleigh Raquet
+ * Club), the list never stands empty while something is typed (with nothing
+ * found it says so), the empty box tapped offers your recent picks (kept on
+ * this phone, each with a ✕) and the nearest courts, and the phone's own
+ * suggestions and corrections are on.
  *
  * The map's top is two rows (Oct 11, owner: "Two rows weather in search"):
  * this one, and the filter chips under it. The city and its weather live in
@@ -130,34 +143,64 @@ export const PIN_FIT_TOP = 120;
  * see-through fill (MapGlass, Oct 22): never Apple's glass, so never put up
  * again, and the same every time the map opens.
  */
-export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCourt, places, onPickPlace, players = 0, cityName = '', weather = null, copy = false }: { /** The check-in zoom's copy over its layer (v8, NearbyMap's ZoomChromeCopy), and the full map it opened until it takes over: no tips of its own. */ copy?: boolean; onBack?: () => void; query: string; onQuery: (next: string) => void; /** The Check in button (useCheckIn, migration 189): the only way your spot is shared. */ checkIn?: CheckInControl; results?: CourtRow[]; onPickCourt?: (c: Court) => void; /** The place search as you type (usePlaceSearch). */ places?: PlaceSearch; onPickPlace?: (p: FoundPlace) => void; /** Players whose names match what is typed. */ players?: number; /** The town the bar names ("Search Los Angeles"); none yet, the bar's own words. */ cityName?: string; /** What it's like to play there today, at the bar's end. */ weather?: Weather | null }) {
+export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCourt, places, onPickPlace, people = NO_PEOPLE, onPickPlayer, nearby = NO_ROWS, from = null, cityName = '', weather = null, copy = false }: { /** The check-in zoom's copy over its layer (v8, NearbyMap's ZoomChromeCopy), and the full map it opened until it takes over: no tips of its own. */ copy?: boolean; onBack?: () => void; query: string; onQuery: (next: string) => void; /** The Check in button (useCheckIn, migration 189): the only way your spot is shared. */ checkIn?: CheckInControl; results?: CourtRow[]; onPickCourt?: (c: Court) => void; /** The place search as you type (usePlaceSearch). */ places?: PlaceSearch; onPickPlace?: (p: FoundPlace) => void; /** Players whose names (or handles) answer what is typed (mapModel searchPeople), listed first. */ people?: Listed[]; onPickPlayer?: (p: Listed) => void; /** The nearest courts, offered in the empty box with your recent picks. */ nearby?: CourtRow[]; /** Where distances are measured from (a recent court's "1.2 mi"). */ from?: LatLng | null; /** The town the bar names ("Search Los Angeles"); none yet, the bar's own words. */ cityName?: string; /** What it's like to play there today, at the bar's end. */ weather?: Weather | null }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
+  const { currentUserId } = useApp();
+  const recents = useMapRecents(copy ? null : currentUserId);
   const key = plain(query);
   const typed = !!key;
-  const allCourts = onPickCourt && typed ? (results ?? []) : [];
+  // Under two letters nothing is searched yet (one letter matches every park): the empty box's list stays.
+  const tooShort = key.replace(/[\s@]/g, '').length < 2;
+  const searchingNow = typed && !tooShort;
+  const allCourts = onPickCourt && searchingNow ? (results ?? []) : [];
   // A place that is one of the courts listed is already there, as the court.
   const courtNames = new Set(allCourts.slice(0, 5).map((r) => plain(labelOf(r.c))));
-  const placeRows = onPickPlace && typed && places ? places.places.filter((p) => !courtNames.has(plain(p.title))).slice(0, 4) : [];
-  // Fewer courts when places are listed too, so the list never runs down over the map's buttons.
-  const found = allCourts.slice(0, placeRows.length ? 3 : 5);
-  const placeNote = !onPickPlace || !typed || !places ? null
-    : places.failed ? 'Search isn’t working right now'
-      : places.done && !placeRows.length && !found.length && !players ? 'No places found'
+  const placesAll = onPickPlace && searchingNow && places ? places.places.filter((p) => !courtNames.has(plain(p.title))) : [];
+  const peopleRows = onPickPlayer && searchingNow ? people.slice(0, 2) : [];
+  // Fewer courts when places are listed too, so the list never runs down over the map's buttons (seven rows at most).
+  const found = allCourts.slice(0, placesAll.length ? 3 : 5);
+  const placeRows = placesAll.slice(0, Math.max(1, Math.min(4, 7 - peopleRows.length - found.length)));
+  const listed = found.length + placeRows.length + peopleRows.length;
+  const searching = !!onPickPlace && searchingNow && !!places?.searching && !listed;
+  // Never a silent empty box (Dec 17, owner: "there are no dropdown list, no options"): with nothing to list, it says so.
+  const placeNote = !onPickPlace || !searchingNow || searching ? null
+    : places?.failed ? 'Search isn’t working right now'
+      : !listed ? (key.startsWith('@') ? `No players for “${query.trim()}”` : `No courts or places for “${query.trim()}”`)
         : null;
-  const searching = !!onPickPlace && typed && !!places?.searching && !placeRows.length && !found.length && !players;
+  // The empty box, tapped (Dec 17): your last few picks, then the nearest courts, straight away.
+  const emptyOpen = focused && !copy && (!typed || tooShort) && !!(onPickCourt || onPickPlace);
+  const recentRows = emptyOpen ? recents.list.slice(0, 4) : [];
+  const recentCourtIds = new Set(recentRows.flatMap((r) => (r.kind === 'court' ? [r.court.id] : [])));
+  const nearRows = emptyOpen && onPickCourt ? nearby.filter((r) => !recentCourtIds.has(r.c.id)).slice(0, 3) : [];
   // Picking something ends the search: the bar goes back to the town and its weather at once, on every
   // phone (Oct 11: on iPhone it could stay in its typing look after a pick, green edge and all).
   const done = () => { input.current?.blur(); setFocused(false); };
+  // Each pick is kept on this phone for the empty box next time.
+  const pickCourt = (c: Court) => { recents.add({ kind: 'court', court: c }); onPickCourt?.(c); };
+  const pickPlace = (p: FoundPlace) => { recents.add({ kind: 'place', place: p }); onPickPlace?.(p); };
+  const pickPlayer = (p: Listed) => onPickPlayer?.(p);
   const submit = () => {
     done();
     const sameCourt = found.find((r) => plain(labelOf(r.c)) === key);
     const samePlace = placeRows.find((p) => plain(p.title) === key);
-    if (sameCourt && onPickCourt) onPickCourt(sameCourt.c);
-    else if (samePlace && onPickPlace) onPickPlace(samePlace);
-    else if (found[0] && onPickCourt) onPickCourt(found[0].c);
-    else if (placeRows[0] && onPickPlace) onPickPlace(placeRows[0]);
+    if (sameCourt && onPickCourt) pickCourt(sameCourt.c);
+    else if (samePlace && onPickPlace) pickPlace(samePlace);
+    else if (peopleRows[0] && onPickPlayer && plain(peopleRows[0].user.name) === key) pickPlayer(peopleRows[0]);
+    else if (found[0] && onPickCourt) pickCourt(found[0].c);
+    else if (placeRows[0] && onPickPlace) pickPlace(placeRows[0]);
+    else if (peopleRows[0] && onPickPlayer) pickPlayer(peopleRows[0]);
+  };
+  // In a browser a click on the list takes the cursor out of the box before the click lands: the empty box's
+  // list waits a moment before it goes, so its rows can still be clicked.
+  const blurWait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (blurWait.current) clearTimeout(blurWait.current); }, []);
+  const onFocus = () => { if (blurWait.current) clearTimeout(blurWait.current); blurWait.current = null; setFocused(true); };
+  const onBlur = () => {
+    if (Platform.OS !== 'web') { setFocused(false); return; }
+    if (blurWait.current) clearTimeout(blurWait.current);
+    blurWait.current = setTimeout(() => { blurWait.current = null; setFocused(false); }, 250);
   };
   // The town in the bar's words ("you" is the list's stand-in for a town not named yet, never a name).
   const city = cityName && cityName !== 'you' ? cityName : '';
@@ -170,8 +213,8 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
   const say = city ? `Search ${city}` : 'Search a place or park';
   const short = city || 'Search places';
   const hint = focused ? 'Players, courts or places' : fieldW && sayW > fieldW ? short : say;
-  // The list under the bar: courts, then places, or why there are none.
-  const listUp = !!(found.length || placeRows.length || placeNote || searching);
+  // The list under the bar: players, courts, then places, or why there are none; the empty box, its recents and nearest courts.
+  const listUp = !!(listed || placeNote || searching || recentRows.length || nearRows.length);
   return (
     // Above the filter chips under it, so the location tip hangs over them.
     <View style={{ zIndex: 5 }}>
@@ -202,9 +245,12 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
               accessibilityHint={city ? `Around ${city}` : undefined}
               value={query}
               onChangeText={onQuery}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              autoCorrect={false}
+              onFocus={onFocus}
+              onBlur={onBlur}
+              // The phone's own suggestions and corrections over the keyboard, as its maps app has (Dec 17, owner: "no
+              // autocorrect like apples"); the matching forgives a slip either way.
+              autoCorrect
+              spellCheck
               autoCapitalize="words"
               returnKeyType="search"
               onSubmitEditing={submit}
@@ -242,35 +288,68 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
     </View>
     {/* Fades in and out (a pick, the box cleared or emptied) as it grows and shrinks, the chips under it gliding with it, and glides to its new height as what is typed narrows it. */}
     <SearchList up={listUp}>
-          {found.map(({ c, miles }, i) => {
-            const meta = [formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
-            return (
-              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}, ${meta}. Show on the map`} onPress={() => { haptics.tap(); done(); onPickCourt?.(c); }} style={({ pressed }) => [styles.resultRow, i > 0 && styles.listRule, pressed && styles.listPressed]}>
-                <View style={styles.resultTile}><CourtGlyph size={13} color={colors.brand} /></View>
+          {[
+            ...recentRows.map((r) => {
+              const name = r.kind === 'court' ? labelOf(r.court) : r.place.title;
+              const miles = r.kind === 'court' && from ? formatMiles(milesBetween(from, r.court)) : null;
+              const meta = r.kind === 'court' ? [miles, r.court.count > 1 ? `${r.court.count} courts` : null, r.court.lit ? 'lights' : null].filter(Boolean).join(' · ') : r.place.sub;
+              return (
+                <View key={r.key} style={styles.recentRow}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Recent: ${name}${meta ? `, ${meta}` : ''}. Show on the map`} onPress={() => { haptics.tap(); done(); if (r.kind === 'court') pickCourt(r.court); else pickPlace(r.place); }} style={({ pressed }) => [styles.resultRow, styles.recentMain, pressed && styles.listPressed]}>
+                    <View style={styles.placeTile}><Ionicons name="time-outline" size={15} color={colors.textMuted} /></View>
+                    <View style={styles.listWords}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{name}</Text>
+                      {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text> : null}
+                    </View>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name} from recents`} hitSlop={10} onPress={() => { haptics.tap(); recents.remove(r.key); input.current?.focus(); }} style={({ pressed }) => [styles.recentRemove, pressed && styles.listPressed]}>
+                    <Ionicons name="close" size={15} color={colors.textFaint} />
+                  </Pressable>
+                </View>
+              );
+            }),
+            ...peopleRows.map((p) => {
+              const meta = [townOf(p) ?? placedFar(p), isOpenToHit(p.user) ? 'open to hit' : null].filter(Boolean).join(' · ');
+              return (
+                <Pressable key={`u:${p.user.id}`} accessibilityRole="button" accessibilityLabel={`${p.user.name}${meta ? `, ${meta}` : ''}. ${townOf(p) !== null ? 'Open profile' : 'Show on the map'}`} onPress={() => { haptics.tap(); done(); pickPlayer(p); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
+                  <Avatar name={p.user.name} seed={p.user.avatarSeed} size={30} ring={p.user.isCoach} />
+                  <View style={styles.listWords}>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{p.user.name}</Text>
+                    {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text> : null}
+                  </View>
+                </Pressable>
+              );
+            }),
+            ...[...found, ...nearRows].map(({ c, miles }) => {
+              const meta = [formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
+              return (
+                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}, ${meta}. Show on the map`} onPress={() => { haptics.tap(); done(); pickCourt(c); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
+                  <View style={styles.resultTile}><CourtGlyph size={13} color={colors.brand} /></View>
+                  <View style={styles.listWords}>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{labelOf(c)}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                  </View>
+                </Pressable>
+              );
+            }),
+            ...placeRows.map((p) => (
+              <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.title}${p.sub ? `, ${p.sub}` : ''}. Show its courts on the map`} onPress={() => { haptics.tap(); done(); pickPlace(p); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
+                <View style={styles.placeTile}><Ionicons name={p.kind === 'area' ? 'map-outline' : 'location-outline'} size={15} color={colors.textMuted} /></View>
                 <View style={styles.listWords}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{labelOf(c)}</Text>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{p.title}</Text>
+                  {p.sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{p.sub}</Text> : null}
                 </View>
               </Pressable>
-            );
-          })}
-          {placeRows.map((p, i) => (
-            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.title}${p.sub ? `, ${p.sub}` : ''}. Show its courts on the map`} onPress={() => { haptics.tap(); done(); onPickPlace?.(p); }} style={({ pressed }) => [styles.resultRow, (found.length > 0 || i > 0) && styles.listRule, pressed && styles.listPressed]}>
-              <View style={styles.placeTile}><Ionicons name={p.kind === 'area' ? 'map-outline' : 'location-outline'} size={15} color={colors.textMuted} /></View>
-              <View style={styles.listWords}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{p.title}</Text>
-                {p.sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{p.sub}</Text> : null}
+            )),
+            searching ? (
+              <View key="searching" style={styles.placeNote}><ActivityIndicator size="small" color={colors.textFaint} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeNoteText}>Looking for places…</Text></View>
+            ) : placeNote ? (
+              <View key="note" style={styles.placeNote}>
+                <Ionicons name={places?.failed ? 'cloud-offline-outline' : 'search-outline'} size={15} color={colors.textFaint} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.placeNoteText, styles.placeNoteWords]} numberOfLines={2}>{placeNote}</Text>
               </View>
-            </Pressable>
-          ))}
-          {searching ? (
-            <View style={styles.placeNote}><ActivityIndicator size="small" color={colors.textFaint} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeNoteText}>Looking for places…</Text></View>
-          ) : placeNote ? (
-            <View style={[styles.placeNote, found.length + placeRows.length > 0 ? styles.listRule : null]}>
-              <Ionicons name={places?.failed ? 'cloud-offline-outline' : 'search-outline'} size={15} color={colors.textFaint} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeNoteText}>{placeNote}</Text>
-            </View>
-          ) : null}
+            ) : null,
+          ].filter((row): row is React.ReactElement => !!row).map((row, i) => (i > 0 ? <View key={row.key ?? i} style={styles.listRule}>{row}</View> : row))}
     </SearchList>
     </View>
   );
@@ -320,8 +399,11 @@ function SearchList({ up, children }: { up: boolean; children: React.ReactNode }
   const resting = Platform.OS !== 'web' && opened;
   return (
     <Animated.View style={[styles.resultsWrap, wrap, !up && styles.noTouch, resting && LIST_REST]}>
-      <MapGlass dense radius={18} style={[styles.results, glass.style]}>
+      <MapGlass dense radius={18} style={glass.style}>
+        {/* Laid out at its own height, never squeezed by the glass while it is shut (Dec 17: on iPhone the rows
+            measured 0 inside the shut glass, so the list never opened and the search seemed to find nothing). */}
         <View
+          style={styles.resultsBody}
           onLayout={(e) => {
             const next = Math.round(e.nativeEvent.layout.height * 2) / 2;
             if (next <= 0 || next === natural.current) return;
@@ -2560,7 +2642,7 @@ const styleDefinitions = StyleSheet.create({
   cityHits: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   // The map search's courts, under the bar: the bar's own glass, one row per place.
   resultsWrap: { paddingHorizontal: spacing.md },
-  results: { paddingHorizontal: spacing.md },
+  resultsBody: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: spacing.md },
   swapGhost: { position: 'absolute', top: 0, left: 0, right: 0 },
   swapGhostFree: { position: 'absolute', top: 0, left: 0, width: 1000 },
   trayGhost: { overflow: 'hidden' },
@@ -2575,6 +2657,11 @@ const styleDefinitions = StyleSheet.create({
   // "Looking for places…", "No places found", "Finding courts…": one quiet line.
   placeNote: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10 },
   placeNoteText: { ...typography.small, color: colors.textMuted },
+  placeNoteWords: { flex: 1 },
+  // A recent pick in the empty box: the row, and its small ✕ at the end.
+  recentRow: { flexDirection: 'row', alignItems: 'center' },
+  recentMain: { flex: 1 },
+  recentRemove: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
   // The searched place's list: its disc (the courts' tile, larger), and the room for a note when there is nothing to list.
   placeDisc: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   placeEmpty: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },

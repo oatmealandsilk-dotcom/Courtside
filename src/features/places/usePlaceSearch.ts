@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { answerKey, keptPlaces, localPlaces, mergePlaces, roughBias, searchMapPlaces, type FoundPlace } from '@/features/places/geocode';
 import type { LatLng } from '@/features/players/positions';
+import { fuzzyMatch } from '@/features/search/fuzzy';
 import { plain } from '@/features/search/words';
 
 /** What the place search has to say about what is typed now. */
@@ -27,11 +28,15 @@ const WAIT_MS = 350;
  * a newer letter calls off the ask before it. The same on a phone and in a
  * browser: it is one plain web request.
  *
+ * `typos` (the full map's search, Dec 17): the built-in cities read the
+ * forgiving way too ("Ralegh" is Raleigh), and the world's own loose guesses
+ * are kept to places whose words answer what was typed.
+ *
  * `hold` (Find Players, Oct 22 sweep): while the next letter's answer is on
  * its way, the places already listed stay listed, instead of the list
  * emptying to the built-in cities and filling again on every letter.
  */
-export function usePlaceSearch(text: string, near: LatLng | null, max = 5, { hold = false }: { hold?: boolean } = {}): PlaceSearch {
+export function usePlaceSearch(text: string, near: LatLng | null, max = 5, { hold = false, typos = false }: { hold?: boolean; typos?: boolean } = {}): PlaceSearch {
   const typed = text.trim();
   // A handle ("@sam") is a player, never a place: it is not sent to the place search at all.
   const enough = plain(typed).replace(/\s/g, '').length >= 2 && !typed.startsWith('@');
@@ -61,9 +66,12 @@ export function usePlaceSearch(text: string, near: LatLng | null, max = 5, { hol
     const kept = keptPlaces(typed, rough);
     const now = kept ? { key, places: kept, failed: false } : answer?.key === key ? answer : null;
     // The world's answer first (it knows streets and parks); the built-in cities after, and alone until it comes or if it cannot.
-    const places = mergePlaces(now?.places ?? [], localPlaces(typed, rough)).slice(0, max);
+    // `typos`: the world's answer kept to the places whose name (or town) has every word typed, a slip allowed; its
+    // own guesses ("Racetrack Road" in West Virginia for "Raleigh Raqet") never list.
+    const world = (now?.places ?? []).filter((p) => !typos || fuzzyMatch(typed, `${p.title} ${p.sub}`) !== null);
+    const places = mergePlaces(world, localPlaces(typed, rough, 3, typos)).slice(0, max);
     return { places, searching: !now, failed: !!now?.failed, done: !!now };
-  }, [key, answer, typed, rough, max]);
+  }, [key, answer, typed, rough, max, typos]);
   if (!hold) return result;
   if (!key) { lastShown.current = null; return result; }
   // Keep whatever was last listed (the world's answer, or the built-in cities) while the next
