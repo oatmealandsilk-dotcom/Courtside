@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { BrandWash } from '@/components/ui/BrandWash';
+import { CardWash, cardLook } from '@/components/session/SessionCard';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { colors, pageIsDark } from '@/theme';
 
@@ -51,7 +52,7 @@ function tones() {
 }
 
 /**
- * Clean's green, as the Tennis profile card wore it before Oct 24 (CLEAN_TENNIS_CARD in
+ * Clean's green, as the Tennis profile card wore it before Oct 24 (OLD_TENNIS_CARD in
  * features/players/makeover/tennisProfileLook, Dec 18): Clean's club green under its brand fade, a lighter green pooling
  * low on the left and a white light high on the right (BrandWash's glow). Clean's own colours whichever mode shows, so
  * Clean in the phone's dark mode (Night over Clean) wears the same green. Lay it first; it fills its parent.
@@ -66,16 +67,30 @@ export function CleanGreen({ radius = 0 }: { radius?: number }) {
 }
 
 /**
+ * The court's own old Tennis profile card fill (OLD_TENNIS_CARD 'all', Dec 18): cardLook's fill under its CardWash
+ * (the shirt's two corner fades), as the card wore it before Oct 24, with no edge. Lay it first; it fills its parent.
+ */
+export function OldCardFill({ radius = 0 }: { radius?: number }) {
+  const { theme } = useTheme();
+  const look = cardLook(theme);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: look.fill }]}>
+      <CardWash look={look} radius={radius} edge={false} flat={false} />
+    </View>
+  );
+}
+
+/**
  * The band. Put it first in the part it sits behind (absolute, behind what follows). `bleed` is the page's side margin
  * it reaches past to the screen's edges; `below` lets its fade run on into the room under the part, so the tint has
  * left before the next heading without moving anything. `tone` 'green' is Clean's old card green (CleanGreen) in the
- * same place, edge to edge, in place of the soft glow.
+ * same place, edge to edge, in place of the soft glow; 'card' the court's own old card fill (OldCardFill).
  */
-export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6, tone = 'soft' }: { bleed: number; below?: number; rise?: number; fall?: number; tone?: 'soft' | 'green' }) {
-  if (tone === 'green') {
+export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6, tone = 'soft' }: { bleed: number; below?: number; rise?: number; fall?: number; tone?: 'soft' | 'green' | 'card' }) {
+  if (tone === 'green' || tone === 'card') {
     return (
       <View pointerEvents="none" style={[styles.band, { left: -bleed, right: -bleed, bottom: -below }]}>
-        <CleanGreen />
+        {tone === 'green' ? <CleanGreen /> : <OldCardFill />}
       </View>
     );
   }

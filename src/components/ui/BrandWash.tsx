@@ -58,7 +58,7 @@ export const BrandWash = React.memo(function BrandWash({ radius = 999, strength 
   radius?: number;
   /**
    * Draw this court's fade whatever court shows (with `base`, its fill): Clean's green on the Profile tab's Tennis
-   * profile stays Clean's in the phone's dark mode, where Night shows over Clean (CLEAN_TENNIS_CARD, Dec 18).
+   * profile stays Clean's in the phone's dark mode, where Night shows over Clean (OLD_TENNIS_CARD, Dec 18).
    */
   court?: string;
   /** Keep the wash (glow and sheen) on a surface that is not a plain button; buttons take the soft fill. */

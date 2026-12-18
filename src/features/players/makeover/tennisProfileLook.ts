@@ -72,25 +72,41 @@ export function useTennisProfileWash(): boolean {
 }
 
 /**
- * Clean's Tennis profile in the old card's green (Dec 18, owner, of the soft green glow on Clean: "also change these
- * graidents cards back to how they were long time ago", "Ok like the other cards are fine it's just the clean themes on
- * that looks bad", then "Like color I mean" and "I like the edge to wdge").
- *  - 'old': on Clean, light and dark (Night over Clean with Match phone, or for anyone signed out), the Profile tab's
- *    Tennis profile takes the colours the card had before Oct 24: Clean's club green with its fade (a lighter green
- *    low on the left, a white light high on the right) and white words. Where it is the edge-to-edge section (look 'B',
- *    admins today) the soft glow becomes that green from edge to edge, the layout as it is; where it is a card
- *    (everyone else) the card is the old green card. Every other court, other players' pages and the Tennis profile
- *    page are unchanged.
- *  - 'today': the soft glow and the light card, as before.
- * Undo: 'today', then an update.
+ * The Profile tab's Tennis profile in the old card's colours, from before Oct 24.
+ *
+ * Dec 18, owner, of the soft green glow on Clean: "also change these graidents cards back to how they were long time
+ * ago", "Ok like the other cards are fine it's just the clean themes on that looks bad", then "Like color I mean" and
+ * "I like the edge to wdge". So Clean (light, and dark: Night over Clean with Match phone, or for anyone signed out)
+ * takes the old card's green: Clean's club green with its fade (a lighter green low on the left, a white light high
+ * on the right) and white words.
+ *
+ * Dec 18, owner, later: "Make all the other themed cards go back to long ago". So Night, Melbourne, Paris, London and
+ * New York take their own old card too: the court's card fill with its two corner fades (components/ui/BrandWash's
+ * ShirtWash) and the card's own inks (cardLook), light words where the fill is dark.
+ *
+ * Where the Tennis profile is the edge-to-edge section (look 'B', admins today) the soft glow becomes that fill from
+ * edge to edge, the layout as it is; where it is a card (everyone else) the card is the old card. CourtSide, other
+ * players' pages and the Tennis profile page are unchanged.
+ *  - 'all': Clean and the five courts above.
+ *  - 'clean': Clean only (the first change, as shipped Dec 18).
+ *  - 'today': the soft glow and today's cards everywhere, as before.
+ * Undo: 'clean' (the other courts back to today's) or 'today' (Clean too), then an update.
  */
-export const CLEAN_TENNIS_CARD: 'old' | 'today' = 'old';
+export const OLD_TENNIS_CARD: 'all' | 'clean' | 'today' = 'all';
 
-/** Whether the Profile tab's Tennis profile wears Clean's old green now (CLEAN_TENNIS_CARD, on Clean light or dark). */
-export function useCleanTennisGreen(): boolean {
+/** The courts that take their own old card with OLD_TENNIS_CARD 'all' (Clean has its own green, above). */
+const OLD_CARD_COURTS: ReadonlySet<string> = new Set(['night', 'ao', 'roland-garros', 'wimbledon', 'us-open']);
+
+/**
+ * Which old look the Profile tab's Tennis profile wears now (OLD_TENNIS_CARD): 'green' on Clean, light or dark;
+ * 'card' (the court's own old card) on the courts above; null for today's look.
+ */
+export function useOldTennisCard(): 'green' | 'card' | null {
   const { theme } = useTheme();
   const under = useCourtUnderneath();
-  return CLEAN_TENNIS_CARD === 'old' && (theme === 'clean' || (theme === 'night' && under === 'clean'));
+  if ((OLD_TENNIS_CARD as string) === 'today') return null;
+  if (theme === 'clean' || (theme === 'night' && under === 'clean')) return 'green';
+  return (OLD_TENNIS_CARD as string) === 'all' && OLD_CARD_COURTS.has(theme) ? 'card' : null;
 }
 
 /** The demo website only: ?tpempty=1 draws the page for a player who has just joined, to see every empty part. */

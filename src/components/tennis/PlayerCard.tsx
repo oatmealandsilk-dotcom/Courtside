@@ -70,16 +70,16 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
   setup?: SetupDraft;
   /** Your own Profile tab, with the Tennis profile's look 'B' (makeover/tennisProfileLook): the plain section (quiet or
    * mid3) on a soft edge-to-edge wash. Other players' pages and every other banner never get it. 'green': your own
-   * Profile tab on Clean (CLEAN_TENNIS_CARD): the old card's green, edge to edge behind the plain section or as the
-   * card itself. */
-  wash?: boolean | 'green';
+   * Profile tab on Clean (OLD_TENNIS_CARD): the old card's green, edge to edge behind the plain section or as the
+   * card itself. 'card': the same on the other courts, in the court's own old card (cardLook with its fade). */
+  wash?: boolean | 'green' | 'card';
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
   return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={variant === 'banner' ? wash : false} />;
 }
 
 /**
- * The old Tennis profile card on Clean (CLEAN_TENNIS_CARD, Dec 18): cardLook's green box in Clean's own colours
+ * The old Tennis profile card on Clean (OLD_TENNIS_CARD, Dec 18): cardLook's green box in Clean's own colours
  * whichever mode shows (Night over Clean in the phone's dark mode keeps Clean's green and white words).
  */
 export function cleanGreenLook(): CardLook {
@@ -111,7 +111,7 @@ type Between = 'mid1' | 'mid2' | 'mid3';
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean | 'green' }) {
+function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean | 'green' | 'card' }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -120,9 +120,12 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   // profile card and the activity cards"), as the session boxes are: boxLook. Night's full card keeps its own. Clean's
   // full card (the Tennis profile page) now matches its banner (Oct 29, owner: "This needs to match the other card on
   // clean theme").
-  // Your own Profile tab on Clean, light or dark (CLEAN_TENNIS_CARD, Dec 18): the old green card's colours.
+  // Your own Profile tab in the old card's colours (OLD_TENNIS_CARD, Dec 18): Clean's green, light or dark, or the
+  // court's own old card (cardLook with its fade, as before Oct 24).
   const green = wash === 'green' && variant === 'banner';
-  const look = green ? cleanGreenLook() : (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
+  const oldCard = wash === 'card' && variant === 'banner';
+  const old = green || oldCard;
+  const look = green ? cleanGreenLook() : oldCard ? cardLook(theme) : (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   // The rating in the court's accent on a light card drawn as the stats sheet (the quiet box; Clean's banner below);
   // London's in its purple (look.touch, Oct 25).
   const ratingInk = look.plain ? look.touch ?? colors.brand : look.figure;
@@ -156,23 +159,23 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
     const spoken = bannerSaid(user, rated, items);
-    // On Clean's green (CLEAN_TENNIS_CARD) the same words in the old card's white inks, for contrast on the green.
-    const plain: CardLook = green ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
-    const muted = green ? look.muted : colors.textMuted;
+    // On the old card's fill (OLD_TENNIS_CARD) the same words in that card's own inks, for contrast on the fill.
+    const plain: CardLook = old ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
+    const muted = old ? look.muted : colors.textMuted;
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: green ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
+      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: old ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
-        {wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : 'soft'} /> : null}
+        {wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : oldCard ? 'card' : 'soft'} /> : null}
         <View style={styles.headRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: green ? look.ink : colors.text }]}>Tennis profile</Text>
-          <Ionicons name="chevron-forward" size={16} color={green ? look.faint : colors.textFaint} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: old ? look.ink : colors.text }]}>Tennis profile</Text>
+          <Ionicons name="chevron-forward" size={16} color={old ? look.faint : colors.textFaint} />
         </View>
         {noFigure ? null : <View style={styles.quietRating}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || green ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: green ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || old ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: old ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
         </View>}
         <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
-        {items.length ? <Strip items={items} look={plain} size={20} filled={green} even={PROFILE_POLISH} quiet /> : null}
+        {items.length ? <Strip items={items} look={plain} size={20} filled={old && look.filled} even={PROFILE_POLISH} quiet /> : null}
       </SwipePressable>
     );
   }
