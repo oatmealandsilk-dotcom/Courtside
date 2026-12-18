@@ -7,14 +7,25 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { remote, type InviteSummaryRow, type InviteeRow } from '@/data/remote';
 import { inviteLink } from '@/features/invite/referral';
+import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
+import { REWARDS, pickWords } from '@/features/invite/affiliate';
+import type { RewardPick } from '@/data/types';
+import * as demoApi from '@/data/api';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
+
+/** What goes with a step's pick whatever it is: ", plus the Ambassador badge + …" at the top step. */
+const extraFor = (tier: number) => {
+  const extra = REWARDS.find((r) => r.at === tier)?.extra;
+  return extra ? `, plus the ${extra}` : '';
+};
 
 const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -37,6 +48,12 @@ const isAffiliate = (row: InviteSummaryRow) => row.isAffiliate === true;
  * qualified): nothing owed, no Mark paid (the server refuses it too), and
  * left out of the total. Before migration 156 runs nobody can be told apart,
  * so no money shows at all and the page says why.
+ *
+ * Under an affiliate's numbers, the gear they picked for each reward step
+ * they reached (migration 244; owner, Dec 17: "each tier people should be
+ * able to switch for something"), "25: Cap · Cream · one size", with Mark
+ * sent for each once it has gone out by hand. After that they can't change it.
+ * The demo (no database) shows made-up rows and picks, so this can be looked at.
  */
 export default function AdminInvites() {
   const styles = useThemedStyles(styleDefinitions);
@@ -46,14 +63,26 @@ export default function AdminInvites() {
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<InviteSummaryRow | null>(null);
   const [people, setPeople] = useState<InviteeRow[] | null>(null);
+  // Reward picks by affiliate (migration 244); empty before it runs.
+  const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
+  const [sending, setSending] = useState<string | null>(null);
   // Android's Back: from one person's people back to the list, as the page's back does.
   useAndroidBack(() => { if (!open) return false; setOpen(null); setPeople(null); return true; });
 
   const load = useCallback(async () => {
     setError('');
-    try { setRows(await remote.fetchInviteSummary()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Could not load invites.'); }
+    try { setRows(isSupabaseConfigured ? await remote.fetchInviteSummary() : await demoApi.fetchDemoInviteSummary()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Could not load invites.'); }
   }, []);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
+  const loadPicks = useCallback(async () => {
+    try {
+      const all = isSupabaseConfigured ? await remote.fetchRewardPicks() : await demoApi.fetchAllRewardPicks();
+      const by: Record<string, RewardPick[]> = {};
+      for (const p of all) (by[p.affiliateId] ??= []).push(p);
+      setPicks(by);
+    } catch { /* before migration 244: no picks to show */ }
+  }, []);
+  useEffect(() => { if (currentUser?.isAdmin) void loadPicks(); }, [currentUser?.isAdmin, loadPicks]);
 
   const openRow = useCallback(async (row: InviteSummaryRow) => {
     setOpen(row);
@@ -87,6 +116,27 @@ export default function AdminInvites() {
       } finally {
         setBusy(null);
         await load();
+      }
+    },
+  });
+
+  const markSent = (row: InviteSummaryRow, pick: RewardPick) => confirm({
+    title: `Mark @${row.handle}'s ${pick.tier}-player reward sent?`,
+    message: `${pickWords(pick, true)}${extraFor(pick.tier)}. Do this once it has gone out: after this they can't change it.`,
+    confirmLabel: 'Mark sent',
+    onConfirm: async () => {
+      setSending(pickKey(pick));
+      setError('');
+      try {
+        const sent = isSupabaseConfigured ? await remote.markRewardPickSent(pick.affiliateId, pick.tier) : await demoApi.markRewardPickSent(pick.affiliateId, pick.tier);
+        setPicks((was) => ({ ...was, [sent.affiliateId]: (was[sent.affiliateId] ?? []).map((p) => (p.tier === sent.tier ? sent : p)) }));
+        haptics.commit();
+        showToast({ title: `Marked sent to @${row.handle}`, icon: 'checkmark-circle-outline' });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'That did not save.');
+        await loadPicks();
+      } finally {
+        setSending(null);
       }
     },
   });
@@ -138,7 +188,7 @@ export default function AdminInvites() {
   const unmarked = !!rows?.length && !rows.some((r) => typeof r.isAffiliate === 'boolean');
 
   return (
-    <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={load}>
+    <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={async () => { await Promise.all([load(), loadPicks()]); }}>
       <Text style={styles.lead}>
         Affiliates are paid $1 for each real player they bring: joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter’s phone. "Suspicious" means their people share phones, more than 10 joined in an hour, or over 20 counted in a day; nothing is held back. Anyone else who has invited people is listed after the affiliates with counts only: they are not paid. {rows?.length ? (owedTotal ? `${dollars(owedTotal)} owed to affiliates in all.` : 'Nothing owed right now.') : ''}
       </Text>
@@ -205,6 +255,7 @@ export default function AdminInvites() {
                     {row.isAffiliate === false ? <Text style={styles.settled}>Not paid</Text> : null}
                   </View>
                 )}
+                {affiliate ? <AdminRewardPicks picks={picks[row.id]} busy={sending} onMarkSent={(p) => markSent(row, p)} /> : null}
               </Pressable>
             );
           })}

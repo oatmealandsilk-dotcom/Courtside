@@ -155,6 +155,8 @@ import type {
   Story,
   User,
   PlayerProfile,
+  RewardPick,
+  RewardPickInput,
   MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
@@ -1352,6 +1354,14 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   fetchMyInvitees: () => Promise<Invitee[] | null>;
   /** My own earnings as an affiliate (migration 147), or null for anyone who is not one: the Invites page is then the plain one. Rejects when it could not be asked. */
   fetchMyAffiliate: () => Promise<AffiliateStats | null>;
+  /**
+   * My reward picks as an affiliate (migration 244): what I picked for each
+   * step I reached. Rejects when it could not be asked (or before 244 runs),
+   * so the Invites page keeps "Unlocked" and offers no Choose.
+   */
+  fetchMyRewardPicks: () => Promise<RewardPick[]>;
+  /** Saves my pick for a reached step, new or changed (`existing`), until it is sent. Rejects with a plain sentence. */
+  saveRewardPick: (pick: RewardPickInput, existing: boolean) => Promise<RewardPick>;
   /** Find friends from contacts (migration 88): which of these numbers and emails are players. */
   matchContacts: (phones: string[], emails: string[]) => Promise<ContactMatch[] | 'limit' | null>;
   /** Your linked phone number, confirmed by text, or null. */
@@ -10908,6 +10918,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unlinkPhone = useCallback(async () => { await remote.unlinkPhone(); }, []);
   const fetchMyInvitees = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyInvitees() : !isSupabaseConfigured && me ? demoApi.fetchMyInvitees(me) : []; }, []);
   const fetchMyAffiliate = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyAffiliate() : !isSupabaseConfigured && me ? demoApi.fetchMyAffiliate(me) : null; }, []);
+  const fetchMyRewardPicks = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.fetchMyRewardPicks(me!) : !isSupabaseConfigured && me ? demoApi.fetchMyRewardPicks(me) : []; }, []);
+  const saveRewardPick = useCallback(async (pick: RewardPickInput, existing: boolean) => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.saveRewardPick(me!, pick, existing);
+    if (!isSupabaseConfigured && me) return demoApi.saveRewardPick(me, pick);
+    throw new Error('Sign in first.');
+  }, []);
 
   const pullFrom = useCallback(async (me: ID, provider: Integration['provider']): Promise<boolean> => {
     if (provider === 'apple-health') {
@@ -11541,6 +11558,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       countReferrals,
       fetchMyInvitees,
       fetchMyAffiliate,
+      fetchMyRewardPicks,
+      saveRewardPick,
       matchContacts,
       myPhone,
       startPhoneLink,
@@ -11812,6 +11831,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       countReferrals,
       fetchMyInvitees,
       fetchMyAffiliate,
+      fetchMyRewardPicks,
+      saveRewardPick,
       matchContacts,
       myPhone,
       startPhoneLink,
