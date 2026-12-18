@@ -37,7 +37,7 @@ import { InboxButton, NotificationButton, UnreadBadge } from '@/components/Inbox
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
-import { PlayerCard } from '@/components/tennis/PlayerCard';
+import { PlayerCard, cleanGreenLook } from '@/components/tennis/PlayerCard';
 import { CardWash, boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
 import { compactNumber } from '@/lib/format';
 import { TileViews } from '@/components/TileViews';
@@ -65,13 +65,13 @@ import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { PROFILE_QUIET_FOR, useProfileLook } from '@/features/profile/profileQuiet';
-import { TENNIS_PROFILE_FOR, tennisLookFor, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
+import { TENNIS_PROFILE_FOR, tennisLookFor, useCleanTennisGreen, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
-import { WashBand } from '@/components/tennis/makeover/SoftWash';
+import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -137,7 +137,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // mid3 sets Coach studio / Saved as quieter's rows on hairlines; mid1 and mid2 keep the box, with no lift.
  const plainRows = quiet || between === 'mid3';
  // The Tennis profile's look 'B' (makeover/tennisProfileLook, owner Dec 16): the plain section on a soft wash, edge to edge.
- const tennisWash = useTennisProfileWash() && (quiet || between === 'mid3');
+ const softWash = useTennisProfileWash() && (quiet || between === 'mid3');
+ // Clean, light or dark (CLEAN_TENNIS_CARD, owner Dec 18): the old card's green in place of the soft wash, edge to edge
+ // behind the plain section, or as the card itself on today's card; the Light tint and Soft card looks keep theirs.
+ const cleanGreen = useCleanTennisGreen() && between !== 'mid1' && between !== 'mid2';
+ const tennisWash = cleanGreen ? 'green' as const : softWash;
  // The floating top (topFade '7', on a phone): the same three in round glass, where the slim top has them.
  const floatTop = useFloatTopOn();
  const slimTop = (topBarSlim && isPhone) || floatTop;
@@ -537,7 +541,9 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
   const { theme } = useTheme();
   // The banner's own colours (the session box's: cream here, the court colour on the city courts), so it fades into the real one in place.
   // On Clean the banner is the stats sheet's light box (Oct 25, item 1), and on the other courts but Night the quiet box, so its blank is too.
-  const look = LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
+  // Clean, light or dark (CLEAN_TENNIS_CARD): the blank wears the loaded section's or card's green, so nothing swaps in.
+  const green = useCleanTennisGreen() && between === undefined;
+  const look = green ? cleanGreenLook() : LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   const breathe = useSharedValue(0);
   useEffect(() => {
     breathe.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
@@ -561,12 +567,12 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    {/* The Tennis profile banner's shape: its heading, the rating, the line under it and three numbers. */}
    {quiet ? <>
      {/* The quieter Profile's section and rows, blank: the same places on the page, no box. */}
-     <View style={styles.bannerBlankQuiet}>
-       {skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
-       <Blank w={120} h={17} />
-       <View style={styles.bannerBlankHero}><Blank w={64} h={30} /></View>
-       <Blank w={140} h={14} />
-       <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} /></View>)}</View>
+     <View style={[styles.bannerBlankQuiet, green && styles.bannerBlankGreen]}>
+       {green ? <WashBand bleed={spacing.lg} tone="green" /> : skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
+       <Blank w={120} h={17} on={green ? ink : undefined} />
+       <View style={styles.bannerBlankHero}><Blank w={64} h={30} on={green ? ink : undefined} /></View>
+       <Blank w={140} h={14} on={green ? ink : undefined} />
+       <View style={styles.bannerBlankStrip}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Blank w={48} h={20} on={green ? ink : undefined} /></View>)}</View>
      </View>
      <View style={styles.quietLinks}>
        <View style={styles.quietRow}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text></View>
@@ -583,7 +589,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    </View>
    </> : <>
    <View style={[styles.bannerBlank, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
-     <CardWash look={look} radius={corner(16)} />
+     {green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
      <Blank w={120} h={17} on={ink} />
      <View style={styles.bannerBlankHero}><Blank w={64} h={36} on={ink} /></View>
      <Blank w={140} h={14} on={ink} />
@@ -617,6 +623,7 @@ const styleDefinitions = StyleSheet.create({
  // The quieter Profile (profileQuiet): the Tennis profile as a section on the page under a hairline, then Coach studio /
  // Saved as rows on hairlines, with no box, lift or tint.
  bannerBlankQuiet:{paddingTop:16,paddingBottom:18,gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
+ bannerBlankGreen:{borderTopColor:'transparent'},
  quietLinks:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
  quietRow:{flexDirection:'row',alignItems:'center',gap:14,minHeight:52,paddingVertical:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
  quietRowPressed:{opacity:0.6},

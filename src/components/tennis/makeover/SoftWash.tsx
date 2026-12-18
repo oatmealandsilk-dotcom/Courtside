@@ -2,7 +2,8 @@ import React, { useId, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { useTheme } from '@/theme/ThemeProvider';
+import { BrandWash } from '@/components/ui/BrandWash';
+import { themes, useTheme } from '@/theme/ThemeProvider';
 import { colors, pageIsDark } from '@/theme';
 
 /*
@@ -50,11 +51,38 @@ function tones() {
 }
 
 /**
+ * Clean's green, as the Tennis profile card wore it before Oct 24 (CLEAN_TENNIS_CARD in
+ * features/players/makeover/tennisProfileLook, Dec 18): Clean's club green under its brand fade, a lighter green pooling
+ * low on the left and a white light high on the right (BrandWash's glow). Clean's own colours whichever mode shows, so
+ * Clean in the phone's dark mode (Night over Clean) wears the same green. Lay it first; it fills its parent.
+ */
+export function CleanGreen({ radius = 0 }: { radius?: number }) {
+  const green = themes.clean.brand;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', backgroundColor: green }]}>
+      <BrandWash radius={radius} glow base={green} court="clean" />
+    </View>
+  );
+}
+
+/**
  * The band. Put it first in the part it sits behind (absolute, behind what follows). `bleed` is the page's side margin
  * it reaches past to the screen's edges; `below` lets its fade run on into the room under the part, so the tint has
- * left before the next heading without moving anything.
+ * left before the next heading without moving anything. `tone` 'green' is Clean's old card green (CleanGreen) in the
+ * same place, edge to edge, in place of the soft glow.
  */
-export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6 }: { bleed: number; below?: number; rise?: number; fall?: number }) {
+export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6, tone = 'soft' }: { bleed: number; below?: number; rise?: number; fall?: number; tone?: 'soft' | 'green' }) {
+  if (tone === 'green') {
+    return (
+      <View pointerEvents="none" style={[styles.band, { left: -bleed, right: -bleed, bottom: -below }]}>
+        <CleanGreen />
+      </View>
+    );
+  }
+  return <SoftBand bleed={bleed} below={below} rise={rise} fall={fall} />;
+}
+
+function SoftBand({ bleed, below, rise, fall }: { bleed: number; below: number; rise: number; fall: number }) {
   const { theme } = useTheme();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(0);

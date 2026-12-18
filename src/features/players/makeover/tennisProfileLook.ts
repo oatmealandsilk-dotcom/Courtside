@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
+import { useCourtUnderneath, useTheme } from '@/theme/ThemeProvider';
 
 /**
  * The Tennis profile makeover (Dec 16, owner: "The tennis profile page needs a huge makover", then "Should be
@@ -68,6 +69,28 @@ export function useTennisProfileLook(): TennisProfileLook {
 /** Whether the Profile tab's Tennis profile section sits on its edge-to-edge wash (with look 'B'). */
 export function useTennisProfileWash(): boolean {
   return useTennisProfileLook() === 'B';
+}
+
+/**
+ * Clean's Tennis profile in the old card's green (Dec 18, owner, of the soft green glow on Clean: "also change these
+ * graidents cards back to how they were long time ago", "Ok like the other cards are fine it's just the clean themes on
+ * that looks bad", then "Like color I mean" and "I like the edge to wdge").
+ *  - 'old': on Clean, light and dark (Night over Clean with Match phone, or for anyone signed out), the Profile tab's
+ *    Tennis profile takes the colours the card had before Oct 24: Clean's club green with its fade (a lighter green
+ *    low on the left, a white light high on the right) and white words. Where it is the edge-to-edge section (look 'B',
+ *    admins today) the soft glow becomes that green from edge to edge, the layout as it is; where it is a card
+ *    (everyone else) the card is the old green card. Every other court, other players' pages and the Tennis profile
+ *    page are unchanged.
+ *  - 'today': the soft glow and the light card, as before.
+ * Undo: 'today', then an update.
+ */
+export const CLEAN_TENNIS_CARD: 'old' | 'today' = 'old';
+
+/** Whether the Profile tab's Tennis profile wears Clean's old green now (CLEAN_TENNIS_CARD, on Clean light or dark). */
+export function useCleanTennisGreen(): boolean {
+  const { theme } = useTheme();
+  const under = useCourtUnderneath();
+  return CLEAN_TENNIS_CARD === 'old' && (theme === 'clean' || (theme === 'night' && under === 'clean'));
 }
 
 /** The demo website only: ?tpempty=1 draws the page for a player who has just joined, to see every empty part. */

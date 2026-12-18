@@ -19,11 +19,11 @@ import { usePerWeek } from '@/features/players/usePerWeek';
 import { isOfficial } from '@/features/players/official';
 import { claimWord, ratingHidden } from '@/features/players/ratingProof';
 import { OfficialCheck } from '@/components/OfficialCheck';
-import { useTheme } from '@/theme/ThemeProvider';
+import { themes, useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SCALES } from '@/features/players/ratingScales';
-import { colors, font, inkOn, lift, spacing } from '@/theme';
-import { WashBand } from '@/components/tennis/makeover/SoftWash';
+import { colors, font, inkOn, lift, spacing, withAlpha } from '@/theme';
+import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
@@ -69,11 +69,37 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
   /** The setup card's draft (variant 'setup'): what has been answered so far. */
   setup?: SetupDraft;
   /** Your own Profile tab, with the Tennis profile's look 'B' (makeover/tennisProfileLook): the plain section (quiet or
-   * mid3) on a soft edge-to-edge wash. Other players' pages and every other banner never get it. */
-  wash?: boolean;
+   * mid3) on a soft edge-to-edge wash. Other players' pages and every other banner never get it. 'green': your own
+   * Profile tab on Clean (CLEAN_TENNIS_CARD): the old card's green, edge to edge behind the plain section or as the
+   * card itself. */
+  wash?: boolean | 'green';
 }) {
   if (variant === 'setup') return <SetupCard user={user} draft={setup ?? { rated: false, years: null }} />;
-  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={wash && variant === 'banner'} />;
+  return <ShownCard user={user} variant={variant} onPress={onPress} quiet={quiet && variant === 'banner'} between={variant === 'banner' ? between : undefined} wash={variant === 'banner' ? wash : false} />;
+}
+
+/**
+ * The old Tennis profile card on Clean (CLEAN_TENNIS_CARD, Dec 18): cardLook's green box in Clean's own colours
+ * whichever mode shows (Night over Clean in the phone's dark mode keeps Clean's green and white words).
+ */
+export function cleanGreenLook(): CardLook {
+  const p = themes.clean;
+  return {
+    ...cardLook('clean'),
+    dark: false,
+    filled: true,
+    fill: p.brand,
+    border: 'transparent',
+    rim: null,
+    figure: p.brandInk,
+    ink: p.brandInk,
+    muted: withAlpha(p.brandInk, 0.7),
+    faint: withAlpha(p.brandInk, 0.62),
+    eyebrow: withAlpha(p.brandInk, 0.78),
+    pillFill: p.brandInk,
+    pillInk: p.brand,
+    lines: withAlpha(p.brandInk, 0.1),
+  };
 }
 
 /** The three banners in between today and quieter (features/profile/profileQuiet). */
@@ -85,7 +111,7 @@ type Between = 'mid1' | 'mid2' | 'mid3';
  */
 export interface SetupDraft { rated: boolean; years: number | null; game?: boolean; /** A tall phone (round 2 review): a little more room inside, so the page has no empty middle. */ roomy?: boolean }
 
-function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean }) {
+function ShownCard({ user, variant, onPress, quiet = false, between, wash = false }: { user: User; variant: 'full' | 'banner'; onPress?: () => void; quiet?: boolean; between?: Between; wash?: boolean | 'green' }) {
   const { theme } = useTheme();
   const myId = useMyId();
   // The banner on a profile, on Clean, is drawn like the stats sheet (Oct 25, "D all for less ai", item 1; his
@@ -94,7 +120,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   // profile card and the activity cards"), as the session boxes are: boxLook. Night's full card keeps its own. Clean's
   // full card (the Tennis profile page) now matches its banner (Oct 29, owner: "This needs to match the other card on
   // clean theme").
-  const look = (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
+  // Your own Profile tab on Clean, light or dark (CLEAN_TENNIS_CARD, Dec 18): the old green card's colours.
+  const green = wash === 'green' && variant === 'banner';
+  const look = green ? cleanGreenLook() : (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   // The rating in the court's accent on a light card drawn as the stats sheet (the quiet box; Clean's banner below);
   // London's in its purple (look.touch, Oct 25).
   const ratingInk = look.plain ? look.touch ?? colors.brand : look.figure;
@@ -128,21 +156,23 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const next = upcoming(user)[0];
     const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
     const spoken = bannerSaid(user, rated, items);
-    const plain: CardLook = { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
+    // On Clean's green (CLEAN_TENNIS_CARD) the same words in the old card's white inks, for contrast on the green.
+    const plain: CardLook = green ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
+    const muted = green ? look.muted : colors.textMuted;
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: colors.border }, pressed && styles.quietPressed]}>
+      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: green ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
-        {wash ? <WashBand bleed={spacing.lg} /> : null}
+        {wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : 'soft'} /> : null}
         <View style={styles.headRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: colors.text }]}>Tennis profile</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: green ? look.ink : colors.text }]}>Tennis profile</Text>
+          <Ionicons name="chevron-forward" size={16} color={green ? look.faint : colors.textFaint} />
         </View>
         {noFigure ? null : <View style={styles.quietRating}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: colors.textMuted }]}>{system}{markText}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || green ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: green ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: colors.textMuted }]} max={TextScale.CARD} line={styles.quietPlay} />
-        {items.length ? <Strip items={items} look={plain} size={20} filled={false} even={PROFILE_POLISH} quiet /> : null}
+        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
+        {items.length ? <Strip items={items} look={plain} size={20} filled={green} even={PROFILE_POLISH} quiet /> : null}
       </SwipePressable>
     );
   }
@@ -181,7 +211,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     }
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.banner, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift], pressed && styles.pressed]}>
-        <CardWash look={look} radius={corner(16)} />
+        {green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
         {/* A: a soft wash of the court's pale accent from the top corner (the quiet box's own tint), fading to the card by the middle. */}
         {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
         {/* B: a green edge down the left side. C: a thin green line along the top. */}

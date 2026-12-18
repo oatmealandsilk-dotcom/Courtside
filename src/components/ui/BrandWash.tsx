@@ -54,8 +54,13 @@ const ellipse = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS
   ? { cx: 0, cy: 0, r: 1, gradientTransform: `translate(${cx} ${cy}) scale(${rx} ${ry})` }
   : { cx, cy, rx, ry });
 
-export const BrandWash = React.memo(function BrandWash({ radius = 999, strength = 1, base, curve = false, glow = false }: {
+export const BrandWash = React.memo(function BrandWash({ radius = 999, strength = 1, base, curve = false, glow = false, court }: {
   radius?: number;
+  /**
+   * Draw this court's fade whatever court shows (with `base`, its fill): Clean's green on the Profile tab's Tennis
+   * profile stays Clean's in the phone's dark mode, where Night shows over Clean (CLEAN_TENNIS_CARD, Dec 18).
+   */
+  court?: string;
   /** Keep the wash (glow and sheen) on a surface that is not a plain button; buttons take the soft fill. */
   glow?: boolean;
   /**
@@ -76,8 +81,8 @@ export const BrandWash = React.memo(function BrandWash({ radius = 999, strength 
   const { theme } = useTheme();
   // The court's name is in the ids: iOS keeps a gradient by id and would not
   // repaint one whose colours changed under the same name.
-  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}`;
-  const base0 = LOOKS[theme] ?? LOOKS.default;
+  const id = `${useId().replace(/[^a-zA-Z0-9]/g, '')}${theme.replace(/-/g, '')}${court ? court.replace(/-/g, '') : ''}`;
+  const base0 = LOOKS[court ?? theme] ?? LOOKS.default;
   const look = strength === 1 ? base0 : { ...base0, glow: base0.glow * strength, sheenAt: base0.sheenAt * strength };
   const light = mix(base ?? colors.brand, look.toward, look.t);
   if (!glow) {
