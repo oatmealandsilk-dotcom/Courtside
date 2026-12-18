@@ -22,6 +22,7 @@ import { healthHistory, integrations } from './mock/health';
 import { activityNotifications, demoFoundWorkouts, detectedActivities, foundWeek, whoopWeek } from './mock/activities';
 import { CURRENT_USER_ID, users } from './mock/users';
 import { DEMO_AFFILIATES, demoAffiliateStats, demoInviteSummary, demoInvitees } from './mock/invites';
+import { ladderCount } from '@/features/invite/affiliate';
 import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
 import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
@@ -363,7 +364,8 @@ export async function fetchMyRewardPicks(me: ID): Promise<RewardPick[]> {
 /** Saves my pick, as the server's rules do: only an affiliate, only a step reached, never one sent. */
 export async function saveRewardPick(me: ID, pick: RewardPickInput): Promise<RewardPick> {
   const stats = DEMO_AFFILIATES.has(me) && !demoNotAffiliate() ? demoReach(demoAffiliateStats()) : null;
-  if (!stats || stats.qualified < pick.tier) throw new Error('That step isn’t unlocked yet, or it has been sent.');
+  // Reached on the ladder's count, as migration 244 does: real players plus half a player per counted download.
+  if (!stats || ladderCount(stats) < pick.tier) throw new Error('That step isn’t unlocked yet, or it has been sent.');
   const list = picksNow();
   const was = list.find((p) => p.affiliateId === me && p.tier === pick.tier);
   if (was?.sentAt) throw new Error('This one has been sent, so it can’t be changed now.');

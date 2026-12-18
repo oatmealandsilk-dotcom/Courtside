@@ -12,10 +12,17 @@
 -- all-or-nothing: if a check below fails it stops, and nothing at all changes.
 -- Safe to run more than once. Undo: supabase/rollback/244_undo.sql.
 --
--- Numbered 244: branches and worktrees go up to 243 (242 is
--- feature/affiliate-downloads, 243 the Merch page's). It needs nothing newer
--- than migration 157, so it can be renumbered to follow whatever goes live
--- before it, and it runs the same before or after 242.
+-- NEEDS MIGRATION 242 FIRST: apply 242 (downloads from an affiliate's link),
+-- then this one. A step is reached on the same count the Invites page's ladder
+-- shows: real players, plus half a player for each download from their link
+-- that counts (242's link_download_counts, its capped "counted"; owner, Dec
+-- 17: a download that didn't use the code is "worth .5 of a person"). Run
+-- before 242, it stops at its first check and changes nothing. To undo 242
+-- later, undo this one first (242's undo checks).
+--
+-- Numbered 244: branches and worktrees go up to 243 (243 is the Merch
+-- page's). It can be renumbered to follow whatever goes live before it, as
+-- long as it stays after 242.
 --
 -- In plain words, what changes:
 --
@@ -40,9 +47,9 @@
 --        * an affiliate sees their own picks, and nobody else's;
 --        * picks, or changes a pick, only for a step they have reached, and
 --          only until it is sent. "Reached" is the same number their Invites
---          page shows (my_affiliate_stats' counted players; once migration
---          242 is in, plus half a player for each download from their link
---          that counts, as that page's ladder adds them);
+--          page's ladder shows: counted players (my_affiliate_stats'), plus
+--          half a player for each download from their link that counts
+--          (migration 242's link_download_counts);
 --        * admins see every pick and mark one sent. After that the affiliate
 --          can no longer change it. Nobody can delete one from the app.
 --
@@ -68,6 +75,10 @@ begin
      or to_regprocedure('public.invite_counts(uuid)') is null
      or to_regprocedure('public.my_affiliate_stats()') is null then
     raise exception 'Migration 244 stopped before changing anything: migrations 71, 80 and 147 have to run first.';
+  end if;
+  -- The half players from their link: migration 242's.
+  if to_regprocedure('public.link_download_counts(uuid)') is null then
+    raise exception 'Migration 244 stopped before changing anything: migration 242 (downloads from an affiliate''s link) has to run first.';
   end if;
   for r in select p.proname, p.prosrc as src from pg_proc p
            where p.pronamespace = 'public'::regnamespace
@@ -109,24 +120,22 @@ create index if not exists affiliate_reward_picks_unsent_idx on public.affiliate
 
 -- ------------------------------------------- 2. has the signed-in person reached a step
 -- The Invites page's own number: counted players (invite_counts, as
--- my_affiliate_stats sends it), and once migration 242 is in, half a player
--- for each download from their link that counts (link_download_counts), as
--- that page's ladder adds them. Asked about by name so this file runs the
--- same before or after 242. Only ever about auth.uid(): nobody can ask
--- about anyone else.
+-- my_affiliate_stats sends it), plus half a player for each download from
+-- their link that counts (migration 242's link_download_counts, its capped
+-- "counted"), as that page's ladder adds them: 24 players and 2 such
+-- downloads reach 25; 24 and 1 do not. Only ever about auth.uid(): nobody
+-- can ask about anyone else.
 create or replace function public.reward_step_reached(p_tier int)
 returns boolean language plpgsql stable security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
   n numeric := 0;
-  link jsonb;
 begin
   -- reward_picks_244
   if me is null or p_tier is null or not public.is_affiliate(me) then return false; end if;
   n := coalesce((public.invite_counts(me)->>'qualified')::int, 0);
-  if n < p_tier and to_regprocedure('public.link_download_counts(uuid)') is not null then
-    execute 'select public.link_download_counts($1)' into link using me;
-    n := n + 0.5 * coalesce((link->>'counted')::int, 0);
+  if n < p_tier then
+    n := n + 0.5 * coalesce((public.link_download_counts(me)->>'counted')::int, 0);
   end if;
   return n >= p_tier;
 end $$;

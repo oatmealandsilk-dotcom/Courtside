@@ -17,10 +17,20 @@
 -- everyone; delete it in Supabase → Edge Functions if you like.
 --
 -- Run it in the Supabase SQL editor as one piece. All-or-nothing; safe to run
--- more than once.
+-- more than once. If migration 244 (reward picks) is in, undo it first.
 
 begin;
 set local lock_timeout = '5s';
+
+-- ------------------------------------------- 0. migration 244 out first
+-- 244's reward_step_reached counts the half players from link_download_counts,
+-- which this removes: undo 244 first (supabase/rollback/244_undo.sql).
+do $$
+begin
+  if to_regprocedure('public.reward_step_reached(int)') is not null then
+    raise exception 'Undo of 242 stopped before changing anything: migration 244 (reward picks) uses it. Run supabase/rollback/244_undo.sql first.';
+  end if;
+end $$;
 
 -- ------------------------------------------------------------ 1. the job
 do $$
