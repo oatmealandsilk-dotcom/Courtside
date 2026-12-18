@@ -15,7 +15,7 @@ import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { duration, relativeTime } from '@/lib/format';
-import { shortDay } from '@/features/activity/format';
+import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
 import { AppStateLater, useApp } from '@/store/AppContext';
@@ -25,7 +25,7 @@ import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, 
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
-import { TextScale, colors, radius, readsOn, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
+import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { HitGlyph } from '@/components/HitGlyph';
@@ -46,7 +46,6 @@ import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 import { useAlertsLook } from '@/features/inspo/alerts';
 import { pickPhotosFor } from '@/features/posts/addPhotos';
 import { canAddPhotos, hasMedia } from '@/features/posts/postMedia';
-import { PreparingRing } from '@/components/PreparingRing';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { mapPeopleOn } from '@/features/players/mapPeople';
@@ -255,6 +254,17 @@ function shortLength(preview: string): string {
 }
 
 /**
+ * A logged session's row with Add photo (or its photo) at its right, in two short lines (Dec 18, owner: "think the ui
+ * or box sizing something seems off"): "Tennis logged · 1h 2m", then "Apple Watch · Dec 16" in grey. Who can see it is
+ * left to its post: this page is yours alone.
+ */
+function sessionPhotoWords(a: DetectedActivity, posted: boolean): { who: string; verb: string; preview: string } {
+  const m = Math.max(1, Math.round(a.minutes));
+  const length = m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+  return { who: `${a.sport === 'tennis' || !a.sport ? 'Tennis' : 'Activity'} ${posted ? 'posted' : 'logged'}`, verb: `· ${length}`, preview: fromWho(a).replace(/^your /, '') };
+}
+
+/**
  * "Tennis detected." or "Activity detected." (owner, Oct 5) for a row about a
  * session a tracker picked up. The session itself says, when the app holds it;
  * otherwise the row's own words do: a workout's start with its name ("Run ·
@@ -282,8 +292,7 @@ function activityNow(a: DetectedActivity | undefined, auto = false, seen = 'Only
   // Posted by you since (the tap already opens that post, whereTo's workout()): never "Tap to post it" under "Your post is live".
   if (a.status === 'logged' && posted) return { who: `${what} posted.`, verb: 'Tap to see it.' };
   // Logged for you by the server (migration 185), seen by whoever you chose (migration 193): the tap opens its post page.
-  // Its photo is the row's own Add photo, at its right (a tap on the row still opens its page, for the score).
-  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}.` };
+  if (a.status === 'logged' && auto) return { who: 'Tennis logged.', verb: `${seen}. Tap to add a photo or the score.` };
   if (a.status === 'logged') return { who: `${what} logged.`, verb: 'Tap to post it.' };
   // The tracker only said "Sport" (Fitbit, migration 185).
   if (a.status === 'new' && a.unsure) return { who: 'Was this tennis?', verb: LESS_AI ? '' : 'Tap to log it.' };
@@ -803,6 +812,11 @@ function NotificationsBody() {
             const [first, ...rest] = group.actorIds;
             // A tracker's session this row is about, when the app holds it (never for a row of several found at once).
             const activity = group.kind === 'activity' && !group.found ? detectedActivities.find((a) => a.id === group.targetId) : undefined;
+            // A logged session's photo: Add photo while it has none, then the photo itself; its words in two short lines.
+            const photoWay = sessionPhotoOf(activity);
+            const photoOn = photoWay?.post && hasMedia(photoWay.post) ? photoWay.post : undefined;
+            const photoAsk = activity && photoWay && !photoOn && (!photoWay.post || canAddPhotos(photoWay.post, currentUserId)) ? activity : undefined;
+            const photoWords = activity && (photoAsk || photoOn) ? sessionPhotoWords(activity, !!photoWay?.post && !photoWay.post.autoLogged) : undefined;
             const who =
               group.kind === 'milestone'
                 ? (postsById.get(group.targetId)?.kind === 'clip' ? 'Your clip' : 'Your post')
@@ -812,7 +826,7 @@ function NotificationsBody() {
                 : group.kind === 'review-request' ? reviewAsk(group.preview).who
                 : group.kind === 'weekly-recap' ? 'Your week on court'
                 : group.found ? `${foundTitle(group.found.activityIds.length, allTennis(group.found.activityIds, group.found.previews, detectedActivities))}.`
-                : group.kind === 'activity' ? (nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
+                : group.kind === 'activity' ? (photoWords?.who ?? nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
                 : rest.length === 0
                 ? nameOf(first)
                 : rest.length === 1
@@ -823,19 +837,15 @@ function NotificationsBody() {
             const hitChat = hitChatFor(group);
             const tag = tagFor(group);
             const groupInvite = inviteFor(group);
-            const verb = verbFor(group);
+            const verb = photoWords ? photoWords.verb : verbFor(group);
             // (Answers on the row) What sits at the right of the row, what face it shows, and where its time goes.
             const tagAsk = tag?.status === 'pending' && !tag.dropped ? tag : undefined;
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
             const logIt = onRow && logWaits(activity) ? activity : undefined;
-            // A logged session's photo: Add photo while it has none, then the photo itself.
-            const photoWay = sessionPhotoOf(activity);
-            const photoOn = photoWay?.post && hasMedia(photoWay.post) ? photoWay.post : undefined;
-            const photoAsk = activity && photoWay && !photoOn && (!photoWay.post || canAddPhotos(photoWay.post, currentUserId)) ? activity : undefined;
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
             const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
-            const preview = onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
+            const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
             const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && preview !== INVITE_LINE;
             const when = relativeTime(group.createdAt);
             // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
@@ -1045,20 +1055,8 @@ function NotificationsBody() {
                   // A session your tracker found: Log it opens the same New post page the row does.
                   sideYes('Log it', `Log it, ${who}`, () => open(group))
                 ) : photoAsk ? (
-                  // Logged with no photo: Add photo, drawn as Follow back is beside it on this page (the quiet ringed pill).
-                  <Pressable
-                    testID="alert-add-photo"
-                    accessibilityRole="button"
-                    accessibilityLabel="Add photo"
-                    accessibilityHint="Opens your photos. It goes on this session’s post."
-                    accessibilityState={{ busy: photoBusy === group.key, disabled: !!photoBusy }}
-                    disabled={!!photoBusy}
-                    hitSlop={6}
-                    onPress={() => addPhoto(group.key, photoAsk, photoWay?.post)}
-                    style={({ pressed }) => [styles.photoPill, pressed && styles.buttonPressed]}
-                  >
-                    {photoBusy === group.key ? <PreparingRing size={16} /> : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.photoPillText, { color: readsOn(colors.brand, colors.surface) ? colors.brand : colors.text }]}>Add photo</Text>}
-                  </Pressable>
+                  // Logged with no photo: Add photo, the page's own pill (Log it, Join): its size, type and slop to 44pt.
+                  sideYes('Add photo', `Add photo, ${who} ${verb}`, () => addPhoto(group.key, photoAsk, photoWay?.post), photoBusy === group.key, false, !!photoBusy)
                 ) : photoOn ? (
                   <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     {photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0]
@@ -1184,9 +1182,6 @@ const styleDefinitions = StyleSheet.create({
   // Square like Instagram's, rounded like everything else here.
   thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   thumbTint: { alignItems: 'center', justifyContent: 'center' },
-  // Add photo: Follow back's quiet look and size here (components/FollowPill, small and soft), 44pt with its slop.
-  photoPill: { width: 104, minHeight: 32, paddingVertical: 5, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.brand },
-  photoPillText: { ...typography.smallStrong, fontSize: 13 },
   thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs },
   accept: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },

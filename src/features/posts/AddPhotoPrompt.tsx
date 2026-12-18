@@ -10,7 +10,7 @@ import { autoTitleOf, postWords } from '@/features/activity/postTitle';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { PRESS_DIM } from '@/theme/press';
-import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { pickPhotosFor } from './addPhotos';
 import { photolessSession } from './postMedia';
@@ -93,9 +93,10 @@ export function AddPhotoPrompt({ post, onNotNow }: { post: Post; onNotNow: (post
         <View style={styles.disc}>
           {busy ? <PreparingRing size={16} /> : <Ionicons name="camera-outline" size={15} color={colors.brand} />}
         </View>
-        <Text style={styles.text} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>Add a photo to <Text style={styles.name}>{name}</Text></Text>
+        {/* A short name stays in one piece ("Morning tennis" on its own line, never "tennis" left alone below). */}
+        <Text style={styles.text} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>Add a photo to <Text style={styles.name}>{name.length <= 18 ? name.replace(/ /g, ' ') : name}</Text></Text>
         <View style={styles.button}>
-          <Text style={styles.buttonText} maxFontSizeMultiplier={TextScale.CARD}>Add photo</Text>
+          <Text style={styles.buttonText} maxFontSizeMultiplier={TextScale.TITLE}>Add photo</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
@@ -120,11 +121,13 @@ const styleDefinitions = StyleSheet.create({
   pressed: { transform: [{ scale: 0.98 }] },
   // The neighbour's 28pt disc: the card's own colour on the green, so it shows in every palette.
   disc: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  text: { ...typography.small, ...font('500'), flex: 1, color: colors.text },
-  name: { ...font('700') },
-  // "Light it up"'s button, word for word in size.
-  button: { minHeight: buttonShape.smallHeight - 4, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { ...typography.smallStrong, color: colors.brandInk },
+  // The words at the size of a Notifications row, beside the same pill.
+  text: { ...typography.body, lineHeight: 20, flex: 1, color: colors.text },
+  name: { ...typography.bodyStrong },
+  // Add photo: the pill Notifications uses for "Log it", "Join" and its own Add photo (app/notifications, yesOn), so the
+  // two read as one button wherever it shows.
+  button: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { ...typography.bodyStrong, color: colors.brandInk },
   // The (x): the row's full height and 38 wide, so a finger finds it; the mark sits where the neighbour's does.
   close: { width: 38, alignItems: 'center', justifyContent: 'center' },
 });
