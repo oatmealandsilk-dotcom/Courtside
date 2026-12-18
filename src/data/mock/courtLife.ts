@@ -90,11 +90,12 @@ export const DEMO_NOW: Record<string, CourtRightNow> = {
 };
 /**
  * The simulator's pictures of the card alive only (simTown SIM_LIFE): 'quiet', nothing on at any court; 'busy', Bellwood
- * without Omar (he is up to hit elsewhere: presence), so not lit by him.
+ * without Omar (he is up to hit elsewhere: presence), so not lit by him; 'week', only Alder Park lit (the gold for a week).
  */
 const SIM_NOW: Record<string, CourtRightNow> | null = SIM_LIFE === 'quiet' ? {}
   : SIM_LIFE === 'busy' ? { ...DEMO_NOW, [park(2).id]: { courtId: park(2).id, playing: 0, friendIds: [], youHere: false } }
-    : null;
+    : SIM_LIFE === 'week' ? { [park(1).id]: DEMO_NOW[park(1).id] }
+      : null;
 export const demoNowFor = (courtId: string): CourtRightNow => (SIM_NOW ?? DEMO_NOW)[courtId] ?? { courtId, playing: 0, friendIds: [], youHere: false };
 
 /** Who follows each park (a count only), and the two the demo player follows. */

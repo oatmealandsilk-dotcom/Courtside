@@ -52,8 +52,49 @@ export type PlayedLook = 'today' | 'more' | 'gold' | 'floodlit';
 export const PLAYED_LOOK: PlayedLook = 'gold';
 /** Courts played on yesterday stay gold today (see the top). false: as it was before, what the app asks for too (only since your midnight today). */
 export const PLAYED_YESTERDAY: boolean = true;
-/** Which of your last two days a gold court was last played on. */
-export type PlayedDay = 'today' | 'yesterday';
+
+/*
+ * Gold for a week (Dec 17, owner: "Also I think for lit courts. We should have like up to 7 days ago. To make it really
+ * pop. Yellow is just there and then it gets more and more faint as it's closer to 7 days ago").
+ *
+ * A court last played on 2 to LIT_DAYS days ago (by your calendar, as today and yesterday are) stays gold too, by every
+ * rule above: the same gold court, with no glow round it (the glow is today's and yesterday's), drawn fainter each day
+ * (playedFade: about 80% two days back, under 30% at LIT_DAYS), and gone the day after. Its words say how long ago:
+ * "Played 3d ago" beside it, "Played here 3 days ago" on its card. Like every gold court it never shows who played
+ * there, only that someone did (a lit court, live now, is the one that shows faces and counts, and it always wins).
+ * The fade is the court's own opacity, set once as it is drawn: nothing moves, and nothing round it (the map's pill and
+ * bar, their glass) is touched.
+ *
+ * One question still covers every day (playedSince: your midnight LIT_DAYS back); the server answers up to 194 hours
+ * back from migration 245 (50 before it: until it runs, only today and yesterday are gold, as now). Admins first
+ * (LIT_DAYS_FOR 'admins'); everyone else keeps today and yesterday until it says 'everyone'. The way back for all: LIT_DAYS 1.
+ */
+export const LIT_DAYS = 7;
+export const LIT_DAYS_FOR = 'everyone' as 'admins' | 'everyone'; // owner Dec 17: "Yes 7 day lit courts for wvehone"
+/** How many days back a court stays gold for this person: LIT_DAYS once released (admins until then), else 1 (yesterday). */
+export const litDaysFor = (me: User | null | undefined): number => (!PLAYED_YESTERDAY ? 0 : LIT_DAYS_FOR === 'everyone' || me?.isAdmin ? Math.max(1, LIT_DAYS) : 1);
+
+/**
+ * Which of your last days a gold court was last played on: today, yesterday, or how many days ago (2 to LIT_DAYS).
+ * Today's and yesterday's keep their own names (and their looks): only the days after them are a number.
+ */
+export type PlayedDay = 'today' | 'yesterday' | number;
+/** How many days ago that is: today 0, yesterday 1. */
+export const playedAge = (day: PlayedDay): number => (day === 'today' ? 0 : day === 'yesterday' ? 1 : day);
+/** The day said in full, after "Played here": "today", "yesterday", "3 days ago". */
+export const playedWords = (day: PlayedDay): string => (typeof day === 'number' ? `${day} days ago` : day);
+/** The same, short, after "Played" beside a pin: "today", "yesterday", "3d ago". */
+export const playedShort = (day: PlayedDay): string => (typeof day === 'number' ? `${day}d ago` : day);
+/**
+ * How strongly a gold court is drawn, by its day (its own opacity, 0 to 1): today's and yesterday's in full, then a step
+ * fainter each day, about .8 two days back down to under .3 at LIT_DAYS, so the oldest is still there to find.
+ */
+export function playedFade(day: PlayedDay): number {
+  const age = playedAge(day);
+  if (age <= 1) return 1;
+  const span = Math.max(1, LIT_DAYS - 1);
+  return Math.round((0.9 - 0.62 * Math.min(1, (age - 1) / span)) * 100) / 100;
+}
 const LOOK_KEY = 'courtside-gold-look';
 const isLook = (v: unknown): v is PlayedLook => v === 'today' || v === 'more' || v === 'gold' || v === 'floodlit';
 let lookNow: PlayedLook | null = null;
@@ -154,16 +195,29 @@ export function yesterdayStart(now: Date = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
 }
 
-/** Since when the app asks what was played on, both days in one question: at most 49 hours back. */
-export const playedSince = (now: Date = new Date()): Date => (PLAYED_YESTERDAY ? yesterdayStart(now) : todayStart(now));
+/** Your midnight `days` days back, by the calendar (0: today's). */
+export const dayStart = (days: number, now: Date = new Date()): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+
+/**
+ * Since when the app asks what was played on, every day in one question: your midnight `days` back (litDaysFor; at most
+ * 49 hours back with yesterday's, 193 with LIT_DAYS of 7).
+ */
+export const playedSince = (now: Date = new Date(), days: number = PLAYED_YESTERDAY ? 1 : 0): Date => dayStart(days, now);
 
 /** Whether a time falls in your own day today. */
 export const isToday = (iso: string, now: Date = new Date()): boolean => new Date(iso).toDateString() === now.toDateString();
 
-/** Which of your last two days a time falls in; null for one before them. */
-export function playedDay(iso: string, now: Date = new Date()): PlayedDay | null {
+/**
+ * Which of your last days a time falls in: today, yesterday, or (with `days` past 1) how many days ago, up to `days`;
+ * null for one before them.
+ */
+export function playedDay(iso: string, now: Date = new Date(), days = 1): PlayedDay | null {
   const t = Date.parse(iso);
-  return t >= todayStart(now).getTime() ? 'today' : t >= yesterdayStart(now).getTime() ? 'yesterday' : null;
+  if (t >= todayStart(now).getTime()) return 'today';
+  if (days < 1) return null;
+  if (t >= yesterdayStart(now).getTime()) return 'yesterday';
+  for (let n = 2; n <= days; n++) if (t >= dayStart(n, now).getTime()) return n;
+  return null;
 }
 
 /** Which day an answer was asked on. */
@@ -175,11 +229,11 @@ export const dayKey = (now: Date = new Date()): string => now.toDateString();
  * today's); with at least one person behind them you have not blocked or muted (the server leaves out blocks; mutes
  * live in the app).
  */
-export function playedDays(rows: Record<string, CourtToday>, hidden: Set<ID>, now: Date = new Date()): Map<string, PlayedDay> {
+export function playedDays(rows: Record<string, CourtToday>, hidden: Set<ID>, now: Date = new Date(), days: number = PLAYED_YESTERDAY ? 1 : 0): Map<string, PlayedDay> {
   const today = dayKey(now);
   const out = new Map<string, PlayedDay>();
   for (const r of Object.values(rows)) {
-    const day = PLAYED_YESTERDAY ? playedDay(r.lastAt, now) : r.day === today ? 'today' : null;
+    const day = days >= 1 ? playedDay(r.lastAt, now, days) : r.day === today ? 'today' : null;
     if (!day || !(r.posts + r.hits)) continue;
     if (r.authorIds.length && r.authorIds.every((id) => hidden.has(id))) continue;
     out.set(r.courtId, day);
@@ -208,6 +262,8 @@ export const isClip = (p: Post): boolean => !!p.videoUrl || p.kind === 'clip';
  * played on yesterday: yesterday's, unless one from today is in by now, which always wins. Null when there is none.
  */
 export function playedClip(posts: Post[], users: Map<ID, User>, me: ID | null, day: PlayedDay, now: Date = new Date()): { post: Post; day: PlayedDay } | null {
+  // Two days back and more (LIT_DAYS): no clip on top, only the words (the card's "Played here 3 days ago"), unless today's is in by now.
+  if (playedAge(day) > 1) day = 'today';
   const down = demotedPosts();
   const best = (that: (iso: string) => boolean): Post | undefined => posts
     .filter((p) => isClip(p) && that(p.createdAt) && !down.has(p.id) && isPublicPost(p, users.get(p.authorId), me))

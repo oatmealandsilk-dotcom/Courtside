@@ -26,7 +26,7 @@ import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
-import { PLAYED_TODAY_GLOW, playedClip, playedDot, type PlayedDay } from '@/features/places/playedToday';
+import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { joinedCount } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
@@ -1528,13 +1528,13 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
   const who = mine ? 'You' : author && mapPeopleOn ? shownName(author) : '';
   const when = relativeTime(post.createdAt);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${day}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${playedWords(day)}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
       <View style={styles.todayClip}>
         {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={post.mediaLabel ?? 'Clip · 0:15'} seed={post.id} fill /></View>}
         <View style={styles.todayShade} />
         <View style={styles.todayTag}>
           <View style={[styles.todayDot, { backgroundColor: playedDot() }]} />
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>{`Played here ${day}`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>{`Played here ${playedWords(day)}`}</Text>
         </View>
         <View style={styles.todayPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayWho} numberOfLines={1}>{[who, when].filter(Boolean).join(' · ')}</Text>
@@ -1555,7 +1555,23 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
  * here: it is never suggested for a hit. Above the buttons, "I'm playing
  * here" (PlayingHereRow): one tap, a club's court too, never someone's home.
  */
-type CourtSheetProps = { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one. */ played?: PlayedDay; onClose: () => void };
+/**
+ * A court last played on two days back or more (LIT_DAYS): "Played here 3 days ago" among the card's tags, its dot the
+ * pin's gold as faint as the pin is, so the card says the day the fading court only hints at. Only that it was played
+ * on, never by whom.
+ */
+function PlayedTag({ day }: { day: PlayedDay }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const words = `Played here ${playedWords(day)}`;
+  return (
+    <View style={styles.playedTag} accessibilityLabel={words}>
+      <View style={[styles.todayDot, { backgroundColor: playedDot(), opacity: playedFade(day) }]} />
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playedTagText} numberOfLines={1}>{words}</Text>
+    </View>
+  );
+}
+
+type CourtSheetProps = { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one; two days back or more (LIT_DAYS): "Played here 3 days ago" among its tags. */ played?: PlayedDay; onClose: () => void };
 
 /** The court card: today's, or one of the new looks that put finding a hit first (COURT_SHEET_LOOK, features/places/courtSheetLook). */
 export function CourtSheet(props: CourtSheetProps) {
@@ -1566,7 +1582,7 @@ export function CourtSheet(props: CourtSheetProps) {
 function CourtSheetToday({ court, miles, ringed = false, played, onClose }: CourtSheetProps) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowH } = useWindowDimensions();
-  const { currentUserId, users, actions, courtFacts, courtExtras } = useApp();
+  const { currentUserId, users, actions, courtFacts, courtExtras, courtNow } = useApp();
   // Only a court OpenStreetMap knows can carry facts, follows and tags; a place sent without one
   // (a hit's place, a court from a chat) has nothing to load and nothing to add to.
   const mapCourt = isMapCourtId(court.id);
@@ -1614,7 +1630,10 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
   const tapDisc = () => (ringed && lead ? openCourtReel(place, lead.id) : openCourt(place));
-  const showTags = access !== 'unknown' || !!bookUrl || extras;
+  // Two days back or more (LIT_DAYS), with no clip from today on top and nobody on court now: the day, among the tags.
+  const live = courtNow[court.id];
+  const pastDay = PLAYED_TODAY_GLOW && played != null && playedAge(played) > 1 && !onTop && !(live && (live.playing > 0 || live.youHere || live.friendIds.length > 0)) ? played : null;
+  const showTags = access !== 'unknown' || !!bookUrl || extras || pastDay != null;
   // Everything between the name and the buttons scrolls once it is taller
   // than this, so the whole card stays within about 60% of the screen: on a
   // small phone it never covers the search and the chips, and the pin
@@ -1665,6 +1684,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
       {onTop ? <PlayedClip post={onTop.post} day={onTop.day} author={usersById.get(onTop.post.authorId)} mine={onTop.post.authorId === currentUserId} onOpen={() => openCourtReel(place, onTop.post.id)} /> : null}
       {showTags ? (
         <View style={styles.courtTags}>
+          {pastDay != null ? <PlayedTag day={pastDay} /> : null}
           <AccessTag access={access} bookUrl={bookUrl} />
           {extras ? <NowTags courtId={court.id} name={court.name} access={access} hereTag={false} anonymous={!mapPeopleOn} /> : null}
         </View>
@@ -2522,6 +2542,9 @@ const styleDefinitions = StyleSheet.create({
   todayTag: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 24, borderRadius: radius.pill, backgroundColor: colors.bg },
   // Its colour is the pins' played-today gold (playedDot), set where it is drawn.
   todayDot: { width: 7, height: 7, borderRadius: 4 },
+  // The card's tags' own shape (CourtLife's tag), so "Played here 3 days ago" sits among them as one of them.
+  playedTag: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28, borderRadius: radius.pill, backgroundColor: colors.bgElevated },
+  playedTagText: { ...typography.smallStrong, color: colors.text },
   todayTagText: { ...typography.smallStrong, fontSize: 12, color: colors.text },
   todayPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   todayWho: { position: 'absolute', left: 12, right: 12, bottom: 9, ...typography.smallStrong, fontSize: 12, color: colors.onMedia, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },

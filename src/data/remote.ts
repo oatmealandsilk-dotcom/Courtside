@@ -4887,9 +4887,10 @@ export const remote = {
   },
   /**
    * Played here today or yesterday (migration 205): for up to 50 courts, what public was there since `since` (your
-   * midnight of yesterday; the server goes back 50 hours at most since migration 213, 26 before it): posts tagged there
+   * midnight of yesterday, or 7 days back with LIT_DAYS; the server goes back 194 hours at most from migration 245, 50
+   * since migration 213, 26 before it): posts tagged there
    * and open hits there everyone may see, with who, so the app can leave out people you muted, and the latest time,
-   * which says which of the two days. Null when it could not be asked (or the database has no such function yet).
+   * which says which day. Null when it could not be asked (or the database has no such function yet).
    */
   async fetchCourtsToday(ids: string[], since: Date, day: string): Promise<CourtToday[] | null> {
     const { data, error } = await need().rpc('court_played_today', { ids: ids.slice(0, 50), since: since.toISOString() });
