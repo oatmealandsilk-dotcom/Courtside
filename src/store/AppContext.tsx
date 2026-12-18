@@ -994,6 +994,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    */
   /** With the sign-up form's birthday, which is saved as the account is made. */
   signUp: (email: string, password: string, name: string, handle: string, birthDate?: string) => Promise<'session' | 'confirm' | 'taken'>;
+  /** The 6-digit code from the sign-up email: confirms the email and signs in, the same as logging in does. */
+  confirmEmailCode: (email: string, code: string) => Promise<void>;
   /** Resolves once the account is loaded, or false if the person backed out. */
   signInWithGoogle: () => Promise<boolean>;
   signInWithApple: () => Promise<boolean>;
@@ -4351,6 +4353,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .finally(() => { if (live) setState((prev) => ({ ...prev, authResolved: true })); });
     return () => { live = false; };
   }, [signIn]);
+
+  const confirmEmailCode = useCallback(async (email: string, code: string) => {
+    if (!isSupabaseConfigured) {
+      // The demo has no email: 123456 stands in for the code that would come, so the page can be tried.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (code !== '123456') throw new Error('That code didn’t work. Check it, or tap Resend code for a new one.');
+      await signIn('you');
+      return;
+    }
+    const session = await remoteAuth.confirmSignUpCode(email, code);
+    if (session) await loadRemote(session.user.id, session.user.email);
+  }, [loadRemote, signIn]);
 
   const signUp = useCallback(async (email: string, password: string, name: string, handle: string, birthDate?: string) => {
     const invitedBy = await peekReferrer().catch(() => null);
@@ -11447,6 +11461,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setReadReceiptsEnabled,
       signIn,
       signUp,
+      confirmEmailCode,
       signInWithGoogle,
       signInWithApple,
       signOut,
@@ -11718,6 +11733,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setReadReceiptsEnabled,
       signIn,
       signUp,
+      confirmEmailCode,
       signInWithGoogle,
       signInWithApple,
       signOut,

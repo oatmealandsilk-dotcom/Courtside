@@ -5,7 +5,7 @@ import { BirthDateField } from '@/components/BirthDateField';
 import { OldEnoughCheck } from '@/components/OldEnoughCheck';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { readableInk } from '@/lib/badges';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Submit } from '@/components/sheet/SheetForm';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -25,7 +25,7 @@ import { handleFromText, peekReferrer, peekShareTarget, shareTargetParams } from
 import { savedCampaign } from '@/features/guest/campaignLabel';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
-import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
+import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { StatusShade } from '@/components/StatusShade';
@@ -40,6 +40,9 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** No boxes (features/noBoxes, #19): "Check your inbox" as plain words, the answers as words and one ink button. */
 const PLAIN = noBoxes(19);
+
+/** The sign-up email's code (Supabase's email code length, Authentication → Email). */
+const CODE_LENGTH = 6;
 
 type Mode = 'sign-in' | 'sign-up';
 
@@ -379,7 +382,11 @@ export default function SignIn() {
       leave(() => router.replace('/'));
     } catch (err) {
       // An account whose email was never confirmed: on to the inbox page, which can send that email again.
-      if (isSupabaseConfigured && mode === 'sign-in' && err instanceof Error && /confirm/i.test(err.message)) setSent({ kind: 'confirm', to: email.trim(), from: 'log-in' });
+      // A fresh code goes with it (the one from signing up may be long gone); if none can go yet, Resend is there.
+      if (isSupabaseConfigured && mode === 'sign-in' && err instanceof Error && /confirm/i.test(err.message)) {
+        setSent({ kind: 'confirm', to: email.trim(), from: 'log-in' });
+        void remoteAuth.resendConfirmation(email).catch(() => undefined);
+      }
       else setError(err instanceof Error ? err.message : 'Could not log in.');
     } finally {
       setBusy(false);
@@ -398,9 +405,63 @@ export default function SignIn() {
       leave(() => router.replace('/'));
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
-      setError(/confirm/i.test(message) ? 'Not confirmed yet. Tap the link in the email first, then come back here.' : message || 'Could not log in.');
+      setError(/confirm/i.test(message) ? 'Not confirmed yet. Type the code from the email.' : message || 'Could not log in.');
     } finally { setBusy(false); }
   };
+  // The code from the email, typed (or filled in by the phone, or pasted) here: once all six digits are in,
+  // it is checked by itself and the account opens, the same as Continue. A code tried once is not sent again
+  // until it changes, so a wrong one does not go round.
+  const [code, setCode] = useState('');
+  const [codeFocused, setCodeFocused] = useState(false);
+  const triedCode = useRef<string | null>(null);
+  const codeBox = useRef<TextInput>(null);
+  const revealCode = useRevealOnFocus();
+  const confirmCode = async (value: string) => {
+    if (busy || !sent || sent.kind !== 'confirm' || value.length !== CODE_LENGTH) return;
+    triedCode.current = value;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await actions.confirmEmailCode(sent.to, value);
+      leave(() => router.replace('/'));
+    } catch (err) {
+      // Confirmed with the link meanwhile (its code is used up then): the password typed a moment ago still gets them in.
+      if (canContinue) {
+        try { await actions.signIn(sent.to, password); leave(() => router.replace('/')); return; } catch { /* still not confirmed */ }
+      }
+      setError(err instanceof Error ? err.message : 'That code didn’t work. Check it, or tap Resend code for a new one.');
+    } finally { setBusy(false); }
+  };
+  const typeCode = (text: string) => {
+    // Digits only, so a pasted "123 456" or "123-456" works too.
+    const digits = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
+    setCode(digits);
+    if (error && digits !== triedCode.current) setError(null);
+    if (digits.length === CODE_LENGTH && digits !== triedCode.current) void confirmCode(digits);
+  };
+  // Confirmed with the email's link instead, on this phone: coming back to the app tries the login typed a moment
+  // ago once, quietly, and carries on if the email is confirmed now. Still not confirmed, nothing is said.
+  const quietTry = useRef(false);
+  const away = useRef(false);
+  const latest = useRef({ busy, password, signIn: actions.signIn, leave });
+  latest.current = { busy, password, signIn: actions.signIn, leave };
+  const confirmTo = sent?.kind === 'confirm' && canContinue && isSupabaseConfigured ? sent.to : null;
+  useEffect(() => {
+    if (!confirmTo) return undefined;
+    away.current = false;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') { away.current = true; return; }
+      if (!away.current) return;
+      away.current = false;
+      const now = latest.current;
+      if (now.busy || quietTry.current) return;
+      quietTry.current = true;
+      now.signIn(confirmTo, now.password)
+        .then(() => now.leave(() => router.replace('/')))
+        .catch(() => undefined)
+        .finally(() => { quietTry.current = false; });
+    });
+    return () => sub.remove();
+  }, [confirmTo]);
   // Its own flag, so "Resend email" and Continue never both read as busy at once.
   const [resending, setResending] = useState(false);
   const resendConfirm = async () => {
@@ -408,7 +469,9 @@ export default function SignIn() {
     setResending(true); setError(null); setNotice(null);
     try {
       await remoteAuth.resendConfirmation(sent.to);
-      setNotice('Sent again.');
+      // A new code: the box empties for it.
+      setCode(''); triedCode.current = null;
+      setNotice('New code sent.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send the email again.');
     } finally { setResending(false); }
@@ -426,7 +489,7 @@ export default function SignIn() {
   // Back from the inbox panel: the form fades back in (on the page's first draw it simply shows, with the page).
   const [leftInbox, setLeftInbox] = useState(false);
   // To the form they came from: "Wrong email?" after signing up is Create account again, with what they typed.
-  const backToForm = () => { if (sent?.from === 'sign-up') setMode('sign-up'); setLeftInbox(true); setSent(null); setError(null); setNotice(null); };
+  const backToForm = () => { if (sent?.from === 'sign-up') setMode('sign-up'); setLeftInbox(true); setSent(null); setError(null); setNotice(null); setCode(''); triedCode.current = null; };
   // The welcome fading out on the web (see WEB above): kept on screen, untouchable, until its fade ends.
   // Then it is drawn as nothing for one moment ('hidden') before it goes (sweep Dec 15): its headline and pictures each
   // leave with a fade of their own, and the browser's copy of each, put in the nearest box on the page, was lifted out
@@ -542,12 +605,38 @@ export default function SignIn() {
             <Animated.View key="inbox" entering={BOXES_IN} exiting={BOXES_OUT} style={[styles.inbox, PLAIN && styles.plainInbox]}>
               {PLAIN ? null : <View style={styles.inboxIcon}><Ionicons name="mail-open-outline" size={28} color={colors.brand} /></View>}
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle]}>Check your inbox</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. When you signed up, we' : 'We'} sent a {sent.kind === 'reset' ? 'password reset link' : 'confirmation link'} to <Text style={styles.inboxTo}>{sent.to}</Text>.{' '}
-                {sent.kind === 'reset' ? 'Follow the link to create a new password. It expires in one hour.'
-                  : canContinue ? 'Tap the link in it, then come back here and tap Continue.' : 'Follow the link to confirm your email, then log in here.'}
-              </Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the email.</Text>
+              {sent.kind === 'reset' ? (
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
+                  We sent a password reset link to <Text style={styles.inboxTo}>{sent.to}</Text>. Follow the link to create a new password. It expires in one hour.
+                </Text>
+              ) : (
+                <>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
+                    {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. ' : ''}We sent a 6-digit code to <Text style={styles.inboxTo}>{sent.to}</Text>. Type it here.
+                  </Text>
+                  {/* One box for the whole code: the phone offers it from the email above the keyboard, and a paste works. */}
+                  <TextInput
+                    ref={codeBox}
+                    value={code}
+                    onChangeText={typeCode}
+                    placeholder="------"
+                    placeholderTextColor={colors.textFaint}
+                    keyboardType="number-pad"
+                    textContentType="oneTimeCode"
+                    autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+                    autoCorrect={false}
+                    autoFocus
+                    editable={!busy}
+                    accessibilityLabel="6-digit code"
+                    maxFontSizeMultiplier={TextScale.TITLE}
+                    onFocus={() => { setCodeFocused(true); revealCode(codeBox.current as unknown as Parameters<typeof revealCode>[0]); }}
+                    onBlur={() => setCodeFocused(false)}
+                    onSubmitEditing={() => { void confirmCode(code); }}
+                    style={[styles.code, PLAIN && styles.plainCode, codeFocused && styles.codeFocused, !!error && code.length === CODE_LENGTH && styles.codeWrong]}
+                  />
+                </>
+              )}
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the {sent.kind === 'reset' ? 'email' : 'code'}.</Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
               {PLAIN ? (
@@ -555,9 +644,9 @@ export default function SignIn() {
                   {/* A page: the way on first at the left, under the words, then Resend as words. */}
                   <PlainActions align="start" style={styles.plainActions}>
                     {canContinue
-                      ? <InkButton label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} />
+                      ? <InkButton label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void (code.length === CODE_LENGTH ? confirmCode(code) : confirmed()); }} />
                       : <InkButton label="Back to log in" onPress={backToForm} />}
-                    <TextAction label={(sent.kind === 'reset' ? resetting : resending) ? 'Sending…' : 'Resend email'} disabled={sent.kind === 'reset' ? resetting : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
+                    <TextAction label={(sent.kind === 'reset' ? resetting : resending) ? 'Sending…' : sent.kind === 'reset' ? 'Resend email' : 'Resend code'} disabled={sent.kind === 'reset' ? resetting : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
                   </PlainActions>
                   {canContinue ? (
                     <Pressable accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={[styles.linkButton, styles.plainLinkLeft]}>
@@ -569,7 +658,7 @@ export default function SignIn() {
               <View style={styles.inboxActions}>
                 {canContinue ? (
                   // Confirmed in the email (on any phone or browser): straight in, with the password typed a moment ago.
-                  <Button label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void confirmed(); }} full />
+                  <Button label={busy ? 'Logging in…' : 'Continue'} disabled={busy} onPress={() => { void (code.length === CODE_LENGTH ? confirmCode(code) : confirmed()); }} full />
                 ) : (
                   <Pressable accessibilityRole="button" onPress={backToForm} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Back to log in</Text>
@@ -581,7 +670,7 @@ export default function SignIn() {
                   </Pressable>
                 ) : (
                   <Pressable accessibilityRole="button" disabled={resending} onPress={() => { void resendConfirm(); }} hitSlop={8} style={styles.linkButton}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resending ? 'Sending…' : 'Resend email'}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resending ? 'Sending…' : 'Resend code'}</Text>
                   </Pressable>
                 )}
                 {/* With Continue in its place, still a way back to the form (a mistyped email, another
@@ -860,4 +949,27 @@ const styleDefinitions = StyleSheet.create({
   plainHint: { ...plainText.fine, marginTop: spacing.md },
   plainInboxActions: { marginTop: spacing.xl },
   plainLinkLeft: { alignSelf: 'flex-start' },
+  // The email's code: one box, the digits large and spaced, the same box as the form's.
+  code: {
+    alignSelf: 'stretch',
+    height: 60,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    // The spacing after the last digit is made up on the left, so the code sits in the middle.
+    paddingLeft: spacing.lg + 10,
+    paddingRight: spacing.lg,
+    paddingVertical: 0,
+    color: colors.text,
+    fontSize: 28,
+    letterSpacing: 10,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    ...font('600'),
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+  },
+  plainCode: { marginTop: spacing.xl },
+  codeFocused: { borderColor: colors.borderStrong },
+  codeWrong: { borderColor: colors.danger },
 });

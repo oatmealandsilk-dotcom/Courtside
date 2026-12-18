@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { HitGlyph } from '@/components/HitGlyph';
@@ -19,6 +19,11 @@ import { TextScale, buttonShape, colors, oneLine, spacing, typography } from '@/
 const MAIN_H = 48;
 /** What sits beside the main button's words: its padding (12 each side in B) and the hit glyph with its gap. */
 const MAIN_CHROME = 12 * 2 + 18 + 8;
+/**
+ * How far "Schedule a hit here" may shrink to fit before it says "Schedule a hit": 85% on a phone; on the website,
+ * where words never shrink to fit (they would go to a second line, as they did on a 390-wide court page), not at all.
+ */
+const MAY_SHRINK = Platform.OS === 'web' ? 1 : 0.85;
 /** The round buttons under it in C, and their word. */
 const TILE_DISC = 40;
 
@@ -28,7 +33,7 @@ const TILE_DISC = 40;
  * playing here, Post and Directions. What each offers follows today's card: a members-only or private court has no
  * Schedule a hit, a place with no court on the map no Post, and I'm playing here only where it is on offer.
  */
-export function CourtActions({ look, court, place, mapCourt, closed, extras, access, onHeight }: {
+export function CourtActions({ look, court, place, mapCourt, closed, extras, access, onHeight, page }: {
   look: Exclude<CourtActionsLook, 'today'>;
   court: { id: string; name: string; lat: number; lng: number };
   /** The court as the hit sheet and the composer take it (an id only for a court on the map). */
@@ -40,14 +45,22 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   access: CourtAccess;
   /** How tall the foot is, so the card's middle gives way and the card stays within about 60% of the screen. */
   onHeight?: (h: number) => void;
+  /**
+   * On a court's own page (courtPage/final, Dec 17, owner: "why is the page when you click on a court. The bottom
+   * buttons like direction schedule a hit etc that is not updated to the new"): the page's gutter already pads, its
+   * own row under How is it right now says "You're here", and Share (its old row's paper plane) joins Directions and
+   * Post. Its own Directions and Post (Post only where a post can be tagged).
+   */
+  page?: { onDirections: () => void; onPost?: () => void; onShare: () => void };
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const p = usePlayingHere(extras ? court.id : null, access, court.name);
   // Once you're here it is said, with Leave (PlayingHereNote, above the buttons), not offered again.
   const offerPlay = p.can && !p.here;
   const startPlaying = () => { void p.start(); };
-  const post = () => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng });
-  const go = () => directionsTo(court);
+  const post = page?.onPost ?? (() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng }));
+  const go = page?.onDirections ?? (() => directionsTo(court));
+  const flush = !!page;
   const measured = onHeight ? (e: LayoutChangeEvent) => onHeight(Math.ceil(e.nativeEvent.layout.height)) : undefined;
   // B's half-width button says "Schedule a hit" where "Schedule a hit here" would have to shrink past 85% to fit (a
   // 375pt phone, a bigger Text Size), so it is never cut short with "…" and never much smaller than I'm playing here
@@ -57,12 +70,12 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
     const w = Math.ceil(e.nativeEvent.layout.width);
     setFit((was) => (was[key] === w ? was : { ...was, [key]: w }));
   };
-  const short = look === 'B' && fit.words > 0 && fit.button > 0 && fit.words * 0.85 > fit.button - MAIN_CHROME;
+  const short = look === 'B' && fit.words > 0 && fit.button > 0 && fit.words * MAY_SHRINK > fit.button - MAIN_CHROME;
   const scheduleWords = short ? 'Schedule a hit' : 'Schedule a hit here';
 
   const schedule = closed ? null : (
     <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
-      style={({ pressed }) => [styles.main, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.main, flush && styles.flushMain, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
       <BrandWash radius={buttonShape.radius} curve />
       <HitGlyph size={18} color={colors.brandInk} />
       <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.mainText}>{scheduleWords}</Text>
@@ -79,10 +92,10 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
 
   if (look === 'A') {
     return (
-      <View style={styles.block} onLayout={measured}>
-        <PlayingHereNote p={p} access={access} />
+      <View style={[styles.block, flush && styles.flushBlock]} onLayout={measured}>
+        <PlayingHereNote p={p} access={access} quiet={flush} />
         {schedule}
-        <View style={styles.row}>
+        <View style={[styles.row, flush && styles.flush]}>
           {playing}
           {mapCourt ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Post a photo or clip from ${court.name}`} onPress={post} hitSlop={4} style={({ pressed }) => [styles.second, styles.grow, pressed && styles.pressed]}>
@@ -93,6 +106,11 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
           <Pressable accessibilityRole="link" accessibilityLabel={`Directions to ${court.name}`} onPress={go} hitSlop={4} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
             <Ionicons name="car-outline" size={18} color={colors.text} />
           </Pressable>
+          {page ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Share ${court.name} in a chat`} onPress={page.onShare} hitSlop={4} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+              <Ionicons name="paper-plane-outline" size={17} color={colors.text} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
     );
@@ -100,19 +118,20 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
 
   if (look === 'B') {
     return (
-      <View style={styles.block} onLayout={measured}>
-        <PlayingHereNote p={p} access={access} />
+      <View style={[styles.block, flush && styles.flushBlock]} onLayout={measured}>
+        <PlayingHereNote p={p} access={access} quiet={flush} />
         {/* Alone (a members-only court has no Schedule; once you're here, no I'm playing here), the one left is full width. */}
-        {schedule || playing ? <View style={styles.row}>{schedule}{playing}</View> : null}
+        {schedule || playing ? <View style={[styles.row, flush && styles.flush]}>{schedule}{playing}</View> : null}
         {/* "Schedule a hit here" at its own width, never seen or read out (see short). */}
         {schedule ? (
           <View pointerEvents="none" style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
             <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.mainText} onLayout={fitTo('words')}>Schedule a hit here</Text>
           </View>
         ) : null}
-        <View style={styles.smallRow}>
+        <View style={[styles.smallRow, flush && styles.flush, page && styles.smallRowThree]}>
           <SmallRound icon="car-outline" label="Directions" a11y={`Directions to ${court.name}`} role="link" onPress={go} />
           {mapCourt ? <SmallRound icon="videocam-outline" label="Post" a11y={`Post a photo or clip from ${court.name}`} onPress={post} /> : null}
+          {page ? <SmallRound icon="paper-plane-outline" label="Share" a11y={`Share ${court.name} in a chat`} onPress={page.onShare} /> : null}
         </View>
       </View>
     );
@@ -120,10 +139,10 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
 
   // C: the main button, then the rest as round buttons with their word underneath.
   return (
-    <View style={styles.block} onLayout={measured}>
-      <PlayingHereNote p={p} access={access} />
+    <View style={[styles.block, flush && styles.flushBlock]} onLayout={measured}>
+      <PlayingHereNote p={p} access={access} quiet={flush} />
       {schedule}
-      <View style={styles.tray}>
+      <View style={[styles.tray, flush && styles.flush]}>
         {offerPlay ? (
           <Pressable accessibilityRole="button" accessibilityLabel="I’m playing here" accessibilityState={{ busy: p.busy }} disabled={p.busy} onPress={startPlaying} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
             <View style={[styles.tileDisc, styles.tileDiscPlay]}>{p.busy ? <ActivityIndicator size="small" color={colors.brand} /> : <View style={styles.tileDot} />}</View>
@@ -140,6 +159,12 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
           <View style={styles.tileDisc}><Ionicons name="car-outline" size={19} color={colors.text} /></View>
           <Text {...oneLine(TextScale.TITLE, 0.75)} style={styles.tileText}>Directions</Text>
         </Pressable>
+        {page ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Share ${court.name} in a chat`} onPress={page.onShare} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+            <View style={styles.tileDisc}><Ionicons name="paper-plane-outline" size={18} color={colors.text} /></View>
+            <Text {...oneLine(TextScale.TITLE, 0.75)} style={styles.tileText}>Share</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -159,6 +184,12 @@ function SmallRound({ icon, label, a11y, role = 'button', onPress }: { icon: Rea
 const styleDefinitions = StyleSheet.create({
   block: { gap: spacing.sm, paddingBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  // On a court's page (page): its gutter pads, so none of the card's own.
+  flush: { paddingHorizontal: 0 },
+  flushMain: { marginHorizontal: 0 },
+  flushBlock: { paddingBottom: 0, marginTop: spacing.md },
+  // Directions, Post and Share: a little closer, and a second line rather than off the edge at the biggest text.
+  smallRowThree: { gap: spacing.lg, flexWrap: 'wrap' },
   grow: { flex: 1, minWidth: 0 },
   pressed: { transform: [{ scale: PRESS_SHRINK }] },
   // The main button: the brand's fill, its soft top edge (BrandWash) and the page's one shadow (DESIGN.md, Lift).
