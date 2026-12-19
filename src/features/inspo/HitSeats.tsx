@@ -18,7 +18,7 @@ import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
 import { isOfficial } from '@/features/players/official';
 import { learned } from '@/features/tips/tips';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
 import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
@@ -138,8 +138,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
 
   const seats: { user: User; sub: string | null }[] = [
-    ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelBadge(author.profile).label }] : []),
-    ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelBadge(user.profile).label })),
+    ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelLabel(author.profile) }] : []),
+    ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelLabel(user.profile) })),
   ];
   const seatCount = seats.length + left;
 

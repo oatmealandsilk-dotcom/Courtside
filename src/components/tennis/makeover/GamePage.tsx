@@ -108,11 +108,11 @@ export function LevelBlock({ level }: { level: ReturnType<typeof levelWords> }) 
     return <EmptyAsk text="Add your level, so players near you can find a good match." action="Add level" spoken="Add your level" onPress={go({ pathname: '/onboarding', params: { from: 'edit', only: 'rating' } })} />;
   }
   return (
-    <View accessible accessibilityLabel={`Your ${level.name}: ${level.figure}, ${level.scale}`} style={styles.level}>
+    <View accessible accessibilityLabel={`Your ${level.name}: ${level.figure}, ${level.scale}${level.mark ? `, ${level.mark.toLowerCase()}` : ''}`} style={styles.level}>
       <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.levelFigure}>{level.figure}</Text>
       <View style={styles.grow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.levelName}>Your {level.name}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted}>{level.scale}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted}>{level.mark ? `${level.scale} · ${level.mark}` : level.scale}</Text>
       </View>
     </View>
   );

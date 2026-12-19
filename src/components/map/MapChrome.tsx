@@ -53,7 +53,7 @@ import { Toggle } from '@/components/ui';
 import type { Listed, MapFilter, Placed } from '@/features/players/mapModel';
 import type { Weather } from '@/lib/weather';
 import { buttonShape, TextScale, colors, oneLine, font, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { agoLabel, agoShort } from '@/components/map/markers';
 import { MAP_CREDITS } from '@/components/map/credits';
 import { AccessTag, CourtFactsLine, FollowHeart, NowTags, RegularsRow } from '@/components/place/CourtLife';
@@ -1174,7 +1174,7 @@ function TrayFace({ placed: p, onPress }: { placed: Listed; onPress: () => void 
   const seenAt = 'seenAt' in p ? p.seenAt : undefined;
   const far = town ?? placedFar(p);
   const ago = seenAt ? agoShort(seenAt) : '';
-  const said = [p.user.name, isOfficial(p.user.id) ? null : levelBadge(p.user.profile).label, far, seenAt ? agoLabel(seenAt) : null, open ? 'open to hit' : null].filter(Boolean).join(', ');
+  const said = [p.user.name, isOfficial(p.user.id) ? null : levelLabel(p.user.profile, ', '), far, seenAt ? agoLabel(seenAt) : null, open ? 'open to hit' : null].filter(Boolean).join(', ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${said}. ${town !== null ? 'Open profile' : 'Show on the map'}`} onPress={onPress} style={({ pressed }) => [styles.trayFace, pressed && styles.listPressed]}>
       <OpenRing open={open} size={TRAY_FACE} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} size={TRAY_FACE} ring={p.user.isCoach} /></OpenRing>

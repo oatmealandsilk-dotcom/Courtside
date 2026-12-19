@@ -14,7 +14,7 @@ import { inviteLink } from '@/features/invite/referral';
 import { notKnownAdult } from '@/features/players/age';
 import { isOfficial } from '@/features/players/official';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { confirmUnfollow } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { shareOutside } from '@/lib/shareOutside';
@@ -40,8 +40,8 @@ let hiddenAt = 0;
 /** A suggestion's reason, as Search's actual words: something you did together stays as it is. */
 const TOGETHER = /^(Liked your|Commented on your|You liked their|In a chat with you|Followed by )/;
 
-/** A player's level in words ("NTRP 3.5"); an official CourtSide account has none. */
-const levelOf = (user: User) => (isOfficial(user.id) ? '' : levelBadge(user.profile).label);
+/** A player's level in words ("NTRP 3.5", "UTR 12.5 · Not verified"); an official CourtSide account has none. */
+const levelOf = (user: User) => (isOfficial(user.id) ? '' : levelLabel(user.profile));
 
 /** "Follows you · NTRP 3.5", "You liked their post", "Coach · UTR 10.4": one grey line, never a town's name. */
 export function knownLine(user: User, reason: string, followsYou: boolean, sameTown: boolean): string {

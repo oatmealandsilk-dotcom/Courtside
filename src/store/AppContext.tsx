@@ -60,7 +60,7 @@ import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, lo
 import { duration } from '@/lib/format';
 import { forgetReferrer, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
 import { asHitMiles, endOfToday } from '@/features/players/openToHit';
-import { proofLinkKept, proofLinkOk, withClaim } from '@/features/players/ratingProof';
+import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10078,8 +10078,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...prev,
       users: prev.users.map((u) => {
         if (u.id !== check.userId) return u;
-        const { ratingCheck: _m, ratingClaim: _c, ...rest } = u.profile;
-        if (approve) return { ...u, profile: { ...rest, skillSystem: check.system, rating: check.rating, ...(u.id === me ? { ratingApproved: { skillSystem: check.system, rating: check.rating } } : {}) } };
+        const { ratingCheck: _m, ratingClaim: _c, ratingUnverified: _u, ratingVerified: _v, ...rest } = u.profile;
+        // Approved, a high UTR wears its Verified mark (migration 250).
+        if (approve) return { ...u, profile: { ...rest, skillSystem: check.system, rating: check.rating, ...(shownUnverified(check.system, check.rating) ? { ratingVerified: true } : {}), ...(u.id === me ? { ratingApproved: { skillSystem: check.system, rating: check.rating } } : {}) } };
         return u.id === me ? { ...u, profile: { ...u.profile, ratingClaim: { status: 'declined', ...(note?.trim() ? { note: note.trim() } : {}) } } } : u;
       }),
     }));

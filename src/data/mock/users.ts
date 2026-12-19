@@ -116,8 +116,10 @@ const demoUsers: User[] = [
     profile: {
       skillSystem: 'UTR',
       rating: 10.4,
-      // Above the line and not checked yet (migration 241; mock/ratingChecks): nobody sees her number until an admin approves it.
+      // Above the line and not checked yet (migration 241; mock/ratingChecks): a UTR, so her number shows to everyone
+      // marked Not verified until an admin approves it (migration 250).
       ratingCheck: true,
+      ratingUnverified: true,
       playStyle: 'all-court',
       handedness: 'right',
       backhand: 'one-handed',
@@ -224,6 +226,8 @@ const demoUsers: User[] = [
     profile: {
       skillSystem: 'UTR',
       rating: 11.2,
+      // Above the line and approved by an admin (migrations 241 and 250): shown marked Verified.
+      ratingVerified: true,
       playStyle: 'all-court',
       handedness: 'right',
       backhand: 'two-handed',
