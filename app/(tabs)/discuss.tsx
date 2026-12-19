@@ -660,10 +660,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // missed). The page scrolls as any page does (no sheet), and the activity comes up under the heading; a tap on the
   // heading brings it up too (openActivity). The heading's room with its gap above it, measured: the map leaves it room
   // above the bar. (Kept as it was while a search lays the heading aside, so the map never changes height for that.)
-  // Here the map makes room for the whole strip, "You're at <court>? Light it up" with it (as his C picture's code did,
-  // design/home-discover): the heading is the last thing above the bar, so the prompt coming up must never push it behind
-  // the glass; the map gives up the prompt's room instead (the page below it stays where it was). And no gap above the
-  // bar: the heading's own padding is its gap, as in the picture.
+  // Here the map makes room for Open to hit's strip, never "You're at <court>? Light it up" over it (Dec 19: the map keeps
+  // its full size; the row takes its own room, what is under it gliding down: stripRest). And no gap above the bar: the
+  // heading's own padding is its gap, as in the picture.
   const headingWanted = DISCOVER && !!currentUser && !isGuest;
   // The heading's own height, measured; its room is that and the column's gap above it (none under a calm Open to hit
   // with nothing between it and the activity, OPEN_TO_HIT_POLISH: that room is Open to hit's own padding there).
@@ -687,9 +686,15 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const calmFoot = OPEN_TO_HIT_CALM && HEADING_NONE && stripOn && !homeUnderWanted;
   const footGap = calmFoot ? 0 : HEAD_GAP;
   const headingRoom = headingH > 0 ? headingH + footGap - (calmFoot ? GALLERY.band : 0) : 0;
+  // Open to hit's strip as the map makes room for it: its rows and its own padding, never "You're at <court>? Light it
+  // up" over them (Dec 19, owner: "Light it up thing under map needs to have /impeccable"; the map keeps its full size,
+  // as for "Add a photo to…"): the row takes its own room in the page, the rows under it gliding down (AtCourtPrompt).
+  // With no row there, exactly the strip as measured.
+  const stripPad = calmFoot ? CALM_STRIP_PAD : HOME_STRIP_PAD;
+  const stripRest = homeRowsH + stripPad.top + stripPad.bottom;
   const homeMap = useHomeMap(HOME_FEED && !!currentUser, {
-    rows: !stripOn ? 0 : DISCOVER ? homeStripH : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
-    strip: stripOn ? homeStripH : 0,
+    rows: !stripOn ? 0 : DISCOVER ? stripRest : homeRowsH + HOME_STRIP_PAD.top + HOME_STRIP_PAD.bottom,
+    strip: stripOn ? stripRest : 0,
     stripKnown: (!stripOn || (homeStripH > 0 && homeRowsH > 0)) && (!headingWanted || headingRoom > 0),
     under: homeUnder,
     short: mapShort,

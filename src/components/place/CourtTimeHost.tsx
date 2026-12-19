@@ -3,9 +3,10 @@ import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, StyleSheet, 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
-import Svg, { Defs, G, Line, LinearGradient, RadialGradient, Rect, Stop, Circle } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop, Circle } from 'react-native-svg';
 
 import { litTilePaint } from '@/components/map/markers';
+import { CourtFromAbove } from '@/components/place/CourtTile';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { Submit } from '@/components/sheet/SheetForm';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -434,40 +435,7 @@ const LivingWash = React.memo(function LivingWash({ id, dark, light }: { id: str
  * past the sidelines to its posts. A plain fill (quiet), or the lit court's gradient, top to bottom.
  */
 function CourtSurface({ fill, gradient, ink }: { fill?: string; gradient?: readonly [string, string, string]; ink: string }) {
-  const w = TILE_W - RIM * 2;
-  const h = TILE_H - RIM * 2;
-  const x0 = w * 0.15;
-  const x1 = w - x0;
-  const y0 = h * 0.1;
-  const y1 = h - y0;
-  const alley = (x1 - x0) * 0.125;
-  const box = (y1 - y0) * 0.23;
-  const net = (y0 + y1) / 2;
-  const id = gradient ? 'ct-lit' : undefined;
-  return (
-    <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
-      {gradient ? (
-        <Defs>
-          {/* The map's 170°: down and a touch across. */}
-          <LinearGradient id={id} x1="0.42" y1="0" x2="0.58" y2="1">
-            <Stop offset="0" stopColor={gradient[0]} />
-            <Stop offset="0.46" stopColor={gradient[1]} />
-            <Stop offset="1" stopColor={gradient[2]} />
-          </LinearGradient>
-        </Defs>
-      ) : null}
-      <Rect x={0} y={0} width={w} height={h} fill={id ? `url(#${id})` : fill} />
-      <G stroke={ink} strokeWidth={1.3} strokeLinecap="square" fill="none">
-        <Rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
-        <Line x1={x0 + alley} y1={y0} x2={x0 + alley} y2={y1} />
-        <Line x1={x1 - alley} y1={y0} x2={x1 - alley} y2={y1} />
-        <Line x1={x0 + alley} y1={y0 + box} x2={x1 - alley} y2={y0 + box} />
-        <Line x1={x0 + alley} y1={y1 - box} x2={x1 - alley} y2={y1 - box} />
-        <Line x1={w / 2} y1={y0 + box} x2={w / 2} y2={y1 - box} />
-      </G>
-      <Line x1={x0 - 3} y1={net} x2={x1 + 3} y2={net} stroke={ink} strokeWidth={2.2} strokeLinecap="round" />
-    </Svg>
-  );
+  return <CourtFromAbove w={TILE_W - RIM * 2} h={TILE_H - RIM * 2} fill={fill} gradient={gradient} ink={ink} id="ct-lit" />;
 }
 
 const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as TextStyle) : null;
