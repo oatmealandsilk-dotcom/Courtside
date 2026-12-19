@@ -104,7 +104,16 @@ if (!TP_LOOK || TP_LOOK === 'A' || TP_LOOK === 'C') {
   console.error(`smoke: TENNIS_PROFILE_LOOK in src/features/players/makeover/tennisProfileLook.ts is ${TP_LOOK ?? 'unreadable'} (the steps know 'today' and 'B')`);
   process.exit(2);
 }
-const PLAY = MONTH && TP_LOOK === 'B';
+// The Tennis profile page redrawn (TENNIS_PAGE_LOOK in src/features/players/page/tennisPageLook.ts; owner, Dec 19: "A for
+// tennis profile"): with 'A' your page is the new one, which keeps Your play's steps (This week, a bar a day, Recent
+// sessions with See all, your goals, the Edit pill), and another player's page has a step of its own.
+const PAGE_LOOK = /TENNIS_PAGE_LOOK: TennisPageLook = '(today|A)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/players/page/tennisPageLook.ts'), 'utf8'))?.[1];
+if (!PAGE_LOOK) {
+  console.error('smoke: cannot read TENNIS_PAGE_LOOK in src/features/players/page/tennisPageLook.ts');
+  process.exit(2);
+}
+const NEW_PAGE = PAGE_LOOK === 'A';
+const PLAY = NEW_PAGE || (MONTH && TP_LOOK === 'B');
 // Clips on posts show their first frame and play by themselves (POST_VIDEOS in src/features/feed/postVideos.ts; Dec 14,
 // owner: "Videos on post should not display thumbnail they should display first frame and immediately play"): the step
 // that watches one runs only while it is on.
@@ -2241,13 +2250,15 @@ const STEPS = [
     expect: [{ text: 'Edit profile' }],
   },
   ...(PLAY ? [{
-    // Dec 16 (owner: "Your play is best"): this week first, on its soft wash, in a sentence and a bar a day.
+    // Dec 16 (owner: "Your play is best"): this week first, in a sentence and a bar a day. Dec 19 (owner: "A for tennis
+    // profile"): under the band and Log a session beside the Edit pill; Recent sessions is further down, found by the
+    // next steps' See all.
     name: 'tennis-play',
     title: 'Tennis profile: your play',
     async run(page) {
       await page.tap({ label: /tennis profile\./ });
     },
-    expect: [{ text: 'This week' }, { label: /Today: / }, { text: 'Recent sessions' }, { label: 'Edit your tennis profile' }],
+    expect: [{ text: 'This week' }, { label: /Today: / }, ...(NEW_PAGE ? [{ text: 'Log a session' }] : [{ text: 'Recent sessions' }]), { label: 'Edit your tennis profile' }],
   },
   {
     name: 'tennis-play-goals',
@@ -2449,6 +2460,30 @@ const STEPS = [
     expect: [{ label: /@\w*serve/ }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
+  ...(NEW_PAGE ? [{
+    // Dec 19 (owner, of another player's Tennis profile: "This screen needs to be significantly better", then "A for
+    // tennis profile"): found by name, their profile's Tennis card opens their page, with the band on top, Follow,
+    // Message and the rest under it.
+    name: 'their-tennis-page',
+    title: 'Tennis profile: another player’s',
+    async run(page) {
+      await page.tap({ label: ONE_COMMUNITY ? 'Search players' : 'Search discussions and players' });
+      await page.tap({ label: 'Search CourtSide' });
+      await page.type('Tom');
+      await page.tap({ text: 'Tomás Herrera' });
+      await page.reveal({ label: /tennis profile\./ }, 20000);
+      await page.tap({ label: /tennis profile\./ });
+    },
+    expect: [{ text: 'Message' }, { text: 'How they play' }, { label: /^Open (Won|Lost|\w+)/ }],
+    after: async (page) => {
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: /tennis profile\./ });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Search CourtSide' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor(ON_COMMUNITY);
+    },
+  }] : []),
   {
     name: 'open-to-hit',
     title: 'Open to hit: hold your ring',

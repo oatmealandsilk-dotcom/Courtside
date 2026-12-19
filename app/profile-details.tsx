@@ -141,7 +141,7 @@ export default function TennisProfile() {
 
   if (pageLook !== 'today') {
     if (isMe && tab === 'health') return <Redirect href="/health" />;
-    return shell(<>{isMe ? <TrackerHelpCard style={styles.helpSpot} /> : null}<TennisPage user={isMe && DEMO_EMPTY ? emptied(user) : user} mine={isMe} look={pageLook} /></>);
+    return shell(<>{isMe ? <TrackerHelpCard style={styles.helpSpot} /> : null}<TennisPage user={isMe && DEMO_EMPTY ? emptied(user) : user} mine={isMe} /></>);
   }
   if (isMe && look.mine) {
     // What the Health tab held is the Health page's now; Activity and Game are on the page itself.

@@ -6,8 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { LiveDot } from '@/components/LiveDot';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { markWords } from '@/components/RatingMarkWords';
 import { TileCover } from '@/components/TileCover';
-import { OpenRing } from '@/components/map/OpenRing';
 import { SessionTile } from '@/components/session/SessionTile';
 import { boxLook, cardLook, quietBox, type CardLook } from '@/components/session/SessionCard';
 import { CardGround, Swatch, cleanEdgeLook, cleanGreenLook } from '@/components/tennis/PlayerCard';
@@ -22,6 +22,7 @@ import { tennisCardEdge, useOldTennisCard } from '@/features/players/makeover/te
 import { playFacts } from '@/features/players/makeover/facts';
 import { isOpenToHit, tillLabel } from '@/features/players/openToHit';
 import { bagRows, coverOf, postWords, shownRating } from '@/features/players/page/pageFacts';
+import { markSaid } from '@/features/players/ratingProof';
 import { ratingBand } from '@/features/players/ratingScales';
 import { cityOf, stripItems, styleWord, surfaceOf, surfaceWord, type StripItem } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
@@ -51,11 +52,22 @@ export function useBandLook(): { look: CardLook; green: boolean } {
   return { look, green };
 }
 
-/** Their face, ringed in green while they are open to hit (the map's Open Ring). */
+/**
+ * Their face, ringed in the Open to hit green while they are open: the ring and its gap only, held still, with no halo
+ * breathing out behind it (owner, Dec 19, of a light glowing behind the page's content: "Not that configuration where
+ * it looks like a light behind").
+ */
 export function Face({ user, size, open }: { user: User; size: number; open: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
   const face = <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={size} ring={user.isCoach} />;
-  return open ? <OpenRing open size={size} halo="small">{face}</OpenRing> : face;
+  if (!open) return face;
+  const box = size + (RING_GAP + RING) * 2;
+  return <View style={[styles.openRing, { width: box, height: box, borderRadius: box / 2 }]}>{face}</View>;
 }
+
+/** The open ring's line and the gap of band between it and the face (the map's Open Ring, without its halo). */
+const RING = 2.5;
+const RING_GAP = 3;
 
 /** "Open to hit till 10pm · within 10 mi", with the live dot; nothing while they are not. */
 export function OpenLine({ user, ink }: { user: User; ink: string }) {
@@ -84,7 +96,7 @@ export function useNumbers(user: User): StripItem[] {
 
 /**
  * A's top: the Profile tab's band carried onto the page, taller. The face and name, the level with its words (and
- * "Verified" once an admin has checked a rating above the line), how they play, the three numbers in thirds, and
+ * its mark: "Not verified" or "Verified" on a high UTR, your own check's word on yours), how they play, the three numbers in thirds, and
  * whether they are open to hit.
  */
 export function HeroBand({ user, mine }: { user: User; mine: boolean }) {
@@ -100,7 +112,7 @@ export function HeroBand({ user, mine }: { user: User; mine: boolean }) {
   return (
     <View style={styles.band}>
       <CardGround look={look} green={green} bleed={spacing.lg} />
-      <View accessible accessibilityRole="summary" accessibilityLabel={[user.name, fromLine(user), rating ? `${rating.figure} ${rating.system}${rating.verified ? ', verified' : ''}` : ''].filter(Boolean).join(', ')} style={styles.who}>
+      <View accessible accessibilityRole="summary" accessibilityLabel={[user.name, fromLine(user), rating ? `${rating.figure} ${rating.system}${rating.mark ? `, ${markSaid(rating.mark)}` : ''}` : ''].filter(Boolean).join(', ')} style={styles.who}>
         <Face user={user} size={60} open={isOpenToHit(user)} />
         <View style={styles.grow}>
           <View style={styles.nameLine}>
@@ -117,12 +129,8 @@ export function HeroBand({ user, mine }: { user: User; mine: boolean }) {
           <View style={styles.levelSide}>
             <View style={styles.levelTop}>
               <Text maxFontSizeMultiplier={1.3} style={[styles.system, { color: look.eyebrow }]}>{rating.system}</Text>
-              {rating.verified ? (
-                <View style={styles.verified}>
-                  <Ionicons name="checkmark-circle" size={14} color={look.ink} />
-                  <Text maxFontSizeMultiplier={1.3} style={[styles.verifiedText, { color: look.ink }]}>Verified</Text>
-                </View>
-              ) : rating.mark ? <Text maxFontSizeMultiplier={1.3} style={[styles.system, { color: look.muted }]}>· {rating.mark}</Text> : null}
+              {/* The mark as the Profile tab's card says it: Not verified, ✓ Verified, or your own check's word. */}
+              {rating.mark ? <Text maxFontSizeMultiplier={1.3} style={[styles.mark, { color: look.muted }]}>{'·  '}{markWords(rating.mark, 13, look.muted)}</Text> : null}
             </View>
             {band ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.small, { color: look.muted }]}>{band}</Text> : null}
           </View>
@@ -154,77 +162,6 @@ export function HeroBand({ user, mine }: { user: User; mine: boolean }) {
       ) : null}
 
       <OpenLine user={user} ink={look.ink} />
-    </View>
-  );
-}
-
-/* ------------------------------------------------------------------ B: the plain top ------------------------------------------------------------------ */
-
-/**
- * B's top, on the page's own ground: a big face (ringed while open to hit), the name, where they are, and their level
- * said in one line with its words; then the three numbers as one quiet scoreboard row.
- */
-export function HeroPlain({ user, mine }: { user: User; mine: boolean }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const tones = useMonthTones();
-  useTheme();
-  const items = useNumbers(user);
-  const rating = shownRating(user, mine);
-  const p = user.profile;
-  const court = surfaceOf(p);
-  const game = styleWord(p);
-  const band = rating && rating.system !== 'ITF' ? ratingBand(rating.system as 'NTRP' | 'UTR', Number(rating.figure)) : '';
-  return (
-    <View style={styles.plain}>
-      <View accessible accessibilityRole="summary" accessibilityLabel={[user.name, fromLine(user)].join(', ')} style={styles.plainWho}>
-        <Face user={user} size={76} open={isOpenToHit(user)} />
-        <View style={styles.grow}>
-          <View style={styles.nameLine}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.plainName}>{user.name}</Text>
-            <OfficialCheck userId={user.id} size={16} />
-          </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.mutedSmall}>{fromLine(user)}</Text>
-          {game || court ? (
-            <View style={styles.gameLineSmall}>
-              {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mutedSmall}>{game}</Text> : null}
-              {game && court ? <Text style={styles.mutedSmall}>{'  ·  '}</Text> : null}
-              {court ? <><Swatch surface={court} look={{ filled: false, ink: colors.text }} size={9} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mutedSmall}>{surfaceWord[court]}</Text></> : null}
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      {rating ? (
-        <View accessible accessibilityLabel={`${rating.figure} ${rating.system}${rating.verified ? ', verified' : ''}${band ? `, ${band}` : ''}`} style={styles.plainLevel}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.plainFigure, { color: tones.link }]}>{rating.figure}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={styles.plainSystem}>{rating.system}</Text>
-          {rating.verified ? (
-            <View style={[styles.verifiedTag, { borderColor: colors.border }]}>
-              <Ionicons name="checkmark-circle" size={13} color={tones.link} />
-              <Text maxFontSizeMultiplier={1.3} style={[styles.verifiedText, { color: colors.text }]}>Verified</Text>
-            </View>
-          ) : rating.mark ? <Text maxFontSizeMultiplier={1.3} style={styles.plainSystem}>· {rating.mark}</Text> : null}
-          {band ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.mutedSmall, styles.grow, styles.bandWords]}>{band}</Text> : null}
-        </View>
-      ) : mine ? (
-        <Pressable accessibilityRole="link" accessibilityLabel="Add your level" hitSlop={10} onPress={() => router.push({ pathname: '/onboarding', params: { from: 'edit', only: 'rating' } })} style={({ pressed }) => [styles.addLevel, pressed && styles.pressed]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.addLevelText, { color: tones.link }]}>Add your level</Text>
-          <Ionicons name="chevron-forward" size={15} color={tones.link} />
-        </Pressable>
-      ) : null}
-
-      {items.length ? (
-        <View accessible accessibilityLabel={items.map((i) => i.spoken).join(', ')} style={styles.board}>
-          {items.map((i, n) => (
-            <View key={i.key} style={[styles.boardCell, n > 0 && styles.boardRule]}>
-              <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={i.word ? styles.boardWord : styles.boardFigure}>{i.figure}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.mutedSmall}>{i.label}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <OpenLine user={user} ink={colors.text} />
     </View>
   );
 }
@@ -376,25 +313,25 @@ export function CourtRow({ court }: { court: { id: string; name: string; lat: nu
 /* ------------------------------------------------------------------ their sessions as pictures ------------------------------------------------------------------ */
 
 /** A session post as a picture: its cover (or the session's own tile), shaded at the foot, the result and when over it. */
-function SessionPicture({ post, width, height, big = false, onPress }: { post: Post; width: number; height: number; big?: boolean; onPress: () => void }) {
+function SessionPicture({ post, width, height, onPress }: { post: Post; width: number; height: number; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const w = postWords(post);
   const cover = coverOf(post);
   const said = [w.result, w.score, w.when, w.place].filter(Boolean).join(', ');
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Open ${said}`} onPress={onPress} style={({ pressed }) => [styles.picture, { width, height, borderRadius: big ? 16 : 12 }, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="link" accessibilityLabel={`Open ${said}`} onPress={onPress} style={({ pressed }) => [styles.picture, { width, height }, pressed && styles.pressed]}>
       {cover ? <TileCover accessibilityIgnoresInvertColors uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} /> : <SessionTile session={post.session!} width={width} />}
       {cover ? (
         <>
           {/* A picture is its own ground: black shade and white words, whatever the theme. */}
           <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.62)']} locations={[0.38, 1]} style={StyleSheet.absoluteFill} />
-          <View style={[styles.pictureWords, big && styles.pictureWordsBig]}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={big ? styles.pictureResultBig : styles.pictureResult}>{[w.result, w.score].filter(Boolean).join('  ')}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={big ? styles.pictureWhenBig : styles.pictureWhen}>{big ? [w.when, w.place].filter(Boolean).join(' · ') : w.when}</Text>
+          <View style={styles.pictureWords}>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.pictureResult}>{[w.result, w.score].filter(Boolean).join('  ')}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.pictureWhen}>{w.when}</Text>
           </View>
         </>
       ) : null}
-      {post.kind === 'clip' ? <Ionicons name="play" size={big ? 18 : 13} color="#FFFFFF" style={styles.play} /> : null}
+      {post.kind === 'clip' ? <Ionicons name="play" size={13} color="#FFFFFF" style={styles.play} /> : null}
     </Pressable>
   );
 }
@@ -413,38 +350,6 @@ export function SessionStrip({ user, posts }: { user: User; posts: Post[] }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.stripRow}>
       {shown.map((p) => <SessionPicture key={p.id} post={p} width={148} height={196} onPress={() => open(p)} />)}
     </ScrollView>
-  );
-}
-
-/** B: their latest session as one big picture across the page, the next three as rows with a small picture each. */
-export function LatestSessions({ user, posts, width }: { user: User; posts: Post[]; width: number }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const open = useOpen(user.id, posts);
-  // The big one is the newest with a picture; the rest are rows, newest first. None with a picture: rows alone.
-  const first = posts.find((p) => !!coverOf(p));
-  const rest = posts.filter((p) => p !== first).slice(0, first ? 3 : 4);
-  if (width <= 0 || !posts.length) return null;
-  return (
-    <View>
-      {first ? <SessionPicture post={first} width={width} height={Math.round(width * 0.72)} big onPress={() => open(first)} /> : null}
-      {rest.map((p, i) => {
-        const w = postWords(p);
-        const cover = coverOf(p);
-        return (
-          <React.Fragment key={p.id}>
-            {i || first ? <Hairline /> : null}
-            <Pressable accessibilityRole="link" accessibilityLabel={`Open ${[w.result, w.score, w.when, w.place].filter(Boolean).join(', ')}`} onPress={() => open(p)} style={({ pressed }) => [styles.postRow, pressed && styles.pressed]}>
-              <View style={styles.postThumb}>{cover ? <TileCover accessibilityIgnoresInvertColors uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : <Ionicons name="tennisball-outline" size={22} color={colors.textMuted} />}</View>
-              <View style={styles.grow}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.postTitle}>{[w.result, w.score].filter(Boolean).join('  ')}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.mutedSmall}>{[w.when, w.place].filter(Boolean).join(' · ')}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
-          </React.Fragment>
-        );
-      })}
-    </View>
   );
 }
 
@@ -475,8 +380,7 @@ const styleDefinitions = StyleSheet.create({
   levelSide: { flex: 1, minWidth: 0, paddingBottom: 5, gap: 1 },
   levelTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   system: { ...font('600'), fontSize: 15, lineHeight: 19, letterSpacing: -0.1 },
-  verified: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  verifiedText: { ...font('600'), fontSize: 13, lineHeight: 17 },
+  mark: { ...font('500'), fontSize: 13, lineHeight: 19 },
   addLevel: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 18, minHeight: 32, alignSelf: 'flex-start' },
   addLevelText: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   gameLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 12 },
@@ -486,24 +390,9 @@ const styleDefinitions = StyleSheet.create({
   cellFigure: { ...font('500'), fontSize: 24, lineHeight: 29, letterSpacing: -0.7, fontVariant: ['tabular-nums'] },
   cellWord: { ...font('500'), fontSize: 17, lineHeight: 29, letterSpacing: -0.3 },
   cellLabel: { ...font('500'), fontSize: 12, lineHeight: 16 },
+  openRing: { borderWidth: RING, borderColor: colors.open, alignItems: 'center', justifyContent: 'center' },
   openLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   openText: { ...font('500'), fontSize: 14, lineHeight: 19 },
-
-  // B's plain top.
-  plain: { paddingTop: spacing.lg },
-  plainWho: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  plainName: { ...font('500'), fontSize: 22, lineHeight: 27, letterSpacing: -0.6, color: colors.text, flexShrink: 1 },
-  gameLineSmall: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
-  plainLevel: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginTop: 18 },
-  plainFigure: { ...font('500'), fontSize: 30, lineHeight: 34, letterSpacing: -1.05, fontVariant: ['tabular-nums'] },
-  plainSystem: { ...font('600'), fontSize: 15, lineHeight: 19, color: colors.textMuted },
-  verifiedTag: { flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'center', paddingHorizontal: 7, minHeight: 22, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
-  bandWords: { marginLeft: 4 },
-  board: { flexDirection: 'row', marginTop: 16, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  boardCell: { flex: 1, minWidth: 0, alignItems: 'center', gap: 1 },
-  boardRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
-  boardFigure: { ...font('500'), fontSize: 22, lineHeight: 27, letterSpacing: -0.6, color: colors.text, fontVariant: ['tabular-nums'] },
-  boardWord: { ...font('500'), fontSize: 16, lineHeight: 27, letterSpacing: -0.2, color: colors.text },
 
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
 
@@ -529,17 +418,11 @@ const styleDefinitions = StyleSheet.create({
   courtText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   courtName: { ...font('500'), color: colors.text },
 
-  picture: { overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  picture: { overflow: 'hidden', borderRadius: 12, backgroundColor: colors.surfaceAlt },
   pictureWords: { position: 'absolute', left: 10, right: 10, bottom: 9, gap: 1 },
-  pictureWordsBig: { left: 16, right: 16, bottom: 14, gap: 2 },
   pictureResult: { ...font('600'), fontSize: 14, lineHeight: 18, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   pictureWhen: { ...font('500'), fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.86)' },
-  pictureResultBig: { ...font('500'), fontSize: 22, lineHeight: 27, letterSpacing: -0.5, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-  pictureWhenBig: { ...font('500'), fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.88)' },
   play: { position: 'absolute', top: 9, right: 9 },
   stripScroll: { marginHorizontal: -spacing.lg },
   stripRow: { paddingHorizontal: spacing.lg, gap: 8 },
-  postRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingVertical: 8 },
-  postThumb: { width: 52, height: 52, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  postTitle: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text, fontVariant: ['tabular-nums'] },
 });

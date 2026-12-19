@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { upcoming } from '@/components/tennis/PlayerCard';
 import { DayBars, MonthBars } from '@/components/tennis/makeover/PlayPage';
 import { EmptyAsk, GoalRows, MoreRows, SessionLine, WaitingRows, useSessionWords } from '@/components/tennis/makeover/Parts';
-import { WashBand } from '@/components/tennis/makeover/SoftWash';
 import { WordRow } from '@/components/tennis/month/PlainRows';
 import { TournamentRow, goalSub } from '@/components/tennis/month/TheirPage';
 import { DottedRule } from '@/components/ui/DottedRule';
@@ -21,35 +20,28 @@ import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { Bag, CourtRow, HeroBand, HeroPlain, LatestSessions, MyActions, PagePart, PlayerActions, SessionStrip, SpecSheet, useSessionCovers } from './PageParts';
+import { Bag, CourtRow, HeroBand, MyActions, PagePart, PlayerActions, SessionStrip, SpecSheet, useSessionCovers } from './PageParts';
 
 /*
- * The redrawn Tennis profile (features/players/page/tennisPageLook): 'A' the card, opened; 'B' on court. Yours and
- * someone else's in each. Someone else's shows only what they share (their posts, their profile, their totals): never
+ * The redrawn Tennis profile (features/players/page/tennisPageLook), direction A, the card opened: yours and someone
+ * else's. Under the band, the page's own ground, nothing glowing behind anything. Someone else's shows only what they share (their posts, their profile, their totals): never
  * their log, their health or their injuries. A part with nothing in it is not drawn.
  */
 
 const EDIT_PLAY = { pathname: '/onboarding', params: { from: 'edit', step: '0' } } as const;
 
-/** Someone else's page, or yours, in direction A or B. */
-export function TennisPage({ user, mine, look }: { user: User; mine: boolean; look: 'A' | 'B' }) {
-  return mine ? <Mine user={user} look={look} /> : <Theirs user={user} look={look} />;
+/** Someone else's page, or yours. */
+export function TennisPage({ user, mine }: { user: User; mine: boolean }) {
+  return mine ? <Mine user={user} /> : <Theirs user={user} />;
 }
 
-/** The column's width, for B's big picture. */
-function useWidth(): [number, (w: number) => void] {
-  const [w, setW] = useState(0);
-  return [w, (next) => { const r = Math.floor(next); if (r > 0 && r !== w) setW(r); }];
-}
-
-function Theirs({ user, look }: { user: User; look: 'A' | 'B' }) {
+function Theirs({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
   const { posts } = useApp();
   // Their posts, asked for as the page opens (as their profile does), so the pictures are whole.
   usePostsOf(user.id);
   const sessions = useMemo(() => sessionPosts(posts, user.id), [posts, user.id]);
   const court = useMemo(() => usualCourt(posts, user.id), [posts, user.id]);
-  const [width, onWidth] = useWidth();
   const first = user.name.split(' ')[0];
   const goals = [...user.profile.goals].sort((a, b) => Number(a.done) - Number(b.done));
   const won = evaluateAchievements(user).filter((a) => a.unlocked);
@@ -59,7 +51,7 @@ function Theirs({ user, look }: { user: User; look: 'A' | 'B' }) {
   if (sessions.length) {
     parts.push(
       <PagePart key="recent" title="Recent sessions" line={`${sessions.length === 1 ? '1 session' : `${sessions.length} sessions`} ${first} posted`}>
-        {look === 'A' ? <SessionStrip user={user} posts={sessions} /> : <LatestSessions user={user} posts={sessions} width={width} />}
+        <SessionStrip user={user} posts={sessions} />
       </PagePart>,
     );
   }
@@ -77,37 +69,34 @@ function Theirs({ user, look }: { user: User; look: 'A' | 'B' }) {
   // Three of them, and how many more: a long list of medals is not what a visitor came for.
   if (won.length) parts.push(<PagePart key="a" title="Achievements" line={`${won.length} earned`}>{won.slice(0, 3).map(({ achievement: a }) => <WordRow key={a.id} title={a.name} sub={a.description.replace(/\byour\b/g, 'their').replace(/\.$/, '')} />)}{won.length > 3 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>And {won.length - 3} more</Text> : null}</PagePart>);
   return (
-    <View onLayout={(e) => onWidth(e.nativeEvent.layout.width)} style={styles.page}>
-      {look === 'A' ? <HeroBand user={user} mine={false} /> : <HeroPlain user={user} mine={false} />}
+    <View style={styles.page}>
+      <HeroBand user={user} mine={false} />
       <PlayerActions user={user} />
       {parts.map((part, i) => <React.Fragment key={i}><DottedRule gap={spacing.xl} />{part}</React.Fragment>)}
     </View>
   );
 }
 
-/** This week: the time on court in big figures, its sessions, and a bar a day; on B the soft band under it, as before. */
-function ThisWeek({ user, band }: { user: User; band: boolean }) {
+/** This week: the time on court in big figures, its sessions, and a bar a day, on the page's own ground. */
+function ThisWeek({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
   const { sessions } = useApp();
   const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
   const days = useMemo(() => weekDays(sessions, user.id), [sessions, user.id]);
   return (
-    <View style={band ? styles.weekBand : null}>
-      {band ? <WashBand bleed={spacing.lg} below={spacing.md} /> : null}
-      <PagePart title="This week">
-        {week.times ? (
-          <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.weekFigure}>{shortLength(week.minutes)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.weekWords}>on court in the last 7 days, {week.times === 1 ? '1 session' : `${week.times} sessions`}</Text>
-          </View>
-        ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.weekWords}>No tennis in the last 7 days. Each day you play gets a bar here.</Text>}
-        <DayBars days={days} />
-      </PagePart>
-    </View>
+    <PagePart title="This week">
+      {week.times ? (
+        <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.weekFigure}>{shortLength(week.minutes)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.weekWords}>on court in the last 7 days, {week.times === 1 ? '1 session' : `${week.times} sessions`}</Text>
+        </View>
+      ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.weekWords}>No tennis in the last 7 days. Each day you play gets a bar here.</Text>}
+      <DayBars days={days} />
+    </PagePart>
   );
 }
 
-function Mine({ user, look }: { user: User; look: 'A' | 'B' }) {
+function Mine({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
   useTheme();
   const { sessions } = useApp();
@@ -122,10 +111,10 @@ function Mine({ user, look }: { user: User; look: 'A' | 'B' }) {
   const gear = bagRows(user.profile.gear);
   return (
     <View style={styles.page}>
-      {look === 'A' ? <HeroBand user={user} mine /> : <HeroPlain user={user} mine />}
+      <HeroBand user={user} mine />
       <MyActions />
-      {look === 'A' ? <DottedRule gap={spacing.xl} /> : <View style={styles.weekRoom} />}
-      <ThisWeek user={user} band={look === 'B'} />
+      <DottedRule gap={spacing.xl} />
+      <ThisWeek user={user} />
       <WaitingRows user={user} />
       <DottedRule gap={spacing.xl} />
       <PagePart title="Recent sessions" action={recent.length ? { label: 'See all', spoken: 'See all your sessions', onPress: () => router.push('/your-days') } : undefined}>
@@ -160,10 +149,8 @@ function Mine({ user, look }: { user: User; look: 'A' | 'B' }) {
 
 const styleDefinitions = StyleSheet.create({
   page: { paddingBottom: spacing.xxl },
-  weekRoom: { height: spacing.lg },
-  weekBand: { paddingTop: spacing.lg, paddingBottom: spacing.lg },
   weekHead: { marginTop: 2, gap: 2 },
-  weekFigure: { ...font('600'), fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
+  weekFigure: { ...font('500'), fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
   weekWords: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   more: { ...typography.small, lineHeight: 18, color: colors.textMuted, paddingTop: 4 },
   note: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: spacing.lg },

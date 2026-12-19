@@ -4,26 +4,25 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
  * The Tennis profile page, redrawn (Dec 19, owner, of someone else's page: "This screen needs to be significantly
- * better and look better"). Two directions, the same real data in both, for yours and someone else's:
+ * better and look better"; of the two directions: "A for tennis profile").
  *
- *  - 'today' the page as it is (components/tennis/month/TheirPage for someone else's, makeover/PlayPage or
- *    month/MonthPage for yours), nothing changed.
- *  - 'A' The card, opened: the Profile tab's Tennis profile band (the Sage on Clean, Night's own band, a city
- *    court's tint) carried to the top of the page, taller, with the rating, how they play and the three numbers on it;
- *    Follow, Message and Ask to hit (Log a session and Edit on yours) under it; then their sessions as a row of
- *    pictures, how they play as a spec sheet, the bag, and the rest.
- *  - 'B' On court: the page's own ground, no band; who they are and their numbers in one quiet block, the same
- *    actions, then their latest session as one big picture with the next ones in a grid under it, then the same
- *    spec sheet, bag and rest.
+ *  - 'A' (live for everyone) the card, opened: the Profile tab's Tennis profile band, drawn exactly as that card is
+ *    (the Sage on Clean, Night's own band, a city court's tint), carried to the top of the page, taller, with the
+ *    rating and its mark, how they play and the three numbers on it; Follow, Message and Ask to hit (Log a session
+ *    and Edit on yours) under it; then their sessions as a row of pictures, how they play as a spec sheet, the bag,
+ *    and the rest. Below the band, the page's own ground: no glow behind This week, the bars or anything else
+ *    (owner, Dec 19: "Not that configuration where it looks like a light behind").
+ *  - 'today' the undo: the page as it was before (components/tennis/month/TheirPage for someone else's,
+ *    makeover/PlayPage or month/MonthPage for yours), untouched.
  *
- * Until he picks, 'today' for everyone; the demo website (no Supabase) shows one with ?tpage=a|b for the pictures.
- * To ship a pick: set TENNIS_PAGE_LOOK. Undo: back to 'today' and an update.
+ * Undo: set TENNIS_PAGE_LOOK to 'today' and an update. The demo website (no Supabase) shows either with
+ * ?tpage=a|today, for pictures.
  */
-export type TennisPageLook = 'today' | 'A' | 'B';
-export const TENNIS_PAGE_LOOK: TennisPageLook = 'today';
+export type TennisPageLook = 'today' | 'A';
+export const TENNIS_PAGE_LOOK: TennisPageLook = 'A';
 
 const ASK_KEY = 'courtside-tpage';
-const WORDS: Record<string, TennisPageLook> = { today: 'today', a: 'A', b: 'B' };
+const WORDS: Record<string, TennisPageLook> = { today: 'today', a: 'A' };
 
 /** The demo website's own pick (?tpage=…, kept for the visit), or null. Never read with Supabase set. */
 function demoAsk(): TennisPageLook | null {

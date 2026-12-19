@@ -3,7 +3,7 @@ import { KIND_LABEL } from '@/features/activity/format';
 import { scoreText } from '@/features/activity/score';
 import { whenWord } from '@/features/players/makeover/facts';
 import { isOfficial } from '@/features/players/official';
-import { claimWord, needsProof, ratingHidden } from '@/features/players/ratingProof';
+import { ratingHidden, ratingMark, verifyWord } from '@/features/players/ratingProof';
 import { ratingText, shortLength } from '@/features/players/tennisProfile';
 import { localDay } from '@/features/practice/stats';
 
@@ -12,17 +12,17 @@ import { localDay } from '@/features/practice/stats';
  * tennisPageLook). Nothing here is made up: a part with nothing behind it says nothing.
  */
 
-/** Their rating as the page shows it, or null when there is none to show (none set, waiting for its check, official). */
-export function shownRating(user: User, mine: boolean): { figure: string; system: string; mark: string; verified: boolean } | null {
+/**
+ * Their rating as the page shows it, or null when there is none to show (none set, waiting for its check, official).
+ * Its mark is the Profile tab card's (ratingProof.ratingMark): your own open check's word ("Checking", "Needs link"),
+ * else a high UTR's "Not verified" or "Verified" (migration 250); '' for every other rating.
+ */
+export function shownRating(user: User, mine: boolean): { figure: string; system: string; mark: string } | null {
   const p = user.profile;
   if (isOfficial(user.id) || !(p.rating > 0)) return null;
-  // Someone else's, waiting for its check: no number anywhere (migration 241).
+  // Someone else's, waiting for its check: no number anywhere (migration 241), except a high UTR marked Not verified.
   if (!mine && ratingHidden(p)) return null;
-  // Your own open check says where it stands ("Checking", "Needs link"); a number above the line that shows without
-  // one has been checked by an admin against the player's own UTR or USTA page.
-  const mark = mine ? claimWord(p) : '';
-  const verified = !mark && needsProof(p.skillSystem, p.rating) && !ratingHidden(p);
-  return { figure: ratingText(p), system: p.skillSystem, mark, verified };
+  return { figure: ratingText(p), system: p.skillSystem, mark: mine ? ratingMark(p) : verifyWord(p) };
 }
 
 /** Their own posts that carry a session (a hit's or a match's numbers, or a session logged with it), newest first. */
