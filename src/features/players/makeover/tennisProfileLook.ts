@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
-import { useCourtUnderneath, useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/ThemeProvider';
 
 /**
  * The Tennis profile makeover (Dec 16, owner: "The tennis profile page needs a huge makover", then "Should be
@@ -127,7 +127,7 @@ export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
  *  - 'cleanC' Sage: a pale sage band with every word in Clean's green.
  * Also tried and dropped: today's green eased into the white page at both ends, and fading down under the numbers; a
  * deep green melting into white read as a blur, not a fade.
- * Clean on a light page only; Clean in the phone's dark mode keeps today's green.
+ * Clean only (always a light page); Night shown over Clean in the phone's dark mode is Night's own (useOldTennisCard).
  * Dec 19, owner, of the pictures: "Sage is best but make it not fade actually. Make all of them not faded." So 'cleanC'
  * for everyone, solid like every band (TENNIS_BAND_SOLID): one sage from edge to edge, top to bottom. With the bands
  * solid, 'today' and 'cleanA' are the same flat green and 'cleanB' is its deep green without the sweep.
@@ -140,7 +140,7 @@ export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanC';
 /**
  * The Profile tab's edge-to-edge Tennis profile drawn solid on every court (Dec 19, owner: "Make all of them not
  * faded"): the card's own fill alone (components/tennis/PlayerCard's CardGround), one colour from one edge of the
- * screen to the other and from its top to its bottom, in the phone's dark mode too. No glow, no shirt corners, no soft
+ * screen to the other and from its top to its bottom, Night's in the phone's dark mode too. No glow, no shirt corners, no soft
  * corner wash and no fade into the page; the words and numbers keep their colours. The fill is the card's own, but on
  * Melbourne, Paris and London the court's tint taken deeper (light blue, clay-cream, light green; PlayerCard's
  * TINTED_BANDS), since their near-white card surface read as almost white. Undo: false (the glows, corners and washes
@@ -149,7 +149,7 @@ export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanC';
 export const TENNIS_BAND_SOLID: boolean = true;
 
 /**
- * Dark pages (Night, New York, and Clean in the phone's dark mode): the edge-to-edge band's top and bottom eased into
+ * Dark pages (Night, Night over Clean in the phone's dark mode, and New York): the edge-to-edge band's top and bottom eased into
  * the page's own colour instead of ending on a straight line (Dec 18, owner, as above, then of New York: it "could
  * blend better too"). The fade reaches a little into the room above and below the band and is longest on New York's
  * navy, so no seam or colour step shows. 'fade' on; 'today' as shipped. The demo website picks with ?tpfade=1|0.
@@ -185,15 +185,19 @@ export const edgeFadeDark = (): boolean => (DEMO_FADE === '1' || DEMO_FADE === '
 const OLD_CARD_COURTS: ReadonlySet<string> = new Set(['night', 'ao', 'roland-garros', 'wimbledon', 'us-open']);
 
 /**
- * Which old look the Profile tab's Tennis profile wears now (OLD_TENNIS_CARD): 'green' on Clean, light or dark;
- * 'card' (the court's own old card) on the courts above, unless TENNIS_CARD_EDGE 'everyone' keeps today's cards
- * there; null for today's look.
+ * Which old look the Profile tab's Tennis profile wears now (OLD_TENNIS_CARD): 'green' on Clean (its band, CLEAN_EDGE_LOOK:
+ * the Sage); 'card' (the court's own old card) on the courts above, unless TENNIS_CARD_EDGE 'everyone' keeps today's
+ * cards there; null for today's look.
+ *
+ * Clean is light mode and Night is dark mode (Dec 19, owner: "Change tennis profile card to sage. Clean is light mode
+ * dark mode is dark mode, there is not clean dark mode"): whenever Clean shows, the Sage, whatever the phone's
+ * appearance; whenever Night shows, Night's own look, Night shown over Clean by Match phone included. Until Dec 19
+ * Night over Clean kept Clean's bright green band.
  */
 export function useOldTennisCard(): 'green' | 'card' | null {
   const { theme } = useTheme();
-  const under = useCourtUnderneath();
   if ((OLD_TENNIS_CARD as string) === 'today') return null;
-  if (theme === 'clean' || (theme === 'night' && under === 'clean')) return 'green';
+  if (theme === 'clean') return 'green';
   const oldCourts = (OLD_TENNIS_CARD as string) === 'all' && (TENNIS_CARD_EDGE as string) !== 'everyone';
   return oldCourts && OLD_CARD_COURTS.has(theme) ? 'card' : null;
 }

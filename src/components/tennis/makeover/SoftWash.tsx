@@ -54,8 +54,8 @@ function tones() {
 /**
  * Clean's green, as the Tennis profile card wore it before Oct 24 (OLD_TENNIS_CARD in
  * features/players/makeover/tennisProfileLook, Dec 18): Clean's club green under its brand fade, a lighter green pooling
- * low on the left and a white light high on the right (BrandWash's glow). Clean's own colours whichever mode shows, so
- * Clean in the phone's dark mode (Night over Clean) wears the same green. Lay it first; it fills its parent.
+ * low on the left and a white light high on the right (BrandWash's glow), in Clean's own colours (only Clean wears it:
+ * Night shown over Clean is Night's own look since Dec 19). Lay it first; it fills its parent.
  */
 export function CleanGreen({ radius = 0 }: { radius?: number }) {
   const green = themes.clean.brand;

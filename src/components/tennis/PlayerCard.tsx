@@ -227,7 +227,7 @@ export function cleanEdgeLook(): CardLook {
 
 /**
  * The old Tennis profile card on Clean (OLD_TENNIS_CARD, Dec 18): cardLook's green box in Clean's own colours
- * whichever mode shows (Night over Clean in the phone's dark mode keeps Clean's green and white words).
+ * (only Clean itself wears it: Night shown over Clean in the phone's dark mode is Night's own, Dec 19).
  */
 export function cleanGreenLook(): CardLook {
   const p = themes.clean;
