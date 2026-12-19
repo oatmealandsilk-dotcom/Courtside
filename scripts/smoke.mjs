@@ -2883,6 +2883,34 @@ const STEPS = [
     },
   },
   {
+    // The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in
+    // the app"; src/features/merch), for everyone signed in: Profile → ☰ → Shop shows the live store's pieces two to
+    // a row; a piece opens its sheet, where the other colour can be picked and Buy waits (it is not tapped: on the
+    // website it opens the print partner in a new tab).
+    name: 'shop',
+    title: 'Shop: ☰ → Shop, a piece\'s sheet, its colours and Buy',
+    async run(page) {
+      await openSignedIn(page, '/sign-in');
+      await page.tap({ label: 'Profile' });
+      await page.waitFor({ text: 'Edit profile' });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: 'Shop' });
+      await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
+      await page.tap({ label: 'Hoodie, Green, $67' });
+      await page.waitForStill({ text: 'Buy' });
+      // The demo ships no pictures: each colour shows its own court card, named for the piece and colour.
+      await page.waitFor({ text: 'Hoodie · Green' });
+      await page.tap({ label: 'Cream' });
+    },
+    expect: [{ text: 'Hoodie · Cream' }, { label: 'Green' }, { text: 'Buy' }, { text: 'Made to order and shipped by our print partner. US shipping only.' }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Buy' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Edit profile' });
+    },
+  },
+  {
     // "Connect your watch" (Oct 28, owner: "Auto log should be very pushed hard"). A player with nothing connected
     // (?new=1): the card is at the top of Activities; Not now puts it away (for two days, then it comes back).
     name: 'connect-card',

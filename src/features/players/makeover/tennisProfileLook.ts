@@ -94,19 +94,44 @@ export function useTennisProfileWash(): boolean {
  */
 export const OLD_TENNIS_CARD: 'all' | 'clean' | 'today' = 'all';
 
+/**
+ * The Profile tab's Tennis profile edge to edge for everyone, on every court (Dec 18, owner, of the pictures of each
+ * court's "Everyone else: card": Melbourne light blue with a blue 4.0, Paris cream with a clay 4.0, London light with a
+ * purple 4.0, New York navy with yellow, Night dark green: "All of these cards are god color just make sure they are
+ * all edge to edge").
+ *
+ * The colours are those cards' (today's card, components/session/SessionCard's boxLook, the court's own card on
+ * Night): its fill and fade, its number, words and lines; Clean keeps its old green (OLD_TENNIS_CARD). Only the frame
+ * goes: no rounded corner, edge, rim or shadow, and the colour runs to both edges of the screen, as the admins' Night
+ * section does. Admins' section takes the card's colours where they differed (its ground, number, words and chevron).
+ * Content, spacing and the tap (the whole section opens the Tennis profile, the chevron with it) stay; the words line
+ * up with the page's margin.
+ *  - 'everyone': the above.
+ *  - 'everyone-old': the same, edge to edge for everyone, but every court in its old card (OLD_TENNIS_CARD 'all':
+ *    Melbourne's solid blue, Paris's clay, London's green) instead of the cards he sent.
+ *  - 'admins': as before (admins' section edge to edge, everyone else's rounded card, OLD_TENNIS_CARD as it says).
+ * Undo: 'admins', then an update.
+ */
+export const TENNIS_CARD_EDGE: 'everyone' | 'everyone-old' | 'admins' = 'everyone';
+
+/** Whether the Profile tab's Tennis profile is drawn edge to edge in the card's own colours (TENNIS_CARD_EDGE). */
+export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
+
 /** The courts that take their own old card with OLD_TENNIS_CARD 'all' (Clean has its own green, above). */
 const OLD_CARD_COURTS: ReadonlySet<string> = new Set(['night', 'ao', 'roland-garros', 'wimbledon', 'us-open']);
 
 /**
  * Which old look the Profile tab's Tennis profile wears now (OLD_TENNIS_CARD): 'green' on Clean, light or dark;
- * 'card' (the court's own old card) on the courts above; null for today's look.
+ * 'card' (the court's own old card) on the courts above, unless TENNIS_CARD_EDGE 'everyone' keeps today's cards
+ * there; null for today's look.
  */
 export function useOldTennisCard(): 'green' | 'card' | null {
   const { theme } = useTheme();
   const under = useCourtUnderneath();
   if ((OLD_TENNIS_CARD as string) === 'today') return null;
   if (theme === 'clean' || (theme === 'night' && under === 'clean')) return 'green';
-  return (OLD_TENNIS_CARD as string) === 'all' && OLD_CARD_COURTS.has(theme) ? 'card' : null;
+  const oldCourts = (OLD_TENNIS_CARD as string) === 'all' && (TENNIS_CARD_EDGE as string) !== 'everyone';
+  return oldCourts && OLD_CARD_COURTS.has(theme) ? 'card' : null;
 }
 
 /** The demo website only: ?tpempty=1 draws the page for a player who has just joined, to see every empty part. */
