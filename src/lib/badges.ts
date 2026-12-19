@@ -1,7 +1,7 @@
 import { colors } from '@/theme';
 import type { Achievement, AchievementTier, FitnessLevel, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
 import { achievements, retiredAchievements } from '@/data/mock/achievements';
-import { ratingHidden } from '@/features/players/ratingProof';
+import { ratingHidden, verifyWord } from '@/features/players/ratingProof';
 
 export interface LevelBadge {
   label: string;
@@ -34,6 +34,17 @@ export function levelBadge(profile: PlayerProfile): LevelBadge {
 
   const progress = clamp01((rating - NTRP_MIN) / (NTRP_MAX - NTRP_MIN));
   return { label: `NTRP ${rating.toFixed(1)}`, ...tintFor(progress), progress };
+}
+
+/**
+ * A player's level in words with a high UTR's mark (migration 250), for a line of text or a spoken label: "UTR 12.5 ·
+ * Not verified", "UTR 11.2 · Verified", "NTRP 3.5". `between` joins the two (", " when it is said aloud). '' when no
+ * number is shown for them.
+ */
+export function levelLabel(profile: PlayerProfile, between = ' · '): string {
+  const { label } = levelBadge(profile);
+  const mark = label ? verifyWord(profile) : '';
+  return mark ? `${label}${between}${between === ', ' ? mark.toLowerCase() : mark}` : label;
 }
 
 /**

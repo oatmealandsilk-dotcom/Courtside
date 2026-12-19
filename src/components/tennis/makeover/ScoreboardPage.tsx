@@ -39,7 +39,7 @@ export function ScoreboardPage({ user }: { user: User }) {
   const narrow = useWindowDimensions().width < 380;
   const sub = [user.location.split(',')[0], styleWord(user.profile)].filter(Boolean).join(' · ');
   const cells: { figure: string; label: string; under?: string; ask?: () => void }[] = [
-    level ? { figure: level.figure, label: level.name, under: level.scale.replace('on a scale from 1 to ', 'out of ') } : { figure: '–', label: 'Your level', under: 'Tap to add', ask: () => router.push({ pathname: '/onboarding', params: { from: 'edit', only: 'rating' } }) },
+    level ? { figure: level.figure, label: level.name, under: level.mark || level.scale.replace('on a scale from 1 to ', 'out of ') } : { figure: '–', label: 'Your level', under: 'Tap to add', ask: () => router.push({ pathname: '/onboarding', params: { from: 'edit', only: 'rating' } }) },
     { figure: s.matchesPlayed ? `${s.matchesWon}–${lost}` : '–', label: 'Won–lost', under: s.matchesPlayed ? 'all matches' : 'no matches yet' },
     { figure: hours ? String(hours) : '–', label: hours === 1 ? 'Hour played' : 'Hours played', under: hours ? 'in all' : 'none yet' },
   ];

@@ -10,6 +10,11 @@
  *
  * UTR and NTRP are only the names of a player's own rating here: CourtSide reads nothing from those sites, and an
  * admin opens the link by hand.
+ *
+ * Dec 19, owner: "Also high utr can be displayed but it won't be verified". A UTR above the line is shown to everyone
+ * while it waits, marked "Not verified", and marked Verified once an admin approves it (migration 250 sets the two
+ * markers, ratingUnverified and ratingVerified). The link is still asked for and checked exactly as before. NTRP (and
+ * ITF) above the line still shows no number until approved: SHOWN_UNVERIFIED says which scales are shown.
  */
 import type { PlayerProfile, RatingClaim, SkillSystem } from '@/data/types';
 
@@ -61,11 +66,47 @@ export function proofLinkOk(raw: string): boolean {
 /** What the box says when what is typed is not such a link. */
 export const PROOF_LINK_BAD = 'That isn’t a UTR or USTA link. Copy the address of your profile page.';
 
-/** Someone else's rating that is waiting for its check: no number is shown for it anywhere. */
-export const ratingHidden = (p: Pick<PlayerProfile, 'ratingCheck' | 'ratingClaim'>) => !!p.ratingCheck && !p.ratingClaim;
+/**
+ * The scales whose number above the line is shown while it waits for its check, marked Not verified (owner, Dec 19:
+ * UTR only). The server keeps the same list (migration 250: rating_shown_unverified): change both together.
+ */
+export const SHOWN_UNVERIFIED: readonly SkillSystem[] = ['UTR'];
+
+/** A rating above the line on a scale that is shown before its check (a UTR above 10): the two markers apply only to it. */
+export const shownUnverified = (system: string | undefined, rating: number) =>
+  SHOWN_UNVERIFIED.includes(system as SkillSystem) && needsProof(system, rating);
+
+/**
+ * Someone else's rating that is waiting for its check: no number is shown for it anywhere. A UTR marked Not verified
+ * (migration 250) is shown.
+ */
+export const ratingHidden = (p: Pick<PlayerProfile, 'ratingCheck' | 'ratingClaim' | 'ratingUnverified'>) => !!p.ratingCheck && !p.ratingClaim && !p.ratingUnverified;
 
 /** Your own open check, as the small word beside your number ('' when there is none). */
 export const claimWord = (p: Pick<PlayerProfile, 'ratingClaim'>) => (!p.ratingClaim ? '' : p.ratingClaim.status === 'pending' ? 'Checking' : 'Needs link');
+
+/** The words of the two marks a high UTR wears (migration 250), the same everywhere. */
+export const NOT_VERIFIED = 'Not verified';
+export const VERIFIED = 'Verified';
+
+/**
+ * A high UTR's mark, for anyone who sees it: "Not verified" while no admin has approved it, "Verified" once one has.
+ * '' for every other rating (at or below the line, NTRP, ITF), which shows as it always did.
+ */
+export function verifyWord(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingUnverified' | 'ratingVerified'>): '' | typeof NOT_VERIFIED | typeof VERIFIED {
+  if (!shownUnverified(p.skillSystem, p.rating)) return '';
+  if (p.ratingUnverified) return NOT_VERIFIED;
+  return p.ratingVerified ? VERIFIED : '';
+}
+
+/**
+ * The small word after a rating: your own open check's ("Checking", "Needs link", only you ever see it), else a high
+ * UTR's mark ("Not verified", "Verified"); '' for none.
+ */
+export const ratingMark = (p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingClaim' | 'ratingUnverified' | 'ratingVerified'>) => claimWord(p) || verifyWord(p);
+
+/** The mark said aloud, after the rating ("UTR 12.5, not verified"). */
+export const markSaid = (mark: string) => (mark === 'Checking' ? 'being checked' : mark === 'Needs link' ? 'needs your link' : mark.toLowerCase());
 
 /** The approved number on file for your own profile, when it is above the line (a saved one shown to everyone is one). */
 function approvedOf(p: PlayerProfile): { skillSystem: SkillSystem; rating: number } | null {
@@ -89,18 +130,23 @@ export function linkNeededFor(saved: PlayerProfile | undefined, system: string, 
  * below the line, or the approved one, has no open check; one above it is waiting, for a link or for an admin.
  */
 export function withClaim(next: PlayerProfile, saved: PlayerProfile | undefined, link: string | undefined): PlayerProfile {
-  const { ratingProofLink: _sent, ...profile } = next;
+  // The two marks are the server's (migration 250): worked out again here, as it works them out.
+  const { ratingProofLink: _sent, ratingUnverified: _u, ratingVerified: _v, ...profile } = next;
   if (!linkNeededFor(saved, profile.skillSystem, profile.rating)) {
     const { ratingClaim: _c, ratingCheck: _m, ...open } = profile;
     // The approved number stays on file (going back to it later needs nothing either).
     const approved = saved ? approvedOf(saved) : null;
-    return approved && !open.ratingApproved ? { ...open, ratingApproved: approved } : open;
+    // A high UTR here is the approved one: Verified.
+    const marked = shownUnverified(open.skillSystem, open.rating) ? { ...open, ratingVerified: true } : open;
+    return approved && !marked.ratingApproved ? { ...marked, ratingApproved: approved } : marked;
   }
   const was = saved?.ratingClaim;
   const sameClaim = !!was && saved!.skillSystem === profile.skillSystem && saved!.rating === profile.rating;
   // A link sent now; else the one already on file goes on with the new number (never one an admin turned down).
   const keptLink = link ?? (was && was.status !== 'declined' ? was.link : undefined);
   const claim: RatingClaim = sameClaim && !link ? was! : keptLink ? { status: 'pending', link: keptLink } : { status: 'needs_link' };
+  // A high UTR is shown to everyone meanwhile, marked Not verified (250); another scale's is shown to nobody else.
+  if (shownUnverified(profile.skillSystem, profile.rating)) return { ...profile, ratingClaim: claim, ratingCheck: true, ratingUnverified: true };
   return { ...profile, ratingClaim: claim, ...(profile.ratingApproved ? {} : { ratingCheck: true }) };
 }
 

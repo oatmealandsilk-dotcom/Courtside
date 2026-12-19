@@ -14,7 +14,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { PAGE_TOP, useSectionFloor } from '@/features/profile/sectionFloor';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { Avatar, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { useFollowsOf } from '@/features/posts/useLoads';
@@ -125,7 +125,7 @@ export default function Follows() {
               <SwipePressable
                 key={user.id}
                 accessibilityRole="link"
-                accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label, user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
+                accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelLabel(user.profile, ', '), user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
                 accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${shownName(user)}` }]}
                 onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                 onPress={() => router.push(`/user/${user.id}`)}

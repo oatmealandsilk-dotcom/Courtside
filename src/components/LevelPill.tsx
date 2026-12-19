@@ -4,7 +4,8 @@ import { GlassFill, liquidGlass } from '@/components/ui/Glass';
 
 import { levelBadge } from '@/lib/badges';
 import { isOfficial } from '@/features/players/official';
-import { claimWord, ratingHidden } from '@/features/players/ratingProof';
+import { markSaid, ratingHidden, ratingMark } from '@/features/players/ratingProof';
+import { markWords } from '@/components/RatingMarkWords';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { PlayerProfile } from '@/data/types';
 import { colors, font, pageIsDark, radius } from '@/theme';
@@ -40,14 +41,15 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   const space = badge.label.indexOf(' ');
   const system = space > 0 ? badge.label.slice(0, space) : '';
   const value = space > 0 ? badge.label.slice(space + 1) : badge.label;
-  // Your own number while its check is open: a quiet word after it ("Checking"), which only you ever see.
-  const mark = claimWord(profile);
-  const said = mark ? `${badge.label}, ${mark === 'Checking' ? 'being checked' : 'needs your link'}` : badge.label;
+  // Your own number while its check is open: a quiet word after it ("Checking"), which only you ever see. A high UTR's
+  // mark for everyone (migration 250): "Not verified" until an admin approves it, then "✓ Verified".
+  const mark = ratingMark(profile);
+  const said = mark ? `${badge.label}, ${markSaid(mark)}` : badge.label;
   if (plain) {
     return (
       <Text accessibilityLabel={said} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
         {system ? <Text style={{ color: colors.textMuted }}>{`${system} `}</Text> : null}{value}
-        {mark ? <Text style={[styles.markPlain, { color: colors.textMuted }]}>{`  ·  ${mark}`}</Text> : null}
+        {mark ? <Text style={[styles.markPlain, { color: colors.textMuted }]}>{'  ·  '}{markWords(mark, 13, colors.textMuted)}</Text> : null}
       </Text>
     );
   }
@@ -56,7 +58,7 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
       <View accessible accessibilityLabel={said} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
         {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, styles.systemNeutral, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: colors.text }]}>{value}</Text>
-        {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: colors.textMuted }]}>{`· ${mark}`}</Text> : null}
+        {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: colors.textMuted }]}>{'· '}{markWords(mark, 10, colors.textMuted)}</Text> : null}
       </View>
     );
   }
@@ -73,10 +75,13 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
       {onMedia ? <GlassFill radius={10} tint={tone} strength={0.18} fill="rgba(16, 18, 17, 0.38)" /> : null}
       {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, small && styles.systemSmall, { color: onMedia ? tone : ink }, onMedia && styles.systemOnMedia, onMedia && small && styles.systemOnMediaSmall]}>{system}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: ink }]}>{value}</Text>
-      {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: onMedia ? 'rgba(255, 255, 255, 0.82)' : colors.textMuted }]}>{`· ${mark}`}</Text> : null}
+      {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: onMedia ? MARK_ON_MEDIA : colors.textMuted }]}>{'· '}{markWords(mark, 10, onMedia ? MARK_ON_MEDIA : colors.textMuted)}</Text> : null}
     </View>
   );
 });
+
+/** The small word after the number over a picture: white, a step back from the number's. */
+const MARK_ON_MEDIA = 'rgba(255, 255, 255, 0.82)';
 
 /** Over a picture, the chip's rim wears the system's colour faintly, so the colour reads before the letters do. */
 function edge(tint: string): string {
@@ -114,7 +119,8 @@ const styles = StyleSheet.create({
   valueSmall: { fontSize: 12 },
   // Plain (the quieter Profile): the system in the muted ink, the number in the text's, one line at the body's size.
   plain: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, fontVariant: ['tabular-nums'] },
-  // Your own number's check (migration 241): the word after it, quieter than the number, at the system's size.
+  // Your own number's check (migration 241), or a high UTR's Not verified / Verified (250): the word after it, quieter
+  // than the number, at the system's size.
   mark: { ...font('500'), fontSize: 10.5, letterSpacing: 0.2, marginLeft: 1 },
   markPlain: { ...font('400'), fontSize: 14 },
 });

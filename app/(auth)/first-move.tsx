@@ -26,7 +26,7 @@ import { useInviteCourt } from '@/features/invite/useInviteCourt';
 import { useInviterToFollow } from '@/features/activity/nearYou';
 import { useFindable } from '@/features/people/findable';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { notKnownAdult } from '@/features/players/age';
 import { formatSpotMiles, milesBetween } from '@/features/players/geo';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
@@ -73,7 +73,7 @@ const MOST = 8;
 const TEEN_COACHES: boolean = false;
 
 /** A teen row's line: their level, or nothing about them at all. */
-const levelLine = (u: User) => (u.profile && Number.isFinite(u.profile.rating) && u.profile.rating > 0 ? levelBadge(u.profile).label || 'On CourtSide' : 'On CourtSide');
+const levelLine = (u: User) => (u.profile && Number.isFinite(u.profile.rating) && u.profile.rating > 0 ? levelLabel(u.profile) || 'On CourtSide' : 'On CourtSide');
 
 /** One person offered, with the line under their name ("Invited you", "Followed by Om", "2 mi away"); a filled row names its group. */
 interface Pick { user: User; meta: string; section?: 'city' | 'coaches' }
