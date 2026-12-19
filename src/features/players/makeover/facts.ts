@@ -12,7 +12,7 @@ const n = (count: number, one: string, many = `${one}s`) => `${count} ${count ==
 
 /**
  * Your level and what its number means: "4.0", "NTRP level", "on a scale from 1 to 7". None set: null. A high UTR
- * carries its mark (migration 250): "Not verified" until an admin approves it, then "Verified"; '' otherwise.
+ * or NTRP carries its mark (migrations 250, 251): "Not verified" until an admin approves it, then "Verified"; '' otherwise.
  */
 export function levelWords(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingCheck' | 'ratingClaim' | 'ratingUnverified' | 'ratingVerified'>): { figure: string; name: string; scale: string; mark: string } | null {
   // A rating waiting for its check (migration 241) has no number to say.
@@ -20,7 +20,7 @@ export function levelWords(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ra
   const figure = ratingText(p);
   if (p.skillSystem === 'UTR') return { figure, name: 'UTR rating', scale: 'on a scale from 1 to 16', mark: verifyWord(p) };
   if (p.skillSystem === 'ITF') return { figure, name: 'ITF level', scale: '1 is the highest', mark: '' };
-  return { figure, name: 'NTRP level', scale: 'on a scale from 1 to 7', mark: '' };
+  return { figure, name: 'NTRP level', scale: 'on a scale from 1 to 7', mark: verifyWord(p) };
 }
 
 /** How you play, each as its own labelled fact, only what you picked: [["Style", "Aggressive baseliner"], …]. */

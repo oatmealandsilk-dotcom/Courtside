@@ -111,12 +111,12 @@ export interface PlayerProfile {
    */
   ratingCheck?: boolean;
   /**
-   * Set by the server (migration 250) on a UTR above the line that no admin has approved yet: unlike other scales its
+   * Set by the server (migration 250) on a UTR (or, since 251, an NTRP) above the line that no admin has approved yet: unlike ITF its
    * number stays on the profile (with ratingCheck too, so an app from before 250 still shows none), and the app shows
    * it marked "Not verified" (owner, Dec 19: "Also high utr can be displayed but it won't be verified"). Never saved.
    */
   ratingUnverified?: boolean;
-  /** Set by the server (migration 250) on a UTR above the line that an admin approved: shown marked Verified. Never saved. */
+  /** Set by the server (migrations 250, 251) on a UTR or NTRP above the line that an admin approved: shown marked Verified. Never saved. */
   ratingVerified?: boolean;
   /** Your own open rating check, laid on from your own row as the app loads. Never anyone else's, never saved. */
   ratingClaim?: RatingClaim;
