@@ -88,7 +88,7 @@ import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
 import { plain } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
-import { AddPhotoPrompt, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
+import { AddPhotoCard, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
 import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
@@ -138,6 +138,15 @@ const TOP_TIGHT_BELOW = spacing.md;
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
+/** "Add a photo to <session>" (AddPhotoCard): its room above, as it always had, inside its fold so it goes with it. */
+const PHOTO_CARD_INSET = { top: spacing.sm, bottom: 0 } as const;
+/**
+ * The same on the iPhone's first page under Open to hit's calm foot (OPEN_TO_HIT_CALM, whose own 12 is under the faces'
+ * names): the column's gap alone above it, and 12 of its own under it, where the first activity comes straight on.
+ */
+const PHOTO_CARD_CALM = { top: 0, bottom: spacing.md } as const;
+/** Where the activity starts, told to the page once it has stayed put this long (noteFeedTop). */
+const FEED_TOP_SETTLE_MS = 150;
 /** headingTweaks TOP_TIGHT: the search box's room over the map, 8 not HEAD_GAP (an iPhone search bar's own inset). */
 const TOP_TIGHT_MAP_GAP = spacing.sm;
 /** People you may know folding shut on Not now (Fold shuts 50ms quicker than this: 250, Instagram's pace). */
@@ -663,9 +672,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // early" or "Bring your friends". Gone (and not mid-search): nothing under.
   // "Add a photo to <session>" (features/posts/AddPhotoPrompt; Dec 18, owner): your newest session of the last three days
   // with no photo or clip, right under the map, so it is on the first screen as the app opens. Gone once it has one, or
-  // with its (x).
+  // with its (x). It takes its own room in the page, never the map's (Dec 19, owner: "The add photo thing shouldn't make
+  // the map smaller"): not part of what is measured under it here, so the map, Open to hit and its calm foot are exactly
+  // as they are without it, and the activity under it glides down to make the room (AddPhotoCard).
   const photoAsk = useAddPhotoPrompt();
-  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly || (!!currentUser && !!photoAsk.post));
+  const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
   const homeUnderOn = homeUnderWanted && !search;
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
@@ -700,7 +711,18 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const headingFoot = HEADING_NO_GAP || HEADING_NONE ? 0 : Math.max(0, barTop - HEAD_GAP);
   const [feedTop, setFeedTop] = useState(0);
   const feedTopRef = useRef(0);
-  feedTopRef.current = feedTop;
+  // Kept at once (openActivity reads it), told to the page only once it has stayed put a moment: while a card above it
+  // folds in or out (AddPhotoCard) it moves every frame, and the page is not drawn again for each of them.
+  const feedTopT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteFeedTop = useCallback((at: number) => {
+    if (at <= 0 || at === feedTopRef.current) return;
+    const first = feedTopRef.current <= 0;
+    feedTopRef.current = at;
+    if (feedTopT.current) clearTimeout(feedTopT.current);
+    if (first) { feedTopT.current = null; setFeedTop(at); return; }
+    feedTopT.current = setTimeout(() => { feedTopT.current = null; setFeedTop(feedTopRef.current); }, FEED_TOP_SETTLE_MS);
+  }, []);
+  useEffect(() => () => { if (feedTopT.current) clearTimeout(feedTopT.current); }, []);
   // The activity brought up: the page scrolled so it starts at the page's top, under the header (the heading's tap; a
   // page that asked before coming here, activityAsk, jumps there).
   const openActivity = useCallback((animated = true) => {
@@ -991,7 +1013,6 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {(() => {
           const under = <>
             {currentUser && pane === 'players' && !search && !stripOn ? <AtCourtPrompt active={!previewSection || section === 'players'} /> : null}
-            {currentUser && pane === 'players' && !search && photoAsk.post ? <AddPhotoPrompt post={photoAsk.post} onNotNow={photoAsk.notNow} /> : null}
             {/* Nobody sharing a spot within 30 miles: the way to fill the map,
                 right under it, so its button shows without scrolling (Oct 5: it
                 sat under the bar, below Open to hit). For a teen with no friend
@@ -1003,7 +1024,16 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           </>;
           // The iPhone's first page (HOME_FEED): held together and measured with the gap above them, so the map leaves
           // them room above the bar.
-          const block = HOME_FEED ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
+          const measured = HOME_FEED ? (homeUnderOn ? <View style={styles.homeUnder} onLayout={(e) => { const room = Math.round(e.nativeEvent.layout.height) + HEAD_GAP; if (room !== homeUnder) setHomeUnder(room); }}>{under}</View> : null) : under;
+          // "Add a photo to <session>" first, where it always sat, but outside what the map leaves room for (photoAsk). On
+          // the iPhone's first page with Open to hit's calm foot (nothing else between it and the activity), the room under
+          // the card is its own, so the first activity is as far under it as under Open to hit.
+          const block = (
+            <>
+              {currentUser && pane === 'players' && !search ? <AddPhotoCard ask={photoAsk} active={!previewSection || section === 'players'} gap={HEAD_GAP} inset={calmFoot ? PHOTO_CARD_CALM : PHOTO_CARD_INSET} /> : null}
+              {measured}
+            </>
+          );
           // Community as one page (DISCOVER): the "Friends' activity" heading under them, the last thing above the bar,
           // then the page's own ground down to the screen's foot (headingFoot), where the activity starts. Never mid-search
           // (the results follow the box).
@@ -1028,7 +1058,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
                     onPress={() => openActivity()}
                   />
                 )}
-                <View pointerEvents="none" style={{ height: headingFoot, marginTop: footGap - HEAD_GAP }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; const at = Math.round(y + height); if (at > 0 && at !== feedTop) setFeedTop(at); }} />
+                <View pointerEvents="none" style={{ height: headingFoot, marginTop: footGap - HEAD_GAP }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; noteFeedTop(Math.round(y + height)); }} />
               </>
             );
           }

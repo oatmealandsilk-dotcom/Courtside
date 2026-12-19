@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { foldOpened } from '@/lib/keyboardScroll';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -9,6 +9,17 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 const CURVE = Easing.bezier(0.22, 0.61, 0.36, 1);
 /** Far taller than anything a fold holds: "no limit" while it is at rest. */
 const NO_LIMIT = 100000;
+/**
+ * `bloom`: the room opens and shuts on springs with no bounce (an iPhone's own list rows), so what is under it glides
+ * and settles rather than stopping on a curve. Perceptual lengths (the spring runs half as long again, its tail too small
+ * to see): shutting quicker than opening.
+ */
+const BLOOM_OPEN = { duration: 360, dampingRatio: 1 } as const;
+const BLOOM_SHUT = { duration: 300, dampingRatio: 1 } as const;
+/** `bloom`: the card shows only once its room is this far open (and is gone before it is this far shut). */
+const BLOOM_FROM = 0.4;
+/** `bloom`: the card grows from this size as it comes in. */
+const BLOOM_SCALE = 0.965;
 
 /**
  * Something that comes and goes inside a page (a reply box, a folded reply,
@@ -35,11 +46,18 @@ const NO_LIMIT = 100000;
  *
  * Never put it round anything glass: it fades its contents (Oct 17 rule).
  * With Reduce Motion on, a plain fade.
+ *
+ * `bloom` (a card that comes and goes on its own, Community's "Add a photo to…"; Dec 19, owner: "the animation has to
+ * be very very good"): never uncovered top-down by a clip. Its room opens on a spring with no bounce and the card sits
+ * in the middle of it, coming in (a fade and a slight grow) only once the room is well open, and going while the room
+ * is still more than half there: so it never shows cut, never lies over its neighbours, and the parts under it glide.
+ * Shutting, it keeps its own height (lifted, as an opening is). With Reduce Motion on, a plain fade.
  */
-export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, style, onClosed }: {
+export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, bloom = false, style, onClosed }: {
   open: boolean;
   children: React.ReactNode;
   appear?: boolean;
+  bloom?: boolean;
   gap?: number;
   /**
    * Room kept above and below the contents inside the fold (a card's soft shadow: Collapse's `unclip`),
@@ -100,6 +118,20 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   const run = useCallback((to: 0 | 1) => {
     setBusy(true);
     moving.value = 1;
+    if (bloom && !still) {
+      // Shutting, the card is lifted out of the flow as an opening's is, so it keeps its own height (in a box getting
+      // shorter, an iPhone lays it out shorter: its words drop to one line, cut).
+      if (to === 0) {
+        lift.value = 1;
+        setLifted(true);
+      }
+      progress.value = withSpring(to, to ? BLOOM_OPEN : BLOOM_SHUT, (done) => {
+        if (!done) return;
+        if (to === 1) moving.value = 0;
+        runOnJS(settle)(to === 1);
+      });
+      return;
+    }
     const ms = still ? 160 : to ? duration : Math.max(140, duration - 50);
     progress.value = withTiming(to, { duration: ms, easing: CURVE }, (done) => {
       if (!done) return;
@@ -107,7 +139,7 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       if (to === 1) moving.value = 0;
       runOnJS(settle)(to === 1);
     });
-  }, [duration, moving, progress, settle, still]);
+  }, [bloom, duration, lift, moving, progress, settle, still]);
 
   // Before the screen is drawn, so the opening's first frame is already at no height.
   useLayoutEffect(() => {
@@ -154,7 +186,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
     const full = Math.max(0, height.value);
     const lifting = lift.value === 1;
     const look = {
-      opacity: p,
+      // (`bloom`: the card itself fades, inside: bloomLook.)
+      opacity: bloom && !still ? 1 : p,
       // With Reduce Motion on, only the fade: the height changes at once.
       maxHeight: (opening || moving.value || lifting) && !still ? full * p : NO_LIMIT,
       // Its contents lifted, they give it no height: it is as tall as the fold says.
@@ -162,7 +195,18 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       marginTop: top,
     };
     return roomBottom ? { ...look, marginBottom: -roomBottom * p } : look;
-  }, [opening, still, gap, roomTop, roomBottom]);
+  }, [opening, still, gap, roomTop, roomBottom, bloom]);
+  // `bloom`: the card in the middle of its room as the room opens or shuts (half what the room still lacks, up), seen
+  // only once the room is BLOOM_FROM open, growing to its size as it comes in.
+  const bloomLook = useAnimatedStyle(() => {
+    if (!bloom || still) return {};
+    const p = opening ? 0 : progress.value;
+    const seen = Math.min(1, Math.max(0, (p - BLOOM_FROM) / (1 - BLOOM_FROM)));
+    return {
+      opacity: seen,
+      transform: [{ translateY: (-(1 - p) * Math.max(0, height.value)) / 2 }, { scale: BLOOM_SCALE + (1 - BLOOM_SCALE) * seen }],
+    };
+  }, [bloom, still, opening]);
 
   // What it showed while open, kept as it folds shut (the list that emptied, the box that was cancelled).
   const lastShown = useRef(children);
@@ -174,17 +218,26 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   // as they run), so the draw that starts a close never shows the first frame's look for a moment.
   const resting = Platform.OS !== 'web' && mounted && !opening && (open ? !busy : true);
   const restTop = (gap && lastHeight.current === 0 ? -gap : 0) - roomTop;
+  // (`bloom` is never clipped: the card is only seen once its room is well open, and then lies within it and the gaps.)
+  const clipped = (busy || opening) && !(bloom && !still);
   return (
     <Animated.View
-      style={[(busy || opening) && { overflow: 'hidden' }, style, animated, resting && (roomBottom ? { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop, marginBottom: -roomBottom } : { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop })]}
+      style={[clipped && { overflow: 'hidden' }, style, animated, resting && (roomBottom ? { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop, marginBottom: -roomBottom } : { opacity: 1, maxHeight: NO_LIMIT, minHeight: 0, marginTop: restTop })]}
       pointerEvents={open ? 'box-none' : 'none'}
       accessibilityElementsHidden={!open}
       importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
     >
-      <View onLayout={onLayout} collapsable={false} style={liftedNow ? LIFTED : undefined}>{open ? children : lastShown.current}</View>
+      {bloom ? (
+        <Animated.View onLayout={onLayout} collapsable={false} style={[liftedNow ? LIFTED : undefined, bloomLook, resting && open && !busy && BLOOM_REST]}>{open ? children : lastShown.current}</Animated.View>
+      ) : (
+        <View onLayout={onLayout} collapsable={false} style={liftedNow ? LIFTED : undefined}>{open ? children : lastShown.current}</View>
+      )}
     </Animated.View>
   );
 }
+
+/** `bloom`, open and still on a phone: its card's open look said plainly as well (as the box's `resting`). */
+const BLOOM_REST: ViewStyle = { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
 
 /** An opening's contents, out of the flow at their own height and the box's width, on top of the box. */
 const LIFTED: ViewStyle = { position: 'absolute', top: 0, left: 0, right: 0 };

@@ -106,7 +106,7 @@ export function photolessSession(posts: Post[], me: string | null | undefined, d
 }
 
 /** Two posts of the same session: the same tracker session or the same session in the log. */
-function sameSession(a: Post, b: Post): boolean {
+export function sameSession(a: Post, b: Post): boolean {
   const x = a.session;
   const y = b.session;
   if (!x || !y) return false;
