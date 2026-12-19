@@ -70,11 +70,12 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
   /** The setup card's draft (variant 'setup'): what has been answered so far. */
   setup?: SetupDraft;
   /** Your own Profile tab, with the Tennis profile's look 'B' (makeover/tennisProfileLook): the plain section (quiet or
-   * mid3) on a soft edge-to-edge wash. Other players' pages and every other banner never get it. 'green': your own
-   * Profile tab on Clean (OLD_TENNIS_CARD): the old card's green, edge to edge behind the plain section or as the
-   * card itself. 'card': the same on the other courts, in the court's own old card (cardLook with its fade). */
+   * mid3) on a soft edge-to-edge wash. 'green': the Profile tab on Clean (OLD_TENNIS_CARD): the old card's green (now
+   * the Sage), edge to edge behind the plain section or as the card itself. 'card': the same on the other courts, in
+   * the court's own old card (cardLook with its fade). Another player's page passes the same as your Profile tab
+   * (Dec 19), so their banner is drawn as yours is; every other banner never gets it. */
   wash?: boolean | 'green' | 'card';
-  /** Your own Profile tab with TENNIS_CARD_EDGE (makeover/tennisProfileLook): the banner on the card's own ground
+  /** Your own Profile tab, and another player's page (Dec 19), with TENNIS_CARD_EDGE (makeover/tennisProfileLook): the banner on the card's own ground
    * (CardGround) from one edge of the screen to the other, no frame, in the card's colours. */
   edge?: boolean;
 }) {
