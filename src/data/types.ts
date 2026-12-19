@@ -1118,6 +1118,8 @@ export interface Integration {
   category: 'nutrition' | 'wearable' | 'activity';
   connected: boolean;
   lastSyncedAt?: string;
+  /** When it was connected (health_connections.connected_at): how long a source has had to send anything (features/activity/trackerHelp). */
+  connectedAt?: string;
   /** What the AI coach reads from this source once it is wired up. */
   provides: string[];
   /** Tennis sessions switched on for this source (migration 58). */

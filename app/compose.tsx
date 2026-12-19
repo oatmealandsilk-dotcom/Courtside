@@ -224,7 +224,7 @@ function Compose() {
   const { actions, posts, stories, currentUserId, currentUser, detectedCoords, lastSeen, locationEnabled, detectedActivities, sessions, sessionTags, users, hitRequests, blockedIds, feedGroups, feedGroupsOn, liveSession, manualStatsReady, autoLogSharing } = useApp();
 
   // The story rail opens this straight at the library with ?mode=story.
-  const params = useLocalSearchParams<{ mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string; photo?: string }>();
   /*
    * From Finish on a live session (?live=1, Oct 7, owner: "This should
    * function exactly like how our current sessions are logged once you click
@@ -1518,6 +1518,20 @@ function Compose() {
     const events = navigation as unknown as { addListener: (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void };
     const stop = events.addListener('transitionEnd', (e) => { if (!e?.data?.closing) open(); });
     // In case the page never says it has arrived.
+    const fallback = setTimeout(open, 700);
+    return () => { opened = true; clearTimeout(fallback); stop(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Add photos" on a session that logged itself, or "Add a photo to…" for one (features/posts/addPhotos; Dec 18, owner:
+  // "it should never be hard to find"): posting it is how its photo goes on, so on a phone the photo picker opens by
+  // itself once the page is up, as the page's own "Add a photo" would. A browser opens its file box only from a tap, so
+  // there the page's "Add a photo" is the way, right at its top.
+  useEffect(() => {
+    if (params.photo !== '1' || Platform.OS === 'web' || isHit || entering || trimming) return undefined;
+    let opened = false;
+    const open = () => { if (opened) return; opened = true; openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); };
+    const events = navigation as unknown as { addListener: (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void };
+    const stop = events.addListener('transitionEnd', (e) => { if (!e?.data?.closing) open(); });
     const fallback = setTimeout(open, 700);
     return () => { opened = true; clearTimeout(fallback); stop(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

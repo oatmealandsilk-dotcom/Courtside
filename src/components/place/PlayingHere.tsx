@@ -7,6 +7,7 @@ import type { CourtAccess } from '@/data/types';
 import { useAtCourtPrompt, usePlayingHere } from '@/features/places/playingHere';
 import { courtTimeGone } from '@/features/places/courtTime';
 import { lightUpZoom } from '@/features/players/checkInZoom';
+import { holdPromptSlot } from '@/features/posts/promptSlot';
 import { simAction } from '@/lib/simDriver';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, TextScale, typography } from '@/theme';
@@ -100,6 +101,8 @@ export function AtCourtPrompt({ active, onMap = false }: { active: boolean; /** 
   const goNow = useRef<() => void>(() => undefined);
   const offer = !!court && p.can;
   useEffect(() => (offer ? simAction('light', () => goNow.current()) : undefined), [offer]);
+  // The one prompt under the map while it shows: "Add a photo to…" waits (features/posts/promptSlot).
+  useEffect(() => (offer ? holdPromptSlot() : undefined), [offer]);
   if (!court || !p.can) return null;
   const name = court.name && court.name !== 'Tennis courts' ? court.name : 'a court';
   // "How long are you here?" first; once the court has lit on that card, this row has done its job. With the check-in zoom

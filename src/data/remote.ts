@@ -789,6 +789,10 @@ export interface UserState {
   pushPartnerStreak?: boolean;
   /** "Catch-up alerts" (migration 201). Undefined on a database without it: the switch is not shown. */
   pushCatchUp?: boolean;
+  /** "Photo reminders" (migration 246). Undefined on a database without it: the switch is not shown. */
+  pushAddPhoto?: boolean;
+  /** "Tracker reminders" (migration 248). Undefined on a database without it: the switch is not shown. */
+  pushTrackerHelp?: boolean;
   /** "Log tennis automatically" (migration 185). Undefined on a database without it: the switch is not shown. */
   autoLog?: boolean;
   /** "Questions you could answer" (migration 170). Undefined on a database without it: the switch is not shown. */
@@ -909,7 +913,7 @@ const toCoach = (r: CoachRow, services: CoachServiceRow[], me: ID): Coach => ({
 /** One pin from map_players (migration 63; `mutual` since 98; `until`, your own check-in's end, since 189). */
 interface MapPlayerRow { user_id: ID; lat: number; lng: number; place: MapPlace | string; court_id: string | null; court_name: string | null; city: string | null; seen_at: string | null; open_until: string | null; mutual?: boolean | null; until?: string | null; here_until?: string | null }
 interface NotificationRow { id: string; user_id: string; actor_id: string; kind: string; target_id: string; target_kind: string; preview: string | null; read: boolean; created_at: string }
-interface UserStateRow { muted_ids: string[]; blocked_ids: string[]; saved_question_ids: string[]; payment_methods: PaymentMethod[]; default_payment_id: string | null; show_activity: boolean; push_likes: boolean; push_coach: boolean; push_messages?: boolean | null; push_activity?: boolean | null; push_map_friends?: boolean | null; push_map_hits?: boolean | null; push_map_players?: boolean | null; push_courts?: boolean | null; contacts_findable?: boolean | null; push_recap?: boolean | null; push_joined?: boolean | null; push_streak?: boolean | null; push_hit_nudges?: boolean | null; push_partner_streak?: boolean | null; push_catch_up?: boolean | null; auto_log?: boolean | null; auto_log_audience?: string | null; push_questions?: boolean | null; city_boards?: boolean | null; private_profile?: { constraints?: PlayerProfile['constraints']; tournaments?: unknown } | null; map_visibility?: string | null;
+interface UserStateRow { muted_ids: string[]; blocked_ids: string[]; saved_question_ids: string[]; payment_methods: PaymentMethod[]; default_payment_id: string | null; show_activity: boolean; push_likes: boolean; push_coach: boolean; push_messages?: boolean | null; push_activity?: boolean | null; push_map_friends?: boolean | null; push_map_hits?: boolean | null; push_map_players?: boolean | null; push_courts?: boolean | null; contacts_findable?: boolean | null; push_recap?: boolean | null; push_joined?: boolean | null; push_streak?: boolean | null; push_hit_nudges?: boolean | null; push_partner_streak?: boolean | null; push_catch_up?: boolean | null; push_add_photo?: boolean | null; push_tracker_help?: boolean | null; auto_log?: boolean | null; auto_log_audience?: string | null; push_questions?: boolean | null; city_boards?: boolean | null; private_profile?: { constraints?: PlayerProfile['constraints']; tournaments?: unknown } | null; map_visibility?: string | null;
   /** Your own age group, readable only by you (migration 64). Absent before it. */
   age_group?: string | null;
   /** Your birthday, readable only by you (migration 13). */
@@ -977,6 +981,8 @@ const toUserState = (r: UserStateRow): UserState => ({
   pushHitNudges: typeof r.push_hit_nudges === 'boolean' ? r.push_hit_nudges : undefined,
   pushPartnerStreak: typeof r.push_partner_streak === 'boolean' ? r.push_partner_streak : undefined,
   pushCatchUp: typeof r.push_catch_up === 'boolean' ? r.push_catch_up : undefined,
+  pushAddPhoto: typeof r.push_add_photo === 'boolean' ? r.push_add_photo : undefined,
+  pushTrackerHelp: typeof r.push_tracker_help === 'boolean' ? r.push_tracker_help : undefined,
   autoLog: typeof r.auto_log === 'boolean' ? r.auto_log : undefined,
   pushQuestions: typeof r.push_questions === 'boolean' ? r.push_questions : undefined,
   cityBoards: typeof r.city_boards === 'boolean' ? r.city_boards : undefined,
@@ -1943,6 +1949,10 @@ let userStateLacksPushHitNudges = false;
 let userStateLacksPushPartnerStreak = false;
 /** Set once a settings save finds no push_catch_up column (a database before migration 201). */
 let userStateLacksPushCatchUp = false;
+/** Set once a settings save finds no push_add_photo column (a database before migration 246). */
+let userStateLacksPushAddPhoto = false;
+/** Set once a settings save finds no push_tracker_help column (a database before migration 248). */
+let userStateLacksPushTrackerHelp = false;
 /** Set once a settings save finds no auto_log column (a database before migration 185). */
 let userStateLacksAutoLog = false;
 /** Set once a settings save finds no push_questions column (a database before migration 170). */
@@ -2236,6 +2246,12 @@ export const remote = {
     if (error) throw new Error(error.message);
     if (!(data ?? []).length) throw new Error('coach question not deleted');
   },
+  /** Deletes your own reply to a coach question (migration 247). Throws when nothing was deleted (the server said no). */
+  async deleteCoachReply(id: ID) {
+    const { data, error } = await need().from('coach_replies').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!(data ?? []).length) throw new Error('coach reply not deleted');
+  },
   /**
    * Your own thread. Only its author may (migration 8, "delete your own thread"); its replies, poll, poll votes and
    * Question of the week pin go with it (on delete cascade). Throws when nothing was deleted (the server said no).
@@ -2325,15 +2341,21 @@ export const remote = {
       ...(s.pushPartnerStreak !== undefined && !userStateLacksPushPartnerStreak ? { push_partner_streak: s.pushPartnerStreak } : {}),
       // "Catch-up alerts" (migration 201).
       ...(s.pushCatchUp !== undefined && !userStateLacksPushCatchUp ? { push_catch_up: s.pushCatchUp } : {}),
+      // "Photo reminders" (migration 246).
+      ...(s.pushAddPhoto !== undefined && !userStateLacksPushAddPhoto ? { push_add_photo: s.pushAddPhoto } : {}),
+      // "Tracker reminders" (migration 248).
+      ...(s.pushTrackerHelp !== undefined && !userStateLacksPushTrackerHelp ? { push_tracker_help: s.pushTrackerHelp } : {}),
       // "Log tennis automatically" (migration 185).
       ...(s.autoLog !== undefined && !userStateLacksAutoLog ? { auto_log: s.autoLog } : {}),
       // "Questions you could answer" (migration 170).
       ...(s.pushQuestions !== undefined && !userStateLacksPushQuestions ? { push_questions: s.pushQuestions } : {}),
     });
     let { error } = await send();
-    for (let tries = 0; error && tries < 12; tries += 1) {
+    for (let tries = 0; error && tries < 13; tries += 1) {
       if (/push_partner_streak/.test(error.message) && !userStateLacksPushPartnerStreak) userStateLacksPushPartnerStreak = true;
       else if (/push_catch_up/.test(error.message) && !userStateLacksPushCatchUp) userStateLacksPushCatchUp = true;
+      else if (/push_add_photo/.test(error.message) && !userStateLacksPushAddPhoto) userStateLacksPushAddPhoto = true;
+      else if (/push_tracker_help/.test(error.message) && !userStateLacksPushTrackerHelp) userStateLacksPushTrackerHelp = true;
       else if (/auto_log/.test(error.message) && !userStateLacksAutoLog) userStateLacksAutoLog = true;
       else if (/push_hit_nudges/.test(error.message) && !userStateLacksPushHitNudges) userStateLacksPushHitNudges = true;
       else if (/push_questions/.test(error.message) && !userStateLacksPushQuestions) userStateLacksPushQuestions = true;
@@ -2906,7 +2928,7 @@ export const remote = {
   /* --------------------------------------------------------------- health */
 
   /** A person's days and which sources are connected. Null while the tables do not exist yet. */
-  async fetchHealth(me: ID): Promise<{ days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] } | null> {
+  async fetchHealth(me: ID): Promise<{ days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; connectedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] } | null> {
     const db = need();
     const [d, c] = await Promise.all([
       db.from('health_days').select('*').eq('user_id', me).order('date', { ascending: false }).limit(60),
@@ -2922,7 +2944,7 @@ export const remote = {
     return {
       days,
       connections: (c.data ?? []).map((r) => ({
-        provider: r.provider as IntegrationProvider, lastSyncedAt: r.last_synced_at ?? undefined,
+        provider: r.provider as IntegrationProvider, lastSyncedAt: r.last_synced_at ?? undefined, connectedAt: r.connected_at ?? undefined,
         // Tennis sessions switched on for this source (migration 58; never without it).
         readsWorkouts: r.reads_workouts === true,
         // Every workout too, its own yes (migration 107; never without it).
@@ -3083,6 +3105,12 @@ export const remote = {
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+  },
+  /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
+  async deleteCoachResult(id: ID) {
+    const { data, error } = await need().from('coach_results').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!(data ?? []).length) throw new Error('coach result not deleted');
   },
   /** Every application, for the admin's review screen. */
   async fetchAllApplications(): Promise<CoachApplication[]> {
@@ -5493,6 +5521,48 @@ export const remote = {
     }
     fail('post edit')(error);
     return refusedFor(error) ?? 'failed';
+  },
+  /**
+   * A post's photos or clip changed after it went up (Dec 18, owner: adding a photo to a session already posted must be
+   * "super super intuitive"): the same row, so its likes, comments and date stay. Every file is online already (the
+   * store sends them first). The database lets only a post's author change it ("edit your own posts"). A column this
+   * database does not know yet (an edit that came with a later migration) is left out, as insertPost does. False when
+   * nothing was saved (not yours, no connection).
+   */
+  async updatePostMedia(postId: ID, media: Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'videoUrl' | 'thumbnailUrl' | 'firstFrameUrl' | 'orientation' | 'mediaLabel' | 'trimStart' | 'trimEnd' | 'crop' | 'muted' | 'speed' | 'volume'>): Promise<boolean> {
+    const row: Record<string, unknown> = {
+      kind: media.kind,
+      image_url: media.imageUrl ?? null,
+      video_url: media.videoUrl ?? null,
+      thumbnail_url: media.thumbnailUrl ?? null,
+      orientation: media.orientation ?? null,
+      media_label: media.mediaLabel ?? null,
+    };
+    // The optional edits, each with its own migration: every one is set (or cleared), so nothing of the old media stays.
+    const extras: Record<string, unknown> = {
+      image_urls: media.imageUrls && media.imageUrls.length > 1 ? media.imageUrls.slice(0, CAROUSEL_MAX) : null,
+      first_frame_url: media.firstFrameUrl && !isLocalMedia(media.firstFrameUrl) ? media.firstFrameUrl : null,
+      trim_start: media.trimStart ?? null,
+      trim_end: media.trimEnd ?? null,
+      crop: media.crop ?? null,
+      muted: media.muted ? true : null,
+      speed: media.speed && media.speed !== 1 ? media.speed : null,
+      volume: media.volume !== undefined && media.volume > 0 && media.volume < 1 ? media.volume : null,
+    };
+    const sending = { ...extras };
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const { data, error } = await need().from('posts').update({ ...row, ...sending }).eq('id', postId).select('id');
+      if (!error) return (data ?? []).length > 0;
+      const named = /'([a-z_]+)' column/.exec(error.message)?.[1] ?? /column "?([a-z_]+)"?/.exec(error.message)?.[1];
+      if (named && named in sending) {
+        delete sending[named];
+        if (named === 'trim_start') delete sending.trim_end;
+        continue;
+      }
+      fail('post media')(error);
+      return false;
+    }
+    return false;
   },
   /**
    * "Share health data" changed on a post already up (Oct 4, owner). Only the

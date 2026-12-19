@@ -147,6 +147,19 @@ export const activityNotifications: Notification[] = [
     read: false,
     preview: '1 hr 24 min · from your WHOOP', // the server's words; the row shows 1h 24m
   },
+  // The Apple Watch session two days ago that logged itself (ses-demo-2): "Tennis logged." with Add photo at its right
+  // (app/notifications; Dec 18, owner), as migration 185 files it.
+  {
+    id: 'n-act-2',
+    userId: CURRENT_USER_ID,
+    actorId: CURRENT_USER_ID,
+    kind: 'activity',
+    targetId: 'act-demo-2',
+    targetKind: 'activity',
+    createdAt: new Date(Date.parse(watchStart) + 66 * 60_000).toISOString(),
+    read: true,
+    preview: '1 hr 2 min · from your Apple Watch',
+  },
 ];
 
 /**

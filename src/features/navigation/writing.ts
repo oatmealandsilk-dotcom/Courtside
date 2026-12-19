@@ -3,7 +3,7 @@
  * leave, so it never drops over the Share or Back button just as you reach for
  * it (MessageBanner).
  */
-export const WRITING: ReadonlySet<string> = new Set(['/compose', '/edit-post', '/ask', '/ask-coach', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/tennis-sheet']);
+export const WRITING: ReadonlySet<string> = new Set(['/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/log-session', '/start-session', '/new-session', '/pick-session', '/court-report', '/court-now', '/hit-request/new', '/set-court', '/tennis-sheet']);
 
 /**
  * Those, and the forms that keep what you typed only while they are open: a

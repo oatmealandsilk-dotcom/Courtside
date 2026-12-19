@@ -92,7 +92,11 @@ export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) 
           <View style={styles.mark}>
             {ready ? <PreparingRing size={30} done={done} /> : <Ionicons name="camera-outline" size={28} color={colors.brand} />}
           </View>
-          <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting your photos ready…' : 'Add a photo'}</Text>
+          {/* "(optional)" right under it (owner, Dec 18: "I liked the old big screen for photo"): a post without one is fine. */}
+          <View style={styles.placeHead}>
+            <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting your photos ready…' : 'Add a photo'}</Text>
+            {ready ? null : <Text style={styles.placeOptional} maxFontSizeMultiplier={TextScale.CARD}>(optional)</Text>}
+          </View>
         </View>
         <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} />
       </View>
@@ -241,7 +245,9 @@ const styleDefinitions = StyleSheet.create({
   // The page's own colour, so the disc shows on the frame's grey in every palette (Dim Green on it all but vanished:
   // #E8F3EC on #F0F1F1 in Clean, #1F2E25 on #232C27 in Night).
   mark: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  placeHead: { alignItems: 'center', gap: 2 },
   placeTitle: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
+  placeOptional: { ...font('400'), fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   clipLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: spacing.sm },
   clipLinkText: { ...font('600'), fontSize: 15, lineHeight: 20 },
   // B: the live clock's box, as the post's picture.

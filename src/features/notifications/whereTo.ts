@@ -154,7 +154,7 @@ export const popUp = {
 
   // Something of yours went up.
   /** The posting strip, once it says "Posted": the very thing that went up. */
-  strip: (job: { id: ID; what?: 'instant' | 'coach-question' }) => (job.what === 'instant' ? toInstant(job.id) : job.what === 'coach-question' ? toCoachQuestion(job.id) : toPost(job.id)),
+  strip: (job: { id: ID; what?: 'instant' | 'coach-question' | 'photos' }) => (job.what === 'instant' ? toInstant(job.id) : job.what === 'coach-question' ? toCoachQuestion(job.id) : toPost(job.id)),
   posted: toPost,
   instantPosted: toInstant,
   threadPosted: (id: ID) => toThread(id),
@@ -562,6 +562,8 @@ export function whereAlert(alert: Alert, f: Facts, now: number = Date.now()): Pl
     // Several workouts in one alert, and "Want friends to see it?": sent with an address every version has; this version opens their own pages.
     if ('workouts' in params) return { href: toFound(params.workouts.split(',').filter(Boolean)) };
     if (params.ask === 'auto-log') return { href: '/auto-log-ask?from=alert' };
+    // "Nice hit. Add a photo to your session." (migration 246): its photos page, which opens the picker (app/post-photos).
+    if (params.add === 'photo' && params.post) return { href: `/post-photos?id=${encodeURIComponent(params.post)}` };
     const m = SENTENCE.exec(body);
     const kind = m && KIND_OF.find(([is]) => is.test(m[2]))?.[1];
     if (m && (kind === 'coach-reply' || kind === 'helpful')) {

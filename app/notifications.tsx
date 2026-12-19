@@ -15,7 +15,7 @@ import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { duration, relativeTime } from '@/lib/format';
-import { shortDay } from '@/features/activity/format';
+import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
 import { AppStateLater, useApp } from '@/store/AppContext';
@@ -25,6 +25,7 @@ import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, 
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
+import { useTrackerHelp } from '@/features/activity/trackerHelp';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import Svg, { Line, Rect } from 'react-native-svg';
@@ -44,6 +45,8 @@ import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
 import { useAlertsLook } from '@/features/inspo/alerts';
+import { pickPhotosFor } from '@/features/posts/addPhotos';
+import { canAddPhotos, hasMedia } from '@/features/posts/postMedia';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { mapPeopleOn } from '@/features/players/mapPeople';
@@ -252,6 +255,17 @@ function shortLength(preview: string): string {
 }
 
 /**
+ * A logged session's row with Add photo (or its photo) at its right, in two short lines (Dec 18, owner: "think the ui
+ * or box sizing something seems off"): "Tennis logged · 1h 2m", then "Apple Watch · Dec 16" in grey. Who can see it is
+ * left to its post: this page is yours alone.
+ */
+function sessionPhotoWords(a: DetectedActivity, posted: boolean): { who: string; verb: string; preview: string } {
+  const m = Math.max(1, Math.round(a.minutes));
+  const length = m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+  return { who: `${a.sport === 'tennis' || !a.sport ? 'Tennis' : 'Activity'} ${posted ? 'posted' : 'logged'}`, verb: `· ${length}`, preview: fromWho(a).replace(/^your /, '') };
+}
+
+/**
  * "Tennis detected." or "Activity detected." (owner, Oct 5) for a row about a
  * session a tracker picked up. The session itself says, when the app holds it;
  * otherwise the row's own words do: a workout's start with its name ("Run ·
@@ -355,9 +369,35 @@ function NotificationsBody() {
   }, [posts, currentUserId]);
   const nowOf = (a: DetectedActivity | undefined) => activityNow(a, !!a && autoLogged.has(a.id), a ? seenByLine(shownTo(autoLogSharing, a.source, currentUser, autoHeld.has(a.id))) : undefined,
     !!a && (postedOf.has(`a:${a.id}`) || (!!a.sessionId && postedOf.has(`s:${a.sessionId}`))));
+  // "Add photo" at the right of a session your watch logged (Dec 18, owner: "if a session is auto logged you'll get a
+  // notification and the right side there will be a button to say ad picture"): the row the server filed for that session
+  // (migration 185's "Tennis logged", the same event as its phone alert; nothing new is filed), so one row a session. Its
+  // post: yours of it if you posted it since, else the one it logged itself. Once it has a photo, that photo sits there
+  // instead, as a post's picture does on its rows. Gone for a session not logged, or not held here.
+  const sessionPhotoOf = (a: DetectedActivity | undefined): { post?: Post; auto: boolean } | undefined => {
+    if (!a || a.status !== 'logged' || a.userId !== currentUserId) return undefined;
+    const auto = autoLogged.has(a.id);
+    const own = posts.filter((p) => p.authorId === currentUserId && !p.removed && !!p.session
+      && (p.session.activityId === a.id || (!!a.sessionId && p.session.sessionId === a.sessionId)));
+    const post = own.find((p) => !p.autoLogged) ?? own.find((p) => p.autoLogged);
+    return post || auto ? { post, auto } : undefined;
+  };
+  const [photoBusy, setPhotoBusy] = useState<string | null>(null);
+  const addPhoto = (key: string, a: DetectedActivity, post: Post | undefined) => {
+    if (photoBusy) return;
+    if (post) pickPhotosFor(post, { sessions, activities: detectedActivities }, (on) => setPhotoBusy(on ? key : null));
+    // Its post not here (yet): its New post page, the picker opening by itself, as the post's own way goes.
+    else goTo(`/compose?activity=${encodeURIComponent(a.id)}&photo=1`);
+  };
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
+  // A tracker reminder (features/activity/trackerHelp): nothing connected, Apple Health with no workouts, or a tracker
+  // that stopped sending sessions. One at a time, on two days at most; counted once it is on screen here.
+  const tracker = useTrackerHelp();
+  const trackerKey = tracker.help?.key;
+  const { noteShown: noteTrackerShown } = tracker;
+  useEffect(() => { if (trackerKey) noteTrackerShown(); }, [trackerKey, noteTrackerShown]);
   // (Nothing while its Yes is being saved: on the iPhone a button switched off lets a second quick tap through to its row.)
   const openUnsure = () => { if (!unsureBusy) goTo(whereRow({ kind: 'activity', targetId: unsure[0].id, targetKind: 'activity', found: unsure.length > 1 ? unsure.map((a) => a.id) : undefined }, held())); };
   const yesAll = async () => {
@@ -761,6 +801,21 @@ function NotificationsBody() {
           </Pressable>
         </Pressable>
       ) : null}
+      {tracker.help ? (
+        // From CourtSide, as "Was this tennis?" above: what is missing, in a line, and the one way on, drawn as the
+        // page's own Add photo; its x puts it away for good (never on an iPhone where the way on is Apple's Health sheet).
+        <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={tracker.act} style={({ pressed }) => [styles.row, styles.rowUnread, styles.welcomeGap, pressed && styles.rowPressed]}>
+          <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
+          <View style={styles.body}>
+            <Text style={styles.who}>{tracker.help.title}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={3}>{tracker.help.line}</Text>
+          </View>
+          <View testID="tracker-help-row" style={styles.sideOn}>
+            {sideYes(tracker.help.button, `${tracker.help.button}. ${tracker.help.title}`, tracker.act, tracker.busy, false, tracker.busy)}
+            {tracker.help.closable ? sideNo(`Not now, ${tracker.help.title}`, tracker.dismiss, false, false, tracker.busy) : null}
+          </View>
+        </Pressable>
+      ) : null}
       {groups.length === 0 ? (
         <EmptyState
           icon="notifications-outline"
@@ -779,6 +834,11 @@ function NotificationsBody() {
             const [first, ...rest] = group.actorIds;
             // A tracker's session this row is about, when the app holds it (never for a row of several found at once).
             const activity = group.kind === 'activity' && !group.found ? detectedActivities.find((a) => a.id === group.targetId) : undefined;
+            // A logged session's photo: Add photo while it has none, then the photo itself; its words in two short lines.
+            const photoWay = sessionPhotoOf(activity);
+            const photoOn = photoWay?.post && hasMedia(photoWay.post) ? photoWay.post : undefined;
+            const photoAsk = activity && photoWay && !photoOn && (!photoWay.post || canAddPhotos(photoWay.post, currentUserId)) ? activity : undefined;
+            const photoWords = activity && (photoAsk || photoOn) ? sessionPhotoWords(activity, !!photoWay?.post && !photoWay.post.autoLogged) : undefined;
             const who =
               group.kind === 'milestone'
                 ? (postsById.get(group.targetId)?.kind === 'clip' ? 'Your clip' : 'Your post')
@@ -788,7 +848,7 @@ function NotificationsBody() {
                 : group.kind === 'review-request' ? reviewAsk(group.preview).who
                 : group.kind === 'weekly-recap' ? 'Your week on court'
                 : group.found ? `${foundTitle(group.found.activityIds.length, allTennis(group.found.activityIds, group.found.previews, detectedActivities))}.`
-                : group.kind === 'activity' ? (nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
+                : group.kind === 'activity' ? (photoWords?.who ?? nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
                 : rest.length === 0
                 ? nameOf(first)
                 : rest.length === 1
@@ -799,7 +859,7 @@ function NotificationsBody() {
             const hitChat = hitChatFor(group);
             const tag = tagFor(group);
             const groupInvite = inviteFor(group);
-            const verb = verbFor(group);
+            const verb = photoWords ? photoWords.verb : verbFor(group);
             // (Answers on the row) What sits at the right of the row, what face it shows, and where its time goes.
             const tagAsk = tag?.status === 'pending' && !tag.dropped ? tag : undefined;
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
@@ -807,7 +867,7 @@ function NotificationsBody() {
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
             const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
-            const preview = onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
+            const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
             const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && preview !== INVITE_LINE;
             const when = relativeTime(group.createdAt);
             // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
@@ -1016,6 +1076,16 @@ function NotificationsBody() {
                 ) : logIt ? (
                   // A session your tracker found: Log it opens the same New post page the row does.
                   sideYes('Log it', `Log it, ${who}`, () => open(group))
+                ) : photoAsk ? (
+                  // Logged with no photo: Add photo, the page's own pill (Log it, Join): its size, type and slop to 44pt.
+                  sideYes('Add photo', `Add photo, ${who} ${verb}`, () => addPhoto(group.key, photoAsk, photoWay?.post), photoBusy === group.key, false, !!photoBusy)
+                ) : photoOn ? (
+                  <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0]
+                      ? <TileCover uri={(photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0])!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+                      : <View style={[StyleSheet.absoluteFill, styles.thumbTint, { backgroundColor: surfaceColorFor(photoOn.id) }]}><CourtGlyph size={14} color={colors.brandInk} /></View>}
+                    {photoOn.videoUrl ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
+                  </View>
                 ) : group.kind === 'hit-match' && first && first !== currentUserId ? (
                   // Someone after the same game: the message is one tap away.
                   <Pressable accessibilityRole="button" accessibilityLabel={`Message ${nameOf(first)}`} onPress={async () => {
@@ -1133,6 +1203,7 @@ const styleDefinitions = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
   // Square like Instagram's, rounded like everything else here.
   thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  thumbTint: { alignItems: 'center', justifyContent: 'center' },
   thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs },
   accept: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },

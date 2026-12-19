@@ -22,7 +22,7 @@ import { colors, radius, spacing, typography } from '@/theme';
  */
 const LOOKED_FOR = new Set(['/', '/profile']);
 /** What a tap on "Posted" does, for a screen reader: it opens the very thing that just went up. */
-const SEE_IT = { post: 'See your post', instant: 'See your Instant', 'coach-question': 'See your question' } as const;
+const SEE_IT = { post: 'See your post', instant: 'See your Instant', 'coach-question': 'See your question', photos: 'See your post' } as const;
 /** The pages of the bottom bar: going from one to another is opening it; closing a sheet or a page over the same one is not. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Long enough to read it and tap, as the trim's is (finishUpload). */
@@ -145,8 +145,10 @@ export function UploadBar() {
   if (!shown || (job && awayKey === away)) return <>{watch}</>;
   const pct = Math.round(displayed * 100);
   // The percent is drawn once, on the right; a screen reader still hears it with the words.
-  const title = shown.state === 'done' ? 'Posted' : shown.state === 'failed' ? 'Could not post' : 'Posting…';
-  const spoken = shown.state === 'uploading' ? `Posting… ${pct}%` : title;
+  // Photos added to a post already up (features/posts/postMedia): said as that, never as a new post.
+  const adding = shown.what === 'photos';
+  const title = shown.state === 'done' ? (adding ? 'Added to your post' : 'Posted') : shown.state === 'failed' ? (adding ? 'Couldn’t add to your post' : 'Could not post') : adding ? 'Adding to your post…' : 'Posting…';
+  const spoken = shown.state === 'uploading' ? `${adding ? 'Adding to your post…' : 'Posting…'} ${pct}%` : title;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
   const trimOffer = shown.state === 'failed' && offersTrim(shown.reason);
   // A post that failed on its way, still held as it was shared (the store's retryPost).
