@@ -22,7 +22,8 @@ import { OfficialCheck } from '@/components/OfficialCheck';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SCALES } from '@/features/players/ratingScales';
-import { colors, font, inkOn, lift, spacing, withAlpha } from '@/theme';
+import { colors, font, inkOn, lift, pageIsDark, spacing, withAlpha } from '@/theme';
+import { cleanEdgePick, edgeFadeDark, type CleanEdgeLook } from '@/features/players/makeover/tennisProfileLook';
 import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
@@ -87,14 +88,124 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
  * exactly as the rounded card draws them, with no corner, edge, rim or shadow. `bleed` is the page's side margin it
  * reaches past to the screen's edges. Lay it first; it fills its parent's height, and nothing on it moves.
  */
-export function CardGround({ look, green, bleed }: { look: CardLook; green: boolean; bleed: number }) {
+export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
+  look: CardLook;
+  green: boolean;
+  bleed: number;
+  /** The empty room above and below the section (the page's gap to its neighbours): a fade into the page may reach
+   * into it, so the band eases out there instead of over the words. Nothing is drawn there without a fade. */
+  above?: number;
+  below?: number;
+}) {
+  const { theme } = useTheme();
   const pop = look.plain ? BANNER_POP : 'now';
+  const dark = pageIsDark();
+  // Clean's band look (CLEAN_EDGE_LOOK) on its light page; a dark page's fade (EDGE_FADE_DARK).
+  const pick = green && !dark ? cleanEdgePick() : 'today';
+  const fade = edgeFadeFor(pick, dark && edgeFadeDark(), theme);
+  const top = fade.top > 0 ? above : 0;
+  const bottom = fade.bottom > 0 ? below : 0;
   return (
-    <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, backgroundColor: look.fill }]}>
-      {green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+    <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: look.fill }]}>
+      {/* 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
+      {pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
       {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+      <PageFade at="top" height={top + fade.top} />
+      <PageFade at="bottom" height={bottom + fade.bottom} />
     </View>
   );
+}
+
+/**
+ * How far into the band (past the room above or below it) each end eases into the page, in points; 0 keeps that end a
+ * straight line. On a dark page the words read on the page's colour as well as the band's, so the fade runs well in,
+ * furthest on New York's navy (Dec 18, owner: it "could blend better too"), where a short one still showed a step from
+ * the band's lighter navy. On Clean's light page only the pale sage ('cleanC') fades: its green words read on the page
+ * too. A deep green eased into white reads as a blur, not a fade (tried, Dec 18), so the green looks keep their edges.
+ */
+function edgeFadeFor(pick: CleanEdgeLook, darkFade: boolean, theme: string): { top: number; bottom: number } {
+  if (darkFade) return theme === 'us-open' ? { top: 44, bottom: 38 } : { top: 26, bottom: 22 };
+  if (pick === 'cleanC') return { top: 34, bottom: 30 };
+  return { top: 0, bottom: 0 };
+}
+
+/**
+ * The empty room the Profile tab leaves around its Tennis profile, which a fade into the page may reach into: above it,
+ * most of the 20 under Edit profile / Share (app/(tabs)/profile's identity), clear of the buttons; below it, the 12
+ * over the Saved box (its links), which is drawn after the band and so covers anything further.
+ */
+export const PROFILE_ROOM_ABOVE = 16;
+export const PROFILE_ROOM_BELOW = 12;
+
+/** Smootherstep, sampled: no slope and no bend at either end, so a fade never shows where it starts or stops. */
+const SMOOTH = Array.from({ length: 12 }, (_, i) => {
+  const t = i / 11;
+  return { at: t, a: t * t * t * (t * (t * 6 - 15) + 10) };
+});
+
+/**
+ * The page's own colour (the live theme's bg) over one end of the band: the page itself at the very edge, gone to
+ * nothing `height` points in, on the smootherstep. Laid over the band's fill and fade, under its words.
+ */
+function PageFade({ at, height }: { at: 'top' | 'bottom'; height: number }) {
+  if (height <= 0) return null;
+  const page = colors.bg;
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      colors={SMOOTH.map((s) => withAlpha(page, 1 - s.a)) as unknown as readonly [string, string, ...string[]]}
+      locations={SMOOTH.map((s) => s.at) as unknown as readonly [number, number, ...number[]]}
+      start={{ x: 0, y: at === 'top' ? 0 : 1 }}
+      end={{ x: 0, y: at === 'top' ? 1 : 0 }}
+      style={[styles.pageFade, at === 'top' ? { top: 0 } : { bottom: 0 }, { height }]}
+    />
+  );
+}
+
+/**
+ * 'cleanB''s one quiet sweep of light: the card's ink at a whisper in a broad diagonal across the deep green, high on
+ * the left, gone before the right; no glow, nothing moves.
+ */
+function LightSweep({ ink }: { ink: string }) {
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      colors={[withAlpha(ink, 0), withAlpha(ink, 0.075), withAlpha(ink, 0.03), withAlpha(ink, 0)]}
+      locations={[0, 0.3, 0.55, 0.85]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+}
+
+/**
+ * The Profile tab's edge-to-edge Tennis profile on Clean's light page, in the look CLEAN_EDGE_LOOK picks: 'today' and
+ * 'cleanA' the old card's green and white words (cleanGreenLook; CardGround leaves 'cleanA''s glow off); 'cleanB' a
+ * deeper green (Clean's green 30% toward its text), the same white words; 'cleanC' a pale sage (Clean's surface 10%
+ * toward its green) with every word in that green (6:1 and up on the sage and on the page it fades into). Everything
+ * from Clean's own palette.
+ */
+export function cleanEdgeLook(): CardLook {
+  const base = cleanGreenLook();
+  const pick = pageIsDark() ? 'today' : cleanEdgePick();
+  const p = themes.clean;
+  if (pick === 'cleanB') return { ...base, fill: mixHex(p.brand, p.text, 0.3) };
+  if (pick !== 'cleanC') return base;
+  const words = mixHex(p.brand, p.textMuted, 0.45);
+  return {
+    ...base,
+    filled: false,
+    fill: mixHex(p.surface, p.brand, 0.1),
+    figure: p.brand,
+    ink: p.brand,
+    muted: words,
+    faint: words,
+    eyebrow: words,
+    pillFill: p.brand,
+    pillInk: p.brandInk,
+    lines: withAlpha(p.brand, 0.16),
+  };
 }
 
 /**
@@ -144,7 +255,8 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   const green = wash === 'green' && variant === 'banner';
   const oldCard = wash === 'card' && variant === 'banner';
   const old = green || oldCard;
-  const look = green ? cleanGreenLook() : oldCard ? cardLook(theme) : (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
+  // Edge to edge on Clean's light page, the band look CLEAN_EDGE_LOOK picks (cleanEdgeLook); today's green otherwise.
+  const look = green ? (edge ? cleanEdgeLook() : cleanGreenLook()) : oldCard ? cardLook(theme) : (LESS_AI_ROUND2 && (variant === 'banner' || theme === 'clean')) || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   // The rating in the court's accent on a light card drawn as the stats sheet (the quiet box; Clean's banner below);
   // London's in its purple (look.touch, Oct 25).
   const ratingInk = look.plain ? look.touch ?? colors.brand : look.figure;
@@ -185,8 +297,10 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const muted = inked ? look.muted : colors.textMuted;
     return (
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
-        {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg. */}
-        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : oldCard ? 'card' : 'soft'} /> : null}
+        {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg.
+            A fade into the page (Dec 18) may reach into the profile's room above (PROFILE_ROOM_ABOVE); the rows below sit
+            right under this section, so none below. */}
+        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} above={PROFILE_ROOM_ABOVE} /> : wash ? <WashBand bleed={spacing.lg} tone={green ? 'green' : oldCard ? 'card' : 'soft'} /> : null}
         <View style={styles.headRow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietTitle, { color: inked ? look.ink : colors.text }]}>Tennis profile</Text>
           {/* The card's chevron colour edge to edge (its muted ink); the old section's fainter one otherwise. */}
@@ -239,7 +353,8 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
       // corner, edge or lift, the words on the page's margin; pressed, it dims as the edge-to-edge section does (a
       // shrink would pull the colour in from the screen's edges).
       <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => edge ? [styles.bannerEdge, pressed && styles.quietPressed] : [styles.banner, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift], pressed && styles.pressed]}>
-        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
+        {/* A fade into the page (Dec 18) may reach into the profile's room above and below (the Saved box's gap). */}
+        {edge ? <CardGround look={look} green={green} bleed={spacing.lg} above={PROFILE_ROOM_ABOVE} below={PROFILE_ROOM_BELOW} /> : green ? <CleanGreen radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
         {/* A: a soft wash of the court's pale accent from the top corner (the quiet box's own tint), fading to the card by the middle. */}
         {!edge && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
         {/* B: a green edge down the left side. C: a thin green line along the top. */}
@@ -545,6 +660,7 @@ const styles = StyleSheet.create({
   // nothing clipped, so its ground (CardGround) reaches past the margin to the screen's edges.
   bannerEdge: { paddingVertical: 14 },
   ground: { position: 'absolute', top: 0, bottom: 0 },
+  pageFade: { position: 'absolute', left: 0, right: 0 },
   // The quieter Profile's section: on the page, a hairline over it, the page's own gutter.
   quiet: { paddingTop: 16, paddingBottom: 18, borderTopWidth: StyleSheet.hairlineWidth },
   quietPressed: { opacity: 0.6 },

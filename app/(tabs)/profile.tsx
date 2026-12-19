@@ -37,7 +37,7 @@ import { InboxButton, NotificationButton, UnreadBadge } from '@/components/Inbox
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { unseenCount } from '@/features/activity/found';
-import { CardGround, PlayerCard, cleanGreenLook } from '@/components/tennis/PlayerCard';
+import { CardGround, PROFILE_ROOM_ABOVE, PROFILE_ROOM_BELOW, PlayerCard, cleanEdgeLook, cleanGreenLook } from '@/components/tennis/PlayerCard';
 import { CardWash, boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
 import { compactNumber } from '@/lib/format';
 import { TileViews } from '@/components/TileViews';
@@ -557,9 +557,10 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
   const oldTennis = useOldTennisCard();
   const old = between === undefined ? oldTennis : null;
   const green = old === 'green';
-  const look = green ? cleanGreenLook() : old === 'card' ? cardLook(theme) : LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
-  // Edge to edge (TENNIS_CARD_EDGE): the blank on the loaded banner's own ground, edge to edge, in its inks.
+  // Edge to edge (TENNIS_CARD_EDGE): the blank on the loaded banner's own ground, edge to edge, in its inks; on Clean's
+  // light page in the band look CLEAN_EDGE_LOOK picks.
   const edge = tennisCardEdge && between === undefined;
+  const look = green ? (edge ? cleanEdgeLook() : cleanGreenLook()) : old === 'card' ? cardLook(theme) : LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   const inked = !!old || edge;
   const breathe = useSharedValue(0);
   useEffect(() => {
@@ -585,7 +586,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    {quiet ? <>
      {/* The quieter Profile's section and rows, blank: the same places on the page, no box. */}
      <View style={[styles.bannerBlankQuiet, inked && styles.bannerBlankOld]}>
-       {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : old ? <WashBand bleed={spacing.lg} tone={old} /> : skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
+       {edge ? <CardGround look={look} green={green} bleed={spacing.lg} above={PROFILE_ROOM_ABOVE} /> : old ? <WashBand bleed={spacing.lg} tone={old} /> : skeletonWash ? <WashBand bleed={spacing.lg} /> : null}
        <Blank w={120} h={17} on={inked ? ink : undefined} />
        <View style={styles.bannerBlankHero}><Blank w={64} h={30} on={inked ? ink : undefined} /></View>
        <Blank w={140} h={14} on={inked ? ink : undefined} />
@@ -606,7 +607,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
    </View>
    </> : <>
    <View style={edge ? styles.bannerBlankEdge : [styles.bannerBlank, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
-     {edge ? <CardGround look={look} green={green} bleed={spacing.lg} /> : green ? <CleanGreen radius={corner(16)} /> : old ? <OldCardFill radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
+     {edge ? <CardGround look={look} green={green} bleed={spacing.lg} above={PROFILE_ROOM_ABOVE} below={PROFILE_ROOM_BELOW} /> : green ? <CleanGreen radius={corner(16)} /> : old ? <OldCardFill radius={corner(16)} /> : <CardWash look={look} radius={corner(16)} />}
      <Blank w={120} h={17} on={ink} />
      <View style={styles.bannerBlankHero}><Blank w={64} h={36} on={ink} /></View>
      <Blank w={140} h={14} on={ink} />

@@ -117,6 +117,55 @@ export const TENNIS_CARD_EDGE: 'everyone' | 'everyone-old' | 'admins' = 'everyon
 /** Whether the Profile tab's Tennis profile is drawn edge to edge in the card's own colours (TENNIS_CARD_EDGE). */
 export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
 
+/**
+ * Clean's edge-to-edge Tennis profile, tries in Clean's own green family (Dec 18, owner: "Try some variations for the
+ * clean theme, the dark mode edges have to fade better into the screen"). The words, numbers, layout and tap as they
+ * are; only the band behind them (components/tennis/PlayerCard's CardGround and cleanEdgeLook) changes:
+ *  - 'today': the old card's green with its soft glow, edge to edge, straight top and bottom (as shipped Dec 18).
+ *  - 'cleanA' Flat green: the same green with no glow at all, straight edges; the plainest.
+ *  - 'cleanB' Deep green: a deeper, richer green with one quiet sweep of light high on the left, straight edges.
+ *  - 'cleanC' Sage: a pale sage wash with every word in Clean's green, its top and bottom eased into the white page.
+ * Also tried and dropped: today's green eased into the white page at both ends, and fading down under the numbers; a
+ * deep green melting into white read as a blur, not a fade.
+ * Clean on a light page only; Clean in the phone's dark mode keeps today's green (with EDGE_FADE_DARK's fade).
+ * The demo website (no Supabase) picks one with ?tpclean=today|a|b|c for comparison pictures. To ship a pick: set
+ * CLEAN_EDGE_LOOK. Undo: back to 'today'.
+ */
+export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC';
+export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'today';
+
+/**
+ * Dark pages (Night, New York, and Clean in the phone's dark mode): the edge-to-edge band's top and bottom eased into
+ * the page's own colour instead of ending on a straight line (Dec 18, owner, as above, then of New York: it "could
+ * blend better too"). The fade reaches a little into the room above and below the band and is longest on New York's
+ * navy, so no seam or colour step shows. 'fade' on; 'today' as shipped. The demo website picks with ?tpfade=1|0.
+ */
+export const EDGE_FADE_DARK: 'fade' | 'today' = 'today';
+
+const CLEAN_WORDS: Record<string, CleanEdgeLook> = { today: 'today', a: 'cleanA', b: 'cleanB', c: 'cleanC' };
+
+/** A demo website's own pick from the address (?name=…, kept for the visit), or null. Never read with Supabase set. */
+function demoWord(name: string): string | null {
+  if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try {
+    const key = `courtside-${name}`;
+    const asked = new URLSearchParams(window.location.search).get(name)?.toLowerCase();
+    if (asked) window.sessionStorage.setItem(key, asked);
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+const DEMO_CLEAN = CLEAN_WORDS[demoWord('tpclean') ?? ''] ?? null;
+const DEMO_FADE = demoWord('tpfade');
+
+/** Clean's band look on a light page (CLEAN_EDGE_LOOK, or the demo's ?tpclean). */
+export const cleanEdgePick = (): CleanEdgeLook => DEMO_CLEAN ?? CLEAN_EDGE_LOOK;
+
+/** Whether a dark page's band eases into the page at its top and bottom (EDGE_FADE_DARK, or the demo's ?tpfade). */
+export const edgeFadeDark = (): boolean => (DEMO_FADE === '1' || DEMO_FADE === '0' ? DEMO_FADE === '1' : (EDGE_FADE_DARK as string) === 'fade');
+
 /** The courts that take their own old card with OLD_TENNIS_CARD 'all' (Clean has its own green, above). */
 const OLD_CARD_COURTS: ReadonlySet<string> = new Set(['night', 'ao', 'roland-garros', 'wimbledon', 'us-open']);
 
