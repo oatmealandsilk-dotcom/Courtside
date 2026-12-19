@@ -1,5 +1,5 @@
--- CourtSide · migration 20261218000246: "Nice hit 🎾 Add a photo to your
--- session", one phone alert per session, a few hours after it, only while it
+-- CourtSide · migration 20261218000246: "Nice hit. Add a photo to your
+-- session.", one phone alert per session, a few hours after it, only while it
 -- still has no photo or clip.
 --
 -- NOT APPLIED. Run it in the Supabase SQL editor as one piece, once the app
@@ -28,7 +28,8 @@
 -- the newest such session only, never several at once.
 --
 -- What it says (the app's own words, no marketing; Apple 4.5.4):
---   "CourtSide" / "Nice hit 🎾 Add a photo to your session"
+--   "CourtSide" / "Nice hit. Add a photo to your session."
+-- No emoji (the owner, Dec 18: "yes remove the tennis ball").
 -- No length, heart rate or place on the lock screen. A tap opens that
 -- session's photos page in the app: the photo picker opens by itself, and the
 -- photo goes on that same post (its likes, comments and date stay). A session
@@ -37,7 +38,7 @@
 -- On their terms, as every reminder (private.nudge_ok, migration 170): only
 -- between 9am and 9pm their time, never on a day another reminder went out,
 -- only with a phone that takes alerts, never to a suspended account. Off with
--- its own switch, Settings → Notifications → "Add a photo reminders"
+-- its own switch, Settings → Notifications → "Photo reminders"
 -- (user_state.push_add_photo, on to start).
 --
 -- New: user_state.push_add_photo, public.add_photo_phones (who has the app
@@ -82,7 +83,7 @@ begin
 end $$;
 
 -- ------------------------------------------------------------ 1. the switch
--- Settings → Notifications → "Add a photo reminders". On to start; the app
+-- Settings → Notifications → "Photo reminders". On to start; the app
 -- shows the switch once this column is there.
 alter table public.user_state add column if not exists push_add_photo boolean not null default true;
 
@@ -116,7 +117,7 @@ returns table (who uuid, post_id uuid, words text, link text)
 language plpgsql volatile security definer set search_path = public as $$
 declare
   r record;
-  w constant text := 'Nice hit 🎾 Add a photo to your session';
+  w constant text := 'Nice hit. Add a photo to your session.';
   l text;
 begin
   for r in

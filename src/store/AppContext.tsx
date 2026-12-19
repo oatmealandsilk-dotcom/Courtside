@@ -490,7 +490,7 @@ export interface Prefs {
   /** Sweep R12 (Oct 20): one weekend reminder when a weekly streak with a hitting partner has nothing yet this week (migration 180). */
   pushPartnerStreak: boolean;
   pushCatchUp: boolean;
-  /** Dec 18 (migration 246): one alert a few hours after a session with no photo, "Add a photo to your session". On unless switched off. */
+  /** Dec 18 (migration 246): one alert a few hours after a session with no photo, "Nice hit. Add a photo to your session." On unless switched off. */
   pushAddPhoto: boolean;
   /** Oct 24 (migration 185): a tracker's tennis of 20+ minutes logs itself, privately, so the streak always shows. On unless switched off. */
   autoLog: boolean;
@@ -668,7 +668,7 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   partnerStreakAlertsLive: boolean;
   /** The database has the "Catch-up alerts" switch (migration 201); before that it would do nothing, so it is not shown. */
   catchUpAlertsLive: boolean;
-  /** The database sends "Add a photo to your session" (migration 246); before that its switch would do nothing, so it is not shown. */
+  /** The database sends "Nice hit. Add a photo to your session." (migration 246); before that its switch would do nothing, so it is not shown. */
   addPhotoAlertsLive: boolean;
   /** The database logs tennis by itself (migration 185); before that the "Log tennis automatically" switch would do nothing, so it is not shown. */
   autoLogLive: boolean;

@@ -562,7 +562,7 @@ export function whereAlert(alert: Alert, f: Facts, now: number = Date.now()): Pl
     // Several workouts in one alert, and "Want friends to see it?": sent with an address every version has; this version opens their own pages.
     if ('workouts' in params) return { href: toFound(params.workouts.split(',').filter(Boolean)) };
     if (params.ask === 'auto-log') return { href: '/auto-log-ask?from=alert' };
-    // "Add a photo to your session" (migration 246): its photos page, which opens the picker (app/post-photos).
+    // "Nice hit. Add a photo to your session." (migration 246): its photos page, which opens the picker (app/post-photos).
     if (params.add === 'photo' && params.post) return { href: `/post-photos?id=${encodeURIComponent(params.post)}` };
     const m = SENTENCE.exec(body);
     const kind = m && KIND_OF.find(([is]) => is.test(m[2]))?.[1];

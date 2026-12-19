@@ -7,7 +7,7 @@
 -- It stops the 'courtside-add-photo-nudges' job and removes
 -- send_add_photo_nudges(), add_photo_ready() and its list,
 -- public.add_photo_phones (the app calls add_photo_ready() once a launch and
--- ignores it being gone). The "Add a photo reminders" switch
+-- ignores it being gone). The "Photo reminders" switch
 -- (user_state.push_add_photo) is kept, so what each player chose is not lost;
 -- with no job it does nothing, and the app still shows it. Alerts already sent
 -- stay sent, and their nudges rows stay (kind 'add-photo'), so running 246

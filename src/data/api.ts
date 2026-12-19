@@ -1687,7 +1687,7 @@ export async function setFoundVia(choice: FoundVia | null): Promise<boolean> {
 /** What the demo account answered this visit, if anything (the demo Links page adds it to its sample). */
 export const demoFoundViaAnswer = () => demoFoundVia;
 
-/* ------------------- "Add a photo to your session" (246) ------------------- */
+/* ------------- "Nice hit. Add a photo to your session." (246) -------------- */
 
 /**
  * Tells the server this phone runs a version that has a post's photos page (app/post-photos), so the one alert a

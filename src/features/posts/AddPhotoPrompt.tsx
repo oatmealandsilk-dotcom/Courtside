@@ -32,7 +32,7 @@ const KEPT = 60;
  */
 export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: string) => void } {
   const { posts, currentUserId, isGuest } = useApp();
-  // This version opens a session's photos page, so the server's "Add a photo to your session" alert may come to this
+  // This version opens a session's photos page, so the server's "Nice hit. Add a photo to your session." alert may come to this
   // account (migration 246 sends it only then). Once a launch per account; never the demo's.
   useEffect(() => {
     if (!isSupabaseConfigured || isGuest || !currentUserId || !UUID.test(currentUserId) || toldReady.has(currentUserId)) return;
