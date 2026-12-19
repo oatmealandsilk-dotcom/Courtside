@@ -4,7 +4,9 @@ import type { AffiliateStats, Invitee, InviteeMissing } from '@/data/types';
 
 /**
  * The affiliate deal as the partners were given it (the one-page flyer,
- * Oct 6; gear changed Dec 17): $1 once for every real player, paid out weekly;
+ * Oct 6; gear changed Dec 17): $1 once for every real player, paid out weekly
+ * (or their own rate, migration 249: Anthony's is $1.25; the page shows the
+ * server's rateCents, never a number of its own);
  * CourtSide gear at 25, 50 and 75 players, theirs to pick (below), or 60% of
  * the step in cash instead, the Ambassador badge at 75 either way, and a shoutout on
  * @courtsidebase for the month's #1. The gear is sent by hand; the page shows
@@ -151,7 +153,7 @@ export const playersWord = (n: number) => (Number.isInteger(n) ? String(n) : n.t
 /** The ladder's count: real players, and half a player for each download that counts. */
 export const ladderCount = (stats: Pick<AffiliateStats, 'qualified' | 'link'>) => stats.qualified + LINK_PLAYER_SHARE * (stats.link?.counted ?? 0);
 
-/** Their money in all: the players' ($1 each) and the downloads' (50¢ each). */
+/** Their money in all: the players' (their rate each) and the downloads' (50¢ each). */
 export function moneyTotals(stats: Pick<AffiliateStats, 'paidCents' | 'owedCents' | 'link'>): { paidCents: number; owedCents: number; earnedCents: number } {
   const paidCents = stats.paidCents + (stats.link?.paidCents ?? 0);
   const owedCents = stats.owedCents + (stats.link?.owedCents ?? 0);
