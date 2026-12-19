@@ -23,7 +23,7 @@ import { themes, useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SCALES } from '@/features/players/ratingScales';
 import { colors, font, inkOn, lift, pageIsDark, spacing, withAlpha } from '@/theme';
-import { cleanEdgePick, edgeFadeDark, type CleanEdgeLook } from '@/features/players/makeover/tennisProfileLook';
+import { TENNIS_BAND_SOLID, cleanEdgePick, edgeFadeDark } from '@/features/players/makeover/tennisProfileLook';
 import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
@@ -83,10 +83,15 @@ export function PlayerCard({ user, variant, onPress, setup, quiet = false, betwe
 }
 
 /**
- * The Tennis profile card's own ground, edge to edge (TENNIS_CARD_EDGE, Dec 18): the card's fill, its fade (Clean's old
- * green, a court's shirt corners, a light court's soft corner) and the soft wash the light card adds (BANNER_POP), drawn
- * exactly as the rounded card draws them, with no corner, edge, rim or shadow. `bleed` is the page's side margin it
- * reaches past to the screen's edges. Lay it first; it fills its parent's height, and nothing on it moves.
+ * The Tennis profile card's own ground, edge to edge (TENNIS_CARD_EDGE, Dec 18), with no corner, edge, rim or shadow.
+ * `bleed` is the page's side margin it reaches past to the screen's edges. Lay it first; it fills its parent's height,
+ * and nothing on it moves.
+ *
+ * Solid (TENNIS_BAND_SOLID, Dec 19, owner: "Sage is best but make it not fade actually. Make all of them not faded"):
+ * the card's own fill alone, one colour from edge to edge and top to bottom on every court, in the phone's dark mode
+ * too: no glow, shirt corners, soft corner wash or fade into the page. Off, it is drawn as the rounded card draws its
+ * inside (Clean's old green with its glow, a court's shirt corners, a light court's soft corner and the soft wash the
+ * light card adds, BANNER_POP), as shipped Dec 18.
  */
 export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   look: CardLook;
@@ -100,16 +105,17 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   const { theme } = useTheme();
   const pop = look.plain ? BANNER_POP : 'now';
   const dark = pageIsDark();
-  // Clean's band look (CLEAN_EDGE_LOOK) on its light page; a dark page's fade (EDGE_FADE_DARK).
+  // Clean's band look (CLEAN_EDGE_LOOK) on its light page; a dark page's fade (EDGE_FADE_DARK, off).
   const pick = green && !dark ? cleanEdgePick() : 'today';
-  const fade = edgeFadeFor(pick, dark && edgeFadeDark(), theme);
+  const fade = edgeFadeFor(dark && edgeFadeDark(), theme);
   const top = fade.top > 0 ? above : 0;
   const bottom = fade.bottom > 0 ? below : 0;
+  const washed = !TENNIS_BAND_SOLID;
   return (
     <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: look.fill }]}>
-      {/* 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
-      {pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
-      {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+      {/* Not solid: 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
+      {!washed ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+      {washed && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
       <PageFade at="top" height={top + fade.top} />
       <PageFade at="bottom" height={bottom + fade.bottom} />
     </View>
@@ -118,14 +124,12 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
 
 /**
  * How far into the band (past the room above or below it) each end eases into the page, in points; 0 keeps that end a
- * straight line. On a dark page the words read on the page's colour as well as the band's, so the fade runs well in,
- * furthest on New York's navy (Dec 18, owner: it "could blend better too"), where a short one still showed a step from
- * the band's lighter navy. On Clean's light page only the pale sage ('cleanC') fades: its green words read on the page
- * too. A deep green eased into white reads as a blur, not a fade (tried, Dec 18), so the green looks keep their edges.
+ * straight line, as every end is now (Dec 19, owner: "Make all of them not faded"). Only a dark page's fade
+ * (EDGE_FADE_DARK, off) still has one: there the words read on the page's colour as well as the band's, so it runs well
+ * in, furthest on New York's navy. Clean's Sage faded too until Dec 19; a deep green eased into white read as a blur.
  */
-function edgeFadeFor(pick: CleanEdgeLook, darkFade: boolean, theme: string): { top: number; bottom: number } {
+function edgeFadeFor(darkFade: boolean, theme: string): { top: number; bottom: number } {
   if (darkFade) return theme === 'us-open' ? { top: 44, bottom: 38 } : { top: 26, bottom: 22 };
-  if (pick === 'cleanC') return { top: 34, bottom: 30 };
   return { top: 0, bottom: 0 };
 }
 
@@ -183,8 +187,7 @@ function LightSweep({ ink }: { ink: string }) {
  * The Profile tab's edge-to-edge Tennis profile on Clean's light page, in the look CLEAN_EDGE_LOOK picks: 'today' and
  * 'cleanA' the old card's green and white words (cleanGreenLook; CardGround leaves 'cleanA''s glow off); 'cleanB' a
  * deeper green (Clean's green 30% toward its text), the same white words; 'cleanC' a pale sage (Clean's surface 10%
- * toward its green) with every word in that green (6:1 and up on the sage and on the page it fades into). Everything
- * from Clean's own palette.
+ * toward its green) with every word in that green (6:1 and up on the sage). Everything from Clean's own palette.
  */
 export function cleanEdgeLook(): CardLook {
   const base = cleanGreenLook();

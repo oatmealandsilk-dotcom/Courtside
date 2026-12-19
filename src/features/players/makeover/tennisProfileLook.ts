@@ -124,21 +124,34 @@ export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
  *  - 'today': the old card's green with its soft glow, edge to edge, straight top and bottom (as shipped Dec 18).
  *  - 'cleanA' Flat green: the same green with no glow at all, straight edges; the plainest.
  *  - 'cleanB' Deep green: a deeper, richer green with one quiet sweep of light high on the left, straight edges.
- *  - 'cleanC' Sage: a pale sage wash with every word in Clean's green, its top and bottom eased into the white page.
+ *  - 'cleanC' Sage: a pale sage band with every word in Clean's green.
  * Also tried and dropped: today's green eased into the white page at both ends, and fading down under the numbers; a
  * deep green melting into white read as a blur, not a fade.
- * Clean on a light page only; Clean in the phone's dark mode keeps today's green (with EDGE_FADE_DARK's fade).
- * The demo website (no Supabase) picks one with ?tpclean=today|a|b|c for comparison pictures. To ship a pick: set
- * CLEAN_EDGE_LOOK. Undo: back to 'today'.
+ * Clean on a light page only; Clean in the phone's dark mode keeps today's green.
+ * Dec 19, owner, of the pictures: "Sage is best but make it not fade actually. Make all of them not faded." So 'cleanC'
+ * for everyone, solid like every band (TENNIS_BAND_SOLID): one sage from edge to edge, top to bottom. With the bands
+ * solid, 'today' and 'cleanA' are the same flat green and 'cleanB' is its deep green without the sweep.
+ * The demo website (no Supabase) picks one with ?tpclean=today|a|b|c for comparison pictures. Undo: 'today' (the old
+ * card's green), then an update.
  */
 export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC';
-export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'today';
+export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanC';
+
+/**
+ * The Profile tab's edge-to-edge Tennis profile drawn solid on every court (Dec 19, owner: "Make all of them not
+ * faded"): the card's own fill alone (components/tennis/PlayerCard's CardGround), one colour from one edge of the
+ * screen to the other and from its top to its bottom, in the phone's dark mode too. No glow, no shirt corners, no soft
+ * corner wash and no fade into the page; the fills, words and numbers keep their colours. Undo: false (the glows,
+ * corners and washes as shipped Dec 18), then an update.
+ */
+export const TENNIS_BAND_SOLID: boolean = true;
 
 /**
  * Dark pages (Night, New York, and Clean in the phone's dark mode): the edge-to-edge band's top and bottom eased into
  * the page's own colour instead of ending on a straight line (Dec 18, owner, as above, then of New York: it "could
  * blend better too"). The fade reaches a little into the room above and below the band and is longest on New York's
  * navy, so no seam or colour step shows. 'fade' on; 'today' as shipped. The demo website picks with ?tpfade=1|0.
+ * Dec 19, owner: "Make all of them not faded": stays 'today', every band solid (TENNIS_BAND_SOLID).
  */
 export const EDGE_FADE_DARK: 'fade' | 'today' = 'today';
 
