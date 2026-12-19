@@ -492,11 +492,13 @@ export interface Prefs {
   pushCatchUp: boolean;
   /** Dec 18 (migration 246): one alert a few hours after a session with no photo, "Nice hit. Add a photo to your session." On unless switched off. */
   pushAddPhoto: boolean;
+  /** Dec 18 (migration 248): one alert when Apple Health has sent no workouts, or a tracker stopped sending sessions. On unless switched off. */
+  pushTrackerHelp: boolean;
   /** Oct 24 (migration 185): a tracker's tennis of 20+ minutes logs itself, privately, so the streak always shows. On unless switched off. */
   autoLog: boolean;
 }
 export type PrefKey = keyof Prefs;
-const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, autoLog: true };
+const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
 interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState {
   ready: boolean;
@@ -670,6 +672,8 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   catchUpAlertsLive: boolean;
   /** The database sends "Nice hit. Add a photo to your session." (migration 246); before that its switch would do nothing, so it is not shown. */
   addPhotoAlertsLive: boolean;
+  /** The database sends the tracker reminders (migration 248); before that their switch would do nothing, so it is not shown. */
+  trackerHelpAlertsLive: boolean;
   /** The database logs tennis by itself (migration 185); before that the "Log tennis automatically" switch would do nothing, so it is not shown. */
   autoLogLive: boolean;
   /**
@@ -742,6 +746,7 @@ function withServerSettings(s: AppState, base: string, got: UserState | null): P
     pushPartnerStreak: got.pushPartnerStreak ?? s.prefs.pushPartnerStreak,
     pushCatchUp: got.pushCatchUp ?? s.prefs.pushCatchUp,
     pushAddPhoto: got.pushAddPhoto ?? s.prefs.pushAddPhoto,
+    pushTrackerHelp: got.pushTrackerHelp ?? s.prefs.pushTrackerHelp,
     autoLog: got.autoLog ?? s.prefs.autoLog,
   };
   for (const k of Object.keys(prefs) as PrefKey[]) if (s.prefs[k] !== was.f[k]) prefs[k] = s.prefs[k];
@@ -785,6 +790,7 @@ function settingsRow(s: AppState): UserState {
     pushPartnerStreak: s.partnerStreakAlertsLive ? s.prefs.pushPartnerStreak : undefined,
     pushCatchUp: s.catchUpAlertsLive ? s.prefs.pushCatchUp : undefined,
     pushAddPhoto: s.addPhotoAlertsLive ? s.prefs.pushAddPhoto : undefined,
+    pushTrackerHelp: s.trackerHelpAlertsLive ? s.prefs.pushTrackerHelp : undefined,
     autoLog: s.autoLogLive ? s.prefs.autoLog : undefined,
   };
 }
@@ -1402,6 +1408,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   toggleReplyHelpful: (replyId: ID) => void;
   /** The asker deletes their question, and the coaches' answers with it. Puts it back with a toast if the server refuses. */
   deleteCoachQuestion: (questionId: ID) => void;
+  /** A coach deletes their own reply to a coach question (migration 247). Puts it back with a toast if the server refuses. */
+  deleteCoachReply: (replyId: ID) => void;
   /** The author deletes their thread, and its replies with it. Puts it all back with a toast if the server refuses. */
   deleteQuestion: (questionId: ID) => void;
   deleteAnswer: (answerId: ID) => void;
@@ -1412,6 +1420,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
 
   /* A coach's page */
   addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => void;
+  /** The coach takes a result off their own page. Puts it back with a toast if the server refuses. */
+  deleteCoachResult: (resultId: ID) => void;
   /** Resolves true once it is saved (at once in the demo), false when it did not post (a toast says why). */
   addCoachReview: (coachId: ID, rating: number, body: string) => Promise<boolean>;
   /**
@@ -2488,6 +2498,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
           pushPartnerStreak: data.userState.pushPartnerStreak ?? prev.prefs.pushPartnerStreak,
           pushCatchUp: data.userState.pushCatchUp ?? prev.prefs.pushCatchUp,
           pushAddPhoto: data.userState.pushAddPhoto ?? prev.prefs.pushAddPhoto,
+          pushTrackerHelp: data.userState.pushTrackerHelp ?? prev.prefs.pushTrackerHelp,
           autoLog: data.userState.autoLog ?? prev.prefs.autoLog,
         }
         : prev.prefs,
@@ -2499,6 +2510,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       partnerStreakAlertsLive: data.userState?.pushPartnerStreak !== undefined ? true : prev.partnerStreakAlertsLive,
       catchUpAlertsLive: data.userState?.pushCatchUp !== undefined ? true : prev.catchUpAlertsLive,
       addPhotoAlertsLive: data.userState?.pushAddPhoto !== undefined ? true : prev.addPhotoAlertsLive,
+      trackerHelpAlertsLive: data.userState?.pushTrackerHelp !== undefined ? true : prev.trackerHelpAlertsLive,
       autoLogLive: data.userState?.autoLog !== undefined ? true : prev.autoLogLive,
       // The settings row carries city_boards only once migration 196 has run.
       cityBoardsVisible: data.userState?.cityBoards ?? (data.userState ? null : prev.cityBoardsVisible),
@@ -2927,6 +2939,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     partnerStreakAlertsLive: !isSupabaseConfigured,
     catchUpAlertsLive: !isSupabaseConfigured,
     addPhotoAlertsLive: !isSupabaseConfigured,
+    trackerHelpAlertsLive: !isSupabaseConfigured,
     autoLogLive: !isSupabaseConfigured,
     partnerStreaks: null,
     hiddenWords: null,
@@ -7465,6 +7478,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Answers of yours on their way to the server: a question read again meanwhile does not have them yet.
   const coachRepliesSaving = useRef(new Set<ID>());
+  /** A reply still going up, by id: deleting it waits for the save, so the delete never gets there first. */
+  const coachReplySaves = useRef(new Map<ID, Promise<'blocked' | 'failed' | undefined>>());
   // A coach's answer reaches the phone with the whole opening load only, so the page the alert opens asks for its own
   // question: the answer it is about is there a moment later, and so is a question older than that load brings.
   const loadCoachQuestion = useCallback(async (questionId: ID): Promise<void> => {
@@ -7508,7 +7523,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return r;
       }) : Promise.resolve(undefined);
       coachRepliesSaving.current.add(reply.id);
-      void saved.finally(() => coachRepliesSaving.current.delete(reply.id));
+      coachReplySaves.current.set(reply.id, saved);
+      void saved.finally(() => { coachRepliesSaving.current.delete(reply.id); coachReplySaves.current.delete(reply.id); });
       setState((prev) => {
         const question = prev.coachQuestions.find((q) => q.id === questionId);
         const next: AppState = {
@@ -9795,6 +9811,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** Only the coach who owns the page can take a result off it (coach_results' rule, migration 35); anyone else is ignored. */
+  const deleteCoachResult = useCallback((resultId: ID) => {
+    const s = stateRef.current;
+    const me = s.currentUserId;
+    const result = s.coachResults.find((r) => r.id === resultId);
+    const coach = s.coaches.find((c) => c.userId === me);
+    if (!result || !coach || result.coachId !== coach.id) return;
+    const at = s.coachResults.indexOf(result);
+    haptics.commit();
+    setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== resultId) }));
+    if (!live(me, coach.id, resultId)) return;
+    remote.deleteCoachResult(resultId).catch((err: unknown) => {
+      void reportError(err, { where: 'coach result delete' });
+      setState((prev) => (prev.coachResults.some((r) => r.id === resultId) ? prev : { ...prev, coachResults: [...prev.coachResults.slice(0, at), result, ...prev.coachResults.slice(at)] }));
+      showToast({ title: 'Couldn’t delete that result. Try again.', icon: 'alert-circle-outline' });
+    });
+  }, []);
+
   /** One review per player per coach; the coach's average moves with it. */
   const addCoachReview = useCallback(async (coachId: ID, rating: number, body: string): Promise<boolean> => {
     const prev = stateRef.current;
@@ -10729,6 +10763,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   }, [requireUser]);
   /**
+   * Your own reply to a coach question, gone for everyone (migration 247; the owner, Dec 18: "Coach should be able to
+   * take down their tips etc"). Only the coach who wrote it can. It leaves the screen at once; if the server says no
+   * (or the connection drops) it comes back where it was and a toast says so, rather than vanishing here while it
+   * stays up for everyone else. One still going up is deleted once it is saved; one that never saved has nothing more
+   * to do.
+   */
+  const deleteCoachReply = useCallback((replyId: ID) => {
+    const me = requireUser();
+    const reply = stateRef.current.coachReplies.find((r) => r.id === replyId);
+    if (!reply || reply.coachUserId !== me) return;
+    const takeOff = (prev: AppState): AppState => ({
+      ...prev,
+      coachReplies: prev.coachReplies.filter((r) => r.id !== replyId),
+      coachQuestions: prev.coachQuestions.map((q) => (q.id === reply.questionId ? { ...q, replyIds: q.replyIds.filter((id) => id !== replyId) } : q)),
+    });
+    haptics.commit();
+    setState(takeOff);
+    if (!live(me, replyId, reply.questionId)) return;
+    void (coachReplySaves.current.get(replyId) ?? Promise.resolve(undefined)).then((refused) => {
+      if (refused) return;
+      doing.current.follow(`gone:${replyId}`, remote.deleteCoachReply(replyId)).then(
+        // A question refresh that went out before the delete may have brought it back meanwhile.
+        () => setState((prev) => (prev.coachReplies.some((r) => r.id === replyId) ? takeOff(prev) : prev)),
+        (err: unknown) => {
+          void reportError(err, { where: 'coach reply delete' });
+          setState((prev) => (prev.coachReplies.some((r) => r.id === replyId) ? prev : {
+            ...prev,
+            coachReplies: [...prev.coachReplies, reply],
+            coachQuestions: prev.coachQuestions.map((q) => (q.id === reply.questionId && !q.replyIds.includes(replyId) ? { ...q, replyIds: [...q.replyIds, replyId] } : q)),
+          }));
+          showToast({ title: 'Couldn’t delete your reply. Try again.', icon: 'alert-circle-outline' });
+        },
+      );
+    });
+  }, [requireUser]);
+  /**
    * Your own thread, gone for everyone with its replies (Dec 15, fix 8). Only its author can (migration 8, "delete your
    * own thread"); its replies, poll and Question of the week pin go with it on the server (on delete cascade). It
    * leaves the screen at once; if the server says no (or the connection drops) it all comes back as it was, and a
@@ -10897,12 +10967,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The three real sources: Apple Health (read on the phone), WHOOP (through
   // the server, which holds the keys), Cronometer (an export file). Without
   // Supabase the demo simply flips the flag.
-  const applyHealth = useCallback((got: { days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] }) => {
+  const applyHealth = useCallback((got: { days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; connectedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] }) => {
     setState((prev) => ({
       ...prev,
       healthHistory: got.days,
       healthIsReal: true,
-      integrations: withCatalog(prev.integrations).map((i) => { const c = got.connections.find((x) => x.provider === i.provider); return { ...i, connected: !!c, lastSyncedAt: c?.lastSyncedAt, readsWorkouts: c?.readsWorkouts, readsAllWorkouts: c?.readsAllWorkouts }; }),
+      integrations: withCatalog(prev.integrations).map((i) => { const c = got.connections.find((x) => x.provider === i.provider); return { ...i, connected: !!c, lastSyncedAt: c?.lastSyncedAt, connectedAt: c?.connectedAt, readsWorkouts: c?.readsWorkouts, readsAllWorkouts: c?.readsAllWorkouts }; }),
     }));
   }, []);
   /** Fetches your sources again; resolves with what came back (null when nothing did) for a step that cannot wait for the screen to redraw. */
@@ -11494,6 +11564,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...feedGroups,
       ...liveSessionActions,
       addCoachResult,
+      deleteCoachResult,
       addCoachReview,
       bookCoach,
       refreshCoaching,
@@ -11667,6 +11738,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
+      deleteCoachReply,
       deleteQuestion,
       deleteAnswer,
       submitCoachApplication,
@@ -11775,6 +11847,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       feedGroups,
       liveSessionActions,
       addCoachResult,
+      deleteCoachResult,
       addCoachReview,
       bookCoach,
       refreshCoaching,
@@ -11942,6 +12015,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadCoachQuestion,
       toggleReplyHelpful,
       deleteCoachQuestion,
+      deleteCoachReply,
       deleteQuestion,
       deleteAnswer,
       submitCoachApplication,

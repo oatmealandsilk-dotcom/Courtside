@@ -22,6 +22,7 @@ import { WHOOP_WORKOUTS_ASK, WORKOUTS_ASK, askWithSharing } from '@/features/act
 import { consentLine, onConnect, savesOnConnect, shownTo } from '@/features/activity/autoLogSharing';
 import { isTracker, useTrackerStatus } from '@/features/activity/trackers';
 import { WATCH_TIP, useWatchTip } from '@/features/activity/watchTip';
+import { WORKOUT_STEPS, WORKOUT_WATCH, reconnectLine, useHealthPageHelp } from '@/features/activity/trackerHelp';
 import { useMonthLook } from '@/features/players/month/monthLook';
 import { confirm } from '@/lib/confirm';
 import { withCatalog } from '@/lib/integrations';
@@ -130,6 +131,11 @@ export default function Health() {
   const trackers = useTrackerStatus();
   // "Start a Tennis workout on your Apple Watch and it logs itself" (or Fitbit's): under its row until a tennis session comes in.
   const watchTip = useWatchTip();
+  // Apple Health connected for days, its other numbers in, never a workout: Workouts is most likely off for CourtSide, so
+  // the exact steps go under its row. A tracker that stopped sending sessions: Reconnect under its row. Where the
+  // tracker reminders and their phone alert lead (features/activity/trackerHelp, migration 248).
+  const pageHelp = useHealthPageHelp();
+  const workoutsOff = { off: pageHelp.workouts, fitbitToo: pageHelp.fitbitToo };
   const open = (provider: Integration['provider']) => !isTracker(provider) || (trackers[provider] && flags[provider]);
   const apple = integrations.find((i) => i.provider === 'apple-health');
   // The phone's own "Workout detected" alert (from build 15, features/health/workoutWatch): the card
@@ -258,6 +264,8 @@ export default function Health() {
     // On an iPhone or iPad, a button here that brings Apple's Health sheet next says "Continue" (Apple 5.1.1(iv), Nov 20),
     // as the Food card's does: Connect on Apple Health (and on Cronometer or MyFitnessPal, read through it), and Turn on.
     const appleSheet = Platform.OS === 'ios' && appleHealthAvailable() && (i.provider === 'apple-health' || i.provider === 'cronometer' || i.provider === 'myfitnesspal');
+    // Not sending sessions (its sign-in ran out, or silent for days): Reconnect under it, in the Turn on pill's place.
+    const reconnectHere = i.connected && pageHelp.reconnect === i.provider;
     return (
       // A row eases to its new height when its buttons or cards come and go (Oct 22 sweep).
       <Reanimated.View key={i.provider} layout={ROW_GLIDE} style={[styles.row, index > 0 && styles.rowLine]}>
@@ -354,7 +362,7 @@ export default function Health() {
                   </Reanimated.View>
                 ) : null}
               </>
-            ) : blocked ? null : (
+            ) : blocked || reconnectHere ? null : (
               // Not offered where it could never work (Expo Go, or not an iPhone): the row is as it always was.
               <Reanimated.View key="tennis-off" entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.actions}>
                 {/* WHOOP's (and each tracker's) own sign-in says what it shares; Apple Health is explained here first.
@@ -368,8 +376,30 @@ export default function Health() {
               </Reanimated.View>
             )
           ) : null}
+          {reconnectHere ? (
+            <View testID="tracker-reconnect" style={styles.tip}>
+              <Ionicons name="watch-outline" size={16} color={colors.brand} style={styles.tipIcon} />
+              <Text style={styles.tipText}>{reconnectLine(i.label)}</Text>
+              <Tappable accessibilityRole="button" accessibilityLabel={`Reconnect ${i.label}`} disabled={loading} onPress={() => { haptics.tap(); run(i.provider, 'tennis'); }} hitSlop={buttonShape.smallSlop} style={styles.turnOn}>
+                <BrandWash radius={buttonShape.smallRadius} curve />
+                {loading ? <ActivityIndicator size="small" color={colors.brandInk} /> : null}
+                <Text style={styles.turnOnText}>{loading ? 'Reconnecting…' : 'Reconnect'}</Text>
+              </Tappable>
+            </View>
+          ) : null}
+          {/* Never a workout from Apple Health (Dec 18): how to turn Workouts on, in its place, for as long as it holds. */}
+          {i.provider === 'apple-health' && workoutsOff.off ? (
+            <View testID="workouts-off-steps" style={styles.tip}>
+              <Ionicons name="watch-outline" size={16} color={colors.brand} style={styles.tipIcon} />
+              <View style={styles.tipWords}>
+                <Text style={styles.tipTitle}>No workouts have come in yet</Text>
+                <Text style={styles.tipLine}>{WORKOUT_STEPS}</Text>
+                <Text style={styles.tipLine}>{`${WORKOUT_WATCH}${workoutsOff.fitbitToo ? ' Using a Fitbit? Connect it below.' : ''}`}</Text>
+              </View>
+            </View>
+          ) : null}
           {/* Connected, no tennis session in from it yet (Oct 28): how to make one log itself. Got it puts it away for a few days, everywhere. */}
-          {i.connected && watchTip.due && watchTip.source === i.provider ? (
+          {i.connected && watchTip.due && watchTip.source === i.provider && !(i.provider === 'apple-health' && workoutsOff.off) ? (
             <View style={styles.tip}>
               <Ionicons name="watch-outline" size={16} color={colors.brand} style={styles.tipIcon} />
               <Text style={styles.tipText}>{WATCH_TIP[watchTip.source]}</Text>
@@ -380,7 +410,7 @@ export default function Health() {
           ) : null}
         </Words>
         {/* The tennis pill shows its own "Turning on…"; a second spinner beside it would be one too many. */}
-        {loading && !(tennisCard && !i.readsWorkouts) && !offerBusy ? (
+        {loading && !(tennisCard && !i.readsWorkouts) && !reconnectHere && !offerBusy ? (
           <CourtSpinner size={26} />
         ) : viaHealth ? (
           // Not something to press: a quiet label in the button's place.
@@ -579,4 +609,8 @@ const styleDefinitions = StyleSheet.create({
   tip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated },
   tipIcon: { alignSelf: 'flex-start', marginTop: 2 },
   tipText: { ...typography.small, color: colors.text, flex: 1, lineHeight: 18 },
+  // The steps for Workouts: a strong first line, then the steps, each its own short paragraph.
+  tipWords: { flex: 1, gap: 4 },
+  tipTitle: { ...typography.smallStrong, color: colors.text },
+  tipLine: { ...typography.small, color: colors.text, lineHeight: 18 },
 });

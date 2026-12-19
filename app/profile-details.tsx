@@ -30,6 +30,7 @@ import { pickSource, sourceOn, sourceWord } from '@/features/activity/recent';
 import { firstName, peopleText, peopleWords } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
+import { TrackerHelpCard } from '@/features/activity/TrackerHelpCard';
 import { isTennisActivity, workoutIcon } from '@/features/activity/workouts';
 import { useMonthLook } from '@/features/players/month/monthLook';
 import { DEMO_EMPTY, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
@@ -140,13 +141,15 @@ export default function TennisProfile() {
     const edit = () => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '0' } });
     const editWord = <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />;
     const shown = DEMO_EMPTY ? emptied(user) : user;
-    if (makeover === 'A') return shell(<GamePage user={shown} />, editWord);
-    if (makeover === 'B') return shell(<PlayPage user={shown} />, editWord);
-    if (makeover === 'C') return shell(<ScoreboardPage user={shown} />, editWord);
-    return shell(<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />, editWord);
+    // A tracker that stopped sending sessions, or Apple Health with no workouts: one quiet card on top (features/activity/trackerHelp).
+    const help = <TrackerHelpCard style={styles.helpSpot} />;
+    if (makeover === 'A') return shell(<>{help}<GamePage user={shown} /></>, editWord);
+    if (makeover === 'B') return shell(<>{help}<PlayPage user={shown} /></>, editWord);
+    if (makeover === 'C') return shell(<>{help}<ScoreboardPage user={shown} /></>, editWord);
+    return shell(<>{help}<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} /></>, editWord);
   }
   if (!isMe && look.visitor) return shell(<TheirPage user={user} />);
-  return shell(isMe ? <Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /> : <Theirs user={user} />);
+  return shell(isMe ? <><TrackerHelpCard style={styles.helpSpot} /><Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /></> : <Theirs user={user} />);
 }
 
 /** Your own page: the card, the two buttons, the tabs, and the open tab's sections. */
@@ -793,6 +796,8 @@ const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
   shrink: { flexShrink: 1 },
   cardSpot: { marginTop: 6 },
+  // The tracker reminder over the page: Community's photo prompt's own gap above, a little more under it.
+  helpSpot: { marginTop: spacing.sm, marginBottom: spacing.md },
   buttons: { flexDirection: 'row', gap: 10, marginTop: spacing.lg },
   pillInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   primarySpot: { flex: 1 },

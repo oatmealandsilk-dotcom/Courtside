@@ -4,6 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated from 'react-native-reanimated';
 
 import { Button, Collapse, Field } from '@/components/ui';
+import { MenuSheet } from '@/components/MenuSheet';
+import { Tappable } from '@/components/Tappable';
+import { confirmAfterMenu } from '@/lib/confirm';
+import { show as showToast } from '@/lib/toast';
 import type { CoachResult } from '@/data/types';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
@@ -14,12 +18,17 @@ import { ARRIVE } from './arrive';
 
 const EMPTY = { client: '', focus: '', before: '', after: '', weeks: '', note: '' };
 
-/** What changed for the people they coach. Nothing yet: only the coach sees the part, with the way to add one. */
+/**
+ * What changed for the people they coach. Nothing yet: only the coach sees the part, with the way to add one.
+ * The coach's own each have a "…": Delete result (the owner, Dec 18: "Coach should be able to take down their tips etc").
+ */
 export function Results({ results, owner }: { results: CoachResult[]; owner: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
+  // The "…" menu: which result it was opened on (kept while the sheet drops away).
+  const [menu, setMenu] = useState<{ result: CoachResult; open: boolean } | null>(null);
   if (!owner && !results.length) return null;
   const ready = draft.client.trim() && draft.focus.trim() && draft.before.trim() && draft.after.trim() && Number(draft.weeks) > 0;
   const save = () => {
@@ -29,6 +38,17 @@ export function Results({ results, owner }: { results: CoachResult[]; owner: boo
     setAdding(false);
   };
   const set = (key: keyof typeof EMPTY) => (value: string) => setDraft((d) => ({ ...d, [key]: value }));
+  // Asked once, from the menu, the way a post's Delete asks.
+  const askToDelete = (result: CoachResult) => confirmAfterMenu({
+    title: 'Delete this result?',
+    message: 'It comes off your page. This can’t be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+    onConfirm: () => {
+      actions.deleteCoachResult(result.id);
+      showToast({ title: 'Result deleted', icon: 'trash-outline' });
+    },
+  });
   return (
     <>
       <Head title="Results" action={owner ? { label: adding ? 'Cancel' : 'Add a result', spoken: adding ? 'Cancel' : 'Add a result', onPress: () => setAdding((v) => !v) } : undefined} />
@@ -51,17 +71,31 @@ export function Results({ results, owner }: { results: CoachResult[]; owner: boo
         {results.length ? results.map((r, i) => {
           const weeks = `${r.weeks} ${r.weeks === 1 ? 'week' : 'weeks'}`;
           return (
-            <Reanimated.View key={r.id} entering={ARRIVE} accessible accessibilityLabel={`${r.focus}, from ${r.before} to ${r.after}. ${r.clientName}, ${weeks}.${r.note ? ` ${r.note}` : ''}`} style={[styles.row, i > 0 && styles.line]}>
+            <Reanimated.View key={r.id} entering={ARRIVE} style={[styles.row, i > 0 && styles.line]}>
+              <View accessible accessibilityLabel={`${r.focus}, from ${r.before} to ${r.after}. ${r.clientName}, ${weeks}.${r.note ? ` ${r.note}` : ''}`} style={styles.said}>
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{r.focus}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{r.clientName} · {weeks}</Text>
                 {r.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{r.note}</Text> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{r.before}{'  '}<Ionicons name="arrow-forward" size={14} color={colors.textFaint} />{'  '}{r.after}</Text>
+              </View>
+              {owner ? (
+                <Tappable accessibilityRole="button" accessibilityLabel={`Options for ${r.focus}`} onPress={() => setMenu({ result: r, open: true })} hitSlop={10} style={styles.more}>
+                  <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
+                </Tappable>
+              ) : null}
             </Reanimated.View>
           );
         }) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.none]}>Show players what changed for the people you coach.</Text>}
       </View>
+      {owner ? (
+        <MenuSheet
+          visible={!!menu?.open}
+          onClose={() => setMenu((m) => m && { ...m, open: false })}
+          items={menu ? [{ icon: 'trash-outline', label: 'Delete result', danger: true, onPress: () => askToDelete(menu.result) }] : []}
+        />
+      ) : null}
     </>
   );
 }
@@ -73,6 +107,9 @@ const styleDefinitions = StyleSheet.create({
   weeks: { width: 84 },
   list: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: 10 },
+  // What the row says, read as one; your own "…" sits after it.
+  said: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  more: { paddingTop: 1 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   words: { flex: 1, minWidth: 0 },
   name: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
