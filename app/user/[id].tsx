@@ -25,6 +25,7 @@ import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { Button, EmptyState, Screen, selfTint } from '@/components/ui';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { useProfileLook } from '@/features/profile/profileQuiet';
+import { tennisCardEdge, useOldTennisCard, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
 import { compactNumber } from '@/lib/format';
 import { TileViews } from '@/components/TileViews';
 import { TilePin } from '@/components/TilePin';
@@ -80,6 +81,14 @@ function UserProfile() {
   const quiet = profileLook === 'on';
   // The looks in between (mid1 Light tint, mid2 Soft card, mid3 Plain with colour).
   const between = profileLook === 'mid1' || profileLook === 'mid2' || profileLook === 'mid3' ? profileLook : undefined;
+  // Their Tennis profile as yours is on your Profile tab (Dec 19, owner, of another player's plain section: "This should
+  // look like how your tennis profile does on your profile"): the same banner, edge to edge on the same band in the
+  // same colours (Sage on Clean, Night's in dark, each court's own), with their words and numbers; the props are
+  // worked out exactly as app/(tabs)/profile does them.
+  const softWash = useTennisProfileWash() && (quiet || between === 'mid3');
+  const oldTennis = useOldTennisCard();
+  const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
+  const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
@@ -378,7 +387,7 @@ function UserProfile() {
       ) : (
         <>
           {/* Their tennis, as the player card's banner: the whole of it opens their Tennis profile. */}
-          <PlayerCard user={user} variant="banner" quiet={quiet} between={between} onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
+          <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} edge={tennisEdge} onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
 
           {PROFILE_TABS_LOOK !== 'now' ? (
             <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t] }))} selected={tab} onPress={(k) => setTab(k as (typeof TABS)[number])} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={underline.style} />

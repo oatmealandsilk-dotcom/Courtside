@@ -1211,8 +1211,10 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     const theirs = posts.filter((p) => p.authorId === u.id && live(p));
     return answer({ kind, open: true, author: person(u.id), profile: {
       bio: u.bio || undefined, followers: u.followers, posts: theirs.length,
-      // A rating waiting for its check (migration 241) is left out, as the server leaves it out.
+      // A rating waiting for its check (migration 241) is left out, as the server leaves it out; a high UTR comes as
+      // unverifiedRating, and an approved one says so (250).
       skillSystem: u.profile?.skillSystem, rating: u.profile?.ratingCheck ? undefined : u.profile?.rating || undefined,
+      ...(u.profile?.ratingUnverified ? { unverifiedRating: u.profile.rating } : u.profile?.ratingVerified && !u.profile.ratingCheck ? { ratingVerified: true } : {}),
       openHits: demoHits.filter((h) => h.authorId === u.id && !h.cancelled && Date.parse(h.startsAt) > Date.now()).length,
       recent: theirs.slice(0, 6).map(tile),
     } });
@@ -1350,7 +1352,7 @@ const knownAdult = (id: ID) => users.find((x) => x.id === id)?.ageGroup === 'adu
 /** The few things a guest sees about a person, as the server's guest_people. */
 const guestPerson = (u: User): User => ({
   ...u, stats: { ...u.stats, currentStreakDays: 0 }, streak: undefined, name: u.name.trim().split(/\s+/)[0] || u.handle, bio: '', location: '', cityAt: undefined, ageGroup: undefined, isPrivate: undefined,
-  openToHitUntil: undefined, openToHitMiles: undefined, followers: 0, following: 0, profile: { ...emptyProfile, skillSystem: u.profile.skillSystem, rating: u.profile.rating, ...(u.profile.ratingCheck ? { ratingCheck: true } : {}) }, joinedAt: '1970-01-01T00:00:00.000Z',
+  openToHitUntil: undefined, openToHitMiles: undefined, followers: 0, following: 0, profile: { ...emptyProfile, skillSystem: u.profile.skillSystem, rating: u.profile.rating, ...(u.profile.ratingCheck ? { ratingCheck: true } : {}), ...(u.profile.ratingUnverified ? { ratingUnverified: true } : {}), ...(u.profile.ratingVerified ? { ratingVerified: true } : {}) }, joinedAt: '1970-01-01T00:00:00.000Z',
   avatarUrl: u.avatarUrl?.startsWith('https://') ? u.avatarUrl : undefined,
 });
 /**
