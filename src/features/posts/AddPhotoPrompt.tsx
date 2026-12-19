@@ -5,12 +5,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { PreparingRing } from '@/components/PreparingRing';
+import { RowCourtTile } from '@/components/place/CourtTile';
 import { Fold } from '@/components/ui/Fold';
 import { markAddPhotoReady } from '@/data/api';
 import type { Post } from '@/data/types';
+import { dayWords } from '@/features/activity/format';
 import { autoTitleOf, postWords } from '@/features/activity/postTitle';
+import { localDay } from '@/features/practice/stats';
+import { duration } from '@/lib/format';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { simAction } from '@/lib/simDriver';
+import { cancelUpload, finishUpload, setUploadProgress, startUpload, useUploads, type UploadJob } from '@/lib/uploads';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
@@ -65,7 +70,13 @@ export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: strin
   }, []);
   // Never two prompts under the map: while "You're at <court>?" shows, this waits (promptSlot).
   const held = usePromptSlotHeld();
-  const post = useMemo(() => (ready && !isGuest && !held ? photolessSession(posts, currentUserId, gone, minute * 60_000) : null), [ready, isGuest, held, posts, currentUserId, gone, minute]);
+  // Nor while a post or photos are on their way up from this phone (Dec 19, owner: "I was adding media and this thing
+  // still shows up. It should dissapear after I upload smth or is in the process of. If the process gets cancelled than
+  // it will show up again"): from the moment one starts (Share, ••• → Add photo, Notifications' Add photo, this card's
+  // own) until it has landed, when the session has its photo and is asked about no more. One that fails, or is called
+  // off, brings it back. Read from the strip's own list ("Posting… 77%", lib/uploads).
+  const sending = useUploads().some(goingUp);
+  const post = useMemo(() => (ready && !isGuest && !held && !sending ? photolessSession(posts, currentUserId, gone, minute * 60_000) : null), [ready, isGuest, held, sending, posts, currentUserId, gone, minute]);
   const notNow = useCallback((postId: string) => {
     if (!currentUserId) return;
     setAway((was) => {
@@ -78,11 +89,20 @@ export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: strin
 }
 
 
+/** A post, or photos for one, on its way up or just landed (the strip's "Posting… 77%", then "Posted"): not an Instant or a clip for the coaches. */
+const goingUp = (j: UploadJob) => j.state !== 'failed' && j.what !== 'instant' && j.what !== 'coach-question';
+
 /** What useAddPhotoPrompt gives: the session to ask about, and its (x). */
 export type AddPhotoAsk = ReturnType<typeof useAddPhotoPrompt>;
 
 /** The session's name as its post shows it: its title, or the one made for it ("Morning practice"). */
 const nameOf = (post: Post) => (post.session ? postWords(post).title || autoTitleOf(post, post.session) : 'your session');
+/** Under the name, when it was and how long, as the session itself says it: "Today · 1h 12m". */
+function metaOf(post: Post): string {
+  const day = dayWords(post.session?.day ?? localDay(post.createdAt));
+  const min = post.session?.minutes;
+  return min ? `${day} · ${duration(min)}` : day;
+}
 
 /** "Added to <session>" stays this long on show before the card folds away: time to see the tick and read the words. */
 const DONE_HOLD_MS = 1200;
@@ -95,9 +115,15 @@ const TICK_SPRING = { duration: 420, dampingRatio: 0.6 } as const;
  * do=hold|free, and x|photo in AddPhotoCard: simDriver) and, in a browser, the auto-tester's (__courtsidePhotoAsk).
  */
 let proofHeld: (() => void) | null = null;
+let proofSending: string | null = null;
+let proofCount = 0;
 function proof(what: string | undefined) {
   if (what === 'hold' && !proofHeld) proofHeld = holdPromptSlot();
   else if (what === 'free' && proofHeld) { proofHeld(); proofHeld = null; }
+  // A photo starting up, on the strip ("upload"), then called off ("cancel") or failing ("fail"): the card goes, and comes back.
+  else if (what === 'upload' && !proofSending) { proofSending = `proof-photo-${++proofCount}`; startUpload(proofSending, 'Your photo', undefined, undefined, 'photos'); setUploadProgress(proofSending, 0.42); }
+  else if (what === 'cancel' && proofSending) { cancelUpload(proofSending); proofSending = null; }
+  else if (what === 'fail' && proofSending) { finishUpload(proofSending, false, 'That didn’t go through. Try again.'); proofSending = null; }
 }
 if (!isSupabaseConfigured && Platform.OS === 'web') (globalThis as { __courtsidePhotoAsk?: typeof proof }).__courtsidePhotoAsk = proof;
 /** The simulator's photo for "photoask do=photo": one green pixel. */
@@ -114,7 +140,7 @@ function photoLanded(posts: Post[], asked: Post, me: string | null | undefined):
  * The card under Community's map, coming and going (Dec 19, owner: "The add photo thing shouldn't make the map smaller
  * also the animation has to be very very good"). Its own room in the page, never the map's: the room opens and the card
  * blooms in it (Fold's `bloom`), so what is under it glides down; the (x), or a session that is no longer asked about,
- * shuts it the same way, the parts under it gliding back up. Once the photo is on, the card says so first ("Added to
+ * shuts it the same way, the parts under it gliding back up (and comes back the same way, after an upload that failed). Once the photo is on, the card says so first ("Added to
  * <session>", the camera turning into a tick) for a moment while the page is on show, then folds away. The next session
  * waiting comes in after it has gone, never in its place. `active`: its part of the page is the one in front. `inset`:
  * room above and below the card, inside its fold, so it goes with it; `gap`: the column's own gap above it (Fold's).
@@ -153,7 +179,8 @@ export function AddPhotoCard({ ask, active: here, gap, inset }: { ask: AddPhotoA
     const t = setTimeout(() => setOpen(false), DONE_HOLD_MS);
     return () => clearTimeout(t);
   }, [done, active]);
-  const gone = useCallback(() => setShown(null), []);
+  // Gone: whatever comes next, the same session back included, comes in.
+  const gone = useCallback(() => { there.current = null; setShown(null); }, []);
   const { notNow: putAway } = ask;
   const notNow = useCallback((postId: string) => {
     setOpen(false);
@@ -179,11 +206,13 @@ export function AddPhotoCard({ ask, active: here, gap, inset }: { ask: AddPhotoA
 }
 
 /**
- * The prompt itself, drawn as its neighbour under the map is ("You're at <court>?", components/place/PlayingHere): the
- * app's quiet green ground, a small disc with the camera, "Add a photo to <session>", Add photo, and the (x). One light
- * line, never a box that says the post is missing something. A tap anywhere on it but the (x) opens the picker, straight
- * away (pickPhotosFor), and the photo goes on that same post. Every finger target is 44pt or more.
- * `done`: the photo is on. The camera turns into a tick, the words cross over to "Added to <session>", and Add photo
+ * The prompt itself (Dec 19, owner: "the look of the add photo whole strip needs to be redone to look better and not
+ * ai"): the session it asks about, as a row of the page's own, one of the two that come under the map (with "You're at
+ * <court>?", PlayingHere's AtCourtRow): a card in the page's surface and hairline, the session's small court with a
+ * little + on it, its name over when it was and how long ("Morning practice", "Today · 1h 12m"), a quiet Add photo,
+ * and the (x). A tap anywhere on it but the (x) opens the picker, straight away (pickPhotosFor), and the photo goes on
+ * that same post. Every finger target is 44pt or more.
+ * `done`: the photo is on. The + turns into a tick, the line under the name crosses to "Photo added", and Add photo
  * and the (x) step back; nothing moves but inside the card.
  */
 export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; done?: boolean; onNotNow: (postId: string) => void }) {
@@ -192,8 +221,6 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
   const still = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const name = nameOf(post);
-  // A short name stays in one piece ("Morning tennis" on its own line, never "tennis" left alone below).
-  const kept = name.length <= 18 ? name.replace(/ /g, ' ') : name;
   const go = () => { if (!busy && !done) pickPhotosFor(post, { sessions, activities: detectedActivities }, setBusy); };
   const turn = useSharedValue(done ? 1 : 0);
   const pop = useSharedValue(done ? 1 : 0);
@@ -203,34 +230,36 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
     pop.value = still ? 1 : withSpring(1, TICK_SPRING);
     AccessibilityInfo.announceForAccessibility(`Added to ${name}`);
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
-  // One after the other, never both at once: the camera and the old words go in the first half, the tick and the new
-  // words come in the second (the words a few points up and out, then in from a few points under).
-  const cameraLook = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, turn.value * 2), transform: [{ scale: 1 - 0.35 * turn.value }] }));
+  // One after the other, never both at once: the + and the old line go in the first half, the tick and the new line
+  // come in the second (a few points up and out, then in from a few points under).
+  const plusLook = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, turn.value * 2), transform: [{ scale: 1 - 0.35 * turn.value }] }));
   const tickLook = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (turn.value - 0.35) / 0.4)), transform: [{ scale: 0.4 + 0.6 * pop.value }] }));
-  const askLook = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, turn.value * 2), transform: [{ translateY: -4 * Math.min(1, turn.value * 2) }] }));
-  const doneLook = useAnimatedStyle(() => ({ opacity: Math.max(0, turn.value * 2 - 1), transform: [{ translateY: 4 * (1 - Math.max(0, turn.value * 2 - 1)) }] }));
+  const askLook = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, turn.value * 2), transform: [{ translateY: -3 * Math.min(1, turn.value * 2) }] }));
+  const doneLook = useAnimatedStyle(() => ({ opacity: Math.max(0, turn.value * 2 - 1), transform: [{ translateY: 3 * (1 - Math.max(0, turn.value * 2 - 1)) }] }));
   const backLook = useAnimatedStyle(() => ({ opacity: 1 - turn.value, transform: [{ scale: 1 - 0.08 * turn.value }] }));
   return (
     <View testID="add-photo-prompt" style={styles.prompt}>
       <Pressable accessibilityRole="button" accessibilityLabel={done ? `Added to ${name}` : `Add a photo to ${name}`} accessibilityHint={done ? undefined : 'Opens your photos. It goes on that post.'} accessibilityState={{ busy, disabled: done }} disabled={done} onPress={go} style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-        <View style={styles.disc}>
-          {busy ? <PreparingRing size={16} /> : (
-            <>
-              <Reanimated.View style={cameraLook}><Ionicons name="camera-outline" size={15} color={colors.brand} /></Reanimated.View>
-              {done ? <Reanimated.View style={[styles.tick, tickLook]}><Ionicons name="checkmark" size={17} color={colors.brand} /></Reanimated.View> : null}
-            </>
-          )}
+        <View style={styles.tile}>
+          <RowCourtTile id={`ap-${post.id}`} />
+          <View style={styles.badge}>
+            {busy ? <PreparingRing size={12} /> : (
+              <>
+                <Reanimated.View style={plusLook}><Ionicons name="add" size={13} color={colors.brandInk} /></Reanimated.View>
+                {done ? <Reanimated.View style={[styles.badgeOver, tickLook]}><Ionicons name="checkmark" size={12} color={colors.brandInk} /></Reanimated.View> : null}
+              </>
+            )}
+          </View>
         </View>
         <View style={styles.words}>
-          <Reanimated.Text style={[styles.text, askLook]} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>Add a photo to <Text style={styles.name}>{kept}</Text></Reanimated.Text>
-          {done ? (
-            <Reanimated.View style={[styles.doneWords, doneLook]}>
-              <Text style={styles.text} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>Added to <Text style={styles.name}>{kept}</Text></Text>
-            </Reanimated.View>
-          ) : null}
+          <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{name}</Text>
+          <View>
+            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
+            {done ? <Reanimated.Text style={[styles.meta, styles.metaDone, styles.over, doneLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Photo added</Reanimated.Text> : null}
+          </View>
         </View>
         <Reanimated.View style={[styles.button, backLook]}>
-          <Text style={styles.buttonText} maxFontSizeMultiplier={TextScale.TITLE}>Add photo</Text>
+          <Text style={styles.buttonText} maxFontSizeMultiplier={TextScale.CARD}>Add photo</Text>
         </Reanimated.View>
       </Pressable>
       <Reanimated.View style={[styles.closeWrap, backLook]} pointerEvents={done ? 'none' : 'auto'}>
@@ -243,33 +272,36 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
 }
 
 const styleDefinitions = StyleSheet.create({
-  // In the column under the map, with "You're at <court>?"'s ground, corners and padding (its promptRow), so the two
-  // read as one family. The padding is the button's own, so the whole height is the finger's: 46pt. (Its room above
-  // and below is the fold's: AddPhotoCard's inset.)
+  // A card of the page's own (DESIGN: standard card, its surface and hairline, 16 corners), the same as "You're at
+  // <court>?"'s (PlayingHere's promptRow), so the two read as one family. (Its room above and below is the fold's:
+  // AddPhotoCard's inset.)
   prompt: {
     flexDirection: 'row',
     alignItems: 'stretch',
+    minHeight: 60,
     borderRadius: radius.lg,
     ...buttonShape.curve,
-    backgroundColor: colors.brandDim,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  main: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8, paddingLeft: 8 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 9, paddingLeft: spacing.md },
   pressed: { transform: [{ scale: 0.98 }] },
-  // The neighbour's 28pt disc: the card's own colour on the green, so it shows in every palette.
-  disc: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  // The tick over the camera, in the disc's middle.
-  tick: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  // The session's small court, its + on the corner, in the brand.
+  tile: { width: 30, height: 42 },
+  badge: { position: 'absolute', right: -6, bottom: -5, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.surface, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  badgeOver: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, justifyContent: 'center' },
-  // "Added to <session>" over the words it replaces, in their middle.
-  doneWords: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' },
-  // The words at the size of a Notifications row, beside the same pill.
-  text: { ...typography.body, lineHeight: 20, color: colors.text },
-  name: { ...typography.bodyStrong },
-  // Add photo: the pill Notifications uses for "Log it", "Join" and its own Add photo (app/notifications, yesOn), so the
-  // two read as one button wherever it shows.
-  button: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { ...typography.bodyStrong, color: colors.brandInk },
-  // The (x): the row's full height and 38 wide, so a finger finds it; the mark sits where the neighbour's does.
+  name: { ...typography.bodyStrong, lineHeight: 20, color: colors.text },
+  meta: { ...typography.small, color: colors.textMuted },
+  metaDone: { color: colors.brand },
+  // "Photo added" over the line it replaces.
+  over: { position: 'absolute', top: 0, left: 0, right: 0 },
+  // Add photo: quieter than the green fill (the session is the row's subject, the button its way in), the brand's own
+  // pale ground and word, the pill's size and corners.
+  button: { minHeight: buttonShape.smallHeight - 4, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { ...typography.smallStrong, color: colors.brand },
+  // The (x): the row's full height and 38 wide, so a finger finds it.
   closeWrap: { flexDirection: 'row' },
   close: { width: 38, alignItems: 'center', justifyContent: 'center' },
 });
