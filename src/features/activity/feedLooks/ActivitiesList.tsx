@@ -45,6 +45,7 @@ import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { warmOpenOutside } from '@/features/share/openOutside';
 import { photosOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
+import { openPlayer } from '@/features/navigation/openPlayer';
 import { TaggedLine } from '@/components/TaggedLine';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { sessionPeople } from '@/features/activity/sessionTags';
@@ -1585,6 +1586,29 @@ function whoPlayedWords(names: string[], day: string): { who: string; rest: stri
 }
 
 const firstName = (u: User) => u.name?.trim().split(/\s+/)[0] || `@${u.handle}`;
+
+/**
+ * The face on a drop-down's session row opens that person's profile (Dec 19, owner: "Tapping pfps here make it so you
+ * can open their profile too"); yours opens your Profile tab (openPlayer, as a name or picture does elsewhere). The rest
+ * of the row still opens the session, and your own keep their •••. The picture is unchanged: 28, with 8 more reach all
+ * round, 44 to a finger (hitSlop on a phone; on the website, which ignores hitSlop, padding taken back by equal margins,
+ * so nothing moves). Held, it dims, as FaceLink's faces do. The group's own faces stay part of its open/close row.
+ */
+const FACE_REACH = 8;
+const FACE_WEB = webHitArea(FACE_REACH);
+const faceWords = (u: User, me: string | null) => (u.id === me ? 'Open your profile' : `Open ${u.name?.trim() || firstName(u)}'s profile`);
+function RowFace({ user: u, me }: { user: User; me: string | null }) {
+  return (
+    <Pressable onPress={() => openPlayer(u.id, me)} hitSlop={FACE_REACH} accessibilityRole="link" accessibilityLabel={faceWords(u, me)} style={({ pressed }) => [FACE_WEB, pressed && DIMMED]}>
+      <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+    </Pressable>
+  );
+}
+/** A screen reader on a phone hears a session row as one button, the face inside it not on its own: the face is its second action. */
+const faceAction = (u: User, me: string | null, open: () => void) => ({
+  accessibilityActions: [{ name: 'activate' }, { name: 'profile', label: faceWords(u, me) }],
+  onAccessibilityAction: (e: AccessibilityActionEvent) => { if (e.nativeEvent.actionName === 'profile') openPlayer(u.id, me); else open(); },
+});
 /** People you may know folding shut (Not now): Instagram's "Suggested for you" pace, a quarter second or so (Fold shuts 50ms quicker than it opens: 250). */
 const START_FOLD_MS = 300;
 /** A week's drop-down's two lines shrink to fit down to this much of their size (the largest Text Size on a 375pt phone). */
@@ -1636,7 +1660,7 @@ function TurningChevron({ open }: { open: boolean }) {
  * (lib/useReducedMotion: since Oct 5 every phone gets the same motion, owner: "all animation should look like the one
  * on my phone"); were it honoured again, Fold's plain way: the height at once and a short fade.
  */
-const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, open, onToggle }: { day: string; posts: Post[]; users: Map<string, User>; open: boolean; onToggle: (day: string) => void }) {
+const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, me, open, onToggle }: { day: string; posts: Post[]; users: Map<string, User>; me: string | null; open: boolean; onToggle: (day: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const [all, setAll] = useState(false);
   const people = useMemo(() => [...new Set(posts.map((p) => p.authorId))].flatMap((id) => users.get(id) ?? []), [posts, users]);
@@ -1650,9 +1674,10 @@ const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, open, onTog
     const title = titleOf(p, p.session);
     const line = inlineWords(p.session);
     const stats = openStats(p);
+    const tap = stats ?? (() => openPost(p));
     return (
-      <Pressable key={p.id} testID="who-item" onPress={stats ?? (() => openPost(p))} accessibilityRole="button" accessibilityLabel={`${u.name}, ${title}. ${line}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.wItem}>
-        <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+      <Pressable key={p.id} testID="who-item" onPress={tap} accessibilityRole="button" accessibilityLabel={`${u.name}, ${title}. ${line}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} {...faceAction(u, me, tap)} style={styles.wItem}>
+        <RowFace user={u} me={me} />
         <View style={styles.wItemWords}>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemTitle}><Text style={styles.wWho}>{firstName(u)}</Text> · {title}</Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemLine}>{line}</Text>
@@ -1818,10 +1843,11 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
     const title = titleOf(p, p.session);
     const numbers = `${gap ? itemDay(p) : playedWords(p, week)} · ${inlineWords(p.session)}`;
     const stats = openStats(p);
+    const tap = stats ?? (() => openPost(p));
     return (
       <View key={p.id} style={styles.kItem}>
-        <Pressable testID={gap ? 'gap-item' : 'week-item'} onPress={stats ?? (() => openPost(p))} accessibilityRole="button" accessibilityLabel={`${mine ? 'Your' : `${u.name},`} ${title}. ${numbers}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={styles.kItemTap}>
-          <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+        <Pressable testID={gap ? 'gap-item' : 'week-item'} onPress={tap} accessibilityRole="button" accessibilityLabel={`${mine ? 'Your' : `${u.name},`} ${title}. ${numbers}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} {...faceAction(u, me, tap)} style={styles.kItemTap}>
+          <RowFace user={u} me={me} />
           <View style={styles.kItemWords}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemTitle}><Text style={styles.wWho}>{mine ? 'You' : firstName(u)}</Text> · {title}</Text>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.wItemLine}>{numbers}</Text>
@@ -2981,7 +3007,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (r.kind === 'week') return <View style={[styles.column, { maxWidth: rowW }]}><WeekBundle week={r.week} posts={r.posts} whole={r.whole} users={usersById} me={currentUserId} open={openWeeks.get(r.week)} onToggle={toggleWeek} onAll={showAllWeek} />{gap}</View>;
     if (r.kind === 'gap') return <View style={[styles.column, { maxWidth: rowW }]}><WeekBundle week={r.key} gap posts={r.posts} whole users={usersById} me={currentUserId} open={openGaps.get(r.key)} onToggle={toggleGap} onAll={showAllGap} />{gap}</View>;
     if (r.kind === 'own') return <View style={[styles.column, { maxWidth: rowW }]}><OwnRow post={r.post} joined={r.joined && joinedHere} note={!rollup} face={inPage ? usersById.get(r.post.authorId) : undefined} />{gap}</View>;
-    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: rowW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} open={openDays.has(r.day)} onToggle={toggleDay} />{gap}</View>;
+    if (r.kind === 'rollup') return <View style={[styles.column, { maxWidth: rowW }]}><WhoPlayed day={r.day} posts={r.posts} users={usersById} me={currentUserId} open={openDays.has(r.day)} onToggle={toggleDay} />{gap}</View>;
     const author = usersById.get(r.post.authorId);
     if (!author) return null;
     const nearOne = !!near?.has(author.id) && author.id !== currentUserId && !following.has(author.id);
