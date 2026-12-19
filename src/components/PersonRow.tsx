@@ -9,7 +9,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { Avatar } from '@/components/ui';
 import type { User } from '@/data/types';
-import { levelBadge } from '@/lib/badges';
+import { levelLabel } from '@/lib/badges';
 import { highlightParts, snippet } from '@/features/search/match';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
@@ -53,7 +53,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
   // anyone is (the same for every account, so it says nothing about age).
   const why = reason ?? '';
   const bold = (parts: { s: string; on: boolean }[]) => parts.map((p, i) => (p.on ? <Text key={i} style={styles.handleMatch}>{p.s}</Text> : p.s));
-  const label = [`${user.name}${streakWords(streak)}`, `@${user.handle}`, isOfficial(user.id) ? 'official account' : levelBadge(user.profile).label, user.isCoach ? 'coach' : ''].filter(Boolean).join(', ');
+  const label = [`${user.name}${streakWords(streak)}`, `@${user.handle}`, isOfficial(user.id) ? 'official account' : levelLabel(user.profile, ', '), user.isCoach ? 'coach' : ''].filter(Boolean).join(', ');
   const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
   const toggle = () => {
     if (following) { confirmUnfollow(user, () => actions.toggleFollow(user.id)); return; }

@@ -17,7 +17,8 @@ import {
 } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
 import { isOfficial } from '@/features/players/official';
-import { claimWord, ratingHidden } from '@/features/players/ratingProof';
+import { markSaid, ratingHidden, ratingMark } from '@/features/players/ratingProof';
+import { markWords } from '@/components/RatingMarkWords';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -291,10 +292,12 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   const official = isOfficial(user.id);
   // A rating waiting for its check (migration 241) shows no figure to anyone else, as an official account's does;
   // your own shows, with the word for where its check stands.
+  // A high UTR shows to everyone with its mark (migration 250): "Not verified" until an admin approves it, then
+  // "✓ Verified". Lower ratings, and NTRP, show as before.
   const noFigure = official || ratingHidden(p);
-  const mark = claimWord(p);
-  const rated = noFigure ? '' : ` ${system} ${ratingText(p)}${mark ? `, ${mark === 'Checking' ? 'being checked' : 'needs your link'}` : ''}`;
-  const markText = mark ? <Text style={[styles.claimMark, { color: colors.textMuted }]}>{`  ·  ${mark}`}</Text> : null;
+  const mark = ratingMark(p);
+  const rated = noFigure ? '' : ` ${system} ${ratingText(p)}${mark ? `, ${markSaid(mark)}` : ''}`;
+  const markText = mark ? <Text style={[styles.claimMark, { color: colors.textMuted }]}>{'  ·  '}{markWords(mark, 11, colors.textMuted)}</Text> : null;
   // The system's name in the card's small ink (the deeper green on cream, the muted ink on a dark page): the level pill
   // beside the name already wears the system's own colour, and NTRP green beside New York's yellow figures fought them.
   const systemInk = look.eyebrow;
@@ -326,7 +329,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
         </View>
         {noFigure ? null : <View style={styles.quietRating}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || inked ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{'  ·  '}{markWords(mark, 13, muted)}</Text> : null}</Text>
         </View>}
         <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
@@ -384,7 +387,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
         </View>
         {noFigure ? null : <View style={[styles.heroRow, styles.bannerHero]}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{'  ·  '}{markWords(mark, 11, look.muted)}</Text> : null}</Text>
         </View>}
         <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
@@ -428,7 +431,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
 
       {noFigure ? null : <View style={[styles.heroRow, styles.hero]}>
         <CountUp value={Number(ratingText(p))} part={system === 'ITF' ? 'int' : 'dec1'} play={play} duration={700} maxFontSizeMultiplier={1.3} style={[styles.figure, { color: ratingInk }, figureDown]} />
-        <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{`  ·  ${mark}`}</Text> : null}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.heroSystem, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{'  ·  '}{markWords(mark, 13, look.muted)}</Text> : null}</Text>
       </View>}
 
       {/* With nothing picked and nothing else to say, no block at all (not an empty gap under the rating). */}
