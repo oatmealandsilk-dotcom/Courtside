@@ -492,11 +492,13 @@ export interface Prefs {
   pushCatchUp: boolean;
   /** Dec 18 (migration 246): one alert a few hours after a session with no photo, "Nice hit. Add a photo to your session." On unless switched off. */
   pushAddPhoto: boolean;
+  /** Dec 18 (migration 248): one alert when Apple Health has sent no workouts, or a tracker stopped sending sessions. On unless switched off. */
+  pushTrackerHelp: boolean;
   /** Oct 24 (migration 185): a tracker's tennis of 20+ minutes logs itself, privately, so the streak always shows. On unless switched off. */
   autoLog: boolean;
 }
 export type PrefKey = keyof Prefs;
-const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, autoLog: true };
+const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
 interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState {
   ready: boolean;
@@ -670,6 +672,8 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   catchUpAlertsLive: boolean;
   /** The database sends "Nice hit. Add a photo to your session." (migration 246); before that its switch would do nothing, so it is not shown. */
   addPhotoAlertsLive: boolean;
+  /** The database sends the tracker reminders (migration 248); before that their switch would do nothing, so it is not shown. */
+  trackerHelpAlertsLive: boolean;
   /** The database logs tennis by itself (migration 185); before that the "Log tennis automatically" switch would do nothing, so it is not shown. */
   autoLogLive: boolean;
   /**
@@ -742,6 +746,7 @@ function withServerSettings(s: AppState, base: string, got: UserState | null): P
     pushPartnerStreak: got.pushPartnerStreak ?? s.prefs.pushPartnerStreak,
     pushCatchUp: got.pushCatchUp ?? s.prefs.pushCatchUp,
     pushAddPhoto: got.pushAddPhoto ?? s.prefs.pushAddPhoto,
+    pushTrackerHelp: got.pushTrackerHelp ?? s.prefs.pushTrackerHelp,
     autoLog: got.autoLog ?? s.prefs.autoLog,
   };
   for (const k of Object.keys(prefs) as PrefKey[]) if (s.prefs[k] !== was.f[k]) prefs[k] = s.prefs[k];
@@ -785,6 +790,7 @@ function settingsRow(s: AppState): UserState {
     pushPartnerStreak: s.partnerStreakAlertsLive ? s.prefs.pushPartnerStreak : undefined,
     pushCatchUp: s.catchUpAlertsLive ? s.prefs.pushCatchUp : undefined,
     pushAddPhoto: s.addPhotoAlertsLive ? s.prefs.pushAddPhoto : undefined,
+    pushTrackerHelp: s.trackerHelpAlertsLive ? s.prefs.pushTrackerHelp : undefined,
     autoLog: s.autoLogLive ? s.prefs.autoLog : undefined,
   };
 }
@@ -2492,6 +2498,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
           pushPartnerStreak: data.userState.pushPartnerStreak ?? prev.prefs.pushPartnerStreak,
           pushCatchUp: data.userState.pushCatchUp ?? prev.prefs.pushCatchUp,
           pushAddPhoto: data.userState.pushAddPhoto ?? prev.prefs.pushAddPhoto,
+          pushTrackerHelp: data.userState.pushTrackerHelp ?? prev.prefs.pushTrackerHelp,
           autoLog: data.userState.autoLog ?? prev.prefs.autoLog,
         }
         : prev.prefs,
@@ -2503,6 +2510,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       partnerStreakAlertsLive: data.userState?.pushPartnerStreak !== undefined ? true : prev.partnerStreakAlertsLive,
       catchUpAlertsLive: data.userState?.pushCatchUp !== undefined ? true : prev.catchUpAlertsLive,
       addPhotoAlertsLive: data.userState?.pushAddPhoto !== undefined ? true : prev.addPhotoAlertsLive,
+      trackerHelpAlertsLive: data.userState?.pushTrackerHelp !== undefined ? true : prev.trackerHelpAlertsLive,
       autoLogLive: data.userState?.autoLog !== undefined ? true : prev.autoLogLive,
       // The settings row carries city_boards only once migration 196 has run.
       cityBoardsVisible: data.userState?.cityBoards ?? (data.userState ? null : prev.cityBoardsVisible),
@@ -2931,6 +2939,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     partnerStreakAlertsLive: !isSupabaseConfigured,
     catchUpAlertsLive: !isSupabaseConfigured,
     addPhotoAlertsLive: !isSupabaseConfigured,
+    trackerHelpAlertsLive: !isSupabaseConfigured,
     autoLogLive: !isSupabaseConfigured,
     partnerStreaks: null,
     hiddenWords: null,
@@ -10958,12 +10967,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The three real sources: Apple Health (read on the phone), WHOOP (through
   // the server, which holds the keys), Cronometer (an export file). Without
   // Supabase the demo simply flips the flag.
-  const applyHealth = useCallback((got: { days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] }) => {
+  const applyHealth = useCallback((got: { days: DailyHealth[]; connections: { provider: IntegrationProvider; lastSyncedAt?: string; connectedAt?: string; readsWorkouts?: boolean; readsAllWorkouts?: boolean }[] }) => {
     setState((prev) => ({
       ...prev,
       healthHistory: got.days,
       healthIsReal: true,
-      integrations: withCatalog(prev.integrations).map((i) => { const c = got.connections.find((x) => x.provider === i.provider); return { ...i, connected: !!c, lastSyncedAt: c?.lastSyncedAt, readsWorkouts: c?.readsWorkouts, readsAllWorkouts: c?.readsAllWorkouts }; }),
+      integrations: withCatalog(prev.integrations).map((i) => { const c = got.connections.find((x) => x.provider === i.provider); return { ...i, connected: !!c, lastSyncedAt: c?.lastSyncedAt, connectedAt: c?.connectedAt, readsWorkouts: c?.readsWorkouts, readsAllWorkouts: c?.readsAllWorkouts }; }),
     }));
   }, []);
   /** Fetches your sources again; resolves with what came back (null when nothing did) for a step that cannot wait for the screen to redraw. */

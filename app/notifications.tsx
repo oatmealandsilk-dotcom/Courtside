@@ -25,6 +25,7 @@ import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, 
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
+import { useTrackerHelp } from '@/features/activity/trackerHelp';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import Svg, { Line, Rect } from 'react-native-svg';
@@ -391,6 +392,12 @@ function NotificationsBody() {
   // Fitbit's "Sport" sessions still asking "Was this tennis?" (migration 193): one tap logs them all.
   const unsure = useMemo(() => unsureWaiting(detectedActivities.filter((a) => a.userId === currentUserId)), [detectedActivities, currentUserId]);
   const [unsureBusy, setUnsureBusy] = useState(false);
+  // A tracker reminder (features/activity/trackerHelp): nothing connected, Apple Health with no workouts, or a tracker
+  // that stopped sending sessions. One at a time, on two days at most; counted once it is on screen here.
+  const tracker = useTrackerHelp();
+  const trackerKey = tracker.help?.key;
+  const { noteShown: noteTrackerShown } = tracker;
+  useEffect(() => { if (trackerKey) noteTrackerShown(); }, [trackerKey, noteTrackerShown]);
   // (Nothing while its Yes is being saved: on the iPhone a button switched off lets a second quick tap through to its row.)
   const openUnsure = () => { if (!unsureBusy) goTo(whereRow({ kind: 'activity', targetId: unsure[0].id, targetKind: 'activity', found: unsure.length > 1 ? unsure.map((a) => a.id) : undefined }, held())); };
   const yesAll = async () => {
@@ -792,6 +799,21 @@ function NotificationsBody() {
           <Pressable accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
             {unsureBusy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
           </Pressable>
+        </Pressable>
+      ) : null}
+      {tracker.help ? (
+        // From CourtSide, as "Was this tennis?" above: what is missing, in a line, and the one way on, drawn as the
+        // page's own Add photo; its x puts it away for good (never on an iPhone where the way on is Apple's Health sheet).
+        <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={tracker.act} style={({ pressed }) => [styles.row, styles.rowUnread, styles.welcomeGap, pressed && styles.rowPressed]}>
+          <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
+          <View style={styles.body}>
+            <Text style={styles.who}>{tracker.help.title}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={3}>{tracker.help.line}</Text>
+          </View>
+          <View testID="tracker-help-row" style={styles.sideOn}>
+            {sideYes(tracker.help.button, `${tracker.help.button}. ${tracker.help.title}`, tracker.act, tracker.busy, false, tracker.busy)}
+            {tracker.help.closable ? sideNo(`Not now, ${tracker.help.title}`, tracker.dismiss, false, false, tracker.busy) : null}
+          </View>
         </Pressable>
       ) : null}
       {groups.length === 0 ? (
