@@ -111,8 +111,10 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   const top = fade.top > 0 ? above : 0;
   const bottom = fade.bottom > 0 ? below : 0;
   const washed = !TENNIS_BAND_SOLID;
+  // Solid on Melbourne, Paris and London: their tint, not the near-white surface (TINTED_BANDS).
+  const fill = !washed && TINTED_BANDS.has(theme) && !dark && look.tint ? mixHex(colors.surface, colors.brandDim, BAND_TINT) : look.fill;
   return (
-    <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: look.fill }]}>
+    <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: fill }]}>
       {/* Not solid: 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
       {!washed ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
       {washed && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
@@ -121,6 +123,18 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
     </View>
   );
 }
+
+/**
+ * The light courts whose solid band wears the court's tint rather than its card's near-white surface (Dec 19: the solid
+ * surface read as almost white, and of these the owner said "All of these cards are god color"): light blue in
+ * Melbourne, clay-cream in Paris, London's light green. One flat colour, the soft corner wash's own tint (the card's
+ * surface toward the court's pale accent, brandDim) taken deeper, BAND_TINT of the way instead of the corner's 0.42,
+ * so it reads as clearly coloured on the court's own tinted page (OKLab about 0.04 from it; the corner's tint was 0.01).
+ * Every word keeps AA on it: small words 5:1 and up, the big rating 3.2:1 and up (Melbourne's blue, large text).
+ * CourtSide's band stays its surface.
+ */
+const TINTED_BANDS: ReadonlySet<string> = new Set(['ao', 'roland-garros', 'wimbledon']);
+const BAND_TINT = 0.75;
 
 /**
  * How far into the band (past the room above or below it) each end eases into the page, in points; 0 keeps that end a

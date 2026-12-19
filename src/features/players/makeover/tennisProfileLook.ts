@@ -141,8 +141,10 @@ export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanC';
  * The Profile tab's edge-to-edge Tennis profile drawn solid on every court (Dec 19, owner: "Make all of them not
  * faded"): the card's own fill alone (components/tennis/PlayerCard's CardGround), one colour from one edge of the
  * screen to the other and from its top to its bottom, in the phone's dark mode too. No glow, no shirt corners, no soft
- * corner wash and no fade into the page; the fills, words and numbers keep their colours. Undo: false (the glows,
- * corners and washes as shipped Dec 18), then an update.
+ * corner wash and no fade into the page; the words and numbers keep their colours. The fill is the card's own, but on
+ * Melbourne, Paris and London the court's tint taken deeper (light blue, clay-cream, light green; PlayerCard's
+ * TINTED_BANDS), since their near-white card surface read as almost white. Undo: false (the glows, corners and washes
+ * as shipped Dec 18), then an update.
  */
 export const TENNIS_BAND_SOLID: boolean = true;
 
