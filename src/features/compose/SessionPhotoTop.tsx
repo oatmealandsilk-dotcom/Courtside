@@ -10,7 +10,7 @@ import { Duration } from '@/components/session/Duration';
 import type { SessionDetail } from '@/data/types';
 import { onCourtWord, sessionHeading, spokenDuration } from '@/features/activity/format';
 import { StepNumbers } from '@/features/activity/feedLooks/ActivitiesList';
-import { TextScale, colors, font, radius, spacing, withAlpha } from '@/theme';
+import { TextScale, colors, font, spacing, withAlpha } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import type { SessionPhotoLook } from './sessionPhotoLook';
@@ -20,8 +20,7 @@ import type { SessionPhotoLook } from './sessionPhotoLook';
  * drawn on both of the session's New post pages: posting in steps (postFlow), where the post shows as it will go up, and
  * the one-page composer. Apple's own photo picker opens from every one of them, as before (the page's openDevice).
  *
- *  - PhotoPlace (A): the photo's own place, empty: a quiet camera mark, "Add photo" and a small "or a clip". On the New
- *    post page it is a small band, "Add photo (optional)" (`compact`); the photos page keeps the whole place.
+ *  - PhotoPlace (A): the photo's own place, empty: a quiet camera mark, "Add a photo" and a small "or a clip".
  *  - SessionCover (B): the session drawn as the live clock is, the time big over court lines, "Add photo" on it.
  *  - PhotoRows (C): "Add photos" and "Add a clip" as two of the page's own rows; with a photo, "Add more photos".
  *
@@ -68,53 +67,15 @@ function ClipLink({ onClip, busy, disabled, color, style }: { onClip: () => void
   );
 }
 
-/**
- * A on the New post page, made small (Dec 18, owner: "sometimes you might want to post without a picture"; the lead: the
- * photo "must read as clearly optional and never as a big empty box that pushes you"): one quiet band, the page's
- * "(optional)" as its description and score have, the frame's four corners kept small so it still says where a picture
- * goes. The camera disc, "Add photo (optional)", and "or a clip" at its end. The whole band adds a photo.
- */
-export const PLACE_COMPACT_H = 76;
-
 /** A: the photo's place, empty, in the shape it will have. The corners of a frame, the camera mark, the two choices. */
-export function PhotoPlace({ onPhoto, onClip, busy, done, disabled, compact = false }: AddProps & { /** The New post page's quiet band (PLACE_COMPACT_H) rather than the photo's whole place. */ compact?: boolean }) {
+export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) {
   const styles = useThemedStyles(styleDefinitions);
   const ready = photoBusy(busy);
-  if (compact) {
-    return (
-      <View style={styles.fill}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add photo"
-          accessibilityHint="Optional. Your post's picture."
-          accessibilityState={{ disabled: !!disabled || !!busy, busy: ready }}
-          disabled={!!disabled || !!busy}
-          onPress={onPhoto}
-          style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { backgroundColor: withAlpha(colors.text, 0.05) }]}
-        />
-        <View pointerEvents="none" style={[styles.cornerS, styles.cornerSTL]} />
-        <View pointerEvents="none" style={[styles.cornerS, styles.cornerSTR]} />
-        <View pointerEvents="none" style={[styles.cornerS, styles.cornerSBL]} />
-        <View pointerEvents="none" style={[styles.cornerS, styles.cornerSBR]} />
-        <View pointerEvents="box-none" style={[styles.bandRow, disabled && styles.off]}>
-          <View pointerEvents="none" style={styles.bandWords}>
-            <View style={styles.markSmall}>
-              {ready ? <PreparingRing size={20} done={done} /> : <Ionicons name="camera-outline" size={20} color={colors.brand} />}
-            </View>
-            <Text style={styles.bandTitle} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>
-              {ready ? 'Getting your photos ready…' : <>Add photo<Text style={styles.bandOptional}> (optional)</Text></>}
-            </Text>
-          </View>
-          <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} style={styles.bandClip} />
-        </View>
-      </View>
-    );
-  }
   return (
     <View style={styles.fill}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Add photo"
+        accessibilityLabel="Add a photo"
         accessibilityHint="Your post's picture, where it will show"
         accessibilityState={{ disabled: !!disabled || !!busy, busy: ready }}
         disabled={!!disabled || !!busy}
@@ -131,7 +92,11 @@ export function PhotoPlace({ onPhoto, onClip, busy, done, disabled, compact = fa
           <View style={styles.mark}>
             {ready ? <PreparingRing size={30} done={done} /> : <Ionicons name="camera-outline" size={28} color={colors.brand} />}
           </View>
-          <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting your photos ready…' : 'Add photo'}</Text>
+          {/* "(optional)" right under it (owner, Dec 18: "I liked the old big screen for photo"): a post without one is fine. */}
+          <View style={styles.placeHead}>
+            <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting your photos ready…' : 'Add a photo'}</Text>
+            {ready ? null : <Text style={styles.placeOptional} maxFontSizeMultiplier={TextScale.CARD}>(optional)</Text>}
+          </View>
         </View>
         <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} />
       </View>
@@ -250,9 +215,8 @@ export function SessionPhotoTop({ look, session, error, height, ...add }: AddPro
           <StepNumbers session={session} picture />
         </View>
       ) : null}
-      {/* A: the quiet band, inside the page's margins as its fields are (PLACE_COMPACT_H); `height` was its whole place's. */}
-      <View style={look === 'A' ? styles.band : height ? [styles.frameEdge, { height }] : [styles.frameEdge, styles.frame]}>
-        {look === 'A' ? <PhotoPlace compact {...add} /> : <SessionCover {...add} session={session} />}
+      <View style={look === 'A' && height ? [styles.frameEdge, { height }] : [styles.frameEdge, styles.frame]}>
+        {look === 'A' ? <PhotoPlace {...add} /> : <SessionCover {...add} session={session} />}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -281,21 +245,9 @@ const styleDefinitions = StyleSheet.create({
   // The page's own colour, so the disc shows on the frame's grey in every palette (Dim Green on it all but vanished:
   // #E8F3EC on #F0F1F1 in Clean, #1F2E25 on #232C27 in Night).
   mark: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  placeHead: { alignItems: 'center', gap: 2 },
   placeTitle: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
-  // A, small: a field's corners and fill, inside the page's margins.
-  band: { height: PLACE_COMPACT_H, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
-  cornerS: { position: 'absolute', width: 10, height: 10, borderColor: colors.borderStrong },
-  cornerSTL: { top: 7, left: 7, borderTopWidth: 1.5, borderLeftWidth: 1.5, borderTopLeftRadius: 3 },
-  cornerSTR: { top: 7, right: 7, borderTopWidth: 1.5, borderRightWidth: 1.5, borderTopRightRadius: 3 },
-  cornerSBL: { bottom: 7, left: 7, borderBottomWidth: 1.5, borderLeftWidth: 1.5, borderBottomLeftRadius: 3 },
-  cornerSBR: { bottom: 7, right: 7, borderBottomWidth: 1.5, borderRightWidth: 1.5, borderBottomRightRadius: 3 },
-  bandRow: { ...FILL, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.lg, paddingRight: spacing.sm },
-  bandWords: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  markSmall: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  bandTitle: { ...font('600'), flexShrink: 1, fontSize: 16, lineHeight: 21, letterSpacing: -0.15, color: colors.text },
-  bandOptional: { ...font('500'), color: colors.textMuted, letterSpacing: 0 },
-  // "or a clip" at the band's end, 44 to a finger.
-  bandClip: { minHeight: 44 },
+  placeOptional: { ...font('400'), fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   clipLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: spacing.sm },
   clipLinkText: { ...font('600'), fontSize: 15, lineHeight: 20 },
   // B: the live clock's box, as the post's picture.
