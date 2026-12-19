@@ -214,7 +214,7 @@ export default function Settings() {
         ...(catchUpAlertsLive ? [{ icon: 'notifications-outline' as const, label: 'Catch-up alerts', detail: 'When you’ve been away 5 days', toggle: { value: prefs.pushCatchUp, onChange: (v: boolean) => actions.setPref('pushCatchUp', v) } }] : []),
         // One alert a few hours after a session with no photo (migration 246; Dec 18, owner).
         ...(addPhotoAlertsLive ? [{ icon: 'camera-outline' as const, label: 'Photo reminders', detail: 'A few hours after a session with no photo', toggle: { value: prefs.pushAddPhoto, onChange: (v: boolean) => actions.setPref('pushAddPhoto', v) } }] : []),
-        // One alert when Apple Health sends no workouts, or a tracker stops sending sessions (migration 247; Dec 18, owner).
+        // One alert when Apple Health sends no workouts, or a tracker stops sending sessions (migration 248; Dec 18, owner).
         ...(trackerHelpAlertsLive ? [{ icon: 'watch-outline' as const, label: 'Tracker reminders', detail: 'When your watch stops sending sessions', toggle: { value: prefs.pushTrackerHelp, onChange: (v: boolean) => actions.setPref('pushTrackerHelp', v) } }] : []),
         // The 7pm reminder, set on this phone (features/practice/reminder).
         { icon: 'flame-outline' as const, label: 'Streak reminders', detail: 'At 7pm, when today has nothing yet', toggle: { value: prefs.pushStreak, onChange: (v: boolean) => actions.setPref('pushStreak', v) } },

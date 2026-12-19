@@ -791,7 +791,7 @@ export interface UserState {
   pushCatchUp?: boolean;
   /** "Photo reminders" (migration 246). Undefined on a database without it: the switch is not shown. */
   pushAddPhoto?: boolean;
-  /** "Tracker reminders" (migration 247). Undefined on a database without it: the switch is not shown. */
+  /** "Tracker reminders" (migration 248). Undefined on a database without it: the switch is not shown. */
   pushTrackerHelp?: boolean;
   /** "Log tennis automatically" (migration 185). Undefined on a database without it: the switch is not shown. */
   autoLog?: boolean;
@@ -1951,7 +1951,7 @@ let userStateLacksPushPartnerStreak = false;
 let userStateLacksPushCatchUp = false;
 /** Set once a settings save finds no push_add_photo column (a database before migration 246). */
 let userStateLacksPushAddPhoto = false;
-/** Set once a settings save finds no push_tracker_help column (a database before migration 247). */
+/** Set once a settings save finds no push_tracker_help column (a database before migration 248). */
 let userStateLacksPushTrackerHelp = false;
 /** Set once a settings save finds no auto_log column (a database before migration 185). */
 let userStateLacksAutoLog = false;
@@ -2337,7 +2337,7 @@ export const remote = {
       ...(s.pushCatchUp !== undefined && !userStateLacksPushCatchUp ? { push_catch_up: s.pushCatchUp } : {}),
       // "Photo reminders" (migration 246).
       ...(s.pushAddPhoto !== undefined && !userStateLacksPushAddPhoto ? { push_add_photo: s.pushAddPhoto } : {}),
-      // "Tracker reminders" (migration 247).
+      // "Tracker reminders" (migration 248).
       ...(s.pushTrackerHelp !== undefined && !userStateLacksPushTrackerHelp ? { push_tracker_help: s.pushTrackerHelp } : {}),
       // "Log tennis automatically" (migration 185).
       ...(s.autoLog !== undefined && !userStateLacksAutoLog ? { auto_log: s.autoLog } : {}),

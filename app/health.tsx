@@ -133,7 +133,7 @@ export default function Health() {
   const watchTip = useWatchTip();
   // Apple Health connected for days, its other numbers in, never a workout: Workouts is most likely off for CourtSide, so
   // the exact steps go under its row. A tracker that stopped sending sessions: Reconnect under its row. Where the
-  // tracker reminders and their phone alert lead (features/activity/trackerHelp, migration 247).
+  // tracker reminders and their phone alert lead (features/activity/trackerHelp, migration 248).
   const pageHelp = useHealthPageHelp();
   const workoutsOff = { off: pageHelp.workouts, fitbitToo: pageHelp.fitbitToo };
   const open = (provider: Integration['provider']) => !isTracker(provider) || (trackers[provider] && flags[provider]);

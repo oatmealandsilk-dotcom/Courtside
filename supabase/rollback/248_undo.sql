@@ -1,4 +1,4 @@
--- CourtSide · undo for migration 20261218000247_tracker_help_nudges.
+-- CourtSide · undo for migration 20261218000248_tracker_help_nudges.
 --
 -- NOT A MIGRATION (it belongs in supabase/rollback/, outside supabase/migrations
 -- on purpose). Run it in the Supabase SQL editor as one piece only to take 247

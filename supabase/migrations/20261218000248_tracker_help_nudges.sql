@@ -1,11 +1,11 @@
--- CourtSide · migration 20261218000247: one phone alert when a player's
+-- CourtSide · migration 20261218000248: one phone alert when a player's
 -- watch is not getting their sessions in.
 --
 -- NOT APPLIED. Rehearsed against the live database inside a transaction that
 -- rolled back (Dec 18). Run it in the Supabase SQL editor as one piece only
 -- after the owner's yes (it sends real alerts). All-or-nothing: if a check
 -- fails, it stops and nothing at all changes. Safe to run more than once.
--- Undo: supabase/rollback/247_undo.sql.
+-- Undo: supabase/rollback/248_undo.sql.
 --
 -- The owner, Dec 18: "Also could we give them reminders to turn it on etc if
 -- it's off" (a player with a Fitbit had connected Apple Health, never Fitbit,
@@ -71,17 +71,17 @@ begin
      or to_regprocedure('public.flag_on_for(text, uuid)') is null
      or to_regprocedure('private.nudge_ok(uuid, timestamp with time zone)') is null
      or to_regprocedure('private.send_nudge(uuid, text, text, text, text, timestamp with time zone)') is null then
-    raise exception 'Migration 20261218000247 stopped before changing anything: the reminders (170), trackers (58, 69) and sessions that log themselves (185) have to run first.';
+    raise exception 'Migration 20261218000248 stopped before changing anything: the reminders (170), trackers (58, 69) and sessions that log themselves (185) have to run first.';
   end if;
   if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'user_state' and column_name = 'push_tracker_help' and data_type <> 'boolean') then
-    raise exception 'Migration 20261218000247 stopped before changing anything: user_state already has a push_tracker_help column that is not a yes/no.';
+    raise exception 'Migration 20261218000248 stopped before changing anything: user_state already has a push_tracker_help column that is not a yes/no.';
   end if;
   for r in select k.key as fn, k.value #>> '{}' as ok,
                   (select max(md5(p.prosrc)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = split_part(k.key, '.', 1) and p.proname = split_part(k.key, '.', 2)) as now_is
              from jsonb_each(want) k loop
     if r.now_is is distinct from r.ok then
-      raise exception 'Migration 20261218000247 stopped before changing anything: % changed since it was read on Dec 18. This file must be brought up to date with that change first.', r.fn;
+      raise exception 'Migration 20261218000248 stopped before changing anything: % changed since it was read on Dec 18. This file must be brought up to date with that change first.', r.fn;
     end if;
   end loop;
 end $$;
@@ -187,7 +187,7 @@ begin
      or has_function_privilege('anon', 'public.send_tracker_help_nudges(timestamp with time zone, boolean)', 'execute')
      or has_function_privilege('authenticated', 'public.send_tracker_help_nudges(timestamp with time zone, boolean)', 'execute')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'user_state' and column_name = 'push_tracker_help') then
-    raise exception 'Migration 20261218000247 stopped: the result was not as planned; nothing was changed.';
+    raise exception 'Migration 20261218000248 stopped: the result was not as planned; nothing was changed.';
   end if;
 end $$;
 

@@ -38,7 +38,7 @@ import { useTennisFlags } from './useTennisFlags';
  * it on an iPhone. 'connect' on an iPhone leads there (the Health page's Apple Watch row), so it has no (x) there; it
  * still rests after SHOW_DAYS. 'workouts' and 'reconnect' never bring Apple's sheet (it is asked once, ever).
  *
- * The optional phone alert for 'workouts' and 'reconnect' is migration 247 (Settings → Notifications → "Tracker
+ * The optional phone alert for 'workouts' and 'reconnect' is migration 248 (Settings → Notifications → "Tracker
  * reminders"). Health words stay training information, never medical advice.
  */
 
@@ -310,7 +310,7 @@ function demoHelp(c: TrackerHelpCase, f: HelpFacts): TrackerHelp | null {
 /**
  * What the Health page says under a row, for as long as it holds (shown on the reminder's days or not): under Apple
  * Health, the steps for Workouts ('workouts'); under a tracker that stopped, Reconnect ('reconnect'). The phone alert
- * (migration 247) opens this page, as does the reminder's Turn on.
+ * (migration 248) opens this page, as does the reminder's Turn on.
  */
 export function useHealthPageHelp(): { workouts: boolean; fitbitToo: boolean; reconnect: HelpSource | null } {
   const facts = useHelpFacts();
