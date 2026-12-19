@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { TileCover } from '@/components/TileCover';
 import { Avatar } from '@/components/ui/Avatar';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import type { DetectedActivity, PracticeSession, SessionTag, User } from '@/data/types';
@@ -160,7 +161,7 @@ export function ResultTag({ s }: { s: PracticeSession }) {
 }
 
 /** One session as a row: when, what in words, the score and length, and its result word. A tap opens it; a hold offers to remove it. */
-export function SessionLine({ s, words, first = false, showTag = true }: { s: PracticeSession; words: ReturnType<ReturnType<typeof useSessionWords>>; first?: boolean; showTag?: boolean }) {
+export function SessionLine({ s, words, first = false, showTag = true, cover }: { s: PracticeSession; words: ReturnType<ReturnType<typeof useSessionWords>>; first?: boolean; showTag?: boolean; /** The picture it was posted with (the redrawn Tennis profile): a small square before the arrow. */ cover?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const remove = () => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
@@ -176,6 +177,7 @@ export function SessionLine({ s, words, first = false, showTag = true }: { s: Pr
           {sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.muted}>{sub}</Text> : null}
         </View>
         {showTag ? <ResultTag s={s} /> : null}
+        {cover ? <TileCover accessibilityIgnoresInvertColors uri={cover} style={styles.cover} contentFit="cover" transition={120} /> : null}
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.chevron} />
       </Pressable>
     </>
@@ -321,6 +323,7 @@ const styleDefinitions = StyleSheet.create({
   session: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingVertical: 10 },
   when: { ...typography.caption, ...font('500'), fontSize: 12, lineHeight: 16, color: colors.textMuted },
   sessionTitle: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
+  cover: { width: 44, height: 44, borderRadius: 8, backgroundColor: colors.surfaceAlt },
   tag: { paddingHorizontal: 8, minHeight: 22, borderRadius: 6, borderWidth: 1, justifyContent: 'center' },
   tagLost: { borderColor: colors.borderStrong, backgroundColor: 'transparent' },
   tagText: { ...font('600'), fontSize: 12, lineHeight: 16, color: colors.textMuted },

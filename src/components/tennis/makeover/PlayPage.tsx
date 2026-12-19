@@ -95,7 +95,7 @@ export function PlayPage({ user }: { user: User }) {
 }
 
 /** The last seven days as bars, today last, each with its day's letter under it and today's in green. */
-function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
+export function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
   const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const most = Math.max(60, ...days.map((d) => d.minutes));
@@ -118,7 +118,7 @@ function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
 }
 
 /** Hours of tennis in each of the last six months, the number over each bar and the month under it. */
-function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
+export function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
   const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const most = Math.max(60, ...months.map((m) => m.minutes));

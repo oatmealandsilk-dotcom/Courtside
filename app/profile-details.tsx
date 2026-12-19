@@ -38,6 +38,8 @@ import { GamePage } from '@/components/tennis/makeover/GamePage';
 import { PlayPage } from '@/components/tennis/makeover/PlayPage';
 import { ScoreboardPage } from '@/components/tennis/makeover/ScoreboardPage';
 import { PROFILE_TABS, type ProfileTab, useProfileTab } from '@/features/players/profileTab';
+import { useTennisPageLook } from '@/features/players/page/tennisPageLook';
+import { TennisPage } from '@/components/tennis/page/TennisPage';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { dayLabel, dayNumbers, daysUntil, eventDate, newestFirst, shortDate, shortLength, surfaceSlot, tournamentName, weekDays, weekNumbers, weekdayDate } from '@/features/players/tennisProfile';
 import { localDay } from '@/features/practice/stats';
@@ -94,6 +96,8 @@ export default function TennisProfile() {
   const look = useMonthLook();
   // The makeover's three looks (features/players/makeover/tennisProfileLook): 'today' is the page as it is.
   const makeover = useTennisProfileLook();
+  // The page redrawn (features/players/page/tennisPageLook): 'today' keeps everything below as it is.
+  const pageLook = useTennisPageLook();
   const { currentUser, currentUserId, users, followingIds, followRequests, blockedIds, actions } = useApp();
   const loading = useStillLoading();
   // The page's scroll, for the tabs to pin themselves at the top and to jump back up to when switched there.
@@ -135,6 +139,10 @@ export default function TennisProfile() {
     );
   }
 
+  if (pageLook !== 'today') {
+    if (isMe && tab === 'health') return <Redirect href="/health" />;
+    return shell(<>{isMe ? <TrackerHelpCard style={styles.helpSpot} /> : null}<TennisPage user={isMe && DEMO_EMPTY ? emptied(user) : user} mine={isMe} look={pageLook} /></>);
+  }
   if (isMe && look.mine) {
     // What the Health tab held is the Health page's now; Activity and Game are on the page itself.
     if (tab === 'health') return <Redirect href="/health" />;
