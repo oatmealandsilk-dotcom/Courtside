@@ -21,6 +21,8 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
 import { isOfficial } from '@/features/players/official';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { markWords } from '@/components/RatingMarkWords';
+import { NOT_VERIFIED, VERIFIED } from '@/features/players/ratingProof';
 import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { newPostLookOn } from '@/features/posts/newPostLook';
@@ -321,12 +323,16 @@ function ProfileCard({ preview }: { preview: SharePreview }) {
   const styles = useThemedStyles(styleDefinitions);
   const who = preview.author!;
   const p = preview.profile!;
+  // A high UTR no admin has approved yet comes as unverifiedRating (migration 250) and shows marked Not verified; an
+  // approved one, marked Verified.
+  const shownRating = p.rating || p.unverifiedRating;
+  const mark = !p.rating && p.unverifiedRating ? NOT_VERIFIED : p.rating && p.ratingVerified ? VERIFIED : '';
   return (
     <View style={[styles.card, { alignItems: 'center' }]}>
       <Avatar uri={who.avatarUrl} name={who.name} seed={who.id} size={84} ring={who.isCoach} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm }}><Text style={[styles.profileName, { marginTop: 0 }]}>{who.name}</Text><OfficialCheck userId={who.id} size={18} /></View>
       <Text style={styles.personLine}>@{who.handle}{who.location ? ` · ${who.location}` : ''}</Text>
-      {p.rating && !isOfficial(who.id) ? <View style={[styles.chip, styles.chipStrong, { marginTop: spacing.sm }]}><Text style={[styles.chipText, styles.chipStrongText]}>{p.skillSystem ?? 'NTRP'} {p.rating.toFixed(1)}</Text></View> : null}
+      {shownRating && !isOfficial(who.id) ? <View style={[styles.chip, styles.chipStrong, { marginTop: spacing.sm }]}><Text style={[styles.chipText, styles.chipStrongText]}>{p.skillSystem ?? 'NTRP'} {shownRating.toFixed(1)}{mark ? <Text style={styles.chipMark}>{'  ·  '}{markWords(mark, 12, colors.textMuted)}</Text> : null}</Text></View> : null}
       {p.bio ? <Text style={[styles.body, { textAlign: 'center' }]}>{p.bio}</Text> : null}
       <View style={styles.stats}>
         <Stat n={p.posts} label={p.posts === 1 ? 'post' : 'posts'} />
@@ -409,6 +415,7 @@ const styleDefinitions = StyleSheet.create({
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   chipStrong: { backgroundColor: colors.brandDim, borderColor: colors.brandDim },
   chipStrongText: { color: colors.brand },
+  chipMark: { ...font('500'), color: colors.textMuted },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eyebrow: { ...typography.caption, letterSpacing: 0.3, color: colors.brand, textTransform: 'uppercase' },
   hitWhen: { ...typography.display, color: colors.text },

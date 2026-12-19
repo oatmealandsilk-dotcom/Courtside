@@ -1,6 +1,6 @@
 import type { ID, PlayerProfile, PracticeSession, User } from '@/data/types';
 import { localDay } from '@/features/practice/stats';
-import { ratingHidden } from '@/features/players/ratingProof';
+import { ratingHidden, verifyWord } from '@/features/players/ratingProof';
 import { fitnessWord, handWord, backhandWord, playingFor, ratingText, shortLength, styleWord, surfaceOf, surfaceWord, yearsWords } from '@/features/players/tennisProfile';
 
 /*
@@ -10,14 +10,17 @@ import { fitnessWord, handWord, backhandWord, playingFor, ratingText, shortLengt
 
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** Your level and what its number means: "4.0", "NTRP level", "on a scale from 1 to 7". None set: null. */
-export function levelWords(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingCheck' | 'ratingClaim'>): { figure: string; name: string; scale: string } | null {
+/**
+ * Your level and what its number means: "4.0", "NTRP level", "on a scale from 1 to 7". None set: null. A high UTR
+ * carries its mark (migration 250): "Not verified" until an admin approves it, then "Verified"; '' otherwise.
+ */
+export function levelWords(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingCheck' | 'ratingClaim' | 'ratingUnverified' | 'ratingVerified'>): { figure: string; name: string; scale: string; mark: string } | null {
   // A rating waiting for its check (migration 241) has no number to say.
   if (!(p.rating > 0) || ratingHidden(p)) return null;
   const figure = ratingText(p);
-  if (p.skillSystem === 'UTR') return { figure, name: 'UTR rating', scale: 'on a scale from 1 to 16' };
-  if (p.skillSystem === 'ITF') return { figure, name: 'ITF level', scale: '1 is the highest' };
-  return { figure, name: 'NTRP level', scale: 'on a scale from 1 to 7' };
+  if (p.skillSystem === 'UTR') return { figure, name: 'UTR rating', scale: 'on a scale from 1 to 16', mark: verifyWord(p) };
+  if (p.skillSystem === 'ITF') return { figure, name: 'ITF level', scale: '1 is the highest', mark: '' };
+  return { figure, name: 'NTRP level', scale: 'on a scale from 1 to 7', mark: '' };
 }
 
 /** How you play, each as its own labelled fact, only what you picked: [["Style", "Aggressive baseliner"], …]. */

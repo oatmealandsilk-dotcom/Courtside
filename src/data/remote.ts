@@ -345,7 +345,8 @@ function media(url: string | null | undefined): string | undefined {
  * check not read), neither, and a link is never put on the public profile.
  */
 function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
-  const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingProofLink, ...rest } = profile;
+  // The Verified and Not verified marks are the server's too (migration 250): never sent.
+  const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
   if (!ratingGateLive) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
@@ -6619,7 +6620,7 @@ export interface GuestPage {
   postsFailed?: boolean;
 }
 
-interface GuestPersonRow { id: string; name: string; handle: string; avatar_url?: string | null; skill_system?: string | null; rating?: number | null }
+interface GuestPersonRow { id: string; name: string; handle: string; avatar_url?: string | null; skill_system?: string | null; rating?: number | null; unverified_rating?: number | null; rating_verified?: boolean | null }
 type GuestCommentRow = CommentRow & { like_count?: number };
 type GuestPostRow = PostRow & { like_count?: number; comments?: GuestCommentRow[] };
 type GuestThreadRow = QuestionRow & { answer_ids?: string[]; poll?: { options: string[]; counts: number[] } | null };
@@ -6639,9 +6640,11 @@ function guestUser(row: GuestPersonRow, coachIds: Set<string>): User | null {
     is_coach: coachIds.has(row.id), created_at: '1970-01-01T00:00:00.000Z',
     profile: {
       ...(row.skill_system === 'NTRP' || row.skill_system === 'UTR' || row.skill_system === 'ITF' ? { skillSystem: row.skill_system } : {}),
-      ...(typeof row.rating === 'number' ? { rating: row.rating } : {}),
+      ...(typeof row.rating === 'number' ? { rating: row.rating, ...(row.rating_verified === true ? { ratingVerified: true } : {}) } : {}),
+      // A high UTR no admin has approved yet (migration 250): shown, marked Not verified.
+      ...(typeof row.rating !== 'number' && typeof row.unverified_rating === 'number' ? { rating: row.unverified_rating, ratingCheck: true, ratingUnverified: true } : {}),
       // A scale with no number: the rating is waiting for its check (migration 241), so none is shown (never 3.0).
-      ...(typeof row.rating !== 'number' && row.skill_system ? { ratingCheck: true } : {}),
+      ...(typeof row.rating !== 'number' && typeof row.unverified_rating !== 'number' && row.skill_system ? { ratingCheck: true } : {}),
     },
   }, 0, 0);
 }

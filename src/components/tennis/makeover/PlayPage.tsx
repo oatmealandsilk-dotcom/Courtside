@@ -43,7 +43,7 @@ export function PlayPage({ user }: { user: User }) {
   const streak = user.stats.currentStreakDays;
   return (
     <View>
-      <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
+      <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure}${level.mark ? ` · ${level.mark}` : ''} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
 
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
           like before"): no card; its fade runs on into the room under the button, so nothing below it moves. */}

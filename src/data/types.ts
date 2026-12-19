@@ -110,6 +110,14 @@ export interface PlayerProfile {
    * 3.0 an empty profile would read as).
    */
   ratingCheck?: boolean;
+  /**
+   * Set by the server (migration 250) on a UTR above the line that no admin has approved yet: unlike other scales its
+   * number stays on the profile (with ratingCheck too, so an app from before 250 still shows none), and the app shows
+   * it marked "Not verified" (owner, Dec 19: "Also high utr can be displayed but it won't be verified"). Never saved.
+   */
+  ratingUnverified?: boolean;
+  /** Set by the server (migration 250) on a UTR above the line that an admin approved: shown marked Verified. Never saved. */
+  ratingVerified?: boolean;
   /** Your own open rating check, laid on from your own row as the app loads. Never anyone else's, never saved. */
   ratingClaim?: RatingClaim;
   /** Your own rating an admin approved, when it is above the line: going back to it needs no new link. Never saved. */
@@ -2092,7 +2100,14 @@ export interface SharePreview {
     likes: number; comments: number; courtName?: string; courtId?: string; location?: string;
     session?: { minutes?: number; focus?: string; kind?: PracticeSession['kind'] };
   };
-  profile?: { bio?: string; followers: number; posts: number; skillSystem?: SkillSystem; rating?: number; openHits: number; recent: ShareTile[] };
+  profile?: {
+    bio?: string; followers: number; posts: number; skillSystem?: SkillSystem; rating?: number;
+    /** A UTR above the line no admin has approved yet (migration 250): shown marked Not verified. Never with `rating`. */
+    unverifiedRating?: number;
+    /** `rating` is a UTR above the line an admin approved (migration 250): shown marked Verified. */
+    ratingVerified?: boolean;
+    openHits: number; recent: ShareTile[];
+  };
   hit?: {
     id: ID; startsAt: string; format: HitRequest['format']; spots: number; spotsLeft: number;
     levelMin?: number; levelMax?: number; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
