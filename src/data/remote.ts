@@ -2241,6 +2241,12 @@ export const remote = {
     if (error) throw new Error(error.message);
     if (!(data ?? []).length) throw new Error('coach question not deleted');
   },
+  /** Deletes your own reply to a coach question (migration 247). Throws when nothing was deleted (the server said no). */
+  async deleteCoachReply(id: ID) {
+    const { data, error } = await need().from('coach_replies').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!(data ?? []).length) throw new Error('coach reply not deleted');
+  },
   /**
    * Your own thread. Only its author may (migration 8, "delete your own thread"); its replies, poll, poll votes and
    * Question of the week pin go with it (on delete cascade). Throws when nothing was deleted (the server said no).
@@ -3091,6 +3097,12 @@ export const remote = {
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+  },
+  /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
+  async deleteCoachResult(id: ID) {
+    const { data, error } = await need().from('coach_results').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!(data ?? []).length) throw new Error('coach result not deleted');
   },
   /** Every application, for the admin's review screen. */
   async fetchAllApplications(): Promise<CoachApplication[]> {

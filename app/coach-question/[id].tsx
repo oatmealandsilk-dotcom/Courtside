@@ -3,6 +3,7 @@ import { PlayerName } from '@/components/PlayerName';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RisingSheet } from '@/components/RisingSheet';
+import { MenuSheet } from '@/components/MenuSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -42,6 +43,7 @@ import { shownName } from '@/features/people/shownName';
  * One Ask-a-Coach thread: the player's question and every coach reply. An
  * admin also gets "Take down" (or "Restore") in the "…" menu, and on a hold
  * of a coach's reply; a removed one says so to its author (migration 108).
+ * A coach's own reply has its own "…": Delete reply (migration 247).
  */
 export default function CoachQuestionDetail() {
   const styles = useThemedStyles(styleDefinitions);
@@ -54,6 +56,8 @@ export default function CoachQuestionDetail() {
   const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
   const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
   const [menuOpen, setMenuOpen] = useState(false);
+  // Your own reply's "…" menu: which reply it was opened on (kept while the sheet drops away).
+  const [replyMenu, setReplyMenu] = useState<{ reply: CoachReply; open: boolean } | null>(null);
   // Yours, with an answer: opened now, so its green dot goes from the Coaching tab (coachesFirst).
   useAnswerSeen(String(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
@@ -190,6 +194,19 @@ export default function CoachQuestionDetail() {
     },
   });
 
+  // Your own reply, asked once from its menu, the way a post's Delete asks (the owner, Dec 18: "Coach should be able
+  // to take down their tips etc").
+  const askToDeleteReply = (reply: CoachReply) => confirmAfterMenu({
+    title: 'Delete your reply?',
+    message: 'Its Helpful votes go with it. This can’t be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+    onConfirm: () => {
+      actions.deleteCoachReply(reply.id);
+      showToast({ title: 'Reply deleted', icon: 'trash-outline' });
+    },
+  });
+
   // Anyone else's question, and any coach's reply, can be reported (App Review 1.2, Oct 5).
   // Either leaves your screens at once; a reported question takes the page back with it.
   const signedIn = !!currentUserId;
@@ -286,10 +303,11 @@ export default function CoachQuestionDetail() {
         return (
           <Reanimated.View key={reply.id} entering={FADE} style={styles.reply} ref={mark?.ref} onLayout={mark?.onLayout} collapsable={mark ? false : undefined}>
             {mark ? <JumpFlash lit={mark.lit} inset={8} /> : null}
+            <View style={styles.replyHead}>
             <Pressable
               accessibilityRole="link"
               onPress={() => (coach ? router.push(`/coach/${coach.id}`) : undefined)}
-              style={styles.authorRow}
+              style={[styles.authorRow, styles.grow]}
             >
               <Avatar name={coachUser?.name ?? 'Coach'} seed={coachUser?.avatarSeed ?? reply.coachUserId} size={34} />
               <View style={{ flex: 1 }}>
@@ -302,6 +320,12 @@ export default function CoachQuestionDetail() {
                 </Text>
               </View>
             </Pressable>
+            {reply.coachUserId === currentUserId ? (
+              <Tappable accessibilityRole="button" accessibilityLabel="Reply options" onPress={() => setReplyMenu({ reply, open: true })} hitSlop={10} style={styles.more}>
+                <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
+              </Tappable>
+            ) : null}
+            </View>
 
             {admin ? (
               <Pressable accessibilityHint={reply.removed ? 'Hold to restore it' : 'Hold to take it down'} onLongPress={() => moderateReply(reply)} delayLongPress={400}>
@@ -444,6 +468,13 @@ export default function CoachQuestionDetail() {
             </Pressable>
           ) : null}
       </RisingSheet>
+
+      {/* Your own reply's menu: the same sheet, with Delete reply. */}
+      <MenuSheet
+        visible={!!replyMenu?.open}
+        onClose={() => setReplyMenu((m) => m && { ...m, open: false })}
+        items={replyMenu ? [{ icon: 'trash-outline', label: 'Delete reply', danger: true, onPress: () => askToDeleteReply(replyMenu.reply) }] : []}
+      />
     </Screen>
   );
 }
@@ -457,6 +488,9 @@ const ACTION_REACH = { top: 12, bottom: 12, left: 8, right: 8 };
 const styleDefinitions = StyleSheet.create({
   head: { gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // A reply's name line, with its "…" at the end of it on your own.
+  replyHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  grow: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   authorName: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textFaint },
