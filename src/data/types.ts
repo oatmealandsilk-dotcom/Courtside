@@ -2203,7 +2203,7 @@ export type RewardPickInput = Pick<RewardPick, 'tier' | 'item' | 'colour' | 'siz
 export interface AffiliateStats {
   /** Joined through their link or code (not deleted, not suspended). */
   invited: number;
-  /** Counted: real players, $1 each (migration 80's rule). */
+  /** Counted: real players, at their rate each (migration 80's rule). */
   qualified: number;
   /** Players paid for so far, and what that came to. */
   paid: number;
@@ -2213,7 +2213,7 @@ export interface AffiliateStats {
   owedCents: number;
   /** Paid plus owed: everything they have made. */
   earnedCents: number;
-  /** What one player is worth, in cents ($1). */
+  /** What one player is worth to them, in cents: 100, or their own rate (migration 249; Anthony's is 125). */
   rateCents: number;
   lastPaidAt?: string;
   /**

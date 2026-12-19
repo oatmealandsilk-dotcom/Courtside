@@ -93,8 +93,10 @@ export interface InviteSummaryRow {
   setUp: number;
   /** A real player (migration 80's test): what is paid for. */
   qualified: number;
-  /** The players' payouts ($1 each): what was paid and is owed for players only. */
+  /** The players' payouts (at their rate each): what was paid and is owed for players only. */
   paid: number; paidCents: number; owed: number; owedCents: number; lastPaidAt?: string;
+  /** What one of their players is worth, in cents: 100 unless they have their own rate (migration 249). Missing before it runs. */
+  rateCents?: number;
   /** An affiliate's downloads from their link, 50¢ each under the cap (migration 242). Absent for anyone else, and before it runs. */
   link?: LinkDownloads;
 }
@@ -3484,7 +3486,7 @@ export const remote = {
     return (data ?? []) as InviteeRow[];
   },
   /**
-   * Admin: one payout for an affiliate's players ($1 each) and downloads from their link (50¢
+   * Admin: one payout for an affiliate's players (at their rate) and downloads from their link (50¢
    * each), together (migration 242). The server refuses more than is owed of either, and anyone
    * not an affiliate. Before migration 242 runs, players alone go through markInvitesPaid.
    */

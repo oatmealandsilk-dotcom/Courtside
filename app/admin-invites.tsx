@@ -36,9 +36,16 @@ const isAffiliate = (row: InviteSummaryRow) => row.isAffiliate === true;
 const owedCentsOf = (row: InviteSummaryRow) => (isAffiliate(row) ? row.owedCents + (row.link?.owedCents ?? 0) : 0);
 /** Their link brought downloads, or some were paid for: the downloads line shows. */
 const hasLink = (row: InviteSummaryRow) => isAffiliate(row) && !!row.link && (row.link.downloads > 0 || row.link.paid > 0);
+/** One real player's worth when someone has no rate of their own. */
+const RATE_CENTS = 100;
+/** Affiliates with their own rate per player (migration 249; Dec 19, owner: "Anthony is 1.25"), as "$1.25 for @antdry4". */
+const ownRates = (rows: InviteSummaryRow[] | null) => (rows ?? [])
+  .filter((r) => isAffiliate(r) && typeof r.rateCents === 'number' && r.rateCents !== RATE_CENTS)
+  .map((r) => `${dollars(r.rateCents!)} for @${r.handle}`);
 
 /**
- * Admin: paying the affiliates for the players they bring ($1 each). One row
+ * Admin: paying the affiliates for the players they bring ($1 each, or their
+ * own rate: migration 249, the server's owed and paid already use it). One row
  * per person who has invited anyone: their link and how many qualified.
  * Qualified (worked out by the server, migrations 71 and 80): joined through
  * their link, finished setting up, and was seen again on a later day.
@@ -118,7 +125,7 @@ export default function AdminInvites() {
     showToast({ title: `Copied @${row.handle}'s link`, icon: 'link-outline' });
   };
 
-  // Players ($1 each) and downloads from their link (50¢ each) in one payout.
+  // Players (at their rate) and downloads from their link (50¢ each) in one payout.
   const markPaid = (row: InviteSummaryRow) => {
     if (!isAffiliate(row)) return;
     const total = owedCentsOf(row);
@@ -223,6 +230,7 @@ export default function AdminInvites() {
   const owedTotal = rows?.reduce((sum, r) => sum + owedCentsOf(r), 0) ?? 0;
   // Before migration 156 the server does not say who is an affiliate.
   const unmarked = !!rows?.length && !rows.some((r) => typeof r.isAffiliate === 'boolean');
+  const own = ownRates(rows);
 
   return (
     <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={async () => { await Promise.all([load(), loadPicks()]); }}>
@@ -230,7 +238,7 @@ export default function AdminInvites() {
       <View style={styles.intro}>
         {rows?.length && !unmarked ? <Text style={styles.total}>{owedTotal ? `${dollars(owedTotal)} owed to affiliates` : 'Nothing owed right now'}</Text> : null}
         <Text style={styles.lead}>
-          <Text style={styles.leadStrong}>{`$1 for each real player. `}</Text>
+          <Text style={styles.leadStrong}>{`${dollars(RATE_CENTS)} for each real player${own.length ? ` (${own.join(', ')})` : ''}. `}</Text>
           Joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter’s phone.
         </Text>
         <Text style={styles.lead}>
