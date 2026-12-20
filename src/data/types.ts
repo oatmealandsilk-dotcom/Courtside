@@ -950,7 +950,7 @@ export type HiddenWordsKind = 'comment' | 'hit-comment' | 'answer' | 'coach-repl
 
 /* ------------------------------- Discussions ----------------------------- */
 
-export type QuestionTopic = 'gear' | 'technique' | 'strategy' | 'injury' | 'fitness' | 'rules' | 'mental';
+export type QuestionTopic = 'general' | 'gear' | 'technique' | 'strategy' | 'injury' | 'fitness' | 'rules' | 'mental';
 
 export interface Question {
   id: ID;

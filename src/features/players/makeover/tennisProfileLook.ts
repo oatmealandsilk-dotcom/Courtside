@@ -131,11 +131,17 @@ export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
  * Dec 19, owner, of the pictures: "Sage is best but make it not fade actually. Make all of them not faded." So 'cleanC'
  * for everyone, solid like every band (TENNIS_BAND_SOLID): one sage from edge to edge, top to bottom. With the bands
  * solid, 'today' and 'cleanA' are the same flat green and 'cleanB' is its deep green without the sweep.
- * The demo website (no Supabase) picks one with ?tpclean=today|a|b|c for comparison pictures. Undo: 'today' (the old
+ * The demo website (no Supabase) picks one with ?tpclean=today|a|b|c|d for comparison pictures. Undo: 'today' (the old
  * card's green), then an update.
  */
-export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC';
-export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanC';
+/*
+ * Dec 20, owner, of the "Welcome back" mockup's opening glow (clay low on the left, Clean's green high on the right,
+ * on the white page): "Second one gradient is decent ... use that gradient to put on the clean tennis profile". So
+ * 'cleanD' Court glow: the white page with that glow, every word in Clean's green as on the Sage. It is the one band
+ * that keeps a glow while TENNIS_BAND_SOLID is on, since the glow is the look. Undo: 'cleanC' (the Sage), then an update.
+ */
+export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC' | 'cleanD';
+export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanD';
 
 /**
  * The Profile tab's edge-to-edge Tennis profile drawn solid on every court (Dec 19, owner: "Make all of them not
@@ -157,7 +163,7 @@ export const TENNIS_BAND_SOLID: boolean = true;
  */
 export const EDGE_FADE_DARK: 'fade' | 'today' = 'today';
 
-const CLEAN_WORDS: Record<string, CleanEdgeLook> = { today: 'today', a: 'cleanA', b: 'cleanB', c: 'cleanC' };
+const CLEAN_WORDS: Record<string, CleanEdgeLook> = { today: 'today', a: 'cleanA', b: 'cleanB', c: 'cleanC', d: 'cleanD' };
 
 /** A demo website's own pick from the address (?name=…, kept for the visit), or null. Never read with Supabase set. */
 function demoWord(name: string): string | null {

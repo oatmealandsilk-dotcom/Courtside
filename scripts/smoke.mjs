@@ -2965,16 +2965,16 @@ const STEPS = [
       await page.waitFor({ label: 'Log a session' });
       // "Let your watch log it" (Dec 16, owner: "if someone cliciks session they should immediatly get a page that
       // nudges"; features/activity/sessionNudge): with nothing connected, Log a session shows it first, and
-      // "Not now, log it myself" goes straight on to the log that was tapped: since Dec 19 the New post page by hand
-      // (compose?hand=1; owner: "you should be able to do everything in one step"), its length and day asked there.
+      // "Not now, log it myself" goes straight on to the log that was tapped: the Log a session sheet by hand, its
+      // length and day asked there (Dec 20, owner: log it, then straight on to its post page; log-session.tsx
+      // POST_AFTER_HAND_LOG).
       await page.tap({ label: 'Log a session' });
       await page.waitFor({ text: 'Let your watch log it' }, 20000);
       await page.tap({ label: 'Not now, log it myself' });
-      // Under the post's place for the picture and its words: scrolled to.
       await page.reveal({ text: 'How long' }, 20000);
       await page.reveal({ text: 'When' });
       await page.gone({ text: 'Let your watch log it' });
-      await page.tap({ label: 'Go back' });
+      await page.tap({ label: 'Close' });
       await page.gone({ text: 'How long' });
       // An ordinary player again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");

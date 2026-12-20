@@ -141,7 +141,8 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
   // How many days back a court stays gold (litDaysFor: a week for admins first, else yesterday), as on the full map.
   const days = litDaysFor(currentUser);
   const pool = model.courts;
-  const key = useMemo(() => (on || todayOn ? nearestKey(pool) : ''), [on, todayOn, pool]);
+  const at = model.courtsAt;
+  const key = useMemo(() => (on || todayOn ? nearestKey(pool, at) : ''), [on, todayOn, pool, at]);
   const { loadCourtsNow, loadCourtsToday } = actions;
   const [nowFor, setNowFor] = useState('');
   const [todayFor, setTodayFor] = useState('');

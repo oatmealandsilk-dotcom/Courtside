@@ -595,7 +595,14 @@ function Compose() {
     const h = hitRequests.find((x) => x.id === params.hit);
     return h && currentUserId ? prefillFor(h, currentUserId, users) : null;
   })[0];
-  const logNow = liveOnly || (!!trackerId && !openedPosted && (opened?.type === 'tracker' || (!opened && tracker.waiting)));
+  /*
+   * A session of yours already in your log, not posted yet (?session=, "Post it" from your log or after logging one by
+   * hand): the same "Post it" page as a session your tracker logged for you, with Done and Post session along the foot
+   * (Dec 20, owner, of the old form with "Session stats" over it: "This is not what the posting screen look like ...
+   * It should look like this all of them should look like this").
+   */
+  const loggedOpen = opened?.type === 'logged' && opened.session.userId === currentUserId;
+  const logNow = liveOnly || (!openedPosted && ((!!trackerId && (opened?.type === 'tracker' || (!opened && tracker.waiting))) || loggedOpen));
   // Once the session has opened here, this stays the "Log it" page: Share
   // posts it, which would otherwise turn it into the plain composer (stats
   // taken off) for the moment it takes to close.
@@ -655,7 +662,7 @@ function Compose() {
     else riseY.value = withTiming(windowH, { duration: AWAY_MS, easing: Easing.bezier(0.4, 0, 1, 1) }, (ok) => { if (ok) runOnJS(done)(); });
   };
   // Logged before this page opened: what it was is already said.
-  const openedLog = opened?.type === 'tracker' ? opened.session : undefined;
+  const openedLog = opened?.type === 'tracker' ? opened.session : loggedOpen && opened?.type === 'logged' ? opened.session : undefined;
   // Logged for you by the server, privately, and not posted yet (migration
   // 185, owner Oct 24): what it was (it starts as Practice), a match's result
   // and the score can still change here; Keep private just closes; Not
@@ -719,8 +726,8 @@ function Compose() {
   const [logError, setLogError] = useState('');
   // Save privately (or Keep private) stays on the foot for the whole save: the session turns "logged" partway
   // through, which took that button away under the tick and stretched Post across.
-  const justLogShown = useRef(!openedLog || autoOpen);
-  if (!busy && !checking && !ticked) justLogShown.current = !openedLog || autoOpen;
+  const justLogShown = useRef(!openedLog || autoOpen || loggedOpen);
+  if (!busy && !checking && !ticked) justLogShown.current = !openedLog || autoOpen || loggedOpen;
   /*
    * "+ Add calories & heart rate" (Oct 8, owner: "yes add it"): on a timed
    * session with no tracker only (a tracker's own numbers win), folded away
@@ -803,7 +810,7 @@ function Compose() {
   const shownSets = openedLog ? (canScore(openedLog.kind) ? openedLog.sets : undefined) : scoreSets;
   // What the workout was, while it is logged (or about to be) as fitness: "Run".
   const shownWorkout = shownKind === 'fitness' ? openedLog?.workout ?? workoutSport : undefined;
-  const sessionFor = (logId?: string): SessionDetail | null => (opened?.type === 'tracker' ? {
+  const sessionFor = (logId?: string): SessionDetail | null => (opened && (opened.type === 'tracker' || loggedOpen) ? {
     ...(({ workout: _w, ...rest }) => rest)(statsOf(opened, shareFor(opened))),
     kind: shownKind,
     focus: loggedLabel({ kind: shownKind, won: shownWon, workout: shownWorkout }),
@@ -827,7 +834,7 @@ function Compose() {
     ...(typedShare.includes('kcal') && typedNumbers?.kcal ? { kcal: typedNumbers.kcal } : {}),
   } : null);
   // The day the session counts for (streak, hours, the week): the tracker's, or the live session's start.
-  const logDay = opened?.type === 'tracker' ? activityDay(opened.activity) : liveOnly ? byHandDay : null;
+  const logDay = opened?.type === 'tracker' ? activityDay(opened.activity) : loggedOpen && opened?.type === 'logged' ? opened.session.day : liveOnly ? byHandDay : null;
   // The time it goes in your log when it isn't edited: the tracker's, or the clock's.
   const baseMinutes = opened?.type === 'tracker' ? opened.activity.minutes : liveMins;
   const cardSession = logMode ? sessionFor() : null;
@@ -1157,7 +1164,7 @@ function Compose() {
     if (!added) { go(); return; }
     // What is lost is said first: "Keep private" reads as keeping the photo too, privately (sweep, Dec 14).
     const lost = media ? (media.kind === 'video' ? 'Your clip won’t be kept.' : photoList ? 'Your photos won’t be kept.' : 'Your photo won’t be kept.') : 'Your words won’t be kept.';
-    confirm({ title: 'Discard post?', message: `${lost} ${autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
+    confirm({ title: 'Discard post?', message: `${lost} ${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
   };
   const hideIt = () => {
     // From Finish: the live session thrown away, asked first (a tracker's copy of it stays waiting, as it was).
@@ -1308,7 +1315,7 @@ function Compose() {
   // Share from "Log it": log it first (unless it already is), then post it with the log's
   // kind and result for the first draw; the server writes them again from the log (migration 65).
   const shareFromLog = async () => {
-    if ((opened?.type !== 'tracker' && !liveOnly) || !logDay || acting.current) { sent.current = false; return; }
+    if ((opened?.type !== 'tracker' && !liveOnly && !loggedOpen) || !logDay || acting.current) { sent.current = false; return; }
     if (!openedLog && !tracker.logged && canScore(kind) && scored.problem) { setLogError(scored.problem); sent.current = false; return; }
     if (typedRead.problem && !liveLogId.current) { setStatsAsked((n) => n + 1); sent.current = false; return; }
     acting.current = true;
@@ -1920,7 +1927,7 @@ function Compose() {
     stageBack.current = () => { leaveLog(); return true; };
     // The improved page: Post in the top corner and "Who can see it" for Save privately; a session logged for you
     // keeps its own foot (Keep private or Done), and one logged already has only Post.
-    const topPost = newPage && !autoOpen && !steps;
+    const topPost = newPage && !autoOpen && !loggedOpen && !steps;
     const canKeep = !openedLog;
     const keepOnly = topPost && canKeep && onlyMe;
     const keepOnlyStep = steps && canKeep && onlyMe;
@@ -2206,7 +2213,7 @@ function Compose() {
           </Screen>
           </Reanimated.View>
           {newPage ? <MentionDock mentioning={mentioning} /> : null}
-          {keysUp || topPost ? null : steps && !autoOpen ? (
+          {keysUp || topPost ? null : steps && !autoOpen && !loggedOpen ? (
             // Step 2's one big button: Post (Save, for Only me), green, along the foot.
             <LogDock
               canJustLog={false}
@@ -2228,13 +2235,14 @@ function Compose() {
               ticked={ticked}
               error={logError}
               // Logged for you already: Keep private just closes (asked first when something was written or added).
-              onJustLog={autoOpen ? keepPrivate : justLog}
+              // Logged by you already (loggedOpen): Done just closes; it is in your log and your streak either way.
+              onJustLog={autoOpen || loggedOpen ? keepPrivate : justLog}
               onShare={submit}
               shareDisabled={!(opened || liveOnly) || !postsChecked || photosComing}
               label="Post session"
-              quietLabel={autoOpen ? (autoSeen === 'private' ? 'Keep private' : 'Done') : 'Save privately'}
-              quietIcon={autoOpen && autoSeen !== 'private' ? 'checkmark' : undefined}
-              quietHint={autoOpen && autoSeen !== 'private' ? `${seenByLine(autoSeen)}, and it counts toward your streak` : undefined}
+              quietLabel={loggedOpen ? 'Done' : autoOpen ? (autoSeen === 'private' ? 'Keep private' : 'Done') : 'Save privately'}
+              quietIcon={loggedOpen || (autoOpen && autoSeen !== 'private') ? 'checkmark' : undefined}
+              quietHint={loggedOpen ? 'It’s in your log and counts toward your streak' : autoOpen && autoSeen !== 'private' ? `${seenByLine(autoSeen)}, and it counts toward your streak` : undefined}
               streak={savedStreak ?? streakPreview}
             />
           )}

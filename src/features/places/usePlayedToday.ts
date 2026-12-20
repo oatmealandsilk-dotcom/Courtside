@@ -23,7 +23,8 @@ export function usePlayedToday(model: MapModel, expanded: boolean, card?: { full
   // How many days back a court stays gold for you (litDaysFor: a week for admins first, else yesterday).
   const days = litDaysFor(currentUser);
   const pool = model.courts;
-  const key = useMemo(() => (on ? nearestKey(pool) : ''), [on, pool]);
+  const at = model.courtsAt;
+  const key = useMemo(() => (on ? nearestKey(pool, at) : ''), [on, pool, at]);
   // Which day it is: a map left open past midnight drops yesterday's and asks again.
   const [day, setDay] = useState(() => dayKey());
   // PLAYED_YESTERDAY: at midnight itself (the clock draws the map again then) the answer it has turns today's courts into

@@ -82,7 +82,7 @@ const TAG_ROWS = 12;
  * tints were copied from whichever theme was up when the app started.
  */
 function topicTint(topic: Question['topic']): string {
-  const tint = { gear: colors.clay, technique: colors.hard, strategy: colors.brand, injury: colors.danger, fitness: colors.court, rules: colors.warning, mental: TOPIC_META.mental.tint }[topic] ?? colors.brand;
+  const tint = { general: colors.textMuted, gear: colors.clay, technique: colors.hard, strategy: colors.brand, injury: colors.danger, fitness: colors.court, rules: colors.warning, mental: TOPIC_META.mental.tint }[topic] ?? colors.brand;
   return /^#[0-9a-f]{6}$/i.test(tint) ? tint : colors.brand;
 }
 

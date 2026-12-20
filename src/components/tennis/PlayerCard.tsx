@@ -22,6 +22,7 @@ import { markWords } from '@/components/RatingMarkWords';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { SCALES } from '@/features/players/ratingScales';
 import { colors, font, inkOn, lift, pageIsDark, spacing, withAlpha } from '@/theme';
 import { TENNIS_BAND_SOLID, cleanEdgePick, edgeFadeDark } from '@/features/players/makeover/tennisProfileLook';
@@ -117,12 +118,44 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   const fill = !washed && TINTED_BANDS.has(theme) && !dark && look.tint ? mixHex(colors.surface, colors.brandDim, BAND_TINT) : look.fill;
   return (
     <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: fill }]}>
+      {/* 'cleanD' keeps its glow even solid: the glow is the look (CLEAN_EDGE_LOOK, Dec 20). */}
+      {pick === 'cleanD' ? <CourtGlow /> : null}
       {/* Not solid: 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
-      {!washed ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+      {!washed || pick === 'cleanD' ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
       {washed && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
       <PageFade at="top" height={top + fade.top} />
       <PageFade at="bottom" height={bottom + fade.bottom} />
     </View>
+  );
+}
+
+/** An oval glow: phones draw rx/ry as an oval, browsers a circle, so the web gets the same oval by a transform (as Wash). */
+const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS === 'web'
+  ? { cx: 0, cy: 0, r: 1, gradientTransform: `translate(${cx} ${cy}) scale(${rx} ${ry})` }
+  : { cx, cy, rx, ry });
+
+/**
+ * Clean's 'cleanD' band (CLEAN_EDGE_LOOK, Dec 20): the "Welcome back" mockup's glow on the white page, clay low on the
+ * left and Clean's own green high on the right, each feathered to nothing, over the band's white. Clean's colours only.
+ */
+function CourtGlow() {
+  const p = themes.clean;
+  const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <Svg pointerEvents="none" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <RadialGradient id={`c${id}`} {...oval(8, 92, 70, 85)} gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={p.clay} stopOpacity={0.2} />
+          <Stop offset="1" stopColor={p.clay} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id={`g${id}`} {...oval(96, 4, 62, 90)} gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={p.brand} stopOpacity={0.16} />
+          <Stop offset="1" stopColor={p.brand} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100" height="100" fill={`url(#c${id})`} />
+      <Rect x="0" y="0" width="100" height="100" fill={`url(#g${id})`} />
+    </Svg>
   );
 }
 
@@ -210,12 +243,13 @@ export function cleanEdgeLook(): CardLook {
   const pick = pageIsDark() ? 'today' : cleanEdgePick();
   const p = themes.clean;
   if (pick === 'cleanB') return { ...base, fill: mixHex(p.brand, p.text, 0.3) };
-  if (pick !== 'cleanC') return base;
+  if (pick !== 'cleanC' && pick !== 'cleanD') return base;
   const words = mixHex(p.brand, p.textMuted, 0.45);
   return {
     ...base,
     filled: false,
-    fill: mixHex(p.surface, p.brand, 0.1),
+    // The Sage's pale green; the Court glow's white page, its glow drawn over it (CourtGlow).
+    fill: pick === 'cleanD' ? p.bg : mixHex(p.surface, p.brand, 0.1),
     figure: p.brand,
     ink: p.brand,
     muted: words,

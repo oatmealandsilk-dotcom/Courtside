@@ -285,11 +285,14 @@ const ASK_MAX = 50;
 /** How often a map left open asks again. */
 const REFRESH_MS = 3 * 60_000;
 
-/** The courts nearest the middle of a list (where the map came to rest), at most ASK_MAX, as one key. */
-export function nearestKey(courts: Court[]): string {
+/**
+ * The courts nearest where the map came to rest (`at`, the model's courtsAt), at most ASK_MAX, as one key. Without it,
+ * the middle of the list, as before Dec 20 (that middle could sit miles from the courts on screen: mapModel courtsAt).
+ */
+export function nearestKey(courts: Court[], at?: { lat: number; lng: number } | null): string {
   const real = courts.filter((c) => isMapCourtId(c.id));
   if (!real.length) return '';
-  const mid = { lat: real.reduce((s, c) => s + c.lat, 0) / real.length, lng: real.reduce((s, c) => s + c.lng, 0) / real.length };
+  const mid = at ?? { lat: real.reduce((s, c) => s + c.lat, 0) / real.length, lng: real.reduce((s, c) => s + c.lng, 0) / real.length };
   return real.map((c) => ({ id: c.id, d: milesBetween(mid, c) })).sort((a, b) => a.d - b.d).slice(0, ASK_MAX).map((c) => c.id).sort().join(',');
 }
 
@@ -312,7 +315,8 @@ export function useCourtGlow(model: MapModel, expanded: boolean, shown: Placed[]
   seen.current = card?.seen;
   const { courtNow, actions, currentUserId, users } = useApp();
   const pool = model.courts;
-  const key = useMemo(() => (on ? nearestKey(pool) : ''), [on, pool]);
+  const at = model.courtsAt;
+  const key = useMemo(() => (on ? nearestKey(pool, at) : ''), [on, pool, at]);
   const { loadCourtsNow } = actions;
   const ask = card?.ask !== false;
   useEffect(() => {

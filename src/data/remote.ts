@@ -940,9 +940,9 @@ function withPolls(questions: Question[], polls: PollRow[], mine: { question_id:
   });
 }
 /** The topics the app draws. A row with any other (written around the app) reads as Technique, never a crash. */
-const QUESTION_TOPICS: ReadonlySet<string> = new Set<Question['topic']>(['gear', 'technique', 'strategy', 'injury', 'fitness', 'rules', 'mental']);
+const QUESTION_TOPICS: ReadonlySet<string> = new Set<Question['topic']>(['general', 'gear', 'technique', 'strategy', 'injury', 'fitness', 'rules', 'mental']);
 const toQuestion = (r: QuestionRow, answers: AnswerRow[]): Question => withRemoved<Question>({
-  id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'technique', tags: r.tags ?? [],
+  id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'general', tags: r.tags ?? [],
   createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id),
   acceptedAnswerId: r.accepted_answer_id ?? undefined, editedAt: r.edited_at ?? undefined,
 }, r);

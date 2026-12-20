@@ -34,6 +34,7 @@ const TOPIC_HIT = webHitArea(10, 8, { pushedRight: true });
 const TIGHT_BELOW = 320;
 
 export const TOPIC_META: Record<QuestionTopic, { label: string; tint: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  general: { label: 'General', tint: colors.textMuted, icon: 'chatbubbles-outline' },
   gear: { label: 'Gear', tint: colors.clay, icon: 'pricetag-outline' },
   technique: { label: 'Technique', tint: colors.hard, icon: 'hand-left-outline' },
   strategy: { label: 'Strategy', tint: colors.brand, icon: 'git-branch-outline' },
@@ -43,9 +44,9 @@ export const TOPIC_META: Record<QuestionTopic, { label: string; tint: string; ic
   mental: { label: 'Mental', tint: '#8A6BE0', icon: 'bulb-outline' },
 };
 
-/** A thread's topic as the app knows it: one it doesn't (a row written outside the app) reads as Technique, never a crash. */
+/** A thread's topic as the app knows it: one it doesn't (a row written outside the app) reads as General, never a crash. */
 export function topicMeta(topic: string): (typeof TOPIC_META)[QuestionTopic] {
-  return TOPIC_META[topic as QuestionTopic] ?? TOPIC_META.technique;
+  return TOPIC_META[topic as QuestionTopic] ?? TOPIC_META.general;
 }
 
 /**
@@ -54,8 +55,8 @@ export function topicMeta(topic: string): (typeof TOPIC_META)[QuestionTopic] {
  * other court they were the wrong colour.
  */
 export function topicTint(topic: string): string {
-  const live: Record<string, string> = { gear: colors.clay, technique: colors.hard, strategy: colors.brand, injury: colors.danger, fitness: colors.court, rules: colors.warning, mental: TOPIC_META.mental.tint };
-  return live[topic] ?? colors.hard;
+  const live: Record<string, string> = { general: colors.textMuted, gear: colors.clay, technique: colors.hard, strategy: colors.brand, injury: colors.danger, fitness: colors.court, rules: colors.warning, mental: TOPIC_META.mental.tint };
+  return live[topic] ?? colors.textMuted;
 }
 
 interface Props {

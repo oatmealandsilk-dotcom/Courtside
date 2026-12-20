@@ -469,6 +469,13 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   // A full map a card grew into starts with that card's courts, and keeps them (seed).
   const seed = useRef<Court[] | null>(!card && opts?.seed?.length ? opts.seed : null);
   const [courts, setCourts] = useState<Court[]>(() => seed.current ?? []);
+  /**
+   * Where the courts were last loaded round (the map's resting place, or the card's own spot): the lit and gold courts are
+   * asked for the courts nearest here (lightUp nearestKey), not the middle of everything loaded. Dec 20, owner: "Courts
+   * aren't glowing even though I hit on them yesterday": with a town's list or rings added in, that middle sat miles from
+   * the courts on screen, so the 50 asked about could leave them out. Null: the middle of the list, as before.
+   */
+  const [courtsAt, setCourtsAt] = useState<LatLng | null>(null);
   const [courtsLoading, setCourtsLoading] = useState(false);
   // How many times the courts have come back (or failed to), so a tagged court waits for the first.
   const [courtsLoads, setCourtsLoads] = useState(0);
@@ -534,6 +541,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
         else if (was) list = [was, ...list];
       }
       setCourts(seed.current ? withCourts(seed.current, list) : list);
+      // With the courts it came with, so the glow asks once, for the new place.
+      setCourtsAt(centre);
     } catch {
       showToast({ title: 'Could not load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     } finally {
@@ -706,6 +715,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     else if (savedFirst) void Promise.all(spots.map((at, i) => kept[i] ?? peekSavedCourts(at))).then((got) => { if (on && !fresh && got.every(Boolean)) setCourts(withCourts(...(got as Court[][]))); });
     void Promise.all(spots.map((at) => fetchCourts(at).catch(() => peekCourts(at) ?? []))).then((lists) => { fresh = true; if (on) setCourts(withCourts(...lists)); });
     if (spots[1]) void loadCourtRings(ringBox(spots[1])).catch(() => undefined);
+    // The card shows your own spot when it knows it, else the town: its courts are asked about round there.
+    setCourtsAt(spots[spots.length - 1]);
     return () => { on = false; };
   }, [full, savedFirst, townOnly, cityLat, cityLng, homeLat, homeLng, loadCourtRings]);
   // The still card's rings: the city's courts played on this week.
@@ -759,7 +770,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   return {
     home, homeKnown, homeView, mePos, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
     place, pickPlace, clearPlace, placeSearch, placeRows: placeCourts.rows, placeLoading: placeCourts.loading, placeFailed: placeCourts.failed, retryPlace: placeCourts.retry,
-    courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
+    courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, courtsAt, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
     cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, searchPeople, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts, courtsComing,
   };
 }

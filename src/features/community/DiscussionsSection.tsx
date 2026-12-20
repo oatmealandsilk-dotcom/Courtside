@@ -38,6 +38,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const TOPICS: (QuestionTopic | 'all')[] = [
   'all',
+  'general',
   'gear',
   'technique',
   'strategy',

@@ -52,12 +52,15 @@ import { AlertsWhyHost } from '@/components/AlertsWhyHost';
 import { arrivingHeight } from '@/components/sheetHandOver';
 import { useInstantUpdates } from '@/lib/instantUpdates';
 import { stopMusicOnOpen } from '@/lib/stopMusicOnOpen';
+import { listenToVolumeKeys } from '@/features/feed/volumeKeys';
 
 // Any error the app does not catch itself is filed as a crash report.
 installCrashReporting();
 // iPhone: the person's music stops each time the app opens or comes back to the front, as Instagram's does (owner,
 // Nov 30: "Music should stop playing whenever the app is open like Instagram"; src/lib/stopMusicOnOpen.ts).
 stopMusicOnOpen();
+// The volume buttons turn a muted clip's sound on, as Instagram's do (Dec 20; src/features/feed/volumeKeys.ts).
+listenToVolumeKeys();
 
 /**
  * If a screen breaks, this shows in its place instead of a blank or a red

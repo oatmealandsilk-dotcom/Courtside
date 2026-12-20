@@ -117,8 +117,18 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * (compose?live=1, see features/activity/finishLive); an address still
  * saying log-session?live=1 is handed on there.
  */
-/** A new session logged by hand goes on the New post page (compose?hand=1, Dec 19); false, it is logged on this sheet. */
-const BY_HAND_ON_POST_PAGE = true;
+/**
+ * A new session logged by hand goes on the New post page (compose?hand=1, Dec 19); false, it is logged on this sheet.
+ * Back to the sheet (Dec 20, owner: "I don't even mind if it is like a two-part thing ... when you log it you get brought
+ * immediately to a post page exactly the one I shared"): logged here, then straight on to its post page (POST_AFTER_HAND_LOG).
+ */
+const BY_HAND_ON_POST_PAGE = false;
+/**
+ * A session logged by hand on this sheet opens its post page the moment it is saved (compose?session=): the same page as a
+ * WHOOP session's, with what was typed here on it, a photo, the place and who was there still to add, Done or Post session.
+ * false: the "Logged" note and back where the sheet was opened, as before.
+ */
+const POST_AFTER_HAND_LOG = true;
 
 export default function LogSessionRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
@@ -188,6 +198,8 @@ function LogSession() {
   const toPost = (id: string) => { next.current = id; setHandOver((n) => n + 1); };
   // The session to post once the sheet has slid away, when the player chose to post it.
   const next = useRef<string | null>(null);
+  // A session just logged by hand (POST_AFTER_HAND_LOG): its post page, once the sheet has handed over.
+  const nextLogged = useRef<string | null>(null);
   // Posting is offered only while the server has tennis sessions switched on for its source.
   const flags = useTennisFlags();
   const postable = (x: DetectedActivity) => sourceOn(x, flags);
@@ -473,6 +485,14 @@ function LogSession() {
         });
       }
       const asked = andList(tagging.map((p) => firstOf(p.id)));
+      // Logged by hand: straight on to its post page (POST_AFTER_HAND_LOG), which says the streak itself, so no note
+      // sits over its buttons. Who was asked to accept is said there by the tag answers above.
+      if (POST_AFTER_HAND_LOG && !fresh && !fromHit) {
+        sheetGone.current = true;
+        nextLogged.current = id;
+        setHandOver((n) => n + 1);
+        return;
+      }
       // Posting goes straight on to the new post, which only opens once the
       // save went through, and says "Posted" when shared. A toast there would
       // sit over its Share button for a few seconds.
@@ -596,7 +616,8 @@ function LogSession() {
   // A tracker's numbers, yours alone.
   const numbers = fresh ? privateLine(fresh) : '';
   // Once the sheet is gone: the new post with this session's stats, in this page's place, or back where it was opened from.
-  const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } }) : goBack());
+  const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } })
+    : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (
     <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
