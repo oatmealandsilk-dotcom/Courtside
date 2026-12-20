@@ -8,6 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { CrownGlyph } from '@/components/place/CrownGlyph';
 import { SectionHead } from '@/components/place/courtPage/parts';
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { CourtKings, ID, User } from '@/data/types';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { localDay } from '@/features/practice/stats';
@@ -134,7 +135,8 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
   const mineUnranked = unranked && me ? (
     <View style={[styles.row, styles.mine]} accessible accessibilityLabel={`You: ${wins(kings!.me.wins)} here. Only you see this`}>
       <View style={styles.rankLock}><Ionicons name="lock-closed-outline" size={15} color={colors.brand} /></View>
-      <Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={36} />
+      {/* Your face opens your profile, as everyone's on the board does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+      <FaceLink userId={me.id} name={me.name}><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={36} /></FaceLink>
       <View style={styles.rowWords}>
         <Text style={styles.rowName}>You</Text>
         <Text style={styles.rowHandle} numberOfLines={1}>Only you see this</Text>
@@ -272,7 +274,7 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
         {kings.mode === 'wins' && ((myRank && myRank > 3) || myOver) && me ? (
           <View style={[styles.row, styles.line, styles.mine]} accessible accessibilityLabel={`You: ${myOver ? 'outside the top 10' : `number ${myRank}`}, ${wins(kings.me.wins)}. ${climb(myRank ?? 11) ?? ''}`}>
             <Text style={[styles.rank, styles.rankMine, myOver && styles.rankOver]}>{myOver ? '10+' : myRank}</Text>
-            <Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={36} />
+            <FaceLink userId={me.id} name={me.name}><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={36} /></FaceLink>
             <View style={styles.rowWords}>
               <Text style={styles.rowName}>You</Text>
               <Text style={[styles.rowHandle, styles.hint]} numberOfLines={1}>{climb(myRank ?? 11)}</Text>

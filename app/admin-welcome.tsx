@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { TileCover } from '@/components/TileCover';
 import { FollowPill } from '@/components/FollowPill';
 import { EmptyState, Avatar, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import type { Post } from '@/data/types';
 import { remote, type ComebackWeek, type FirstDayStats, type FirstMove, type NewPlayer } from '@/data/remote';
@@ -75,7 +76,8 @@ export default function AdminWelcome() {
             const picture = post.thumbnailUrl ?? post.imageUrl;
             return (
               <Pressable key={post.id} accessibilityRole="link" accessibilityLabel={`${author?.name ?? 'A new player'}'s first post`} onPress={() => router.push(`/post/${post.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && { backgroundColor: colors.surfaceAlt }]}>
-                <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? post.authorId} size={44} />
+                {/* The picture opens the new player; the rest of the row still opens their first post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                <FaceLink userId={post.authorId} name={author?.name}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? post.authorId} size={44} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.name} numberOfLines={1}>{author?.name ?? 'New player'}</Text>
                   <Text style={styles.meta} numberOfLines={1}>{[author?.handle ? `@${author.handle}` : null, author?.location?.split(',')[0] || null, relativeTime(post.createdAt)].filter(Boolean).join(' · ')}</Text>

@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { DemotedPost } from '@/data/types';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
@@ -97,7 +98,8 @@ export default function AdminPushedDown() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.body} numberOfLines={3}>{item.preview.trim() || 'No words with it'}</Text>
                   <View style={styles.byRow}>
-                    {author ? <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={18} /> : null}
+                    {/* The small picture opens the author; the rest still opens the post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                    {author ? <FaceLink userId={author.id} name={author.name}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={18} /></FaceLink> : null}
                     <Text style={styles.muted} numberOfLines={1}>{handle ? `by @${handle}` : 'by an account that’s gone'}</Text>
                   </View>
                 </View>

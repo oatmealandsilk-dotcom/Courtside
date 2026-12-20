@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { ID, TakedownKind, TakedownReason } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
 import { KIND_WORD, TAKEDOWN_REASONS, asKind, noticeFor } from '@/features/moderation/reasons';
@@ -114,7 +115,8 @@ export default function TakeDown() {
     <Screen title="Take down" compactTitle onBack={() => goBack()}>
       {/* What it is, so there is no doubt which one. */}
       <View style={styles.target}>
-        {author ? <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} /> : <View style={styles.noFace}><Ionicons name="person-outline" size={18} color={colors.textMuted} /></View>}
+        {/* The author's picture opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+        {author ? <FaceLink userId={author.id} name={author.name}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} /></FaceLink> : <View style={styles.noFace}><Ionicons name="person-outline" size={18} color={colors.textMuted} /></View>}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.kind}>{word.charAt(0).toUpperCase() + word.slice(1)}{author ? ` by @${author.handle}` : ''}</Text>
           {item.words?.trim() ? <Text style={styles.words} numberOfLines={3}>{item.words.trim()}</Text> : <Text style={styles.muted}>No words with it.</Text>}

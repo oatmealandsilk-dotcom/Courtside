@@ -4,6 +4,7 @@ import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useShared
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { Collapse } from '@/components/ui/Collapse';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { InkButton } from '@/components/plain/Plain';
@@ -295,7 +296,8 @@ export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster
   const line = [`${FORMAT_LABEL[hit.format]} here, ${inSentence(new Date(hit.startsAt))}`, levelText(hit, poster?.profile.skillSystem), `${left} ${left === 1 ? 'spot' : 'spots'} left`].join(' · ');
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.join} accessibilityLiveRegion="polite">
-      {poster ? <Avatar name={poster.name} seed={poster.avatarSeed} uri={poster.avatarUrl} size={40} /> : null}
+      {/* Their face opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+      {poster ? <FaceLink userId={poster.id} name={poster.name}><Avatar name={poster.name} seed={poster.avatarSeed} uri={poster.avatarUrl} size={40} /></FaceLink> : null}
       <View style={styles.joinWords}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.joinTitle}>{`Join ${first}’s hit instead?`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.joinLine}>{line}</Text>

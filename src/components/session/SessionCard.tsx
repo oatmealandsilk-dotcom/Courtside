@@ -10,6 +10,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { ShadedMark } from '@/components/share/ShadedMark';
 import { useShareDensity } from '@/components/share/density';
 import { Avatar, BrandWash, ShirtWash } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { ID, SessionDetail } from '@/data/types';
 import { onCourtWord, resultWord, scoreLine, sessionEyebrow, sourceLabel, spokenDuration } from '@/features/activity/format';
 import { spokenScore } from '@/features/activity/score';
@@ -683,7 +684,9 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
         <View style={styles.foot}>
           {lead ? (
             <View style={[styles.who, lead.pending && styles.pending]}>
-              <Avatar name={lead.name} seed={lead.id} size={Math.round(26 * k)} />
+              {/* The live card in the feed: the face opens who you played; the rest of the card still opens the stats (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel").
+                  The tall card above is only ever a share picture or an example with nobody on it, so its face stays a picture. */}
+              <FaceLink userId={lead.id} name={lead.name}><Avatar name={lead.name} seed={lead.id} size={Math.round(26 * k)} /></FaceLink>
               <Text style={{ ...font('600'), fontSize: small(14, 10), color: look.ink, flexShrink: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                 {vs} {shownName(lead)}{more > 0 ? ` +${more}` : ''}
               </Text>

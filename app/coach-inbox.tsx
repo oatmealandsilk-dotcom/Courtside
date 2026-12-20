@@ -6,6 +6,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -39,7 +40,8 @@ export function QuestionsPanel() {
         const open = q.replyIds.length === 0;
         return (
           <Pressable key={q.id} accessibilityRole="link" onPress={() => router.push(`/coach-question/${q.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}>
-            <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={40} />
+            {/* The picture opens the player who asked; the rest of the row still opens the question (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={q.authorId} name={author?.name}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={40} /></FaceLink>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.title} numberOfLines={2}>{q.title}</Text>
               {/* The whole row is the question; the name is not a second door. */}

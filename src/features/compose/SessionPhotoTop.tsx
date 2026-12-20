@@ -32,8 +32,10 @@ import type { SessionPhotoLook } from './sessionPhotoLook';
 type Busy = null | 'photo' | 'video' | 'all';
 
 type AddProps = {
+  /** One tap anywhere on the place: a photo or a video, both in the one picker (Dec 19, below). */
   onPhoto: () => void;
-  onClip: () => void;
+  /** "or a clip", its own small choice; left out, the place takes both. */
+  onClip?: () => void;
   /** A pick being got ready: the app's ring turns where the mark was. */
   busy: Busy;
   /** The ring closes fully before it goes. */
@@ -67,7 +69,11 @@ function ClipLink({ onClip, busy, disabled, color, style }: { onClip: () => void
   );
 }
 
-/** A: the photo's place, empty, in the shape it will have. The corners of a frame, the camera mark, the two choices. */
+/**
+ * A: the photo's place, empty, in the shape it will have. The corners of a frame, the camera mark, and one tap anywhere
+ * for a photo or a video (Dec 19, owner: "clicking the middle doesn't allow you to post pictures and videos ... I think you
+ * should just be able to do both clicking anywhere"). With `onClip`, "or a clip" under it as before.
+ */
 export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) {
   const styles = useThemedStyles(styleDefinitions);
   const ready = photoBusy(busy);
@@ -75,7 +81,7 @@ export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) 
     <View style={styles.fill}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Add a photo"
+        accessibilityLabel={onClip ? 'Add a photo' : 'Add a photo or video'}
         accessibilityHint="Your post's picture, where it will show"
         accessibilityState={{ disabled: !!disabled || !!busy, busy: ready }}
         disabled={!!disabled || !!busy}
@@ -94,11 +100,11 @@ export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) 
           </View>
           {/* "(optional)" right under it (owner, Dec 18: "I liked the old big screen for photo"): a post without one is fine. */}
           <View style={styles.placeHead}>
-            <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting your photos ready…' : 'Add a photo'}</Text>
+            <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? (busy === 'all' ? 'Getting it ready…' : 'Getting your photos ready…') : onClip ? 'Add a photo' : 'Add a photo or video'}</Text>
             {ready ? null : <Text style={styles.placeOptional} maxFontSizeMultiplier={TextScale.CARD}>(optional)</Text>}
           </View>
         </View>
-        <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} />
+        {onClip ? <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} /> : null}
       </View>
     </View>
   );
@@ -119,7 +125,7 @@ export function SessionCover({ session, onPhoto, onClip, busy, done, disabled, p
       <CourtLines color={look.lines} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Add a photo"
+        accessibilityLabel={onClip ? 'Add a photo' : 'Add a photo or video'}
         accessibilityHint={session ? `Until you do, your post's picture is your session: ${sessionHeading(session)}, ${spokenDuration(session.minutes)} ${onCourtWord(session)}` : undefined}
         accessibilityState={{ disabled: !!disabled || !!busy || !session, busy: ready }}
         disabled={!!disabled || !!busy || !session}
@@ -137,9 +143,9 @@ export function SessionCover({ session, onPhoto, onClip, busy, done, disabled, p
             {/* The pill is the cover's own button drawn small: the tap is the cover's, so there is one "Add a photo". */}
             <View pointerEvents="none" style={[styles.coverPill, { backgroundColor: look.pillFill }]}>
               {ready ? <PreparingRing size={18} done={done} /> : <Ionicons name="camera" size={18} color={look.pillInk} />}
-              <Text style={[styles.coverPillText, { color: look.pillInk }]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting it ready…' : 'Add photo'}</Text>
+              <Text style={[styles.coverPillText, { color: look.pillInk }]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{ready ? 'Getting it ready…' : onClip ? 'Add photo' : 'Add photo or video'}</Text>
             </View>
-            <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={look.muted} />
+            {onClip ? <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={look.muted} /> : null}
           </View>
         </View>
       ) : (

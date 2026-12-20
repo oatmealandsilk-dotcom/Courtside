@@ -1496,9 +1496,10 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
     <Animated.View style={[styles.sheet, pull.style]}>
       <View style={styles.grabber} />
       <View style={styles.personRow}>
-        <View style={styles.faceSlot}>
+        {/* Your face opens your profile, as a player's face on their card does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"): the sheet's own onProfile. */}
+        <Pressable accessibilityRole="link" accessibilityLabel="Open your profile" onPress={onProfile} style={styles.faceSlot}>
           <OpenRing open={open} size={50} hairline><Avatar name={me.name} seed={me.avatarSeed} size={50} /></OpenRing>
-        </View>
+        </Pressable>
         <View style={styles.personWords}>
           <View style={styles.personTop}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>You</Text>

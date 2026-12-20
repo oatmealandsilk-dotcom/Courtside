@@ -1760,7 +1760,8 @@ export async function fetchMerch(): Promise<MerchItem[] | null> {
   if (supabase) {
     const { data, error } = await supabase
       .from('merch_items')
-      .select('id, name, colour, price, image_url, buy_url, soon')
+      // Every column, so a database before migration 252 (no image_urls yet) answers as well as one after it.
+      .select('*')
       .order('sort', { ascending: true })
       .order('id', { ascending: true })
       .limit(60);

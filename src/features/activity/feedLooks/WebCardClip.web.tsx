@@ -3,13 +3,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { Post } from '@/data/types';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
+import { setSoundMuted, useSoundMuted } from '@/features/feed/sound';
 import { noteClipLoad } from '@/lib/netSpeed';
 
 /** A frame this close to the first kept one is that frame (players land a hair before or after where they are sent). */
 const NEAR_S = 0.05;
 
 /**
- * A clip playing in its card, in a browser: one plain silent video over the card's still, filling it exactly as the
+ * A clip playing in its card, in a browser: one plain video over the card's still, with its sound as Instagram's feed
+ * plays it (the one switch every clip shares, features/feed/sound, the card's speaker button; the author's own level;
+ * silent if it was posted without sound, and while it is not the one playing). A browser that will not start it with
+ * sound (no tap on the page yet, as every browser asks) starts it silent and turns the switch off, as Instagram's
+ * website does, so the speaker shows it is off until it is tapped. It fills the card exactly as the
  * still does (cover, from the middle), and see-through until its first kept frame is drawn, so the still simply starts
  * to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting on its first
  * frame, unseen), and takes it away once it is neither (ActivitiesList's chooser); it is emptied then, or it would go on
@@ -30,6 +35,10 @@ export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Po
   const liveNow = useRef(live);
   liveNow.current = live;
   const up = drawn && played;
+  const [soundOff] = useSoundMuted();
+  const quiet = soundOff || !!post.muted || !live;
+  const quietNow = useRef(quiet);
+  quietNow.current = quiet;
   const told = useRef(onShown);
   told.current = onShown;
   const toldFailed = useRef(onFailed);
@@ -41,8 +50,8 @@ export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Po
   useEffect(() => {
     const el = video.current;
     if (!el) return undefined;
-    // Set on the element too: Safari starts a clip by itself only if it is already silent.
-    el.muted = true;
+    // Set on the element too (React's `muted` is read once): silent until it is the one playing with the sound on.
+    el.muted = quietNow.current;
     el.defaultMuted = true;
     // Waited for on screen: how quick the link is (lib/netSpeed), as the full-screen player measures it.
     const asked = liveNow.current ? Date.now() : 0;
@@ -123,15 +132,31 @@ export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Po
     setPlayed(true);
     // Not while the page is away (pauseWhenHidden): it waits, and starts as the page comes back.
     if (pageAway()) { holdUntilBack(el); return; }
-    el.play().catch((e: unknown) => { if ((e as { name?: string } | null)?.name === 'NotAllowedError' && liveNow.current) notePlayRefused(); });
+    // Asked with its sound as it is to play (a browser pauses a clip unmuted after it started silent with no tap yet).
+    el.muted = quietNow.current;
+    const refused = (e: unknown) => (e as { name?: string } | null)?.name === 'NotAllowedError' && liveNow.current;
+    el.play().catch((e: unknown) => {
+      if (!refused(e)) return;
+      // Not with sound, not yet: silent, the switch off (the speaker says so), and tried again.
+      if (!el.muted) { el.muted = true; setSoundMuted(true); el.play().catch((again: unknown) => { if (refused(again)) notePlayRefused(); }); return; }
+      notePlayRefused();
+    });
   }, [live, ahead, uri]);
+
+  // The sound switch, the author's level, and only the card that plays is heard.
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    el.volume = Math.max(0, Math.min(1, post.volume ?? 1));
+    el.muted = quiet;
+  }, [quiet, post.volume]);
 
   if (!uri) return null;
   return (
     <video
       ref={video}
       src={uri}
-      muted
+      muted={quiet}
       playsInline
       preload="auto"
       loop={from <= NEAR_S && to === undefined}

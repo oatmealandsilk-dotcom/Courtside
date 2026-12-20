@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 
@@ -32,7 +33,8 @@ export default function Blocked() {
       ) : (
         blocked.map((user) => (
           <View key={user.id} style={styles.row}>
-            <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} />
+            {/* The picture opens their profile, where they can be unblocked too (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={user.id} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} /></FaceLink>
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{user.name}</Text>
               <Text style={styles.handle}>@{user.handle}</Text>

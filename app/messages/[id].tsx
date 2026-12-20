@@ -36,6 +36,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
 import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
@@ -755,7 +756,8 @@ export default function Thread() {
             <View style={styles.headerUser}>
               {conversation && group
                 ? <GroupAvatar people={people} size={32} photoUrl={conversation.photoUrl} name={knownName ?? ''} />
-                : other ? <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
+                // Their picture opens their profile even while the chat is on its way (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel").
+                : other ? <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} /></FaceLink>
                 : <Bone w={32} h={32} r={16} />}
               <View style={styles.headerWords}>
                 {knownName
@@ -1068,7 +1070,7 @@ export default function Thread() {
           // In a group, the first typer's face sits in the same place as a sender's.
           leading={group ? (() => {
             const u = faceOf(typers[0]);
-            return u ? <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} /> : <View style={styles.faceSpace} />;
+            return u ? <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} /></FaceLink> : <View style={styles.faceSpace} />;
           })() : undefined}
         />
       ) : null}
@@ -1083,7 +1085,7 @@ export default function Thread() {
         <View style={styles.intro}>
           {group || !other
             ? <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
-            : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} />}
+            : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} /></FaceLink>}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
           {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
           {group || !other ? (
@@ -1182,7 +1184,7 @@ export default function Thread() {
           <Reanimated.View entering={helloAtOpen.current ? undefined : FadeIn.duration(280)} style={styles.hello}>
             {group || !other
               ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
-              : <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} />}
+              : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} /></FaceLink>}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
             {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
             {group || !other ? (

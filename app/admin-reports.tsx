@@ -10,6 +10,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { remote, type AdminReport, type ReportEvidence, type ReportedChat, type ReportedItem, type ReportedItemKind } from '@/data/remote';
 import { courtHref } from '@/features/players/courtLink';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -307,7 +308,8 @@ export default function AdminReports() {
             >
               {report.kind === 'profile' || !item ? (
                 <>
-                  <Avatar name={person?.name ?? '?'} seed={person?.avatarSeed ?? report.userId ?? 'x'} uri={person?.avatarUrl} size={44} />
+                  {/* The picture opens the person, unless the whole box already does (a profile report, or an item that's gone) (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                  <FaceLink userId={target === `/user/${report.userId}` ? undefined : report.userId ?? undefined} name={person?.name}><Avatar name={person?.name ?? '?'} seed={person?.avatarSeed ?? report.userId ?? 'x'} uri={person?.avatarUrl} size={44} /></FaceLink>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{person?.name ?? 'Unknown account'}</Text>
                     <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && item === null ? `${person ? ' · ' : ''}This is gone` : ''}</Text>

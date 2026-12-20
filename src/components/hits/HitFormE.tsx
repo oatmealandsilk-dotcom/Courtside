@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
 
 import { Avatar, Toggle } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
@@ -370,7 +371,8 @@ function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest
       : `${first} · ${spotsLeft} · pick ${need} to join`;
   return (
     <Animated.View entering={FadeIn.duration(180)} style={[styles.here, !canJoin && styles.hereQuiet]} accessibilityLiveRegion="polite">
-      {poster && !mine ? <Avatar name={poster.name} seed={poster.avatarSeed} uri={poster.avatarUrl} size={32} /> : null}
+      {/* Their face opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+      {poster && !mine ? <FaceLink userId={poster.id} name={poster.name}><Avatar name={poster.name} seed={poster.avatarSeed} uri={poster.avatarUrl} size={32} /></FaceLink> : null}
       <View style={styles.hereWords}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hereTitle}>{title}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hereLine} numberOfLines={2}>{line}</Text>

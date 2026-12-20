@@ -37,7 +37,7 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
  * everything but Photo, Story and Card, and Card too when the Clear colour dot is
  * picked (`clear`: it has nothing filled then).
  */
-export const seeThrough = (design: StoryDesign, clear = false) => !onPhoto(design) && (design !== 'card' || clear);
+export const seeThrough = (design: StoryDesign, clear = false, bare = false) => (onPhoto(design) ? bare : design !== 'card' || clear);
 
 /** The designs with your photo behind them, which offer "Choose a photo": Photo and Story. */
 export const onPhoto = (design: StoryDesign) => design === 'photo' || design === 'story';
@@ -82,10 +82,15 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
  * formats"): the Card's whole-story layout, the Sticker's small stamp, the
  * stamp in the corner of the photo.
  *
+ * `bare` is the share screen's "See-through background" (Dec 19, owner: "the first two are not able to be
+ * transparent, though should also be able to be transparent ... select on that page whether you want it to be
+ * transparent or not in the background"): Photo and Story without the photo or anything behind them, so what is
+ * left (Photo's stamp in its corner, Story's words) is a sticker for a story of your own.
+ *
  * Only what `story` carries is drawn: its maker (sessionStory.ts) has
  * already left out health numbers that were not shared and a teen's court.
  */
-export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, clear = false }: {
+export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, clear = false, bare = false }: {
   design: StoryDesign;
   story: SessionStory;
   width: number;
@@ -94,6 +99,8 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   hidden?: ID[];
   /** Told when the photo has drawn (or failed), so the picture waits for it. */
   onPhotoLoad?: (ok: boolean) => void;
+  /** "See-through background": Photo and Story with no photo and nothing behind them. */
+  bare?: boolean;
   /** The Clear colour dot: Photo, Card and Sticker with nothing filled. */
   clear?: boolean;
 }) {
@@ -105,7 +112,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   const height = Math.round((width * 16) / 9);
   const common = { session: story.session, author: story.author, eyebrow: story.eyebrow, place: story.place, hidden, brand: true, play: false, picture: true } as const;
 
-  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={photo} onPhotoLoad={onPhotoLoad} />;
+  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={bare ? undefined : photo} onPhotoLoad={onPhotoLoad} bare={bare} />;
 
   if (design === 'card') {
     return (
@@ -196,14 +203,14 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   // Small in the corner: the photo is the story, the card is the signature (Oct 3, owner).
   const cardW = Math.round(width * 0.58);
   return (
-    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: colors.court }}>
-      {source ? (
+    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: bare ? undefined : colors.court }}>
+      {bare ? null : source ? (
         <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
       ) : (
         <LinearGradient colors={[colors.court, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
       )}
       {/* A soft shade low down, so the card reads on a bright photo too. */}
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} />
+      {bare ? null : <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} />}
       {clear ? (
         // The Clear dot: the stamp with nothing filled straight on the photo, a little bigger so its words carry.
         <View style={[styles.corner, { left: Math.round(width * 0.06), bottom: Math.round(height * 0.17) }]}>

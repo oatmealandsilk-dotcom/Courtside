@@ -26,9 +26,9 @@ function dollars(v: unknown): number | undefined {
  * JSON array or {"items": [...]}; each piece is
  *
  *   {"id": "hoodie-cream", "name": "Hoodie", "colour": "Cream", "price": 67,
- *    "image_url": "https://…", "buy_url": "https://…", "soon": false}
+ *    "image_url": "https://…", "image_urls": ["https://…front", "https://…back"], "buy_url": "https://…", "soon": false}
  *
- * ("imageUrl"/"image", "buyUrl"/"buy"/"url" and "color" are read too). A piece with no name or colour is left out, and
+ * ("imageUrl"/"image", "imageUrls"/"images", "buyUrl"/"buy"/"url" and "color" are read too; image_urls is migration 252's). A piece with no name or colour is left out, and
  * so is one for sale (not `soon`) without a price and an https buy link. Pictures and links that are not https are
  * dropped. Anything else (no list, not JSON, the wrong shape) is no pieces at all, so the page and its ☰ row stay away.
  */
@@ -54,10 +54,25 @@ export function parseMerch(raw: unknown): MerchItem[] {
     const id = words(r.id, 80) ?? `${name}-${colour}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image_url ?? r.image), buyUrl, soon: soon || undefined });
+    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image_url ?? r.image), images: pictures(r.imageUrls ?? r.image_urls ?? r.images), buyUrl, soon: soon || undefined });
     if (out.length >= MOST) break;
   }
   return out;
+}
+
+/** At most this many pictures of one piece. */
+const MOST_PICTURES = 12;
+
+/** A list of https pictures, in order, each once; nothing when there is none. */
+function pictures(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: string[] = [];
+  for (const x of v) {
+    const u = https(x);
+    if (u && !out.includes(u)) out.push(u);
+    if (out.length >= MOST_PICTURES) break;
+  }
+  return out.length ? out : undefined;
 }
 
 /** "$55", "$54.99". */

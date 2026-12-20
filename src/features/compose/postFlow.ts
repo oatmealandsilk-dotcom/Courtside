@@ -18,7 +18,9 @@ import { useApp } from '@/store/AppContext';
  * POST_FLOW_FOR to 'off') and ship an update.
  */
 export const POST_FLOW: 'page' | 'steps' = 'steps';
-export const POST_FLOW_FOR: Reach = 'admins';
+// Everyone since Dec 19 (owner, of step 2 for a WHOOP session: "This is the best UI so far we have for posting so this
+// should be shared and consistent").
+export const POST_FLOW_FOR: Reach = 'everyone';
 
 /** Whether this account posts in steps. */
 export function usePostSteps(): boolean {

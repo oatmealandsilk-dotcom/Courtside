@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { goBack } from '@/lib/goBack';
 import { money, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, statusLabel } from '@/features/coaching/bookings';
@@ -55,7 +56,8 @@ export function BookingsPanel() {
             const late = isOverdue(r);
             return (
               <Pressable key={r.id} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}>
-                <Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={40} />
+                {/* The picture opens the player; the rest of the row still opens the booking (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={40} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.title} numberOfLines={2}>{r.question}</Text>
                   <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={1}>

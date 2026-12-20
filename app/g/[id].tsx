@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -233,7 +234,8 @@ function GroupPage() {
           {invite && !asked ? (
             <>
               <View style={styles.visitInvited}>
-                <Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} />
+                {/* The inviter's picture opens them (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                <FaceLink userId={invite.inviterId} name={inviter?.name}><Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} /></FaceLink>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText}>{inviterName(invite, users)} invited you</Text>
               </View>
               {/* Join first, as in Groups and Notifications. In 3 groups already: Join dimmed and the cap said up front. */}
@@ -263,7 +265,7 @@ function GroupPage() {
       ) : invite && !asked ? (
         <View style={styles.joinBox}>
           <View style={styles.invitedRow}>
-            <Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} />
+            <FaceLink userId={invite.inviterId} name={inviter?.name}><Avatar name={inviter?.name ?? inviterName(invite, users)} seed={inviter?.avatarSeed ?? invite.inviterId} uri={inviter?.avatarUrl} size={28} /></FaceLink>
             <Text style={styles.invitedText}>{inviterName(invite, users)} invited you</Text>
           </View>
           {/* Join first, as in Groups and Notifications. In 3 groups already: Join dimmed and the cap said up front. */}

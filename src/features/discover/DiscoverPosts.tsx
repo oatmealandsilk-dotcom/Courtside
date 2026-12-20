@@ -62,6 +62,8 @@ const SEEN_WAIT_MS = 1500;
 const AWAY_REDEAL_MS = 10 * 60_000;
 /** A deal held while a reel moved in from Posts covered it waits this long after Posts is back, so the shrink back into its card has landed. */
 const HELD_DEAL_MS = 600;
+/** How new a post is to lead Posts' deal, ahead of the ranked order, while this phone has not shown it to you yet. */
+const FRESH_MS = 24 * 60 * 60_000;
 /** Where For you put its tip page and its weekly challenge page: after this many posts (the Feed's `feed`: 3, and 7 pages counting the tip). */
 const TIP_AFTER = 3;
 const CHALLENGE_AFTER = 6;
@@ -106,10 +108,21 @@ function useDiscoverPosts(deal: number, lifted: readonly string[], picture = fal
   // (rankFeed puts people you follow first: closeness +6, and +3 when they follow you back, so friends' photos are
   // lifted here too. What you have seen, this visit or before, on this phone or another, goes below what you have not:
   // seenOnPhone, which the gallery marks as rows are looked at, and the server's scores.) Keyed on the deal only, on purpose.
-  const order = useMemo(() => (kept ?? (ready && dealtAt && dealtAt.user === currentUserId
-    ? rankFeed(shown, [], comments, currentUserId, [], { followingIds, followEdges, users, seen: new Set(), seenOnPhone: seenOnPhone(currentUserId), scores: feedScores(), demoted: demotedPosts() })
-      .flatMap((i) => (i.type === 'post' ? [i.post.id] : []))
-    : null)), [ready, dealtAt, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const order = useMemo(() => {
+    if (kept) return kept;
+    if (!(ready && dealtAt && dealtAt.user === currentUserId)) return null;
+    const phoneSeen = seenOnPhone(currentUserId);
+    const ranked = rankFeed(shown, [], comments, currentUserId, [], { followingIds, followEdges, users, seen: new Set(), seenOnPhone: phoneSeen, scores: feedScores(), demoted: demotedPosts() })
+      .flatMap((i) => (i.type === 'post' ? [i.post] : []));
+    // New first (Dec 19, owner: "if someone post I should be able to refresh my screen in that post will probably be
+    // shown"): someone else's post from the last FRESH_MS that this phone has not shown you yet leads, newest first, and the
+    // ranked order follows. One an admin pushed down is never lifted.
+    const since = Date.now() - FRESH_MS;
+    const down = demotedPosts();
+    const fresh = (p: Post) => p.authorId !== currentUserId && Date.parse(p.createdAt) >= since && !phoneSeen.has(`p:${p.id}`) && !down.has(p.id);
+    const lead = ranked.filter(fresh).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return [...lead, ...ranked.filter((p) => !fresh(p))].map((p) => p.id);
+  }, [ready, dealtAt, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const byId = new Map(shown.map((p) => [p.id, p]));
     const dealt = order ?? [];

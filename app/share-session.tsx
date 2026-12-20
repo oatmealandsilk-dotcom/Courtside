@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -76,8 +76,8 @@ const SHADOW_ROOM = 16;
 const CARD_GAP = 14;
 /** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
 const SEND_GUARD_MS = 400;
-/** What the page keeps for everything but the pictures: the title, the designs' names, the colour dots, Add score and the buttons. */
-const CHROME_H = 424;
+/** What the page keeps for everything but the pictures: the title, the designs' names, See-through, the colour dots, Add score and the buttons. */
+const CHROME_H = 464;
 /** Straight after posting, the quiet line under the title and its gap: the pictures give up that much. */
 const POSTED_LINE = 20;
 /**
@@ -131,10 +131,10 @@ const PAINTS: { name: Paint; label: string }[] = [
  * 2.2:1 or better where it sits, plus its light edge. Read when tapped, so a
  * court changed meanwhile is used.
  */
-function storyLook(design: StoryDesign, paint: Paint, own: ThemeName): StoryLook {
+function storyLook(design: StoryDesign, paint: Paint, own: ThemeName, bare = false): StoryLook {
   // Heart rate is white words on nothing too, so it goes over the same two colours; so do Card and
-  // Sticker under the Clear dot.
-  if (design === 'overlay' || design === 'heart' || (paint === 'clear' && (design === 'card' || design === 'sticker'))) {
+  // Sticker under the Clear dot, and Photo and Story with See-through background on.
+  if (design === 'overlay' || design === 'heart' || (paint === 'clear' && (design === 'card' || design === 'sticker')) || (bare && onPhoto(design))) {
     const deep = (pageIsDark() ? colors.bg : colors.text).slice(0, 7);
     return { sticker: true, top: mixHex(deep, colors.court.slice(0, 7), 0.15), bottom: deep };
   }
@@ -174,9 +174,9 @@ function Checker({ check = CHECK, light = false }: { check?: number; light?: boo
  * "Choose a photo". On its own and memoised, so the row crossing halfway to the next design
  * (which changes the one showing) does not redraw every card while the swipe is still moving.
  */
-const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, clear, see, onChoosePhoto }: {
+const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, clear, bare, see, onChoosePhoto }: {
   design: StoryDesign; label: string; court: ThemeName; story: SessionStory; cardW: number; cardH: number;
-  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; clear: boolean; see: boolean; onChoosePhoto: () => void;
+  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; clear: boolean; bare: boolean; see: boolean; onChoosePhoto: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
@@ -184,9 +184,9 @@ const DesignCard = memo(function DesignCard({ design, label, court, story, cardW
       {/* A see-through design is shown on the see-through checkerboard, never your photo: only Photo has the photo. */}
       {see ? <Checker /> : null}
       <ThemeScope theme={court}>
-        <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} clear={clear} />
+        <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} clear={clear} bare={bare} />
       </ThemeScope>
-      {onPhoto(design) ? (
+      {onPhoto(design) && !bare ? (
         <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
           <View style={styles.photoChip}>
             <Ionicons name="image-outline" size={14} color={colors.onMedia} />
@@ -218,6 +218,13 @@ export default function ShareSession() {
   const clearPaint = paint === 'clear';
   const courtOf = (d: StoryDesign): ThemeName => (themed(d) && paint !== 'clear' ? paint : theme);
   const clearOf = (d: StoryDesign) => clearPaint && themed(d);
+  // "See-through background" (Dec 19, owner: "the first two are not able to be transparent ... Maybe you should just
+  // be able to select on that page whether you want it to be transparent or not in the background"), one switch for
+  // every design: Photo and Story lose the photo (bare); for Card and Sticker it is the Clear dot (nothing filled),
+  // so either one turns the other; Overlay and Heart rate are always see-through, the switch on and still.
+  const [barePhoto, setBarePhoto] = useState(false);
+  const bareOf = (d: StoryDesign) => barePhoto && onPhoto(d);
+  const seeOn = (d: StoryDesign) => (onPhoto(d) ? barePhoto : themed(d) ? clearPaint : true);
 
   const liveStory = useMemo((): SessionStory | null => {
     const me = currentUser ?? undefined;
@@ -277,14 +284,14 @@ export default function ShareSession() {
   // controls than the floor of 150 counted on: the pictures fit the room measured for them (the strip's height less the
   // designs' names, the colour dots and the row) rather than overflow the strip and be cut off, down to SENDTO_CARD_MIN.
   const [topH, setTopH] = useState(0);
-  const [around, setAround] = useState<{ names?: number; paints?: number; row?: number }>({});
-  const aroundOf = (k: 'names' | 'paints' | 'row') => (e: LayoutChangeEvent) => {
+  const [around, setAround] = useState<{ names?: number; see?: number; paints?: number; row?: number }>({});
+  const aroundOf = (k: 'names' | 'see' | 'paints' | 'row') => (e: LayoutChangeEvent) => {
     const h = Math.round(e.nativeEvent.layout.height);
     setAround((was) => (was[k] === h ? was : { ...was, [k]: h }));
   };
-  const fitW = sendToRow && topH && around.names !== undefined && around.paints !== undefined && around.row !== undefined
+  const fitW = sendToRow && topH && around.names !== undefined && around.see !== undefined && around.paints !== undefined && around.row !== undefined
     // The strip's three gaps, less the dots' and the row's pull up (styles.paints, styles.sendTo).
-    ? ((topH - around.names - around.paints - around.row - (spacing.md * 3 - spacing.sm - (spacing.md - spacing.sm)) - SHADOW_ROOM * 2) * 9) / 16
+    ? ((topH - around.names - around.see - around.paints - around.row - (spacing.md * 3 - spacing.sm - (spacing.md - spacing.sm)) - SHADOW_ROOM * 2) * 9) / 16
     : Infinity;
   const cardW = Math.floor(Math.max(sendToRow ? SENDTO_CARD_MIN : 150, Math.min(290, (pageW || windowW) - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16, fitW)));
   const cardH = Math.round((cardW * 16) / 9);
@@ -419,11 +426,11 @@ export default function ShareSession() {
     setSteps(null);
     try {
       // The photo has to have drawn in the hidden copy first: a few seconds at most.
-      if (onPhoto(design)) {
+      if (onPhoto(design) && !barePhoto) {
         for (let t = 0; t < 50 && waitFor.current === 'loading'; t += 1) await new Promise((r) => setTimeout(r, 100));
       }
       // A see-through design goes into a story as a sticker: the whole story, sharper (Oct 16, see drawBigCopy).
-      const look = storyLook(design, paint, theme);
+      const look = storyLook(design, paint, theme, barePhoto);
       const sticker: StorySticker | undefined = look.sticker && (action === 'copy' || action === 'instagram') ? { view: await drawBigCopy(), density } : undefined;
       // Your invite link goes along as words (Copy, More), never on the picture: Strava's way (Oct 5).
       const said = await exportStory(stage.current, action, 'My session on CourtSide', look, story?.invite, sticker);
@@ -444,6 +451,8 @@ export default function ShareSession() {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, exif: false });
       if (result.canceled || !result.assets[0]) return;
       setPicked(result.assets[0].uri);
+      // A photo picked is a photo wanted behind it.
+      setBarePhoto(false);
       if (!onPhoto(design)) goTo(0);
     } catch {
       showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
@@ -484,7 +493,7 @@ export default function ShareSession() {
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.stage, size]}>
         <View ref={stage} collapsable={false} style={size}>
           <ThemeScope theme={courtOf(design)}>
-            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} clear={clearOf(design)} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
+            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} clear={clearOf(design)} bare={bareOf(design)} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
           </ThemeScope>
         </View>
       </View>
@@ -494,7 +503,7 @@ export default function ShareSession() {
           <View ref={bigStage} collapsable={false} style={big}>
             <ShareDensity.Provider value={density}>
               <ThemeScope theme={courtOf(design)}>
-                <SessionStoryArt design={design} story={story} width={big.width} hidden={blockedIds} clear={clearOf(design)} />
+                <SessionStoryArt design={design} story={story} width={big.width} hidden={blockedIds} clear={clearOf(design)} bare={bareOf(design)} />
               </ThemeScope>
             </ShareDensity.Provider>
           </View>
@@ -523,7 +532,7 @@ export default function ShareSession() {
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
                     <Animated.View key={d.key} style={[styles.pageSlot, { width: step, height: cardH + SHADOW_ROOM * 2 }, looks[i]]}>
                       <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false}>
-                        <DesignCard design={d.key} label={d.label} court={courtOf(d.key)} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} clear={clearOf(d.key)} see={seeThrough(d.key, clearOf(d.key))} onChoosePhoto={onChoosePhoto} />
+                        <DesignCard design={d.key} label={d.label} court={courtOf(d.key)} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} clear={clearOf(d.key)} bare={bareOf(d.key)} see={seeThrough(d.key, clearOf(d.key), bareOf(d.key))} onChoosePhoto={onChoosePhoto} />
                       </Pressable>
                     </Animated.View>
                   ))}
@@ -541,6 +550,26 @@ export default function ShareSession() {
                     </Pressable>
                   );
                 })}
+              </View>
+
+              {/* See-through background, for whichever design is showing (see seeOn). */}
+              <View style={styles.see} onLayout={aroundOf('see')}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seeText, !themed(design) && !onPhoto(design) && styles.seeTextOff]} onPress={undefined}>
+                  See-through background
+                </Text>
+                <Switch
+                  accessibilityLabel="See-through background"
+                  value={seeOn(design)}
+                  disabled={!themed(design) && !onPhoto(design)}
+                  onValueChange={(on) => {
+                    haptics.tap();
+                    if (onPhoto(design)) setBarePhoto(on);
+                    else setPainted(on ? 'clear' : theme);
+                  }}
+                  trackColor={{ false: colors.border, true: colors.brand }}
+                  thumbColor={colors.onMedia}
+                  {...{ activeThumbColor: colors.onMedia }}
+                />
               </View>
 
               {/* The colour dots: Clear or a court's colours for Photo, Card and Sticker. Overlay and Heart rate
@@ -674,6 +703,9 @@ const styleDefinitions = StyleSheet.create({
   designDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'transparent' },
   designDotOn: { backgroundColor: colors.brand },
   paints: { flexDirection: 'row', alignSelf: 'center', height: 44, marginTop: -spacing.sm },
+  see: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: spacing.sm, height: 40, marginTop: -spacing.xs },
+  seeText: { ...typography.small, ...font('500'), color: colors.text },
+  seeTextOff: { color: colors.textMuted },
   paintsOff: { opacity: 0 },
   // Round 2 "Send to" row: close under the colour dots; Send, when someone is ticked, centred in the buttons' room.
   sendTo: { marginTop: spacing.sm - spacing.md },

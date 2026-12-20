@@ -20,6 +20,7 @@ import { boxLook, cardLook, creamFill, quietBox } from '@/components/session/Ses
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
 import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
 import { Avatar, EmptyState, Screen, ShirtWash } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
@@ -615,7 +616,8 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
         onPress={() => router.push({ pathname: '/session-tag', params: { tag: tag.id } })}
         style={({ pressed }) => [styles.todoOpen, pressed && styles.pressed]}
       >
-        <Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={32} />
+        {/* The tagger's picture opens their profile; the rest of the row still opens the tag (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+        <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={32} /></FaceLink>
         <View style={styles.words}>
           <Text style={styles.title} numberOfLines={1}>{first} tagged you</Text>
           <Text style={styles.when} numberOfLines={2}>{[what, dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}</Text>

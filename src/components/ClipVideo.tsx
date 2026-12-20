@@ -8,6 +8,7 @@ import { useWindowsHeld } from '@/features/feed/feedWindows';
 import { forgetLeft, noteLeft, peekLeft, takeLeft } from '@/features/feed/clipResume';
 import { RELEASE_LATER_MS, noteClipCovered, noteClipFirstFrame, noteClipPlaying, reelHoldsPlayers } from '@/features/feed/reelHandOver';
 import { usePageLeaving } from '@/features/feed/pageLeaving';
+import { setSoundMuted } from '@/features/feed/sound';
 import {
   EARLY_STALL_MS, PRELOAD_SECONDS, STALL_CONFIRM_MS, decideStart, heavyTrack, noteEarlyStall, noteOpeningCached,
   openingCached, quickStartOn, stalledEarly, type StartProbe, type TrackInfo,
@@ -332,9 +333,14 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     const sub = player.addListener('statusChange', check);
     return () => { clearInterval(timer); sub.remove(); checkNow.current = () => undefined; };
   }, [player, trimStart]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A clip that is not the one on screen is silent, whatever it was asked for.
+  // A clip that is not the one on screen is silent, whatever it was asked for. A card that gave way to the person's music
+  // (below) and has its sound turned back on takes the phone's sound back, stopping that music again, as Instagram does.
   useEffect(() => {
-    safely(() => { player.muted = muted || !active; });
+    safely(() => {
+      const quiet = muted || !active;
+      if (!quiet && gaveWay.current && Platform.OS === 'ios') { gaveWay.current = false; player.audioMixingMode = 'doNotMix'; }
+      player.muted = quiet;
+    });
   }, [player, muted, active]);
   // Speed keeps the voice's pitch; a level under full is the author's choice, silence is `muted`.
   // On an iPhone, giving the player a speed also sets it playing (the phone's
@@ -515,11 +521,12 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     });
     return () => sub.remove();
   }, [player]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A silent card the phone paused for the person's own music (yieldsToMusic): the phone stops a clip of ours when other
+  // A card the phone paused for the person's own music (yieldsToMusic): the phone stops a clip of ours when other
   // sound starts (our sound does not mix while a clip plays), and nothing here would start it again, so it held one
   // frame, its cover gone, until scrolled away. Stopped a moment with nothing of ours having stopped it (not left the
   // front, not paused, covered or swiped, not the end of a loop, not waiting on the network, no other clip started
-  // since), it plays on beside that music, once per start.
+  // since), it plays on beside that music, once per start: muted, as Instagram's feed does, the sound switch every clip
+  // shares turned off with it (features/feed/sound), so its speaker says so and a tap on it brings the sound back.
   useEffect(() => {
     if (Platform.OS !== 'ios' || !yieldsToMusic) return undefined;
     let confirm: ReturnType<typeof setTimeout> | undefined;
@@ -530,8 +537,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
         confirm = undefined;
         safely(() => {
           if (gaveWay.current || lastStarted !== player || !wantPlay.current || !started.current || away()) return;
-          if (!player.muted || player.playing || player.status !== 'readyToPlay') return;
+          if (player.playing || player.status !== 'readyToPlay') return;
           gaveWay.current = true;
+          if (!player.muted) { player.muted = true; setSoundMuted(true); }
           player.audioMixingMode = 'mixWithOthers';
           player.play();
         });

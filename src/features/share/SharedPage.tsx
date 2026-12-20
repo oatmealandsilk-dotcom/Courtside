@@ -13,6 +13,7 @@ import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { SessionStrip } from '@/components/session/SessionStrip';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Avatar, Button } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { fetchSharePreview, fetchShareReferrer } from '@/data/api';
 import type { ShareKind, SharePerson, SharePreview, ShareTile } from '@/data/types';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
@@ -190,7 +191,8 @@ function Person({ person, line }: { person: SharePerson; line?: string }) {
   const under = line || person.location || '';
   return (
     <View style={styles.person}>
-      <Avatar uri={person.avatarUrl} name={person.name} seed={person.id} size={40} ring={person.isCoach} />
+      {/* Their picture opens their profile, signed out its public look (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+      <FaceLink userId={person.id} name={person.name}><Avatar uri={person.avatarUrl} name={person.name} seed={person.id} size={40} ring={person.isCoach} /></FaceLink>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.personName} numberOfLines={1}>{shownName(person)}</Text>
         {under ? <Text style={styles.personLine} numberOfLines={1}>{under}</Text> : null}

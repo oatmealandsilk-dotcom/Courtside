@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { agoInWords } from '@/lib/format';
 import { useComments, useUsers } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
@@ -58,7 +59,8 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
           <Pressable key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
-            <Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} />
+            {/* The picture opens who wrote it (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the comments. */}
+            <FaceLink userId={c.authorId} name={name}><Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} /></FaceLink>
             <View style={styles.words}>
               <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>

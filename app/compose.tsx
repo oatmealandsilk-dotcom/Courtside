@@ -83,6 +83,9 @@ import { requestSection } from '@/features/navigation/swipeOrder';
 import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
+import { LengthPicker } from '@/components/session/LengthPicker';
+import { DayPicker } from '@/components/session/DayPicker';
+import { localDay } from '@/features/practice/stats';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
 import { popUp } from '@/features/notifications/whereTo';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -219,12 +222,15 @@ function ToLogSheet() {
   return null;
 }
 
+/** Whether A's place for the photo is drawn shorter on a short screen so the line under it clears the Post foot (fitPlace). */
+const PLACE_SHRINKS = false;
+
 function Compose() {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, posts, stories, currentUserId, currentUser, detectedCoords, lastSeen, locationEnabled, detectedActivities, sessions, sessionTags, users, hitRequests, blockedIds, feedGroups, feedGroupsOn, liveSession, manualStatsReady, autoLogSharing } = useApp();
 
   // The story rail opens this straight at the library with ?mode=story.
-  const params = useLocalSearchParams<{ mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string; photo?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string; photo?: string; hand?: string; day?: string }>();
   /*
    * From Finish on a live session (?live=1, Oct 7, owner: "This should
    * function exactly like how our current sessions are logged once you click
@@ -250,9 +256,27 @@ function Compose() {
     // Logged for you by the server and not posted (migration 185): still this live session's to post.
     autoIds: new Set(sessions.filter((x) => x.autoLogged && x.activityId && !posts.some((p) => p.authorId === currentUserId && !p.autoLogged && p.session?.sessionId === x.id)).map((x) => x.activityId!)),
   }) : {}));
-  // The live session with no tracker copy waiting: logged from here by hand, with the clock's time.
-  const liveOnly = !!fromLive && !liveTwins.waiting;
-  const liveMins = fromLive ? liveMinutes(fromLive) : 0;
+  /*
+   * Logged by hand, here (?hand=1, Dec 19, owner: "If someone doesn't have a watch ... you should be able to do
+   * everything in one step ... instead of logging [a session] and then having to go into your Tennis profile to find it
+   * ... it should just be in one place"): this same page as a tracker's or the timer's session, with the photo or clip,
+   * the words, what it was, the score and who was there, and its day and length picked here. Save privately logs it;
+   * Post session logs it and posts it. It goes the timer's way through the page (`liveOnly`), minus the timer.
+   */
+  const handLog = params.hand === '1' && !fromLive && !params.activity && !params.session && !params.live;
+  // A day asked for (?day=, the Tennis page's month: "Log one" on a day gone by), else today.
+  const [handDay, setHandDay] = useState(() => {
+    const today = localDay(new Date());
+    const asked = params.day && /^\d{4}-\d\d-\d\d$/.test(params.day) ? params.day : undefined;
+    return asked && asked < today ? asked : today;
+  });
+  const [handMins, setHandMins] = useState(60);
+  // The live session with no tracker copy waiting: logged from here by hand, with the clock's time. Or one logged by hand.
+  const liveOnly = (!!fromLive && !liveTwins.waiting) || handLog;
+  const liveMins = fromLive ? liveMinutes(fromLive) : handLog ? handMins : 0;
+  // Its day and the hour it started: the timer's, or (by hand) the day picked, and on today about when it began.
+  const byHandDay = fromLive ? liveDay(fromLive) : handDay;
+  const byHandHour = fromLive ? liveHour(fromLive) : handDay === localDay(new Date()) ? Math.max(0, new Date().getHours() - Math.max(1, Math.round(handMins / 60))) : null;
   // A tracker's session (?activity=, from "Log it", or the tracker's copy of a
   // live session): found among yours, or waited for when the app was opened
   // cold from an alert (useTrackerSession).
@@ -376,7 +400,7 @@ function Compose() {
   // /compose?mode=hit link opens the Create menu rather than an Instant's form.
   const isHit = params.mode === 'hit' && !!shotUri && knownTennisFlags(currentUserId)?.instants === true;
   // A session being posted goes straight to the form too: the photo is optional.
-  const [stage, setStage] = useState<Stage>(isHit ? 'form' : opened || trackerId || params.session || fromLive ? 'form' : 'choose');
+  const [stage, setStage] = useState<Stage>(isHit ? 'form' : opened || trackerId || params.session || fromLive || handLog ? 'form' : 'choose');
   // The courts around you start loading while you pick and edit, so Add
   // location opens on a full list (it asks for the same spot, from the same cache).
   useEffect(() => {
@@ -787,13 +811,13 @@ function Compose() {
     ...(shownWon !== undefined ? { won: shownWon } : {}),
     ...(shownSets?.length ? { sets: shownSets } : {}),
     ...(logId ? { sessionId: logId } : {}),
-  } : liveOnly && fromLive ? {
-    // A live session with no tracker: what a session logged by hand carries (sessionFromLogged), its time the log's.
+  } : liveOnly ? {
+    // A live session with no tracker, or one by hand: what a session logged by hand carries (sessionFromLogged), its time the log's.
     focus: loggedLabel({ kind: shownKind, won: shownWon }),
     minutes: logMinutes ?? liveMins,
     drills: [],
     kind: shownKind,
-    day: liveDay(fromLive),
+    day: byHandDay,
     ...(shownWon !== undefined ? { won: shownWon } : {}),
     ...(shownSets?.length ? { sets: shownSets } : {}),
     ...(logId ? { sessionId: logId } : {}),
@@ -803,12 +827,12 @@ function Compose() {
     ...(typedShare.includes('kcal') && typedNumbers?.kcal ? { kcal: typedNumbers.kcal } : {}),
   } : null);
   // The day the session counts for (streak, hours, the week): the tracker's, or the live session's start.
-  const logDay = opened?.type === 'tracker' ? activityDay(opened.activity) : liveOnly && fromLive ? liveDay(fromLive) : null;
+  const logDay = opened?.type === 'tracker' ? activityDay(opened.activity) : liveOnly ? byHandDay : null;
   // The time it goes in your log when it isn't edited: the tracker's, or the clock's.
   const baseMinutes = opened?.type === 'tracker' ? opened.activity.minutes : liveMins;
   const cardSession = logMode ? sessionFor() : null;
   // When it started, on the same clock as its day: the tracker's, or the live session's.
-  const logHour = opened?.type === 'tracker' ? activityHour(opened.activity) : liveOnly && fromLive ? liveHour(fromLive) : null;
+  const logHour = opened?.type === 'tracker' ? activityHour(opened.activity) : liveOnly ? byHandHour : null;
   // "Practice — how did it go?": the hint follows what it was, never a time
   // of day. Left empty, the post says when it started instead (Oct 25,
   // owner): "Morning match", "Evening practice"; a workout, "Morning run".
@@ -833,11 +857,13 @@ function Compose() {
     session: logMode ? cardSession ?? undefined : undefined,
     likedBy: [], commentIds: [], tags: [],
   } : null;
-  // Posting as steps, a session with no picture yet: step 2 is still the post, as its card shows it without one.
-  const stepPost: Post | null = previewPost ?? (steps && logMode && currentUserId ? {
-    id: 'compose-preview', authorId: currentUserId, kind: 'note', createdAt: previewAt, body: logBody,
+  // Posting as steps, a session with no picture yet: step 2 is still the post, as its card shows it without one. So is
+  // a plain post before its picture (Dec 19, owner: "once you get to the point where you're gonna post something and
+  // you're gonna write the caption choose a photo ... location. It should be the screen"): the + menu's Post opens here.
+  const stepPost: Post | null = previewPost ?? (steps && currentUserId && (logMode || (mode === 'post' && !opened)) ? {
+    id: 'compose-preview', authorId: currentUserId, kind: 'note', createdAt: previewAt, body: logMode ? logBody : body,
     location: (adult && location.trim()) || undefined, court: adult && location.trim() && court ? court : undefined,
-    session: cardSession ?? undefined, likedBy: [], commentIds: [], tags: [],
+    session: logMode ? cardSession ?? undefined : undefined, likedBy: [], commentIds: [], tags: [],
   } : null);
   const logInput = () => ({
     kind,
@@ -1047,7 +1073,7 @@ function Compose() {
   const liveLogId = useRef<ID | null>(null);
   /** Logs the session this page is for: the tracker's (tracker.save), or a live session's by hand. Returns the log's id; throws if it did not save. */
   const saveLog = async (input: ReturnType<typeof logInput>): Promise<ID> => {
-    if (!liveOnly || !fromLive) return tracker.save(input);
+    if (!liveOnly) return tracker.save(input);
     if (liveLogId.current) return liveLogId.current;
     const id = await actions.logSession({
       minutes: input.minutes ?? liveMins,
@@ -1055,7 +1081,7 @@ function Compose() {
       won: input.kind === 'match' ? input.won : undefined,
       ...(canScore(input.kind) && input.sets?.length ? { sets: input.sets } : {}),
       opponent: canTagKind(input.kind) ? input.opponent : '',
-      day: liveDay(fromLive),
+      day: byHandDay,
       ...(input.note ? { note: input.note } : {}),
       ...(input.courtId ? { courtId: input.courtId } : {}),
       ...(input.kcal ? { kcal: input.kcal } : {}),
@@ -1595,6 +1621,9 @@ function Compose() {
   // place. Found as the page opens, before it shows on a phone; kept once the page is touched or written in, so nothing
   // moves under a finger. The foot's room is the page's own (DOCK_ROOM), the tallest the foot is, streak line and all.
   const fitPlace = () => {
+    // Off since Dec 19 (owner: "Make sure the posting screen is in the portrait mode, not like a square"): the place
+    // keeps the photo's own portrait shape, and the page scrolls to what is under it.
+    if (!PLACE_SHRINKS) return;
     const fit = placeFit.current;
     const page = fitPage.current;
     const line = fitLine.current;
@@ -1684,21 +1713,24 @@ function Compose() {
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log one you’ve played.', status);
         })()}
       </Pressable></Reanimated.View>}
-      <Reanimated.View entering={arrive(entering || fromGroup ? 0 : 1)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
+      {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
+          do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
+          keeps it as its one way in. */}
+      {!entering ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
         {preparing === 'video' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={menuIcon} color={entering ? colors.brand : colors.textMuted}/>}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.', preparing === 'video' ? 'Getting your video ready…' : null)}
-      </Pressable></Reanimated.View>
+      </Pressable></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 1 : 2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); void openDevice('all', true); }} style={choiceStyle(true)}>
-        {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' ? 'Getting it ready…' : 'Choose from your photos and videos.', preparing === 'all' ? 'Getting it ready…' : null)}
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 1)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
+        {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'A photo or a video. Add your session to it if you like.', preparing === 'all' ? 'Getting it ready…' : null)}
       </Pressable></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Oct 7, owner): what we most want people to post first — a session, then a clip; then a post, a thread, an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
         <Ionicons name="chatbubbles-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords(plainMenu ? 'Thread' : 'Thread or question', 'Ask the community or start a conversation.', null)}
       </Pressable></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
         <Ionicons name="camera-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Instant', 'A photo after you play. Up on the feed for a day.', null)}
       </Pressable></Reanimated.View>}
       </ScrollView>
@@ -1901,7 +1933,9 @@ function Compose() {
     // (B) stands where the photo will, so the numbers sit on one line over it, as they do over a photo, and nothing
     // above it moves when the photo lands (A's two large figures had moved the frame 27 points up).
     const frameOn = steps && (photoLook === 'A' || photoLook === 'B') && !media;
-    const addPhoto = () => { void openDevice('photo', SEVERAL_PHOTOS_EVERYWHERE); };
+    // One tap for both (Dec 19, owner: "you should just be able to do both clicking anywhere"): the picker offers photos
+    // and videos together, as Post does; several photos still make a carousel.
+    const addPhoto = () => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); };
     const addClip = () => { void openDevice('video'); };
     // Photos still coming with the one before them taken out: the ring is where they are added, as on today's Photo tile.
     const addBusy = adding && !media ? 'photo' as const : preparing;
@@ -1915,8 +1949,8 @@ function Compose() {
         error={pickError}
       />
     ) : null;
-    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} />
-      : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} play />
+    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} busy={addBusy} done={prepDone} />
+      : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} busy={addBusy} done={prepDone} play />
       : undefined;
     // (Step 2 may hand it the picture and its buttons to put between the numbers and the description: GalleryStepPreview.)
     const writingWith = (middle?: React.ReactNode) => (newPage ? (
@@ -1983,7 +2017,7 @@ function Compose() {
               : photoLook === 'C' ? <>{stepPreview(writingWith)}{photoRows}</>
               : <>{stepPreview(writingWith, media ? undefined : photoSlot)}{!media && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}</>
             ) : photoLook !== 'today' && !media ? <View ref={fitTop} style={styles.logTop} onLayout={fitPlace}>
-              <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={addClip} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} height={placeH ?? undefined} />
+              <SessionPhotoTop look={photoLook} session={cardSession} onPhoto={addPhoto} onClip={photoLook === 'C' ? addClip : undefined} busy={addBusy} done={prepDone} error={pickError} play={!!cardSession} height={placeH ?? undefined} />
             </View> : <View style={styles.logTop}>
               <LogComposerTop
                 session={cardSession}
@@ -2088,6 +2122,14 @@ function Compose() {
                   onChange={(m) => setLogMinutes(m === opened.activity.minutes ? null : m)}
                   hint={`Change it if you took a break. Your post keeps ${trackerName(opened.activity)}’s time.`}
                 />
+              </Reanimated.View>
+            ) : handLog ? (
+              // By hand: how long and which day, as the log sheet asks them (Dec 19).
+              <Reanimated.View layout={rowsGlide} style={styles.lengthBox}>
+                <Text style={styles.handLabel} maxFontSizeMultiplier={TextScale.CARD}>How long</Text>
+                <LengthPicker minutes={handMins} onChange={setHandMins} />
+                <Text style={[styles.handLabel, styles.handLabelNext]} maxFontSizeMultiplier={TextScale.CARD}>When</Text>
+                <DayPicker value={handDay} onChange={setHandDay} />
               </Reanimated.View>
             ) : liveOnly && liveMins ? (
               // From Finish with no tracker: the clock's time, one line, with Edit (pauses are already left out).
@@ -2203,9 +2245,18 @@ function Compose() {
   }
 
   // (Opened for a workout that has gone, nothing picked: back to the alert it came from, not to an empty picture page.)
+  // The + menu's Post, before its picture (posting as steps): the session's page look, its place for the picture a tap
+  // anywhere for a photo or a video, the caption under it as the post will show it (Dec 19).
+  const plainFirst = steps && mode === 'post' && !media && !opened && !params.activity;
   const formBack = () => {
     if (mode === 'hit') { router.navigate('/hit'); return; }
     if ((opened || params.activity) && !media) { goBackNow(); return; }
+    // The + menu's Post before its picture: back closes it (asked first when a caption is written).
+    if (plainFirst) {
+      if (body.trim()) confirm({ title: 'Discard post?', message: 'Your caption won’t be kept.', confirmLabel: 'Discard', destructive: true, onConfirm: goBackNow });
+      else goBackNow();
+      return;
+    }
     // Back to step 1 slides in from the left, as an iPhone page going back.
     slideNext.current = 'back';
     fromTiles.current = false;
@@ -2265,7 +2316,13 @@ function Compose() {
               />
             ) : null}
             {opened && withStats && addScoreTo ? <AddScore sessionId={addScoreTo} style={styles.addScoreStats} /> : null}
-            {withThumb ? null : <View style={styles.stage}>
+            {plainFirst ? stepPreview(
+              <PostWriting ref={writer} noTitle look="card" bodyLines={2} bodyLabel="Caption" bodyHint="Write a caption…" title="" onTitle={noTitle} titleHint="" titleMax={0}
+                body={body} onBody={setBody} bodyMax={POST_MAX} onWriting={setWritingNow} onMentioning={setMentioning} />,
+              <PhotoPlace onPhoto={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }} busy={preparing} done={prepDone} />,
+            ) : null}
+            {plainFirst && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}
+            {withThumb || plainFirst ? null : <View style={styles.stage}>
               {opened && !media ? (
                 // No picture yet: an invitation to add one, not an empty frame to fill.
                 // It is optional only while the stats are on: without them, the picture is the post.
@@ -2346,7 +2403,7 @@ function Compose() {
                     <CarouselStrip photos={[media, ...album]} max={CAROUSEL_MAX} onRemove={removePhoto} onAdd={addPhotos} adding={adding} />
                   ) : null}
                   </>
-                ) : (
+                ) : plainFirst ? null : (
                   <View style={styles.caption}>
                     <Field accessibilityLabel="Caption" value={body} onChangeText={setBody} placeholder={opened && !openedPosted ? `${pickCaption(opened)}. How did it go?` : 'Write a caption…'} multiline minHeight={88} mentions maxLength={POST_MAX} />
                   </View>
@@ -2554,6 +2611,8 @@ const styleDefinitions = StyleSheet.create({
   logRows: { marginTop: spacing.md },
   // How long: the tracker's time on one line, with a small Edit (TrackedLength, as Log your tennis has it).
   lengthBox: { marginTop: spacing.lg },
+  handLabel: { ...typography.small, ...font('600'), color: colors.textMuted, marginBottom: spacing.sm },
+  handLabelNext: { marginTop: spacing.lg },
   manualStats: { marginTop: spacing.lg },
   hideIt: { alignSelf: 'center', paddingVertical: spacing.lg },
   twiceNote: { ...typography.smallStrong, color: colors.text, marginTop: spacing.md },

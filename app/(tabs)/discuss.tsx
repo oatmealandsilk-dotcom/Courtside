@@ -39,6 +39,7 @@ import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/pl
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { Highlighted } from '@/components/CourtSearch';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
@@ -1324,6 +1325,7 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
+  // Sessions only (Dec 19, owner: "Keep community only activities"): photos and clips are Posts'.
   const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
   const sessions = list.length;
   const startShown = !paused && feedOn;
@@ -1410,7 +1412,8 @@ function FeedHeading({ onPress, onLayout }: { onPress: () => void; onLayout: (e:
       {/* (headingTweaks 2A, Nov 30, owner: "The bottom is too many circle looking": the words alone, no faces.) */}
       {faces.length && !HEADING_NO_FACES ? (
         <View style={styles.headingFaces}>
-          {faces.map((u, i) => <View key={u.id} style={[styles.headingFace, i > 0 && styles.headingFaceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></View>)}
+          {/* Each face opens that friend; the rest of the heading still shows Friends' activity (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+          {faces.map((u, i) => <View key={u.id} style={[styles.headingFace, i > 0 && styles.headingFaceOver]}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></FaceLink></View>)}
         </View>
       ) : null}
       <View style={styles.feedHeadingWords}>

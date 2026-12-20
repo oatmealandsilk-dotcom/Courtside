@@ -19,7 +19,8 @@ import { useApp } from '@/store/AppContext';
  * how a post opens.)
  */
 export const NEW_POST_PAGE: 'today' | 'improved' = 'improved';
-export const NEW_POST_PAGE_FOR: Reach = 'admins';
+// Everyone since Dec 19, with posting in steps (postFlow.ts).
+export const NEW_POST_PAGE_FOR: Reach = 'everyone';
 
 /** Whether this account gets the improved New post page. */
 export function useNewPostPage(): boolean {

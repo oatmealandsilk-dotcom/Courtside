@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, BrandWash } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
@@ -252,7 +253,9 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           </View>
           {invitedText ? (
             <View style={styles.audienceRow}>
-              {invited.slice(0, 4).map((u, i) => <Avatar key={u.id} name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={[styles.faceSmall, { marginLeft: i ? -6 : 0 }]} />)}
+              {/* Each face opens that player's profile (FaceLink); the rest of the card still opens the hit (owner, Dec 19:
+                  "Anytime your click on someone's pfp it should take u to their profiel"). The overlap sits on a View round each. */}
+              {invited.slice(0, 4).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -6 : 0 }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={styles.faceSmall} /></FaceLink></View>)}
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
             </View>
           ) : null}
@@ -276,7 +279,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
         <View style={styles.joined}>
           {joined.length ? (
             <View style={styles.faces}>
-              {joined.slice(0, 3).map((u, i) => <Avatar key={u.id} name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={26} style={[styles.face, { marginLeft: i ? -10 : 0, zIndex: 3 - i }]} />)}
+              {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
+              {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={26} style={styles.face} /></FaceLink></View>)}
             </View>
           ) : null}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{whoIsIn(joined, total, currentUserId, twoLine)}</Text>

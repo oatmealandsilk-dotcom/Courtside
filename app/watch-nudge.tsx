@@ -10,6 +10,7 @@ import { Wash } from '@/components/Wash';
 import { SessionCard } from '@/components/session/SessionCard';
 import { TextAction } from '@/components/plain/Plain';
 import { Avatar, Button, SegmentedControl } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { User } from '@/data/types';
 import { useAutoLog } from '@/features/activity/autoLog';
 import { consentLine, savesOnConnect } from '@/features/activity/autoLogSharing';
@@ -197,7 +198,8 @@ export default function WatchNudge() {
             <View style={styles.stack}>
               {loggers.map((u, i) => (
                 <View key={u.id} style={[styles.face, i > 0 && styles.faceOver]}>
-                  <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+                  {/* Each face opens that player's profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                  <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></FaceLink>
                 </View>
               ))}
             </View>

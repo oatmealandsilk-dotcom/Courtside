@@ -10,6 +10,7 @@ import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
@@ -60,6 +61,7 @@ import { CARRY_MS, noteLeft } from '@/features/feed/clipResume';
 import { handReelIds, onClipCovered, onClipPlaying, onReelOpenChange, reelCovers, type ReelBridge } from '@/features/feed/reelHandOver';
 import { INSTANT_VIDEO, MOVE_IN_PARAM, ZOOM_CAPABLE, ZoomPress, useClipZoom } from '@/features/motion/moveIn';
 import { useClipsPlay } from '@/features/feed/clipsPlay';
+import { useSoundMuted } from '@/features/feed/sound';
 import { POST_VIDEOS_ON } from '@/features/feed/postVideos';
 import { startPicture } from '@/features/feed/startPicture';
 import type { PaneMotion } from '@/components/ui/PaneScroller';
@@ -654,7 +656,8 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
   return (
     <View testID="acts-own" style={[styles.oRow, joined ? styles.oJoined : styles.oBand]}>
       <Pressable onPress={stats ?? (() => openPost(post))} accessibilityRole="button" accessibilityLabel={`Your ${title}, ${agoInWords(post.createdAt)}. ${line}${note ? `. ${OWN_NOTE}` : ''}`} accessibilityHint={stats ? 'Opens the session stats' : 'Opens the post'} style={[styles.oPress, face && styles.oPressFace]}>
-        {face ? <Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /> : null}
+        {/* Your face opens your Profile tab (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the session. */}
+        {face ? <FaceLink userId={face.id} name={face.name}><Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /></FaceLink> : null}
         {face ? <View style={styles.oWords}>{words}</View> : words}
       </Pressable>
       <Pressable onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
@@ -782,8 +785,11 @@ function useCardFailed(postId: string): boolean {
 
 /**
  * The clip playing in its card: the app's own phone player (ClipVideo: one plays at a time, it holds still under a page
- * or another tab or with the app away), silent, looping, stopping the person's music as it plays (as every clip of ours
- * does: ClipVideo) and playing on beside it if they start it again over the card (`yieldsToMusic`), as the card frames it
+ * or another tab or with the app away), with its sound as Instagram's feed plays it (owner, Dec 19: "Videos that are
+ * playing should have sound like Instagram"): the one sound switch every clip shares (features/feed/sound, CardSound's
+ * button in the corner), the author's own level, silent if it was posted without sound; looping, stopping the person's
+ * music as it plays (as every clip of ours does: ClipVideo), and if they start their music again over the card, muted
+ * and playing on beside it (`yieldsToMusic`), as Instagram does, until they turn its sound back on; as the card frames it
  * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
  * `zooms`: its reel may grow out of it and shrink back into it here (Apple's zoom), so it keeps a view for that.
  */
@@ -793,6 +799,7 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   const [ready, setReady] = useState(false);
   const noteReady = useCallback((ok: boolean) => setReady((was) => was || ok), []);
   const play = useContext(CardPlayContext);
+  const [soundOff] = useSoundMuted();
   // Held under the reel it grew into (moving in): the frame that reel's clip stops on as it closes is this card's too, so
   // the reel shrinks back into the very picture it shows, and the card plays on from there once the reel has gone.
   const own = useRef<ClipVideoHandle | null>(null);
@@ -875,7 +882,7 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   if (!post.videoUrl) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} yieldsToMusic startWhenShown={INSTANT} card={POST_VIDEOS_ON} onReady={noteReady} onFirstFrame={() => setFramed(true)} />
+      <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted={soundOff || !!post.muted || !live} fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} yieldsToMusic startWhenShown={INSTANT} card={POST_VIDEOS_ON} onReady={noteReady} onFirstFrame={() => setFramed(true)} />
       {/* Where the reel grows out of the card: always there while the card has a player (empty, see-through, until Back from
           its reel hands it that reel's player): a view put in as the reel shrinks back stops Apple's shrink (simulator,
           Nov 30). Everyone else's card has the one video view. */}
@@ -888,6 +895,22 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
     </View>
   );
 });
+
+/**
+ * Instagram's sound button on a feed video, in its bottom corner while it plays: the speaker, or the speaker crossed out
+ * when the sound is off. It is the one switch every clip shares (features/feed/sound), so the next video, and the reel a
+ * card opens into, play with sound or without as it was left, until the app is closed. Beside the card's own tap (which
+ * still opens the reel), never part of it. A video posted without sound has none.
+ */
+function CardSound() {
+  const styles = useThemedStyles(styleDefinitions);
+  const [soundOff, setSoundOff] = useSoundMuted();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
+      <Ionicons name={soundOff ? 'volume-mute' : 'volume-high'} size={14} color={colors.onMedia} />
+    </Pressable>
+  );
+}
 
 /** A card that was not playing, back on show after the reel it grew into: the reel's frame dissolves into its cover. */
 const REEL_BACK_OUT = FadeOut.duration(200);
@@ -1235,7 +1258,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
               : play ? <CardClip ref={clipRef} post={post} live={play === 2} ahead={play === 3} zooms={zoom && ZOOM_CAPABLE} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
           </Pressable>
         </ZoomPress>
-      ) : (
+      ) : null}
+      {clip && play === 2 && !post.muted ? <CardSound /> : null}
+      {clip ? null : (
         <Pressable
           onPress={tapPicture}
           accessibilityRole={canOpen ? 'imagebutton' : 'image'}
@@ -1592,7 +1617,9 @@ const firstName = (u: User) => u.name?.trim().split(/\s+/)[0] || `@${u.handle}`;
  * can open their profile too"); yours opens your Profile tab (openPlayer, as a name or picture does elsewhere). The rest
  * of the row still opens the session, and your own keep their •••. The picture is unchanged: 28, with 8 more reach all
  * round, 44 to a finger (hitSlop on a phone; on the website, which ignores hitSlop, padding taken back by equal margins,
- * so nothing moves). Held, it dims, as FaceLink's faces do. The group's own faces stay part of its open/close row.
+ * so nothing moves). Held, it dims, as FaceLink's faces do. The group's own stacked faces open their people too (FaceLink;
+ * owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of that row still
+ * opens and closes it.
  */
 const FACE_REACH = 8;
 const FACE_WEB = webHitArea(FACE_REACH);
@@ -1700,7 +1727,7 @@ const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, me, open, o
           {people.slice(0, 3).map((u, i) => (
             // The first face on top, as Instagram's "liked by" faces, so no one's initials are cut.
             <View key={u.id} style={[styles.wFace, i > 0 && styles.wFaceOver, { zIndex: 3 - i }]}>
-              <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+              <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></FaceLink>
             </View>
           ))}
         </View>
@@ -1877,7 +1904,7 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
         <View style={styles.wFaces}>
           {people.slice(0, 3).map((u, i) => (
             <View key={u.id} style={[styles.wFace, i > 0 && styles.wFaceOver, { zIndex: 3 - i }]}>
-              <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+              <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} /></FaceLink>
             </View>
           ))}
         </View>
@@ -3766,6 +3793,7 @@ const styleDefinitions = StyleSheet.create({
   photoTile: { marginTop: 0, marginHorizontal: 0 },
   tileHead: { marginTop: spacing.md },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  cardSound: { position: 'absolute', right: spacing.md, bottom: spacing.md, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },
   caption: { marginTop: GALLERY.lineGap },

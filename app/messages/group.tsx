@@ -6,6 +6,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen, Toggle } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import type { User } from '@/data/types';
@@ -588,7 +589,8 @@ export default function ChatDetails() {
                 onPress={() => setMember(u)}
                 style={({ pressed }) => [styles.row, styles.memberMain, canRemove && styles.memberMainBeforeRemove, pressed && styles.pressed]}
               >
-                <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} />
+                {/* The picture opens their profile; the rest of the row still opens their options (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} /></FaceLink>
                 <View style={styles.words}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{shownName(u)}</Text>
                   {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{meta}</Text> : null}

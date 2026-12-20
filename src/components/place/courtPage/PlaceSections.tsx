@@ -10,6 +10,7 @@ import { CarouselMark } from '@/components/CarouselMark';
 import { CourtHits } from '@/components/place/CourtHits';
 import { useCourtSaid } from '@/components/place/CourtLife';
 import { Avatar, Button } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { Post, User } from '@/data/types';
 import { isClip } from '@/features/places/court';
 import { notKnownAdult } from '@/features/players/age';
@@ -194,7 +195,8 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
   const tint = surfaceColorFor(post.id);
   const foot = (onPicture: boolean) => (
     <View style={styles.tileFoot}>
-      {author ? <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={18} style={onPicture ? styles.tileFaceOnPicture : undefined} /> : null}
+      {/* The face opens who posted it; the rest of the tile still opens the post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+      {author ? <FaceLink userId={author.id} name={author.name}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={18} style={onPicture ? styles.tileFaceOnPicture : undefined} /></FaceLink> : null}
       <Text style={[styles.tileName, onPicture && styles.onPicture]} numberOfLines={1}>{first}</Text>
       {/* One line, never shortened: only the name gives way ("Marc…", never "Dec / 13"). */}
       <Text style={[styles.tileWhen, onPicture && styles.onPictureQuiet]} numberOfLines={1}>{when}</Text>

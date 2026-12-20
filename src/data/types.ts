@@ -2311,6 +2311,12 @@ export interface MerchItem {
   price?: number;
   /** An https picture of the piece; without one (or while it fails to load) a tinted court card stands in. */
   imageUrl?: string;
+  /**
+   * All its pictures, in the print partner's order (front, back, then the sides), swiped through on its page (Dec 19,
+   * owner: "Should be able to see front of sweatshirt design": the hoodie's main picture is its back print). Absent,
+   * and its page shows `imageUrl` alone.
+   */
+  images?: string[];
   /** The print partner's https checkout page for exactly this piece and colour. Absent only on a piece that is coming soon. */
   buyUrl?: string;
   /** Shown, but not for sale yet: "Coming soon" in place of the price and no Buy. */

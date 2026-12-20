@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { demoInviteeRows } from '@/data/mock/invites';
 import { remote, type InviteSummaryRow, type InviteeRow } from '@/data/remote';
 import { CASH, LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, pickWords } from '@/features/invite/affiliate';
@@ -204,7 +205,8 @@ export default function AdminInvites() {
               const status = p.qualifiedAt ? `Qualified ${shortDate(p.qualifiedAt)}` : p.setUp ? 'Set up profile' : 'Signed up';
               return (
                 <View key={p.id} style={[styles.row, index > 0 && styles.rowLine]}>
-                  <Avatar uri={p.avatarUrl} name={p.name} seed={p.id} size={36} />
+                  {/* The picture opens the person; the row is information only (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                  <FaceLink userId={p.id} name={p.name}><Avatar uri={p.avatarUrl} name={p.name} seed={p.id} size={36} /></FaceLink>
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
                     <Text style={styles.meta} numberOfLines={1}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
@@ -275,7 +277,8 @@ export default function AdminInvites() {
                 style={({ pressed }) => [styles.block, index > 0 && styles.rowLine, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
                 <View style={styles.rowTop}>
-                  <Avatar uri={row.avatarUrl} name={row.name} seed={row.id} size={40} />
+                  {/* The picture opens the inviter; the rest of the row still shows their people. */}
+                  <FaceLink userId={row.id} name={row.name}><Avatar uri={row.avatarUrl} name={row.name} seed={row.id} size={40} /></FaceLink>
                   <View style={styles.words}>
                     <View style={styles.nameRow}>
                       <Text style={[styles.name, styles.nameShrink]} numberOfLines={1}>{row.name}</Text>

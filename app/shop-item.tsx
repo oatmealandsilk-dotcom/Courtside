@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
@@ -21,7 +21,7 @@ const WIDEST = 5 / 4;
 
 /**
  * A piece in the Shop, as a sheet over the Shop page (see features/merch/merch.ts): its name and price, the picture
- * as large as the sheet allows (under half the screen, so Buy and the fine print stay in view), its colours when it comes in more than one (Cream / Green, the same piece's items on
+ * pictures as large as the sheet allows (under half the screen, so Buy and the fine print stay in view), swiped through, its colours when it comes in more than one (Cream / Green, the same piece's items on
  * the server's list), and Buy, which opens the print partner's checkout for exactly that colour over the app. A
  * piece coming soon has a quiet "Coming soon" where Buy would be. Opened with nothing to show (an old address, a
  * piece taken off the list), it closes.
@@ -51,7 +51,7 @@ export default function MerchItemSheet() {
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
-            <Picture item={item} />
+            <Picture key={item.id} item={item} />
             {colours.length > 1 ? (
               <Section title="Colour">
                 <Chips soft fill label="Colour" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
@@ -69,29 +69,65 @@ export default function MerchItemSheet() {
 }
 
 /**
- * The piece's picture at its own shape (held between a tall pair of trousers and a cap, so nothing is cropped
- * much), as wide as the sheet and never taller than 44% of the screen. A new colour's picture crossfades in.
+ * The piece's pictures (Dec 19, owner: "Should be able to see front of sweatshirt design": the hoodie's main picture is
+ * its back print), in the print partner's order (front, back, then the sides) and starting on the front: swiped
+ * through one at a time, with a dot for each under them that says where you are and is tapped to go there (how a
+ * mouse gets there on a computer). Only one picture, and there are no dots. Drawn at the first picture's own shape
+ * (held between a tall pair of trousers and a cap, so nothing is cropped much), as wide as the sheet and never taller
+ * than 44% of the screen. A new colour starts again on its front.
  */
 function Picture({ item }: { item: MerchItem }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const [aspects, setAspects] = useState<Record<string, number>>({});
+  const [aspect0, setAspect0] = useState<number | undefined>(undefined);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const [room, setRoom] = useState(Math.min(screenW, 560) - spacing.lg * 2);
-  const aspect = Math.min(WIDEST, Math.max(TALLEST, aspects[item.id] ?? FIRST_ASPECT));
-  const height = Math.min(room / aspect, screenH * 0.44);
+  const [at, setAt] = useState(0);
+  const strip = useRef<ScrollView>(null);
+  const pictures = item.images?.length ? item.images : item.imageUrl ? [item.imageUrl] : [];
+  const count = Math.max(1, pictures.length);
+  const aspect = Math.min(WIDEST, Math.max(TALLEST, aspect0 ?? FIRST_ASPECT));
+  const height = Math.round(Math.min(room / aspect, screenH * 0.44));
   const width = Math.round(height * aspect);
-  const show = !!item.imageUrl && !broken[item.id];
-  return (
-    <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== room) setRoom(w); }}>
-      <View style={[styles.picture, { width, height: Math.round(height) }]}>
-        {show
-          ? <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
-              accessible accessibilityLabel={`${item.name} in ${item.colour}`}
-              onLoad={(e) => { const { width: w, height: h } = e.source; if (w && h && aspects[item.id] !== w / h) setAspects((was) => ({ ...was, [item.id]: w / h })); }}
-              onError={() => setBroken((was) => ({ ...was, [item.id]: true }))} />
+  const go = (i: number) => { setAt(i); strip.current?.scrollTo({ x: i * width, animated: true }); };
+  // The sheet's width changing (a computer's window) keeps the same picture in view.
+  useEffect(() => { strip.current?.scrollTo({ x: at * width, animated: false }); }, [width]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const one = (uri: string | undefined, i: number) => {
+    const label = count > 1 ? `${item.name} in ${item.colour}, picture ${i + 1} of ${count}` : `${item.name} in ${item.colour}`;
+    return (
+      <View key={uri ?? i} style={{ width, height }}>
+        {uri && !broken[uri]
+          ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
+              accessible accessibilityLabel={label}
+              onLoad={i === 0 ? (e) => { const { width: w, height: h } = e.source; if (w && h && aspect0 !== w / h) setAspect0(w / h); } : undefined}
+              onError={() => setBroken((was) => ({ ...was, [uri]: true }))} />
           : <MediaPlaceholder label={`${item.name} · ${item.colour}`} seed={item.id} fill />}
       </View>
+    );
+  };
+
+  return (
+    <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== room) setRoom(w); }}>
+      <View style={[styles.picture, { width, height }]}>
+        {count > 1 ? (
+          <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+            nestedScrollEnabled directionalLockEnabled
+            onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)); if (i !== at && i >= 0 && i < count) setAt(i); }}>
+            {pictures.map(one)}
+          </ScrollView>
+        ) : one(pictures[0], 0)}
+      </View>
+      {count > 1 ? (
+        <View style={styles.dots} accessibilityRole="tablist">
+          {pictures.map((uri, i) => (
+            <Pressable key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
+              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => go(i)} style={styles.dotHit}>
+              <View style={[styles.dot, i === at && styles.dotOn]} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -100,4 +136,8 @@ const styleDefinitions = StyleSheet.create({
   // White behind the picture on every court, as in the Shop's grid (app/shop.tsx).
   picture: { alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.onMedia },
   waiting: { paddingVertical: spacing.xxxl, alignItems: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },
+  dotHit: { paddingHorizontal: 4, paddingVertical: 4 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
+  dotOn: { backgroundColor: colors.text },
 });

@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { TileCover } from '@/components/TileCover';
 import { Avatar } from '@/components/ui/Avatar';
+import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { ATTACH_DAYS, sourceWord } from '@/features/activity/recent';
 import { canScore } from '@/features/activity/score';
@@ -206,7 +207,8 @@ function TagRow({ tag, tagger, tones }: { tag: SessionTag; tagger: User; tones: 
   return (
     <View style={[styles.item, large && styles.itemLarge]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${tagger.name} tagged you. ${sub}. Open`} onPress={() => router.push({ pathname: '/session-tag', params: { tag: tag.id } })} style={({ pressed }) => [styles.tagged, large && styles.taggedLarge, pressed && styles.pressed]}>
-        <Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={36} />
+        {/* The face opens who tagged you; the rest of the row still opens the tag (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+        <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={36} /></FaceLink>
         <View style={styles.grow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.name}>{first} tagged you</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.sub]}>{sub}</Text>

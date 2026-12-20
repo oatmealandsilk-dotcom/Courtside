@@ -117,6 +117,9 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * (compose?live=1, see features/activity/finishLive); an address still
  * saying log-session?live=1 is handed on there.
  */
+/** A new session logged by hand goes on the New post page (compose?hand=1, Dec 19); false, it is logged on this sheet. */
+const BY_HAND_ON_POST_PAGE = true;
+
 export default function LogSessionRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
   const { activity, hit, edit, live } = params;
@@ -559,6 +562,17 @@ function LogSession() {
     if (ok) sheetGone.current = true;
     return ok;
   };
+
+  // A new session by hand (Dec 19, owner: "you should be able to do everything in one step ... it should just be in one
+  // place"): the New post page logs it, with its photo, its words, its score and who was there, Save privately or Post
+  // session (compose?hand=1). Edits, a tracker's session and a hit's stay on this sheet. BY_HAND_ON_POST_PAGE false: this sheet, as before.
+  const handForm = BY_HAND_ON_POST_PAGE && !edit && !activity && !waiting && !fresh && !done && !deciding && !choosing && !fromHit;
+  useEffect(() => {
+    if (!handForm) return;
+    const today = localDay(new Date());
+    router.replace({ pathname: '/compose', params: { hand: '1', ...(playedOn < today ? { day: playedOn } : {}) } });
+  }, [handForm]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (handForm) return null;
 
   const header = editing ? (
     <SheetTitle title={editing.fromSessionId || !canScore(editing.kind) ? 'Who was there' : `Edit ${KIND_LABEL[editing.kind].toLowerCase()}`} line={`${loggedLabel(editing)} · ${dayWords(editing.day)} · ${duration(editing.minutes)}`} onClose={askClose} />

@@ -6,6 +6,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { SectionPager } from '@/components/SectionPager';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -53,7 +54,8 @@ export default function Activity() {
     const who = author(post.authorId);
     return (
       <Pressable key={post.id} accessibilityRole="link" onPress={() => openPost(post)} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-        <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} />
+        {/* The picture opens whoever posted it; the rest of the row still opens the post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+        <FaceLink userId={post.authorId} name={who?.name}><Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} /></FaceLink>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{post.body}</Text>
           <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(post.createdAt)}</Text>
@@ -67,7 +69,7 @@ export default function Activity() {
     const who = author(question.authorId);
     return (
       <Pressable key={question.id} accessibilityRole="link" onPress={() => router.push(`/question/${question.id}`)} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-        <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? question.id} size={40} />
+        <FaceLink userId={question.authorId} name={who?.name}><Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? question.id} size={40} /></FaceLink>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2}>{question.title}</Text>
           <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(question.createdAt)}</Text>

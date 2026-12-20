@@ -10,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Avatar, Button, Collapse, EmptyState, Field, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { Fold } from '@/components/ui/Fold';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { Tappable } from '@/components/Tappable';
@@ -434,7 +435,8 @@ function CoachDetail() {
             return (
               <Reanimated.View key={r.id} entering={ARRIVE} style={[styles.review, LESS_AI && styles.reviewPlain, index > 0 && styles.line]}>
                 <View style={styles.reviewHead}>
-                  <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? r.id} uri={author?.avatarUrl} size={30} />
+                  {/* A reviewer's picture opens them, as their name does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+                  <FaceLink userId={r.authorId} name={author?.name}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? r.id} uri={author?.avatarUrl} size={30} /></FaceLink>
                   <View style={{ flex: 1, gap: 1 }}>
                     <PlayerName userId={author?.id} style={styles.reviewName}>{author?.name ?? 'Player'}</PlayerName>
                     <Text style={styles.meta}>{relativeTime(r.createdAt)}{r.authorId === currentUserId ? ' · you' : ''}</Text>

@@ -15,6 +15,7 @@ import { ClipVideo } from '@/components/ClipVideo';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
 import { Avatar, Button, Chip, EmptyState, Field, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { JumpFlash, useJumpTo } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { afterMenu, confirm, confirmAfterMenu, confirmReport } from '@/lib/confirm';
@@ -240,7 +241,8 @@ export default function CoachQuestionDetail() {
       <View style={styles.head}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'coach-question', id: question.id, authorId: question.authorId }} /> : null}
         <View style={styles.authorRow}>
-          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? question.id} size={38} />
+          {/* The asker's picture opens them, as their name does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+          <FaceLink userId={question.authorId} name={author?.name}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? question.id} size={38} /></FaceLink>
           <View style={{ flex: 1 }}>
             <PlayerName userId={author?.id} style={styles.authorName}>{author ? shownName(author) : 'Player'}</PlayerName>
             {/* The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
@@ -309,7 +311,8 @@ export default function CoachQuestionDetail() {
               onPress={() => (coach ? router.push(`/coach/${coach.id}`) : undefined)}
               style={[styles.authorRow, styles.grow]}
             >
-              <Avatar name={coachUser?.name ?? 'Coach'} seed={coachUser?.avatarSeed ?? reply.coachUserId} size={34} />
+              {/* The row opens the coach's page; with no coach page on this phone, the picture opens their profile instead. */}
+              <FaceLink userId={coach ? undefined : reply.coachUserId} name={coachUser?.name}><Avatar name={coachUser?.name ?? 'Coach'} seed={coachUser?.avatarSeed ?? reply.coachUserId} size={34} /></FaceLink>
               <View style={{ flex: 1 }}>
                 <View style={styles.nameRow}>
                   <PlayerName userId={coachUser?.id} style={styles.authorName}>{coachUser?.name ?? 'Coach'}</PlayerName>

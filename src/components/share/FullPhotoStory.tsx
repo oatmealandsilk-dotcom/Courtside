@@ -94,11 +94,13 @@ function CourtAbove({ u }: { u: number }) {
   );
 }
 
-export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
+export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false }: {
   story: SessionStory;
   width: number;
   photo?: string;
   onPhotoLoad?: (ok: boolean) => void;
+  /** "See-through background" (Dec 19): the words alone on nothing, no photo, court or shade behind them. */
+  bare?: boolean;
 }) {
   const u = width / 360;
   const height = Math.round((width * 16) / 9);
@@ -131,8 +133,8 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
   const tall = RISE + 24 + main.size * 1.06 * lines + (quiet.length ? 24 : 0) + (zones ? 16 : 0) + 33 + FOOT;
 
   return (
-    <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.court }}>
-      {source ? (
+    <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: bare ? undefined : colors.court }}>
+      {bare ? null : source ? (
         <Image source={source} resizeMode="cover" style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
       ) : <CourtAbove u={u} />}
 
@@ -140,7 +142,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad }: {
         {/* From nothing above the title to half by its first line, then a steady shade behind the numbers. A hair
             bigger than its window: a browser's picture-maker draws a gradient's last row again along its first,
             a thin line across the photo. */}
-        <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+        <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }, bare && { opacity: 0 }]}>
           <LinearGradient colors={[shade(0), shade(0.2), shade(0.56), shade(0.66), shade(0.7), shade(0.6)]} locations={[0, (RISE * 0.45) / tall, (RISE + 2) / tall, (RISE + 46) / tall, (tall - FOOT) / tall, 1]} style={{ position: 'absolute', left: -2 * u, right: -2 * u, top: -2 * u, bottom: -2 * u }} />
         </View>
 

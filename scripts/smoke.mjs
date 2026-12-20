@@ -1249,6 +1249,10 @@ const WATCH_CLIPS = `(() => {
       const v = card.querySelector('video');
       c.time = v ? v.currentTime : null;
       c.silent = v ? v.muted : null;
+      // Its speaker button (ActivitiesList's CardSound), beside the card's own button, never inside it.
+      let near = card; let speaker = null;
+      for (let up = 0; near && up < 5 && !speaker; up += 1, near = near.parentElement) speaker = near.querySelector('[aria-label="Mute video"], [aria-label="Unmute video"]');
+      c.speaker = speaker ? speaker.getAttribute('aria-label') : null;
       c.up = !!v && Number(getComputedStyle(v).opacity) > 0.99;
       c.playing = c.up && !v.paused && !v.ended;
       if (!v || v.paused) continue;
@@ -1280,7 +1284,10 @@ async function clipPlaysByItself(page, n, want) {
   log(`demo clip ${n}: ${JSON.stringify(c)}`);
   if (c.stills.join() !== want.still) throw new Error(`Demo clip ${n} showed ${c.stills.join(', ') || 'no picture'} before it moved (want its first frame, ${want.still}: startPicture)`);
   if (c.marked) throw new Error(`Demo clip ${n} plays by itself and still had a play mark on it (${c.marked} of ${c.frames} frames)`);
-  if (!c.silent) throw new Error(`Demo clip ${n} plays by itself with its sound on`);
+  // Its sound is Instagram's: the one switch every clip shares, shown by the speaker in its corner (silent only while a
+  // browser will not yet start it with sound, and then the speaker says so).
+  if (!c.speaker) throw new Error(`Demo clip ${n} plays by itself with no speaker button in its corner (ActivitiesList's CardSound)`);
+  if (c.silent !== (c.speaker === 'Unmute video')) throw new Error(`Demo clip ${n}'s sound is ${c.silent ? 'off' : 'on'} but its speaker button says "${c.speaker}"`);
   if (c.ground.join() !== want.ground) throw new Error(`Demo clip ${n}'s player showed ${c.ground.join(', ')} (want only ${want.ground}, its kept part)`);
   if (c.most > 1) throw new Error(`${c.most} clips played at once`);
   if (c.players > 2) throw new Error(`${c.players} players on the page (the one that plays and the next: two at most)`);
@@ -1877,6 +1884,8 @@ const STEPS = [
     name: 'clip-comments',
     title: 'A clip’s comments',
     async run(page) {
+      // The first card's, scrolled clear of the tab bar (a new post leads Posts since Dec 19, its picture tall).
+      await page.reveal({ label: FEED_COMMENTS });
       await page.tap({ label: FEED_COMMENTS });
       // Post one: it settles into the list (Oct 26: a short rise and fade, no coloured flash).
       await page.tap({ label: /^Add a comment/ });
@@ -1886,7 +1895,12 @@ const STEPS = [
     },
     // The header counts it now ("Comments · 1").
     expect: [{ text: /^Comments( · \d+)?$/ }, { label: /^Add a comment/ }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ label: /^Add a comment/ }); },
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ label: /^Add a comment/ });
+      // Back to the top (its tab again, as a person does), where the section words are.
+      if (NEW_FEED) { await page.tap({ label: 'Feed' }); await page.waitFor({ label: 'Activities' }); }
+    },
   },
   // Only while the website's Activities is a gallery (ACTIVITIES_LOOK_WEB in activitiesLook.ts): rolled back to 'now', the old pages have no such cards.
   ...(ACTIVITIES_GALLERY ? [{
@@ -2630,7 +2644,8 @@ const STEPS = [
       await page.gone({ text: 'It comes off your streak and totals, and won’t come back.' });
       // Its own Post it, in the same row as its Not tennis? link.
       await page.tap({ css: 'div:has(> [aria-label^="Not tennis? Remove: "]) [aria-label^="Post it: "]' });
-      await page.waitFor({ text: /^Logged for you · Only you can see it/ });
+      // Under the photo's portrait place (Dec 19), so scrolled to.
+      await page.reveal({ text: /^Logged for you · Only you can see it/ });
       // At the foot of the page, under the buttons until scrolled to.
       await page.reveal({ label: 'Not tennis? Remove this session' });
     },
@@ -2703,7 +2718,7 @@ const STEPS = [
         await page.screenshot(second);
         await page.reveal({ label: /^Log it: / });
         await page.tap({ label: /^Log it: / });
-        await page.tap({ label: POST_STEPS ? 'Add photos' : 'Add a photo' });
+        await page.tap({ label: 'Add a photo or video' });
         await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
         if (POST_STEPS) {
           // Step 1: "Add more photos" under the one photo makes it a carousel (Instagram's edit screen), then Next; step 2
@@ -2758,7 +2773,9 @@ const STEPS = [
         const photo = path.join(folder, 'photo.png');
         await page.screenshot(photo);
         await page.tap({ label: 'Create' });
-        await page.tap({ text: 'Choose from your photos and videos.' });
+        await page.tap({ label: 'Create a post' });
+        // The + menu's Post opens the post first (Dec 19): its place for the picture takes a photo or a video.
+        await page.tap({ label: 'Add a photo or video' });
         await page.chooseFiles([photo], () => page.tap({ label: 'Choose from library' }));
         await page.tap({ text: 'Next' });
         await page.tap({ label: 'Caption' });
@@ -2885,8 +2902,9 @@ const STEPS = [
   {
     // The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in
     // the app"; src/features/merch), for everyone signed in: Profile → ☰ → Shop shows the live store's pieces two to
-    // a row; a piece opens its sheet, where the other colour can be picked and Buy waits (it is not tapped: on the
-    // website it opens the print partner in a new tab).
+    // a row; a piece opens its sheet, where its pictures are swiped through (the store's own; with --offline each is
+    // its court card), the other colour can be picked and Buy waits (it is not tapped: on the website it opens the
+    // print partner in a new tab).
     name: 'shop',
     title: 'Shop: ☰ → Shop, a piece\'s sheet, its colours and Buy',
     async run(page) {
@@ -2898,11 +2916,27 @@ const STEPS = [
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
       await page.waitForStill({ text: 'Buy' });
-      // The demo ships no pictures: each colour shows its own court card, named for the piece and colour.
-      await page.waitFor({ text: 'Hoodie · Green' });
+      // Its four pictures, front first (Dec 19, owner: "Should be able to see front of sweatshirt design"): a dot for
+      // each, and the second dot moves the strip to the second picture (the back).
+      await page.waitFor({ label: 'Picture 4 of 4' });
+      await page.tap({ label: 'Picture 2 of 4' });
+      const turned = async () => page.eval(`(() => {
+        const on = document.querySelector('[aria-label="Picture 2 of 4"]')?.getAttribute('aria-selected') === 'true';
+        const strip = [...document.querySelectorAll('div')].find((d) => d.scrollWidth > d.clientWidth + 20 && getComputedStyle(d).overflowX !== 'visible');
+        return on && !!strip && Math.abs(strip.scrollLeft - strip.clientWidth) < 4;
+      })()`);
+      const until = Date.now() + 8000;
+      while (!(await turned())) {
+        if (Date.now() > until) throw new Error('the second dot did not move the hoodie to its second picture');
+        await new Promise((r) => setTimeout(r, 150));
+      }
       await page.tap({ label: 'Cream' });
+      // A new colour starts again on its front.
+      await page.waitFor({ label: 'Picture 1 of 4' });
+      const front = await page.eval(`document.querySelector('[aria-label="Picture 1 of 4"]')?.getAttribute('aria-selected')`);
+      if (front !== 'true') throw new Error(`the cream hoodie did not start on its front picture (its first dot says selected: ${front})`);
     },
-    expect: [{ text: 'Hoodie · Cream' }, { label: 'Green' }, { text: 'Buy' }, { text: 'Made to order and shipped by our print partner. US shipping only.' }],
+    expect: [{ label: 'Picture 1 of 4' }, { label: 'Green' }, { text: 'Buy' }, { text: 'Made to order and shipped by our print partner. US shipping only.' }],
     after: async (page) => {
       await page.tap({ label: 'Close' });
       await page.gone({ text: 'Buy' });
@@ -2931,14 +2965,17 @@ const STEPS = [
       await page.waitFor({ label: 'Log a session' });
       // "Let your watch log it" (Dec 16, owner: "if someone cliciks session they should immediatly get a page that
       // nudges"; features/activity/sessionNudge): with nothing connected, Log a session shows it first, and
-      // "Not now, log it myself" goes straight on to the log sheet that was tapped.
+      // "Not now, log it myself" goes straight on to the log that was tapped: since Dec 19 the New post page by hand
+      // (compose?hand=1; owner: "you should be able to do everything in one step"), its length and day asked there.
       await page.tap({ label: 'Log a session' });
       await page.waitFor({ text: 'Let your watch log it' }, 20000);
       await page.tap({ label: 'Not now, log it myself' });
-      await page.waitFor({ text: 'Counts toward your streak. Only you see it.' }, 20000);
+      // Under the post's place for the picture and its words: scrolled to.
+      await page.reveal({ text: 'How long' }, 20000);
+      await page.reveal({ text: 'When' });
       await page.gone({ text: 'Let your watch log it' });
-      await page.tap({ label: 'Close' });
-      await page.gone({ text: 'Counts toward your streak. Only you see it.' });
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'How long' });
       // An ordinary player again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },
@@ -2957,6 +2994,15 @@ const STEPS = [
       await pickFeedSection(page, 'Posts', 20000);
       await page.waitFor({ label: 'Sam\'s clip, Demo clip 1' }, 20000);
       await clipPlaysByItself(page, 1, { still: 'a-first.jpg', ground: 'blue' });
+      // The speaker turns its sound off and on again (it never opens the reel), as Instagram's does.
+      for (let flip = 0; flip < 2; flip += 1) {
+        const was = await page.eval('window.__smokeClips.cards[1].speaker');
+        const off = was === 'Mute video';
+        await page.tap({ label: was });
+        await page.waitFor({ label: off ? 'Unmute video' : 'Mute video' }, 5000);
+        await page.waitUntil(async () => (await page.eval('window.__smokeClips.cards[1].silent')) === off, 5000, `demo clip 1's sound to go ${off ? 'off' : 'on'} with its speaker`);
+        await page.waitUntil(async () => (await page.eval('window.__smokeClips.cards[1].playing')) === true, 5000, 'demo clip 1 to play on in its card');
+      }
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
     },

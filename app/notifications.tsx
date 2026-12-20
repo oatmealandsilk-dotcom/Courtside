@@ -10,6 +10,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
@@ -735,6 +736,8 @@ function NotificationsBody() {
   const photoOf = (id: string) => usersById.get(id)?.avatarUrl;
   // The face's colours, the same as on their profile and in every sheet they open.
   const seedOf = (id: string) => usersById.get(id)?.avatarSeed ?? id;
+  // Whose profile a face opens: only someone this phone knows (a "Someone" face stays just a picture).
+  const faceIdOf = (id: string | undefined) => (id && usersById.has(id) ? id : undefined);
   // The first screenful with the page, every row once it has slid in (see useArrived). The headings
   // still look one row back in `groups`: the rows drawn are always its first ones.
   const arrived = useArrived();
@@ -917,7 +920,8 @@ function NotificationsBody() {
                   {/* Two faces, overlapped, when more than one person did it. */}
                   {yours && currentUser ? (
                     // (Answers on the row) Your week and a session your tracker found: your own face, with a small badge.
-                    <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={44} />
+                    // A face opens that person's profile (yours, the Profile tab); the rest of the row still opens what it is about (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel").
+                    <FaceLink userId={currentUser.id} name={currentUser.name}><Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={44} /></FaceLink>
                   ) : group.kind === 'weekly-recap' ? (
                     // Your own week: its bars in a brand disc, no badge.
                     LESS_AI && recapHours(group.preview) ? (
@@ -926,17 +930,17 @@ function NotificationsBody() {
                     ) : <View style={[styles.brandFace, styles.recapFace]}><Ionicons name="stats-chart" size={20} color={colors.brandInk} /></View>
                   ) : group.kind === 'review-request' && askerOf(group) ? (
                     // The player who asked, when this phone knows them by their handle.
-                    <Avatar name={askerOf(group)!.name} seed={askerOf(group)!.avatarSeed} uri={askerOf(group)!.avatarUrl} size={44} />
+                    <FaceLink userId={askerOf(group)!.id} name={askerOf(group)!.name}><Avatar name={askerOf(group)!.name} seed={askerOf(group)!.avatarSeed} uri={askerOf(group)!.avatarUrl} size={44} /></FaceLink>
                   ) : group.kind === 'coach-application' || group.kind === 'refund' || group.kind === 'activity' || group.kind === 'removed' || group.kind === 'review' || group.kind === 'review-request' ? (
                     // From CourtSide itself: the mark, not a person's face.
                     // On an unread row the tint is the disc's own colour: the disc steps up to the card's surface so it still reads as one.
                     <View style={[styles.brandFace, group.unread && styles.brandFaceOnTint]}><BrandMark size={24} /></View>
                   ) : rest.length ? (
                     <View style={styles.pair}>
-                      <View style={styles.pairBack}><Avatar name={nameOf(rest[0])} seed={seedOf(rest[0])} uri={photoOf(rest[0])} size={32} /></View>
-                      <View style={styles.pairFront}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={32} /></View>
+                      <View style={styles.pairBack}><FaceLink userId={faceIdOf(rest[0])} name={nameOf(rest[0])}><Avatar name={nameOf(rest[0])} seed={seedOf(rest[0])} uri={photoOf(rest[0])} size={32} /></FaceLink></View>
+                      <View style={styles.pairFront}><FaceLink userId={faceIdOf(first)} name={nameOf(first)}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={32} /></FaceLink></View>
                     </View>
-                  ) : <Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={44} />}
+                  ) : <FaceLink userId={faceIdOf(first)} name={nameOf(first)}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={44} /></FaceLink>}
                   {yours ? (
                     <View style={[styles.badge, { backgroundColor: group.kind === 'weekly-recap' ? colors.brand : colors.text }]}>
                       <Ionicons name={group.kind === 'weekly-recap' ? 'stats-chart' : 'watch-outline'} size={11} color={group.kind === 'weekly-recap' ? colors.brandInk : colors.bg} />

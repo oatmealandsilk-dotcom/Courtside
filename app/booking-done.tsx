@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, Button, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { goBack } from '@/lib/goBack';
 import { goToTab } from '@/features/navigation/startTab';
 import { money } from '@/lib/format';
@@ -66,7 +67,8 @@ export default function BookingDone() {
     const mark = state === 'paid' ? (
       coachUser ? (
         <View style={styles.plainFace}>
-          <Avatar name={coachUser.name} seed={coachUser.avatarSeed} uri={coachUser.avatarUrl} size={64} />
+          {/* The coach's face opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+          <FaceLink userId={coachUser.id} name={coachUser.name}><Avatar name={coachUser.name} seed={coachUser.avatarSeed} uri={coachUser.avatarUrl} size={64} /></FaceLink>
           <View style={styles.plainTick}><Ionicons name="checkmark" size={14} color={colors.brandInk} /></View>
         </View>
       ) : <View style={styles.mark}><Ionicons name="checkmark" size={30} color={colors.brandInk} /></View>

@@ -8,6 +8,7 @@ import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
 import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
@@ -115,7 +116,8 @@ function WhosIn({ hit }: { hit: HitRequest }) {
         const you = user.id === currentUserId;
         return (
           <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-            <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={40} />
+            {/* Anyone else's row opens them already; your own row is still, so only your picture goes to your Profile tab (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={you ? user.id : undefined} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={40} /></FaceLink>
             <View style={[styles.rowBody, index > 0 && styles.rowLine]}>
               <View style={styles.rowWords}>
                 {/* The name with its level, the way Near you lists players: tennis context with the person. */}

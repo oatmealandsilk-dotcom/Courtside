@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { Easing, FadeIn, FadeOut, ZoomIn, ZoomOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { useRestLength } from '@/components/ui/restMotion';
 import { RisingSheet } from '@/components/RisingSheet';
@@ -17,6 +18,9 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { messageSummary } from './groupRules';
 import { SwipeArea } from '@/features/navigation/swipePress';
+import { openPlayer } from '@/features/navigation/openPlayer';
+import { useTappableFaces } from '@/features/people/discoverPeople';
+import { useMyId } from '@/store/AppContext';
 
 /*
  * The small pieces of a chat that sit around the bubbles: the quote a reply
@@ -294,8 +298,9 @@ export function SeenFaces({ people, align, style }: { people: User[]; align: 'le
     >
       {shown.map((u, i) => (
         <View key={u.id} style={[styles.faceRing, i > 0 && styles.faceOverlap]}>
-          {/* Too small for initials (they were cut off): the person's own colour, or their photo. */}
-          <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={16} plain />
+          {/* Too small for initials (they were cut off): the person's own colour, or their photo. Each opens that person
+              (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+          <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={16} plain /></FaceLink>
         </View>
       ))}
       {more > 0 ? <Text style={styles.facesMore}>+{more}</Text> : null}
@@ -316,6 +321,22 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title?
       {title ? <Text style={styles.sheetTitle} numberOfLines={1}>{title}</Text> : null}
       {children}
     </RisingSheet>
+  );
+}
+
+/**
+ * A face in one of these sheets opens that person's profile (owner, Dec 19: "Anytime your click on someone's pfp it
+ * should take u to their profiel"), as FaceLink does everywhere else: the same reach, words and dimming. The sheet is a
+ * Modal over the chat, so it is closed first; otherwise it would stay up over their profile. No one to open: just the face.
+ */
+function SheetFace({ userId, name, onClose, children }: { userId?: ID; name?: string; onClose: () => void; children: React.ReactNode }) {
+  const on = useTappableFaces();
+  const me = useMyId();
+  if (!on || !userId) return <>{children}</>;
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={name ? `Open ${name}'s profile` : 'Open profile'} hitSlop={7} onPress={() => { onClose(); openPlayer(userId, me); }} style={({ pressed }) => (pressed ? { opacity: PRESS_DIM } : null)}>
+      {children}
+    </Pressable>
   );
 }
 
@@ -353,7 +374,8 @@ export function ReactionsSheet({ message, users, me, onRemove, onClose }: {
               onPress={() => { onClose(); onRemove(emoji); }}
               style={({ pressed }) => [styles.person, i > 0 && styles.rule, pressed && styles.pressed]}
             >
-              <Avatar name={user?.name ?? '?'} seed={user?.avatarSeed ?? uid} uri={user?.avatarUrl} size={38} />
+              {/* Someone else's face opens them; yours stays part of its "Tap to remove" row. */}
+              <SheetFace userId={yours ? undefined : uid} name={user?.name} onClose={onClose}><Avatar name={user?.name ?? '?'} seed={user?.avatarSeed ?? uid} uri={user?.avatarUrl} size={38} /></SheetFace>
               <View style={styles.personWords}>
                 <Text style={styles.personName} numberOfLines={1}>{yours ? 'You' : user?.name ?? 'Someone'}</Text>
                 {yours ? <Text style={styles.personNote}>Tap to remove</Text> : null}
@@ -418,7 +440,7 @@ export function MessageInfoSheet({ message, readers, sender, mine, onClose }: {
           {seen.length ? <Text style={styles.infoHead}>Seen by</Text> : null}
           {seen.map(({ user, at }) => (
             <View key={user.id} style={styles.person}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
+              <SheetFace userId={user.id} name={user.name} onClose={onClose}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} /></SheetFace>
               <Text style={[styles.personName, styles.personNameFlex]} numberOfLines={1}>{user.name}</Text>
               <Text style={styles.personNote}>{at ? chatStamp(at) : ''}</Text>
             </View>
@@ -426,14 +448,14 @@ export function MessageInfoSheet({ message, readers, sender, mine, onClose }: {
           {unseen.length ? <Text style={styles.infoHead}>Not seen yet</Text> : null}
           {unseen.map(({ user }) => (
             <View key={user.id} style={[styles.person, styles.personQuiet]}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
+              <SheetFace userId={user.id} name={user.name} onClose={onClose}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} /></SheetFace>
               <Text style={[styles.personName, styles.personNameFlex]} numberOfLines={1}>{user.name}</Text>
             </View>
           ))}
           {quiet.length ? <Text style={styles.infoHead}>Read receipts off</Text> : null}
           {quiet.map(({ user }) => (
             <View key={user.id} style={[styles.person, styles.personQuiet]}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
+              <SheetFace userId={user.id} name={user.name} onClose={onClose}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} /></SheetFace>
               <Text style={[styles.personName, styles.personNameFlex]} numberOfLines={1}>{user.name}</Text>
             </View>
           ))}

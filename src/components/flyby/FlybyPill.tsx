@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { FlybyPerson } from '@/data/types';
 import { flybyPeople, flybyPill, openFlyby } from '@/features/flyby/flyby';
 import { useApp } from '@/store/AppContext';
@@ -35,7 +36,8 @@ export function FlybyPill({ courtId, courtName, day, skip = [] }: { courtId: str
       <View style={styles.faces}>
         {people.slice(0, 3).map((u, i) => (
           <View key={u.id} style={[styles.face, i > 0 && styles.faceOver]}>
-            <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={22} />
+            {/* A face opens that player's profile; the rest of the pill still opens the list (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={22} /></FaceLink>
           </View>
         ))}
       </View>

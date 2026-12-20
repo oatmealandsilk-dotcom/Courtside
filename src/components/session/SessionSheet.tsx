@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { FormRow } from '@/components/FormRow';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, ID, MatchSet, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { resultWord, scoreLine, sessionEyebrow, sessionHeading, sourceLabel } from '@/features/activity/format';
 import { loggedNumbers } from '@/features/activity/healthShare';
@@ -184,7 +185,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
       {BETTER && !shown.length ? null : <View style={[styles.people, BETTER && styles.peopleBetter]}>
         {shown.map((p, i) => (
           <View key={p.id} style={[styles.person, p.pending && !BETTER && styles.pending]}>
-            <Avatar name={p.name} seed={p.id} size={28} />
+            {/* The face opens their profile, as their name beside it does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={p.id} name={p.name}><Avatar name={p.name} seed={p.id} size={28} /></FaceLink>
             <Text style={styles.vs} maxFontSizeMultiplier={1.2}>{i === 0 || p.opponent !== shown[i - 1].opponent ? (p.opponent ? 'vs' : 'with') : 'and'}</Text>
             {/* Their real name, as everywhere else (Dec 15; @handle with no name), one line, a long one ending in "…". */}
             <Text accessibilityRole="link" accessibilityLabel={`${shownName(p)}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={1.2}>{shownName(p)}</Text>

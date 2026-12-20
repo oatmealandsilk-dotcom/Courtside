@@ -23,6 +23,7 @@ import { SectionPager } from '@/components/SectionPager';
 import { WeekBars } from '@/components/tennis/WeekBars';
 import { Tappable } from '@/components/Tappable';
 import { Avatar, BrandWash, EmptyState, Screen } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import type { PracticeSession, TournamentEntry, User } from '@/data/types';
 import { KIND_LABEL, activityDay, loggedLabel, spokenDuration } from '@/features/activity/format';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
@@ -409,7 +410,8 @@ function Waiting({ user }: { user: User }) {
       <Box>
         {ask && tagger ? (
           <Row first
-            lead={LESS_AI ? <Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={36} /> : <Tile icon="pricetag-outline" />}
+            // The tagger's picture opens their profile; the rest of the row still opens Your sessions (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel").
+            lead={LESS_AI ? <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={36} /></FaceLink> : <Tile icon="pricetag-outline" />}
             title={asking.length === 1 ? `${firstName(tagger.name)} tagged you` : `${asking.length} players tagged you`}
             sub={LESS_AI ? (asking.length === 1 ? taggedWhat(ask.kind, ask.day) : undefined) : asking.length === 1 ? `${taggedWhat(ask.kind, ask.day)} · Accept or decline` : 'Accept or decline'}
             chevron

@@ -9,6 +9,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { DragSheet } from '@/components/DragSheet';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { quietTintFor, quietTints } from '@/components/ui/Avatar';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -392,7 +393,8 @@ export function Faces({ people, words, label, lines }: { people: User[]; /** Sai
         {shown.map((u, i) => (
           <View key={u.id} style={[styles.faceRing, i > 0 && { marginLeft: -FACE_TUCK }]}>
             {/* A face with no photo gets a hairline edge, so its pale tone still holds its shape on a light card. */}
-            <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE - FACE_RING * 2} quiet style={[{ backgroundColor: tints[i] }, !u.avatarUrl && styles.faceEdge]} />
+            {/* Each face opens that friend's profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+            <FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE - FACE_RING * 2} quiet style={[{ backgroundColor: tints[i] }, !u.avatarUrl && styles.faceEdge]} /></FaceLink>
           </View>
         ))}
       </View>

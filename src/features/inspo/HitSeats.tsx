@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
+import { FaceLink } from '@/components/FaceLink';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
@@ -202,7 +203,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           </View>
           {invitedText ? (
             <View style={styles.audienceRow}>
-              {invited.slice(0, 4).map((u, i) => <Avatar key={u.id} name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={[styles.faceSmall, { marginLeft: i ? -6 : 0 }]} />)}
+              {/* Each invited face opens that person (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+              {invited.slice(0, 4).map((u, i) => <FaceLink key={u.id} userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={[styles.faceSmall, { marginLeft: i ? -6 : 0 }]} /></FaceLink>)}
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
             </View>
           ) : null}
