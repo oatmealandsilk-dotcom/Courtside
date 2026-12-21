@@ -1,0 +1,50 @@
+# Sends the code on main to every CourtSide phone as an instant update (npm run update), from GitHub, so it can be
+# started from a phone (Dec 20, owner: "Is there anyway to do from my phone"). Start it by hand: GitHub → Actions →
+# "Send phone update" → Run workflow. It needs the repository secret EXPO_TOKEN (an Expo access token for the account
+# that owns CourtSide, made at expo.dev → Account settings → Access tokens). Without it, it stops and says so.
+name: Send phone update
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: What changed (shown in Expo's list of updates)
+        required: false
+        default: Fixes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the Expo token is there
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the secret EXPO_TOKEN under Settings → Secrets and variables → Actions → Secrets, then run this again. Nothing was sent."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Send the update to every phone
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MESSAGE: ${{ inputs.message }}
+        run: npm run update -- "$MESSAGE"
