@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { Avatar, DottedRule, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { demoInviteeRows } from '@/data/mock/invites';
 import { remote, type InviteSummaryRow, type InviteeRow } from '@/data/remote';
@@ -56,10 +56,18 @@ const ownRates = (rows: InviteSummaryRow[] | null) => (rows ?? [])
  * affiliates"). Who is one is the server's 'affiliates' list (migration 147),
  * the same check that gives them the money page on their phone, and the
  * server says so on each row (isAffiliate, migration 156). Affiliates come
- * first, marked "Affiliate", with what was paid, what is owed and "Mark
- * paid"; everyone else follows with their counts only (signed up, set up,
- * qualified): nothing owed, no Mark paid (the server refuses it too), and
- * left out of the total. Before migration 156 runs nobody can be told apart,
+ * first, under their own heading, with what was paid, what is owed and "Mark
+ * paid"; then the affiliates nobody has joined through yet, one short row
+ * each (migration 254 lists every affiliate); then everyone else, with their
+ * counts only: nothing owed, no Mark paid (the server refuses it too), and
+ * left out of the total.
+ *
+ * Look (Dec 21, owner: "the invites page should get a /impeccable makeover"):
+ * what is owed leads at the title size, the pay rules sit at the foot under
+ * How pay works, sections break on a dotted rule, and rows sit on a hairline
+ * that starts at the words, with no box round the list. Only the name and
+ * handle open someone's people: Copy link and Mark paid sit beside it, never
+ * inside it (a button inside a button is refused on the web). Before migration 156 runs nobody can be told apart,
  * so no money shows at all and the page says why.
  *
  * Downloads from an affiliate's link (migration 242; owner, Dec 17: "make
@@ -190,7 +198,7 @@ export default function AdminInvites() {
     const fresh = rows?.find((r) => r.id === open.id) ?? open;
     return (
       <Screen title={`@${fresh.handle}`} compactTitle onBack={() => { setOpen(null); setPeople(null); }} onRefresh={() => openRow(fresh)}>
-        <Text style={styles.lead}>
+        <Text style={[styles.lead, styles.leadGap]}>
           {fresh.invited} signed up · {fresh.setUp} set up · {fresh.qualified} qualified{isAffiliate(fresh) ? ` · ${fresh.paid} paid` : fresh.isAffiliate === false ? ' · not an affiliate, not paid' : ''}
           {hasLink(fresh) && fresh.link ? `\nFrom their link: ${fresh.link.downloads} downloads · ${fresh.link.usedCode} used the code · ${fresh.link.uncredited} didn’t · ${fresh.link.counted} counted (up to ${fresh.link.capPerPlayer} per real player) · ${fresh.link.paid} paid` : ''}
         </Text>
@@ -200,19 +208,21 @@ export default function AdminInvites() {
         ) : !people.length ? (
           <EmptyState icon="people-outline" title="Nobody here" body="Deleted and suspended accounts are not listed." />
         ) : (
-          <View style={styles.list}>
+          <View>
             {people.map((p, index) => {
               const status = p.qualifiedAt ? `Qualified ${shortDate(p.qualifiedAt)}` : p.setUp ? 'Set up profile' : 'Signed up';
               return (
-                <View key={p.id} style={[styles.row, index > 0 && styles.rowLine]}>
+                <View key={p.id} style={styles.row}>
+                  {index > 0 ? <View style={[styles.hair, styles.hairPerson]} /> : null}
                   {/* The picture opens the person; the row is information only (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
                   <FaceLink userId={p.id} name={p.name}><Avatar uri={p.avatarUrl} name={p.name} seed={p.id} size={36} /></FaceLink>
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
                     <Text style={styles.meta} numberOfLines={1}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
                   </View>
-                  <View style={[styles.status, p.qualifiedAt ? styles.statusOn : null]}>
-                    {p.qualifiedAt ? <Ionicons name="checkmark" size={12} color={colors.brandInk} /> : null}
+                  {/* Words, not a pill: a pill is something to press (the Pill Rule). */}
+                  <View style={styles.status}>
+                    {p.qualifiedAt ? <Ionicons name="checkmark-circle" size={14} color={colors.brand} /> : null}
                     <Text style={[styles.statusText, p.qualifiedAt ? styles.statusTextOn : null]}>{status}</Text>
                   </View>
                 </View>
@@ -227,18 +237,155 @@ export default function AdminInvites() {
     );
   }
 
-  // Affiliates first (the server sends them first too; kept in its order within each).
-  const listed = rows ? [...rows].sort((a, b) => Number(isAffiliate(b)) - Number(isAffiliate(a))) : null;
+  // Affiliates first (the server sends them first too; kept in its order within each). An affiliate nobody
+  // has joined or downloaded through yet goes in a short list of their own (migration 254 lists them all;
+  // Dec 21, owner: "Why isn't big e showing up on my invites page").
+  const affiliates = rows?.filter(isAffiliate) ?? [];
+  const started = (r: InviteSummaryRow) => r.invited > 0 || r.paidCents > 0 || owedCentsOf(r) > 0
+    || (r.link?.downloads ?? 0) > 0 || (r.link?.paid ?? 0) > 0 || !!picks[r.id]?.length;
+  const going = affiliates.filter(started);
+  const notYet = affiliates.filter((r) => !started(r));
+  const others = rows?.filter((r) => !isAffiliate(r)) ?? [];
   const owedTotal = rows?.reduce((sum, r) => sum + owedCentsOf(r), 0) ?? 0;
+  const toPay = affiliates.filter((r) => owedCentsOf(r) > 0).length;
   // Before migration 156 the server does not say who is an affiliate.
   const unmarked = !!rows?.length && !rows.some((r) => typeof r.isAffiliate === 'boolean');
   const own = ownRates(rows);
 
+  // The link pill every row ends with.
+  const copyPill = (row: InviteSummaryRow) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Copy @${row.handle}'s invite link`} hitSlop={8} onPress={() => void copyLink(row)} style={({ pressed }) => [styles.copy, pressed && styles.pressed]}>
+      <Ionicons name="link-outline" size={14} color={colors.text} />
+      <Text style={styles.copyText}>Copy link</Text>
+    </Pressable>
+  );
+  // Name, handle and anything flagged; pressing it shows their people. Never wraps the other buttons
+  // (a button inside a button is not allowed on the web, and it read as one huge target).
+  const who = (row: InviteSummaryRow, label: string, line?: string) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => void openRow(row)} style={({ pressed }) => [styles.who, pressed && styles.pressed]}>
+      <View style={styles.words}>
+        <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
+        <Text style={styles.meta} numberOfLines={1}>{`@${row.handle}${row.suspended ? ' · suspended' : ''}`}</Text>
+        {line ? <Text style={styles.meta} numberOfLines={1}>{line}</Text> : null}
+        {row.suspicious ? (
+          <View style={styles.flag}>
+            <Ionicons name="alert-circle-outline" size={12} color={colors.warning} />
+            <Text style={styles.flagText}>Suspicious</Text>
+          </View>
+        ) : null}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
+  const face = (row: InviteSummaryRow, size: number) => (
+    <FaceLink userId={row.id} name={row.name}><Avatar uri={row.avatarUrl} name={row.name} seed={row.id} size={size} /></FaceLink>
+  );
+
   return (
     <Screen title="Invites" compactTitle onBack={() => goBack()} onRefresh={async () => { await Promise.all([load(), loadPicks()]); }}>
-      {/* The total first, then the rules a paragraph each, each led by what it is about (it was one long paragraph). */}
-      <View style={styles.intro}>
-        {rows?.length && !unmarked ? <Text style={styles.total}>{owedTotal ? `${dollars(owedTotal)} owed to affiliates` : 'Nothing owed right now'}</Text> : null}
+      {/* What is owed leads; the rules for it are at the foot of the page, under How pay works. */}
+      {rows?.length && !unmarked ? (
+        <View style={styles.top}>
+          <Text style={styles.total}>{owedTotal ? `${dollars(owedTotal)} owed` : 'Nothing owed right now'}</Text>
+          <Text style={styles.meta}>
+            {[owedTotal ? `to ${toPay} ${toPay === 1 ? 'affiliate' : 'affiliates'}` : '', `${affiliates.length} ${affiliates.length === 1 ? 'affiliate' : 'affiliates'} in all`].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      ) : null}
+      {unmarked ? <Text style={styles.error}>Affiliates can’t be told apart until migration 156 runs in Supabase, so no money is shown.</Text> : null}
+      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+      {rows === null ? (
+        <View style={styles.loading}><CourtSpinner size={28} /></View>
+      ) : !rows.length ? (
+        error ? null : <EmptyState icon="people-outline" title="No invites yet" body="When someone joins through a person’s link, that person shows up here." />
+      ) : (
+        <>
+          {going.length ? (
+            <View>
+              <Text style={styles.section}>Affiliates</Text>
+              {going.map((row, index) => {
+                const owed = owedCentsOf(row);
+                return (
+                  <View key={row.id} style={styles.block}>
+                    {index > 0 ? <View style={styles.hair} /> : null}
+                    <View style={styles.rowTop}>
+                      {face(row, 40)}
+                      {who(row, `${row.name}${row.suspicious ? ' (suspicious)' : ''}: ${row.qualified} qualified, ${dollars(row.paidCents + (row.link?.paidCents ?? 0))} paid, ${dollars(owed)} owed.${hasLink(row) && row.link ? ` From their link: ${row.link.downloads} downloads, ${row.link.usedCode} used the code, ${row.link.uncredited} didn’t, ${row.link.counted} counted, ${dollars(row.link.owedCents)} owed for them.` : ''} Shows their people.`)}
+                      {copyPill(row)}
+                    </View>
+                    <View style={styles.numbers}>
+                      <Num label="Qualified" value={String(row.qualified)} />
+                      <Num label="Paid" value={dollars(row.paidCents + (row.link?.paidCents ?? 0))} />
+                      <Num label="Owed" value={dollars(owed)} strong={owed > 0} />
+                      {owed > 0 ? (
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${dollars(owed)} paid to @${row.handle}`} hitSlop={6} disabled={busy === row.id} onPress={() => markPaid(row)} style={({ pressed }) => [styles.pay, (busy === row.id || pressed) && styles.payBusy]}>
+                          <Text style={styles.payText}>{busy === row.id ? 'Saving…' : 'Mark paid'}</Text>
+                        </Pressable>
+                      ) : (
+                        <Text style={styles.settled}>{row.lastPaidAt ? `Paid ${shortDate(row.lastPaidAt)}` : row.invited ? `${row.invited} signed up` : ''}</Text>
+                      )}
+                    </View>
+                    {hasLink(row) && row.link ? (
+                      // Downloads from their link: Apple's count, who used the code, who didn't, and how many count under the cap.
+                      <View style={styles.linkBlock}>
+                        <Text style={styles.linkHead}>
+                          {`From their link · ${row.link.owedCents ? `${dollars(row.link.owedCents)} owed` : row.link.paid ? `${dollars(row.link.paidCents)} paid` : 'nothing owed'} · ${centsWord(row.link.rateCents)} each`}
+                        </Text>
+                        <View style={styles.linkNumbers}>
+                          <Num label="Downloads" value={String(row.link.downloads)} />
+                          <Num label="Used code" value={String(row.link.usedCode)} />
+                          <Num label="Didn’t" value={String(row.link.uncredited)} />
+                          <Num label={row.link.counted < row.link.uncredited ? 'Counted (cap)' : 'Counted'} value={String(row.link.counted)} />
+                        </View>
+                      </View>
+                    ) : null}
+                    <AdminRewardPicks picks={picks[row.id]} busy={sending} onMarkSent={(p) => markSent(row, p)} />
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {notYet.length ? (
+            <View>
+              {going.length ? <DottedRule /> : null}
+              <Text style={styles.section}>Not started yet</Text>
+              <Text style={styles.note}>Affiliates nobody has joined through yet.</Text>
+              {notYet.map((row, index) => (
+                <View key={row.id} style={styles.short}>
+                  {index > 0 ? <View style={[styles.hair, styles.hairShort]} /> : null}
+                  {face(row, 32)}
+                  {who(row, `${row.name}, affiliate: nobody yet. Shows their people.`)}
+                  {copyPill(row)}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {others.length ? (
+            <View>
+              {affiliates.length ? <DottedRule /> : null}
+              <Text style={styles.section}>{affiliates.length ? 'Everyone else' : 'Inviters'}</Text>
+              {anyUnpaid(others) ? <Text style={styles.note}>Counts only: they aren’t affiliates, so they aren’t paid.</Text> : null}
+              {others.map((row, index) => (
+                <View key={row.id} style={styles.short}>
+                  {index > 0 ? <View style={[styles.hair, styles.hairShort]} /> : null}
+                  {face(row, 32)}
+                  {who(row,
+                    `${row.name}${row.suspicious ? ' (suspicious)' : ''}: ${row.invited} signed up, ${row.setUp} set up, ${row.qualified} qualified.${row.isAffiliate === false ? ' Not an affiliate, not paid.' : ''} Shows their people.`,
+                    `${row.invited} signed up · ${row.qualified} qualified`)}
+                  {copyPill(row)}
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </>
+      )}
+
+      {/* The rules, a paragraph each, each led by what it is about. */}
+      <DottedRule />
+      <View style={styles.rules}>
+        <Text style={styles.section}>How pay works</Text>
         <Text style={styles.lead}>
           <Text style={styles.leadStrong}>{`${dollars(RATE_CENTS)} for each real player${own.length ? ` (${own.join(', ')})` : ''}. `}</Text>
           Joined through their link or code, set up, has a confirmed email (or Apple or Google), came back on a later day within 2 weeks, did something (followed, posted, messaged, joined a hit or logged a session), and never logged in on the inviter’s phone.
@@ -252,97 +399,16 @@ export default function AdminInvites() {
           means their people share phones, more than 10 joined in an hour, or over 20 counted in a day. Nothing is held back.
         </Text>
         <Text style={styles.lead}>
-          <Text style={styles.leadStrong}>{`Everyone else `}</Text>
-          who has invited people comes after the affiliates, with counts only: they aren’t paid.
+          <Text style={styles.leadStrong}>{`Only affiliates are paid. `}</Text>
+          Everyone else who has invited people is listed with counts only.
         </Text>
       </View>
-      {unmarked ? <Text style={styles.error}>Affiliates can’t be told apart until migration 156 runs in Supabase, so no money is shown.</Text> : null}
-      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {listed === null ? (
-        <View style={styles.loading}><CourtSpinner size={28} /></View>
-      ) : !listed.length ? (
-        error ? null : <EmptyState icon="people-outline" title="No invites yet" body="When someone joins through a person’s link, that person shows up here." />
-      ) : (
-        <View style={styles.list}>
-          {listed.map((row, index) => {
-            const affiliate = isAffiliate(row);
-            return (
-              <Pressable
-                key={row.id}
-                accessibilityRole="button"
-                accessibilityLabel={affiliate
-                  ? `${row.name}, affiliate${row.suspicious ? ' (suspicious)' : ''}: ${row.qualified} qualified, ${row.paid} paid, ${dollars(owedCentsOf(row))} owed.${hasLink(row) && row.link ? ` From their link: ${row.link.downloads} downloads, ${row.link.usedCode} used the code, ${row.link.uncredited} didn’t, ${row.link.counted} counted, ${dollars(row.link.owedCents)} owed for them.` : ''} Shows their people.`
-                  : `${row.name}${row.suspicious ? ' (suspicious)' : ''}: ${row.invited} signed up, ${row.setUp} set up, ${row.qualified} qualified.${row.isAffiliate === false ? ' Not an affiliate, not paid.' : ''} Shows their people.`}
-                onPress={() => void openRow(row)}
-                style={({ pressed }) => [styles.block, index > 0 && styles.rowLine, pressed && { backgroundColor: colors.surfaceAlt }]}
-              >
-                <View style={styles.rowTop}>
-                  {/* The picture opens the inviter; the rest of the row still shows their people. */}
-                  <FaceLink userId={row.id} name={row.name}><Avatar uri={row.avatarUrl} name={row.name} seed={row.id} size={40} /></FaceLink>
-                  <View style={styles.words}>
-                    <View style={styles.nameRow}>
-                      <Text style={[styles.name, styles.nameShrink]} numberOfLines={1}>{row.name}</Text>
-                      {affiliate ? <View style={styles.tag}><Text style={styles.tagText}>Affiliate</Text></View> : null}
-                    </View>
-                    <Text style={styles.meta} numberOfLines={1}>@{row.handle}{row.suspended ? ' · suspended' : ''}</Text>
-                    {row.suspicious ? (
-                      <View style={styles.flag} accessibilityLabel="Suspicious: shared phones, a burst of sign-ups, or over 20 in a day. Nothing is held back.">
-                        <Ionicons name="alert-circle-outline" size={12} color={colors.warning} />
-                        <Text style={styles.flagText}>Suspicious</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Copy @${row.handle}'s invite link`} hitSlop={8} onPress={() => void copyLink(row)} style={styles.copy}>
-                    <Ionicons name="link-outline" size={14} color={colors.text} />
-                    <Text style={styles.copyText}>Copy link</Text>
-                  </Pressable>
-                </View>
-                {affiliate ? (
-                  <View style={styles.numbers}>
-                    <Num label="Qualified" value={String(row.qualified)} />
-                    <Num label="Paid" value={dollars(row.paidCents + (row.link?.paidCents ?? 0))} />
-                    <Num label="Owed" value={dollars(owedCentsOf(row))} strong={owedCentsOf(row) > 0} />
-                    {owedCentsOf(row) > 0 ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${dollars(owedCentsOf(row))} paid to @${row.handle}`} hitSlop={6} disabled={busy === row.id} onPress={() => markPaid(row)} style={[styles.pay, busy === row.id && styles.payBusy]}>
-                        <Text style={styles.payText}>{busy === row.id ? 'Saving…' : 'Mark paid'}</Text>
-                      </Pressable>
-                    ) : (
-                      <Text style={styles.settled}>{row.lastPaidAt ? `Paid ${shortDate(row.lastPaidAt)}` : row.invited ? `${row.invited} signed up` : ''}</Text>
-                    )}
-                  </View>
-                ) : (
-                  // Not an affiliate: their counts, never money ("Not paid": short enough for a small phone).
-                  // Before migration 156 nobody is known to be one either way, so it says nothing about pay.
-                  <View style={styles.numbers}>
-                    <Num label="Signed up" value={String(row.invited)} />
-                    <Num label="Set up" value={String(row.setUp)} />
-                    <Num label="Qualified" value={String(row.qualified)} />
-                    {row.isAffiliate === false ? <Text style={styles.settled}>Not paid</Text> : null}
-                  </View>
-                )}
-                {hasLink(row) && row.link ? (
-                  // Downloads from their link: Apple's count, who used the code, who didn't, and how many count under the cap.
-                  <View style={styles.linkBlock}>
-                    <Text style={styles.linkHead}>
-                      {`From their link · ${row.link.owedCents ? `${dollars(row.link.owedCents)} owed` : row.link.paid ? `${dollars(row.link.paidCents)} paid` : 'nothing owed'} · ${centsWord(row.link.rateCents)} each`}
-                    </Text>
-                    <View style={styles.linkNumbers}>
-                      <Num label="Downloads" value={String(row.link.downloads)} />
-                      <Num label="Used code" value={String(row.link.usedCode)} />
-                      <Num label="Didn’t" value={String(row.link.uncredited)} />
-                      <Num label={row.link.counted < row.link.uncredited ? 'Counted (cap)' : 'Counted'} value={String(row.link.counted)} />
-                    </View>
-                  </View>
-                ) : null}
-                {affiliate ? <AdminRewardPicks picks={picks[row.id]} busy={sending} onMarkSent={(p) => markSent(row, p)} /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
     </Screen>
   );
 }
+
+/** The server says these people are not affiliates (after migration 156), so the "not paid" line is true. */
+const anyUnpaid = (rows: InviteSummaryRow[]) => rows.some((r) => r.isAffiliate === false);
 
 function Num({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -354,31 +420,39 @@ function Num({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
+const AVATAR = 40;
+const AVATAR_SHORT = 32;
+
 const styleDefinitions = StyleSheet.create({
-  intro: { gap: spacing.sm, paddingBottom: spacing.lg },
-  total: { ...typography.heading, color: colors.text, fontVariant: ['tabular-nums'], paddingBottom: spacing.xs },
+  // What is owed, at the head of the page.
+  top: { gap: 2, paddingBottom: spacing.xl },
+  total: { ...typography.title, letterSpacing: -0.66, color: colors.text, fontVariant: ['tabular-nums'] },
+  section: { ...typography.heading, letterSpacing: -0.3, color: colors.text, paddingBottom: spacing.xs },
+  note: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
+  rules: { gap: spacing.sm, paddingBottom: spacing.xl },
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20 },
   leadStrong: { ...typography.smallStrong, color: colors.text },
+  leadGap: { paddingBottom: spacing.md },
   error: { ...typography.small, color: colors.danger, paddingBottom: spacing.md },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
-  block: { gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  // Rows on a hairline that starts at the words (the house list row), no box round the list.
+  block: { gap: spacing.md, paddingVertical: spacing.md },
+  short: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, minHeight: 56 },
+  hair: { position: 'absolute', top: 0, right: 0, left: AVATAR + spacing.md, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  hairShort: { left: AVATAR_SHORT + spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  hairPerson: { left: 36 + spacing.md },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  who: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.sm },
+  pressed: { opacity: 0.6 },
   words: { flex: 1, gap: 1, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  nameShrink: { flexShrink: 1 },
-  // "Affiliate": the court's colour with its own ink on it, which reads on every court.
-  tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.brand },
-  tagText: { ...typography.caption, fontSize: 11, letterSpacing: 0.2, color: colors.brandInk, fontWeight: '700' },
-  meta: { ...typography.small, color: colors.textMuted },
+  meta: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
-  flagText: { ...typography.small, color: colors.warning, fontWeight: '600' },
+  flagText: { ...typography.smallStrong, color: colors.warning },
   copy: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
-  numbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: 40 + spacing.md },
+  numbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },
   numValue: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   numStrong: { color: colors.brand },
@@ -387,12 +461,11 @@ const styleDefinitions = StyleSheet.create({
   payBusy: { opacity: 0.6 },
   payText: { ...typography.smallStrong, color: colors.brandInk },
   settled: { marginLeft: 'auto', ...typography.small, color: colors.textFaint },
-  linkBlock: { gap: 4, paddingLeft: 40 + spacing.md },
+  linkBlock: { gap: 4, paddingLeft: AVATAR + spacing.md },
   linkHead: { ...typography.small, color: colors.textMuted },
   linkNumbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 10, height: 26, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
-  statusOn: { backgroundColor: colors.brand },
-  statusText: { ...typography.smallStrong, color: colors.textMuted },
-  statusTextOn: { color: colors.brandInk },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statusText: { ...typography.small, color: colors.textMuted },
+  statusTextOn: { ...typography.smallStrong, color: colors.brand },
   foot: { ...typography.small, color: colors.textFaint, lineHeight: 18, paddingTop: spacing.md },
 });

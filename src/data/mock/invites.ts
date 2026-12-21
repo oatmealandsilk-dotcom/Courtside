@@ -122,6 +122,12 @@ export function demoInviteSummary(): InviteSummaryRow[] {
       invited: 3, setUp: 3, qualified: 2, paid: 0, paidCents: 0, owed: 2, owedCents: 200, link: demoLink(30, 3, 2, 0),
     });
   }
+  // Affiliates nobody has joined through yet (migration 254 lists them; Dec 21, owner: "Why isn't big e
+  // showing up on my invites page").
+  for (const id of ['u-theo', 'u-noor']) {
+    const u = who(id);
+    if (u) rows.push({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, isAffiliate: true, invited: 0, setUp: 0, qualified: 0, paid: 0, paidCents: 0, owed: 0, owedCents: 0 });
+  }
   const lena = who('u-lena');
   if (lena) {
     rows.push({
