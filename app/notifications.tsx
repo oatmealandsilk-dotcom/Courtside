@@ -110,6 +110,10 @@ const ICON: Record<NotificationKind, { name: keyof typeof Ionicons.glyphMap | 'h
   'weekly-recap': { name: 'stats-chart', tint: 'brand' },
   // Invited to a group (migration 181): the groups mark.
   'group-invite': { name: 'people', tint: 'brand' },
+  // Referral claims (migration 263): someone says they brought you; they were confirmed; an affiliate flagged.
+  'referral-claim': { name: 'person-add', tint: 'brand' },
+  'referral-accepted': { name: 'checkmark-circle', tint: 'brand' },
+  'referral-flag': { name: 'flag', tint: 'danger' },
 };
 // The hit mark fills the badge's inside (19 less its 2pt rim on each side), drawn bold for that size.
 const HIT_BADGE = 14;
@@ -165,6 +169,9 @@ const VERB: Record<NotificationKind, string> = {
   'weekly-recap': 'is ready',
   // The group's name comes from the row's preview; see verbFor.
   'group-invite': 'invited you to a group',
+  'referral-claim': 'says they invited you to CourtSide. Did they?',
+  'referral-accepted': 'confirmed you invited them. They count for you.',
+  'referral-flag': 'has had 5 people say they didn’t invite them',
 };
 
 interface Group {
@@ -457,7 +464,7 @@ function NotificationsBody() {
   // Nothing while the row's own answer is being saved, for the same reason as openUnsure: Accept tapped twice opened the tag.
   const { tappableFaces } = useDiscoverPeople();
   const open = (group: Group) => {
-    if (answeringInvite?.id === group.targetId || (answering && answering.id === tagFor(group)?.id)) return;
+    if (answeringInvite?.id === group.targetId || answeringClaim?.id === group.targetId || (answering && answering.id === tagFor(group)?.id)) return;
     // Several friends playing at a court, while people are off the map: the list of all of them, not only the first
     // (discoverPeople's TAPPABLE_FACES). The same people the row names; one friend still opens their profile. Never the
     // court in the page's address (a website's address can be sent on, and with it where friends are): the row says it.
@@ -535,6 +542,36 @@ function NotificationsBody() {
     if (out.ok) toastForJoin(out.outcome, name, groupId);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });
   };
+  // (Migration 263) "Gabe says he invited you": Yes / No on the row while the claim is still open. How each claim
+  // stands comes from the server when there is one to show; an answer here updates it at once.
+  const hasClaims = notifications.some((n) => n.kind === 'referral-claim');
+  const [claimStates, setClaimStates] = useState<Record<string, string>>({});
+  // Asked once the rows are here and you are signed in; an answer from an earlier ask never wipes a newer one.
+  const claimsAsked = useRef(0);
+  useEffect(() => {
+    if (!hasClaims || !currentUserId) return;
+    const mine = ++claimsAsked.current;
+    void actions.fetchReferralClaimsForMe().then((rows) => {
+      if (mine !== claimsAsked.current) return;
+      setClaimStates((m) => ({ ...Object.fromEntries(rows.map((r) => [r.id, r.status])), ...Object.fromEntries(Object.entries(m).filter(([, v]) => v !== 'pending')) }));
+    });
+  }, [hasClaims, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const claimFor = (group: Group) => (group.kind === 'referral-claim' && claimStates[group.targetId] === 'pending' ? group.targetId : undefined);
+  const [answeringClaim, setAnsweringClaim] = useState<{ id: string; accept: boolean } | null>(null);
+  const answerClaim = async (claimId: string, name: string, yes: boolean) => {
+    if (answeringClaim) return;
+    setAnsweringClaim({ id: claimId, accept: yes });
+    await holdGlide();
+    const out = await actions.answerReferralClaim(claimId, yes);
+    setAnsweringClaim(null);
+    releaseGlide();
+    if (out === 'offline') { showToast({ title: 'That didn’t go through', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); return; }
+    setClaimStates((m) => ({ ...m, [claimId]: out === 'already' ? 'closed' : out === 'gone' ? 'closed' : out }));
+    if (out === 'accepted') showToast({ title: `Saved: ${name} invited you`, body: 'They get the credit for bringing you.', icon: 'checkmark-circle-outline' });
+    else if (out === 'declined') showToast({ title: 'Got it', body: `${name} can’t ask you again.`, icon: 'close-circle-outline' });
+    else showToast({ title: 'Someone is already saved as who invited you', icon: 'information-circle-outline' });
+  };
+
   // Someone is in for your hit: the hit's group chat, when it is here to open.
   const hitChatFor = (group: Group): string | undefined => {
     if (group.kind !== 'hit-join') return undefined;
@@ -550,6 +587,13 @@ function NotificationsBody() {
       return statuses.every((st) => st === 'logged' || st === 'dismissed') ? 'Nothing left to log.' : 'Tap to log.';
     }
     if (group.kind === 'milestone') return `just passed ${group.preview ?? 'a milestone'}`;
+    if (group.kind === 'referral-flag') return `has had ${group.preview || 5} people say they didn’t invite them`;
+    if (group.kind === 'referral-claim') {
+      const st = claimStates[group.targetId];
+      if (st === 'accepted') return 'invited you to CourtSide';
+      if (st === 'declined') return 'said they invited you. You said no.';
+      if (st === 'closed') return 'said they invited you';
+    }
     // From CourtSide: "removed your clip for breaking its rules"; the reason goes on the line under it.
     if (group.kind === 'removed') return `removed your ${removedNotice(group.preview).thing} for breaking its rules`;
     // From CourtSide: "restored your post", or "looked again: your clip stays removed".
@@ -613,6 +657,7 @@ function NotificationsBody() {
   // to log. These lead the New section, so a yes is the first thing you see.
   const waitsOnYou = (g: Group): boolean => {
     if (g.kind === 'group-invite') return feedGroupInvites.some((i) => i.groupId === g.targetId);
+    if (g.kind === 'referral-claim') return claimStates[g.targetId] === 'pending';
     if (g.kind === 'session-tag') return sessionTags.some((t) => t.taggedId === currentUserId && t.sessionId === g.targetId && t.status === 'pending' && !t.dropped);
     if (g.kind === 'follow-request') return followRequests.some((r) => r.fromId === g.actorIds[0] && r.toId === currentUserId);
     if (g.kind === 'activity' && !g.found) return logWaits(detectedActivities.find((a) => a.id === g.targetId));
@@ -862,6 +907,7 @@ function NotificationsBody() {
             const hitChat = hitChatFor(group);
             const tag = tagFor(group);
             const groupInvite = inviteFor(group);
+            const claimAsk = claimFor(group);
             const verb = photoWords ? photoWords.verb : verbFor(group);
             // (Answers on the row) What sits at the right of the row, what face it shows, and where its time goes.
             const tagAsk = tag?.status === 'pending' && !tag.dropped ? tag : undefined;
@@ -892,6 +938,9 @@ function NotificationsBody() {
             ] : groupInvite ? [
               { name: 'join', label: `Join ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, true); } },
               { name: 'notNow', label: `Not now, ${groupInvite.name}`, run: () => { if (!answeringInvite) void answerInvite(groupInvite.groupId, groupInvite.name, false); } },
+            ] : claimAsk ? [
+              { name: 'yes', label: `Yes, ${nameOf(first)} invited me`, run: () => { if (!answeringClaim) void answerClaim(claimAsk, nameOf(first), true); } },
+              { name: 'no', label: `No, ${nameOf(first)} didn’t invite me`, run: () => { if (!answeringClaim) void answerClaim(claimAsk, nameOf(first), false); } },
             ] : followAsk ? [
               { name: 'accept', label: `Accept ${nameOf(first)}`, run: () => takeAway(() => actions.acceptFollowRequest(first)) },
               { name: 'decline', label: `Decline ${nameOf(first)}`, run: () => takeAway(() => actions.declineFollowRequest(first)) },
@@ -1050,6 +1099,30 @@ function NotificationsBody() {
                       </Pressable>
                     </View>
                   ) : null}
+                  {claimAsk && !onRow ? (
+                    <View style={styles.askRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Yes, ${nameOf(first)} invited me`}
+                        accessibilityState={{ busy: answeringClaim?.id === claimAsk && answeringClaim.accept, disabled: !!answeringClaim }}
+                        disabled={!!answeringClaim}
+                        onPress={() => { void answerClaim(claimAsk, nameOf(first), true); }}
+                        style={({ pressed }) => [styles.accept, styles.answerBox, (pressed || (!!answeringClaim && !(answeringClaim.id === claimAsk && answeringClaim.accept))) && styles.answerDim]}
+                      >
+                        {answeringClaim?.id === claimAsk && answeringClaim.accept ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>Yes</Text>}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`No, ${nameOf(first)} didn’t invite me`}
+                        accessibilityState={{ busy: answeringClaim?.id === claimAsk && !answeringClaim.accept, disabled: !!answeringClaim }}
+                        disabled={!!answeringClaim}
+                        onPress={() => { void answerClaim(claimAsk, nameOf(first), false); }}
+                        style={({ pressed }) => [styles.decline, styles.answerBox, (pressed || (!!answeringClaim && !(answeringClaim.id === claimAsk && !answeringClaim.accept))) && styles.answerDim]}
+                      >
+                        {answeringClaim?.id === claimAsk && !answeringClaim.accept ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={styles.declineText}>No</Text>}
+                      </Pressable>
+                    </View>
+                  ) : null}
                   {followAsk && !onRow ? (
                     <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.askRow}>
                       <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${nameOf(first)}`} onPress={() => takeAway(() => actions.acceptFollowRequest(first))} hitSlop={PILL_SLOP} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Accept</Text></Pressable>
@@ -1070,6 +1143,12 @@ function NotificationsBody() {
                   <View style={styles.sideOn}>
                     {sideYes('Join', `Join ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, true); }, answeringInvite?.id === groupInvite.groupId && answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && answeringInvite.accept), !!answeringInvite)}
                     {sideNo(`Not now, ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, false); }, answeringInvite?.id === groupInvite.groupId && !answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && !answeringInvite.accept), !!answeringInvite)}
+                  </View>
+                ) : onRow && claimAsk ? (
+                  // Someone says they brought you: Yes, or the x for No (they can never ask again).
+                  <View style={styles.sideOn}>
+                    {sideYes('Yes', `Yes, ${nameOf(first)} invited me`, () => { void answerClaim(claimAsk, nameOf(first), true); }, answeringClaim?.id === claimAsk && answeringClaim.accept, !!answeringClaim && !(answeringClaim.id === claimAsk && answeringClaim.accept), !!answeringClaim)}
+                    {sideNo(`No, ${nameOf(first)} didn’t invite me`, () => { void answerClaim(claimAsk, nameOf(first), false); }, answeringClaim?.id === claimAsk && !answeringClaim.accept, !!answeringClaim && !(answeringClaim.id === claimAsk && !answeringClaim.accept), !!answeringClaim)}
                   </View>
                 ) : onRow && followAsk ? (
                   // Asked to follow you: Accept, or the x to decline.

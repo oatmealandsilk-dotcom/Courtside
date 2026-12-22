@@ -1559,10 +1559,19 @@ export type NotificationKind =
    * to Silver Lake sunrise". Target is the group (target kind 'group'); the
    * preview is its name. Join / Not now on the row while the invite is open.
    */
-  | 'group-invite';
+  | 'group-invite'
+  /**
+   * An affiliate says they brought you (migration 263): "Gabe says he invited you". Target is the claim (target kind
+   * 'referral'). Yes / No on the row while it is still pending; Yes saves them as who invited you.
+   */
+  | 'referral-claim'
+  /** Someone you claimed said yes (migration 263): they now count as yours. Target is them (target kind 'user'). */
+  | 'referral-accepted'
+  /** For admins: an affiliate reached 5 "no"s on their claims (migration 263). Actor and target are the affiliate. */
+  | 'referral-flag';
 
 /** 'court': a court you follow, by the map's id for it (migration 60). 'recap': a week, by its Monday (migration 130). */
-export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group';
+export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group' | 'referral' | 'user';
 
 /** A court a post is tagged with: the map's id for it, its name, and where it is. */
 export interface TaggedCourt { id: string; name: string; lat: number; lng: number }
@@ -2234,6 +2243,35 @@ export type RewardPickInput = Pick<RewardPick, 'tier' | 'item' | 'colour' | 'siz
  * invite partners named in the server's 'affiliates' list. The same counts
  * Admin → Invites shows for them. Only ever the signed-in person's own.
  */
+/**
+ * "Who did you bring?" (migration 263): someone who joined in the last 3 days an affiliate can say they brought.
+ * `status`: how the affiliate's claim on them stands; none yet when absent. 'accepted' also when they are already theirs.
+ */
+export interface ReferralCandidate {
+  id: ID;
+  handle: string;
+  name?: string;
+  avatarUrl?: string;
+  joinedAt: string;
+  status?: 'pending' | 'accepted' | 'declined' | 'closed';
+}
+export type ReferralClaimResult = 'ok' | 'already' | 'declined' | 'gone' | 'limit' | 'not-affiliate' | 'offline';
+export type ReferralAnswerResult = 'accepted' | 'declined' | 'already' | 'gone' | 'offline';
+/** For admins (migration 263): one affiliate's claims, and whether 5 "no"s flagged them. */
+export interface AdminReferralRow {
+  id: ID;
+  handle: string;
+  name?: string;
+  avatarUrl?: string;
+  claims: number;
+  accepted: number;
+  declined: number;
+  pending: number;
+  flaggedAt?: string;
+  /** The @handles of the latest people who said no, newest first. */
+  saidNo: string[];
+}
+
 export interface AffiliateStats {
   /** Joined through their link or code (not deleted, not suspended). */
   invited: number;

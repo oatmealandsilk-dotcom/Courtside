@@ -2835,6 +2835,53 @@ const STEPS = [
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
   },
+  // Dec 22 (owner: affiliates see who signed up, tap who they referred, that person is asked yes or no; 5 no's flag the
+  // affiliate for the owner; migration 263). The demo account is an affiliate; its list is the demo players, one
+  // already said no and one already said yes.
+  {
+    name: 'referral-claim',
+    title: 'Who did you bring?: an affiliate claims a new player',
+    async run(page) {
+      await page.goto('/invite-claim?as=you');
+      await page.waitFor({ text: 'Who did you bring?' }, 45000);
+      await page.waitFor({ label: /^I brought / }, 20000);
+      await page.tap({ label: /^I brought / });
+      await page.waitFor({ text: 'Waiting' }, 10000);
+    },
+    expect: [{ text: 'Waiting' }, { text: 'Said no' }, { text: 'Yours' }],
+  },
+  {
+    name: 'referral-ask',
+    title: 'Notifications: someone says they invited you, with Yes and No',
+    async run(page) {
+      await page.goto('/notifications?as=you');
+      await page.waitFor({ label: /^Yes, .+ invited me$/ }, 45000);
+      await page.reveal({ label: /^Yes, .+ invited me$/ });
+    },
+    expect: [{ label: /^Yes, .+ invited me$/ }, { label: /^No, .+ didn’t invite me$/ }],
+  },
+  {
+    name: 'referral-answer',
+    title: 'Notifications: say yes to someone who says they invited you',
+    async run(page) {
+      await page.reveal({ label: /^Yes, .+ invited me$/ });
+      await page.tap({ label: /^Yes, .+ invited me$/ });
+      await page.gone({ label: /^Yes, .+ invited me$/ });
+    },
+    expect: [{ text: /invited you to CourtSide/, any: true }],
+  },
+  {
+    name: 'admin-referrals',
+    title: 'Admin: referral claims, flagged affiliates first',
+    async run(page) {
+      await page.goto('/admin-referrals?as=you&admin=1');
+      await page.waitFor({ text: 'Flagged' }, 45000);
+    },
+    expect: [{ text: 'Flagged' }, { text: /^Said no: / }],
+    after: async (page) => {
+      await page.eval("sessionStorage.removeItem('courtside-demo-admin'); true");
+    },
+  },
   {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
     // take away"): setup's second page asks "How did you find CourtSide?" as one optional row of

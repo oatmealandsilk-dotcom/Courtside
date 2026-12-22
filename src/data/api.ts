@@ -79,6 +79,10 @@ import type {
   Integration,
   Message,
   Notification,
+  ReferralCandidate,
+  ReferralClaimResult,
+  ReferralAnswerResult,
+  AdminReferralRow,
   Post,
   PostKind,
   DemotedPost,
@@ -232,6 +236,51 @@ export async function demoSearchInvites(q: string): Promise<{ id: string; handle
     .slice(0, 5)
     .map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined }));
 }
+/* ---- Referral claims (migration 263), the demo's: kept in memory for the tab. ---- */
+const demoClaims = new Map<string, NonNullable<ReferralCandidate['status']>>();
+/** A claim on you, so the demo's Notifications shows its Yes / No: Theo says he brought you. */
+let demoClaimOnMe: 'pending' | 'accepted' | 'declined' = 'pending';
+export const DEMO_CLAIM_ID = 'demo-referral-claim';
+export function demoReferralNotifications(): Notification[] {
+  const theo = users.find((u) => u.id !== CURRENT_USER_ID && u.handle !== 'you');
+  return theo ? [{ id: 'n-referral-claim', userId: CURRENT_USER_ID, actorId: theo.id, kind: 'referral-claim', targetId: DEMO_CLAIM_ID, targetKind: 'referral', createdAt: new Date(Date.now() - 40 * 60000).toISOString(), read: false }] : [];
+}
+/** The demo's "Who did you bring?": demo players as if they joined over the last 3 days. */
+export async function demoReferralCandidates(): Promise<ReferralCandidate[]> {
+  await new Promise((r) => setTimeout(r, 240));
+  const hours = [1, 3, 7, 13, 22, 30, 41, 55, 66];
+  return users.filter((u) => u.id !== CURRENT_USER_ID && u.handle !== 'you').slice(0, hours.length)
+    .map((u, i) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, joinedAt: new Date(Date.now() - hours[i] * 3600000).toISOString(), status: demoClaims.get(u.id) ?? (i === 4 ? 'declined' : i === 6 ? 'accepted' : undefined) }));
+}
+export async function demoClaimReferral(id: string): Promise<ReferralClaimResult> {
+  await new Promise((r) => setTimeout(r, 380));
+  if (demoClaims.has(id)) return 'already';
+  demoClaims.set(id, 'pending');
+  return 'ok';
+}
+export async function demoAnswerReferralClaim(claimId: string, yes: boolean): Promise<ReferralAnswerResult> {
+  await new Promise((r) => setTimeout(r, 380));
+  if (claimId !== DEMO_CLAIM_ID) return 'gone';
+  if (demoClaimOnMe !== 'pending') return demoClaimOnMe;
+  demoClaimOnMe = yes ? 'accepted' : 'declined';
+  return demoClaimOnMe;
+}
+export async function demoReferralClaimsForMe(): Promise<{ id: string; status: string }[]> {
+  return [{ id: DEMO_CLAIM_ID, status: demoClaimOnMe }];
+}
+export async function demoAdminReferralClaims(): Promise<AdminReferralRow[]> {
+  await new Promise((r) => setTimeout(r, 300));
+  const others = users.filter((u) => u.id !== CURRENT_USER_ID && u.handle !== 'you');
+  const [a, b, c] = others;
+  const handles = (from: number, n: number) => others.slice(from, from + n).map((u) => u.handle);
+  const hrs = (n: number) => new Date(Date.now() - n * 3600000).toISOString();
+  return [
+    { id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatarUrl || undefined, claims: 14, accepted: 6, declined: 5, pending: 3, flaggedAt: hrs(2), saidNo: handles(3, 5) },
+    { id: b.id, handle: b.handle, name: b.name, avatarUrl: b.avatarUrl || undefined, claims: 9, accepted: 7, declined: 1, pending: 1, saidNo: handles(8, 1) },
+    { id: c.id, handle: c.handle, name: c.name, avatarUrl: c.avatarUrl || undefined, claims: 3, accepted: 3, declined: 0, pending: 0, saidNo: [] },
+  ];
+}
+
 /** The demo's claim: kept in memory for the tab. */
 export async function demoClaimInvite(code: string): Promise<{ ok: true; id: string; handle: string; followed: boolean } | { error: 'not-found' | 'self' | 'already' }> {
   const r = await demoPreviewInvite(code);
@@ -311,7 +360,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // The demo's tracker session and its "Tennis detected" row, two of the
       // map's alerts, a tag of you and a like. Only without a database: a real
       // account's come from the server.
-      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications())],
+      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications()), ...(fresh ? [] : demoReferralNotifications())],
       detectedActivities: supabase ? [] : [...(noTracker ? [] : detectedActivities), ...(found?.activities ?? [])],
       coachingRequests,
       integrations: sources,

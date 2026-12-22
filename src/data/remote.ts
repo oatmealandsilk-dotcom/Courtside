@@ -35,7 +35,7 @@ import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
-import type { RewardPick, RewardPickInput } from './types';
+import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -3273,6 +3273,43 @@ export const remote = {
     if (error) return missingFunction(error) ? null : [];
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+  },
+
+  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. */
+  async fetchReferralCandidates(): Promise<ReferralCandidate[] | null> {
+    const { data, error } = await need().rpc('referral_candidates');
+    if (error || data === null) return null;
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; joined_at: string; status?: ReferralCandidate['status'] }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
+  },
+
+  /** "I brought them": asks that person whether it's true (migration 263). */
+  async claimReferralOf(id: ID): Promise<ReferralClaimResult> {
+    const { data, error } = await need().rpc('claim_referral_of', { p_invitee: id });
+    if (error) return 'offline';
+    return (data as ReferralClaimResult) ?? 'gone';
+  },
+
+  /** The new person's Yes / No to an affiliate's claim (migration 263). */
+  async answerReferralClaim(claimId: string, yes: boolean): Promise<ReferralAnswerResult> {
+    const { data, error } = await need().rpc('answer_referral_claim', { p_claim: claimId, p_yes: yes });
+    if (error) return 'offline';
+    return (data as ReferralAnswerResult) ?? 'gone';
+  },
+
+  /** The claims made on me and how each stands, so a Yes / No shows only while it can still count. */
+  async fetchReferralClaimsForMe(): Promise<{ id: string; status: string }[]> {
+    const { data, error } = await need().rpc('referral_claims_for_me');
+    if (error) return [];
+    return (data ?? []) as { id: string; status: string }[];
+  },
+
+  /** For admins: every affiliate who has claimed someone, flagged ones first (migration 263). */
+  async fetchAdminReferralClaims(): Promise<AdminReferralRow[]> {
+    const { data, error } = await need().rpc('admin_referral_claims');
+    if (error) throw new Error(missingFunction(error) ? 'Run migration 263 first.' : error.message);
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; claims: number; accepted: number; declined: number; pending: number; flagged_at?: string; said_no?: string[] }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */

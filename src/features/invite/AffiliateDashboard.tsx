@@ -77,7 +77,7 @@ const seenKey = (userId: string) => `courtside-reward-seen:${userId}`;
  * The page's ScrollView, the sheet and the actions belong to the page
  * (app/invite.tsx); this draws what is inside.
  */
-export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, tools }: {
+export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, onClaim, tools }: {
   stats: AffiliateStats;
   /** Counted first, newest first; null while unknown. */
   people: Invitee[] | null;
@@ -98,6 +98,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   onOpen: (id: string) => void;
   /** Find friends from contacts, the club poster: the page's own rows. */
   tools?: React.ReactNode;
+  /** "Who did you bring?" (migration 263): someone who joined without the code, claimed and confirmed by them. */
+  onClaim?: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const counted = stats.qualified;
@@ -146,7 +148,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
 
       <FromYourLink link={stats.link} />
 
-      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
+      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} onClaim={onClaim} />
 
       <View style={styles.foot}>
         <Text style={styles.footTitle}>What counts</Text>
@@ -511,7 +513,7 @@ function LinkRow({ label, value, note, line }: { label: string; value: number; n
 }
 
 /** Their players, counted first: a row each, the status at the end of the name's line. */
-function People({ people, asked, invited, counted, onOpen }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void }) {
+function People({ people, asked, invited, counted, onOpen, onClaim }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void; onClaim?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const list = forced('affiliate-empty') ? [] : people ?? [];
   // Still on its way (the earnings can come first): no "No one yet" for a moment before the list.
@@ -582,6 +584,16 @@ function People({ people, asked, invited, counted, onOpen }: { people: Invitee[]
         </View>
         )
       )}
+      {/* Someone who joined without your code: claim them; they confirm it (migration 263). */}
+      {onClaim ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Claim someone who joined without your code" onPress={onClaim} style={({ pressed }) => [styles.claimRow, pressed && styles.personPressed]}>
+          <View style={styles.claimWords}>
+            <Text style={styles.claimTitle}>Someone joined without your code?</Text>
+            <Text style={styles.personNote}>Claim them. They get asked to confirm.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -678,6 +690,9 @@ const styleDefinitions = StyleSheet.create({
   capLine: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
 
   section: { gap: spacing.sm },
+  claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md },
+  claimWords: { flex: 1, minWidth: 0, gap: 1 },
+  claimTitle: { ...typography.bodyStrong, color: colors.text },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xs },
   list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },

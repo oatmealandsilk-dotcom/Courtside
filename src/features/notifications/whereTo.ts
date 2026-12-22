@@ -445,6 +445,13 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
     case 'follow-accepted':
     case 'joined':
       return { href: person ? toPerson(person) : theThing(row, f) };
+    // "Gabe says he invited you": who they are (the Yes / No is on the row itself). Said yes: your Invites page.
+    case 'referral-claim':
+      return { href: person ? toPerson(person) : NOTIFICATIONS };
+    case 'referral-accepted':
+      return { href: '/invite' };
+    case 'referral-flag':
+      return { href: '/admin-referrals' };
     // Up to hit today, new to CourtSide: on the map once people are on it again.
     case 'map-friend-hit':
     case 'map-new-player': {

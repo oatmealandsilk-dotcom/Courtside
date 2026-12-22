@@ -159,7 +159,7 @@ import type {
   PlayerProfile,
   RewardPick,
   RewardPickInput,
-  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
+  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
@@ -1402,6 +1402,16 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   previewInviteCode: (code: string) => Promise<InvitePreview | null>;
   /** "Who invited you?": the players the letters could mean, to tap (migration 262). Null: no list (an older server). */
   searchInviteCodes: (q: string) => Promise<InviteMatch[] | null>;
+  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate (or no server list). */
+  fetchReferralCandidates: () => Promise<ReferralCandidate[] | null>;
+  /** "I brought them": asks that person whether it's true. */
+  claimReferralOf: (id: ID) => Promise<ReferralClaimResult>;
+  /** Yes / No to an affiliate who says they brought you. */
+  answerReferralClaim: (claimId: string, yes: boolean) => Promise<ReferralAnswerResult>;
+  /** The claims made on you and how each stands (for the Yes / No on Notifications). */
+  fetchReferralClaimsForMe: () => Promise<{ id: string; status: string }[]>;
+  /** For admins: affiliates' claims, flagged ones first. */
+  fetchAdminReferralClaims: () => Promise<AdminReferralRow[]>;
   /**
    * "How did you find CourtSide?" at setup (Oct 18, migration 166): your own answer, or null to
    * take it back. Sent and forgotten: setup never waits for it, and a failure costs nothing.
@@ -11095,6 +11105,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoPreviewInvite(code) : null;
     return remote.previewInviteCode(code).catch((): InvitePreview => ({ error: 'offline' }));
   }, []);
+  // Referral claims (migration 263): an affiliate says who they brought, that person says yes or no.
+  const fetchReferralCandidates = useCallback(async (): Promise<ReferralCandidate[] | null> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.fetchReferralCandidates().catch(() => null);
+    return !isSupabaseConfigured && me ? demoApi.demoReferralCandidates() : null;
+  }, []);
+  const claimReferralOf = useCallback(async (id: ID): Promise<ReferralClaimResult> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.claimReferralOf(id).catch((): ReferralClaimResult => 'offline');
+    return !isSupabaseConfigured && me ? demoApi.demoClaimReferral(id) : 'offline';
+  }, []);
+  const answerReferralClaim = useCallback(async (claimId: string, yes: boolean): Promise<ReferralAnswerResult> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.answerReferralClaim(claimId, yes).catch((): ReferralAnswerResult => 'offline');
+    return !isSupabaseConfigured && me ? demoApi.demoAnswerReferralClaim(claimId, yes) : 'offline';
+  }, []);
+  const fetchReferralClaimsForMe = useCallback(async (): Promise<{ id: string; status: string }[]> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.fetchReferralClaimsForMe().catch(() => []);
+    return !isSupabaseConfigured && me ? demoApi.demoReferralClaimsForMe() : [];
+  }, []);
+  const fetchAdminReferralClaims = useCallback(async (): Promise<AdminReferralRow[]> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.fetchAdminReferralClaims();
+    if (!isSupabaseConfigured && me) return demoApi.demoAdminReferralClaims();
+    throw new Error('Sign in first.');
+  }, []);
   const searchInviteCodes = useCallback(async (q: string): Promise<InviteMatch[] | null> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoSearchInvites(q) : null;
     return remote.searchInviteCodes(q).catch(() => []);
@@ -11798,7 +11835,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
@@ -12075,7 +12112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,

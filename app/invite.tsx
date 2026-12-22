@@ -186,6 +186,7 @@ export default function Invite() {
             onCopy={copy}
             onCopyCode={copyCode}
             onOpen={open}
+            onClaim={() => router.replace('/invite-claim')}
             tools={tools}
           />
         ) : mode === 'deciding' ? null : (
