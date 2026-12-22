@@ -39,6 +39,11 @@ has asked other apps for, listed in section 2.
 > shows a local notification "Log your tennis at [court]?". This is worked out on the phone; nothing is sent, posted or
 > shared unless you log it yourself.
 >
+> 4. Light it up, on Log a session. When you log a session, the app can fill in the court (from where the phone is
+> when you log a session played today, read once). A switch under it, "Light it up", off the first time, makes that
+> court glow gold on the map for a few days, with no name, photo, pin or count, as a public post at a court does.
+> Adults only; off for anyone who chose No one.
+>
 > Turning a switch off stops it immediately. Location is optional: the map, courts and search all work without it.
 > Location is never sold, never used for ads or tracking. Account deletion (Settings > Account center > Delete
 > account) deletes everything. The privacy policy covers all three: https://app.courtsidebase.com/privacy#location

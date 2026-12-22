@@ -284,6 +284,11 @@ export interface PracticeSession {
    */
   courtId?: string;
   /**
+   * Light it up (Dec 22, migration 260, column lights_court): this session lights its court gold on the map for a few
+   * days, as a public post there does, with no name, face or count to anyone. The person's own choice on Log a session.
+   */
+  lightsCourt?: boolean;
+  /**
    * Calories and average heart rate typed in by hand (Oct 8, owner: "yes add
    * it"; migration 154, columns kcal and avg_hr), only on a session logged
    * without a tracker: a tracker's own numbers always win, so a session

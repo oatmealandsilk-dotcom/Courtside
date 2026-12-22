@@ -17,13 +17,13 @@ import { scoreText } from './score';
 /**
  * How many people a session can have tagged (waiting or accepted): a match
  * holds a doubles partner and two opponents (a court holds four); a practice
- * is a group, up to 8 (migration 77; before it the server held every
- * session to 3, and refuses past that with 'too_many').
+ * is a group, up to 20 (migration 259, Dec 22, owner: "Practice can have more than 8"; 8 from migration 77, 3
+ * before it). The server refuses past that with 'too_many'.
  */
-export const maxTagsFor = (kind: PracticeSession['kind'] | undefined): number => (kind === 'match' ? 3 : 8);
+export const maxTagsFor = (kind: PracticeSession['kind'] | undefined): number => (kind === 'match' ? 3 : 20);
 
 /** The most any session can have: a practice's. */
-export const MAX_SESSION_TAGS = 8;
+export const MAX_SESSION_TAGS = 20;
 
 /** The most a session's typed "Who was there" names can be: the database keeps 60 characters (migration 39), and a longer one never saved. */
 export const OPPONENT_MAX = 60;
@@ -307,7 +307,7 @@ export function refusalWords(code: string, who?: Named): string {
     case 'declined': return `${first} can’t be tagged on this session.`;
     case 'copy': return 'This session came from someone else’s tag. It’s theirs to tag.';
     case 'removed': return 'This tag was taken off.';
-    case 'too_many': return 'This session is full: up to 3 on a match, 8 on a practice.';
+    case 'too_many': return 'This session is full: up to 3 on a match, 20 on a practice.';
     case 'rate_limited': return 'That’s a lot of tags today. Try again tomorrow.';
     case 'not_a_match_or_practice': return 'Players can be tagged on a match or a practice.';
     case 'not_your_session': return 'Only the player who logged it can tag people on it.';

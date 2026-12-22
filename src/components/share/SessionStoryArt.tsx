@@ -26,7 +26,8 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
   // Behind its own switch (storyFullLook.ts), off.
   ...(storyFullOn ? [{ key: 'story' as const, label: 'Story' }] : []),
   { key: 'card', label: 'Card' },
-  { key: 'sticker', label: 'Sticker' },
+  // No Sticker (Dec 22, owner: "There should be no cards anymore"): a small card on nothing. Card with
+  // See-through on is the same numbers with nothing filled, edge to edge.
   // Clear is no longer a design of its own but the first colour dot (Oct 15, owner: "there should not be
   // multiple of same formats"): Sticker under it was the very same picture.
   { key: 'overlay', label: 'Overlay' },
@@ -37,13 +38,17 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
  * everything but Photo, Story and Card, and Card too when the Clear colour dot is
  * picked (`clear`: it has nothing filled then).
  */
-export const seeThrough = (design: StoryDesign, clear = false, bare = false) => (onPhoto(design) ? bare : design !== 'card' || clear);
+export const seeThrough = (design: StoryDesign, clear = false, bare = false) => (onPhoto(design) ? bare : clear);
 
 /** The designs with your photo behind them, which offer "Choose a photo": Photo and Story. */
 export const onPhoto = (design: StoryDesign) => design === 'photo' || design === 'story';
 
-/** The designs drawn in a court's colours, which the share screen's colour dots change: Photo, Card and Sticker. */
-export const themed = (design: StoryDesign) => design === 'photo' || design === 'card' || design === 'sticker';
+/**
+ * The designs drawn in a court's colours, which the share screen's colour dots change: all of them (Dec 22, owner:
+ * "toggling off see through should be like first two"): with See-through off, Overlay and Heart rate fill the
+ * story in the court's colour as Photo and Card do.
+ */
+export const themed = (_design: StoryDesign) => true;
 
 /**
  * The designs offered for this session: the four, and "Heart rate"
@@ -128,7 +133,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
     // The zones as bars under the time and calories (Oct 10, owner): only when the post shares them;
     // else (never offered then, but asked for anyway) the Overlay below.
     const hr = heartRateOf(story.session);
-    if (hr) return <HeartRateOverlay hr={hr} width={width} />;
+    if (hr) return clear ? <HeartRateOverlay hr={hr} width={width} /> : <Filled width={width} height={height}><HeartRateOverlay hr={hr} width={width} /></Filled>;
   }
 
   if (design === 'overlay' || design === 'heart') {
@@ -149,7 +154,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
     const u = width / 360;
     // A soft dark shadow under the logo, as the white numbers have (Oct 9, owner: "the white shadow is off putting").
     const halo: Halo = 'dark';
-    return (
+    const numbers = (
       // Centred on what Instagram leaves clear (its buttons cover about 13% at the top and 17% at the
       // foot), so the bigger logo under the numbers stays clear of the reply bar.
       <View collapsable={false} style={[styles.centre, { width, height, gap: 14 * u, paddingBottom: 26 * u }]}>
@@ -175,6 +180,8 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
         </View>
       </View>
     );
+    // See-through off: the numbers on the court's own colour, filling the story like Card (Dec 22, owner).
+    return clear ? numbers : <Filled width={width} height={height}>{numbers}</Filled>;
   }
 
   if (clear && design === 'sticker') {
@@ -246,3 +253,8 @@ const styles = StyleSheet.create({
   sticker: { position: 'absolute', boxShadow: '0px 6px 22px rgba(0, 0, 0, 0.32)' },
   corner: { position: 'absolute' },
 });
+
+/** A story's whole ground in the court's colour, as Card's is (SessionCard's fill): Overlay and Heart rate with See-through off. */
+function Filled({ width, height, children }: { width: number; height: number; children: React.ReactNode }) {
+  return <View collapsable={false} style={{ width, height, backgroundColor: colors.brand }}>{children}</View>;
+}

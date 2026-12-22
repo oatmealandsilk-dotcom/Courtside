@@ -1957,6 +1957,8 @@ let userStateLacksContactsFindable = false;
 let lacksOpenToHitMiles = false;
 /** A database without where a session was played (migration 130): not sent again this session. */
 let sessionsLackCourt = false;
+/** The database has no practice_sessions.lights_court yet (before migration 260). */
+let sessionsLackLight = false;
 /** A database without tiebreak points beside a score (migration 158): not sent again this session. */
 let sessionsLackTiebreaks = false;
 /** Set once a settings save finds no push_recap column (a database before migration 130). */
@@ -4253,6 +4255,8 @@ export const remote = {
     if (s.workout) row.workout = s.workout;
     // Where it was played (migration 130), only when there is one and the database has it.
     if (s.courtId && !sessionsLackCourt) row.court_id = s.courtId;
+    // Light it up (migration 260), only when asked for and the database has it.
+    if (s.courtId && s.lightsCourt && !sessionsLackLight) row.lights_court = true;
     // Calories and average heart rate typed in (migration 154), only on one logged by hand, only when given.
     if (!s.activityId && s.kcal) row.kcal = s.kcal;
     if (!s.activityId && s.avgHr) row.avg_hr = s.avgHr;
@@ -4269,6 +4273,12 @@ export const remote = {
     if (error && row.set_tiebreaks && /set_tiebreaks/.test(error.message)) {
       sessionsLackTiebreaks = true;
       delete row.set_tiebreaks;
+      ({ error } = await send(s.activityId ? { ...row, activity_id: s.activityId } : row));
+    }
+    // A database before migration 260 has no lights_court: the session still counts, its court not lit.
+    if (error && row.lights_court && /lights_court/.test(error.message)) {
+      sessionsLackLight = true;
+      delete row.lights_court;
       ({ error } = await send(s.activityId ? { ...row, activity_id: s.activityId } : row));
     }
     // A database before migration 130 has no court_id: the session still counts, without where it was.

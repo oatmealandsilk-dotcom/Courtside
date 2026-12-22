@@ -14,18 +14,22 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
-/** Names listed under the box: enough to find someone, few enough to keep the sheet short. */
-const LISTED = 5;
-/** While typing (the keyboard is up on a phone), fewer, so the box and the names stay above the keys. */
-const LISTED_TYPING = 3;
+/**
+ * Names listed under the box with nothing typed (Dec 22, owner: "Should be very easy to select a bunch of ppl"): the
+ * hit's people, then everyone you follow, as one list to tick down without typing; the sheet scrolls.
+ */
+const LISTED = 30;
+/** While typing (the keyboard is up on a phone), the closest matches. */
+const LISTED_TYPING = 6;
 const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
 
 /**
  * "Who was there", on the log sheet and on a session's post: one box for the
  * people you played with or against. Typing finds CourtSide players with the
  * same search as Tag people on a post (people you follow first, then your
- * followers); a tap picks one, up to 3 on a match (a doubles partner and two
- * opponents) or 8 on a practice (a group, migration 77), and in a
+ * followers), and with nothing typed the list is already there to tick down:
+ * a tap on a row picks or unpicks, the keyboard stays down, up to 3 on a match
+ * (a doubles partner and two opponents) or 20 on a practice (a group, migration 259), and in a
  * match each says which side of the net they were on ("vs" or "with", a tap
  * to switch). Whatever is left typed in the box is a name that isn't on
  * CourtSide: it stays in your log, for your eyes only, as it always has.
@@ -95,16 +99,17 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   const listed = useMemo(() => {
     if (!search) return [] as (MentionCandidate & { suggested: boolean })[];
     const fromHit = new Set(suggested);
-    const cap = focused ? LISTED_TYPING : LISTED;
+    const cap = query ? LISTED_TYPING : LISTED;
     const found = candidates(query, cap + players.length + closedSet.size)
       .filter((c) => !closedSet.has(c.user.id))
       .map((c) => ({ ...c, suggested: fromHit.has(c.user.id) }));
-    // With nothing typed: the hit's people, then the people you follow.
-    return found.slice(0, query ? cap : Math.max(Math.min(3, cap), suggested.length));
+    // With nothing typed: the hit's people, then the people you follow, all of them to tick down.
+    return found.slice(0, query ? cap : Math.max(LISTED, suggested.length));
   }, [search, candidates, query, suggested, players.length, closedSet, focused]); // eslint-disable-line react-hooks/exhaustive-deps
-  const open = search && (focused || !!query);
-  // From a hit, before anything is typed: its people as quick picks under the box.
-  const quick = search && !open ? suggested.filter((id) => !picked.has(id) && !closedSet.has(id)).map(userOf).filter((u): u is User => !!u) : [];
+  // The list is always there when people can be tagged: picking a group is a run of taps, not a search each time.
+  const open = search;
+  // From a hit, before anything is typed: its people as quick picks under the box (the list has them first anyway).
+  const quick: User[] = [];
 
   // The box and the names under it stay above the phone's keys: lifted when
   // the box gains focus, and again once names are listed under it.
@@ -121,7 +126,9 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
     if (full) { setNote(refusalWords('too_many')); return; }
     haptics.tap();
     onPlayers((now) => (now.some((p) => p.id === u.id) ? now : [...now, { id: u.id, role: nextRole(kind, now) }]));
-    // The box empties for the next name; what was typed found who it was looking for.
+    // The box empties for the next name; what was typed found who it was looking for. Picked from the list with
+    // nothing typed, the keyboard stays down, so the next tap is the next person.
+    const typed = !!text.trim();
     onText('');
     // The server has the last word (a block, an account gone): asked once per
     // pick. Only that person comes off, from the list as it is by then.
@@ -130,7 +137,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
       onPlayers((now) => now.filter((p) => p.id !== u.id));
       setNote(refusalWords(no, nameFor(u, users)));
     });
-    setTimeout(() => box.current?.focus(), 0);
+    if (typed) setTimeout(() => box.current?.focus(), 0);
   };
   const remove = (id: ID) => { haptics.untap(); setNote(''); byHand.current.delete(id); onPlayers((now) => now.filter((p) => p.id !== id)); };
   const flip = (id: ID) => {

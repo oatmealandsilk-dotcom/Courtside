@@ -1065,7 +1065,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * `activityId`: the tracker session it was logged from, which then counts as logged.
    * `sets`: the score, your side first (migration 91; any tennis session since Oct 6); on a match, when one side took more sets, the result follows it.
    */
-  logSession: (input: { minutes: number; kind: PracticeSession['kind']; won?: boolean; sets?: MatchSet[]; opponent?: string; note?: string; day?: string; activityId?: ID; workout?: string; courtId?: string; kcal?: number; avgHr?: number }) => Promise<ID>;
+  logSession: (input: { minutes: number; kind: PracticeSession['kind']; won?: boolean; sets?: MatchSet[]; opponent?: string; note?: string; day?: string; activityId?: ID; workout?: string; courtId?: string; lightsCourt?: boolean; kcal?: number; avgHr?: number }) => Promise<ID>;
   /**
    * King of the Court at one court (migration 130): the server's board for
    * you, or the demo's. Null when it could not be asked (or the database has
@@ -4867,7 +4867,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [patchCurrentUser, savePlayerProfile],
   );
 
-  const logSession = useCallback(async (input: { minutes: number; kind: PracticeSession['kind']; won?: boolean; sets?: MatchSet[]; opponent?: string; note?: string; day?: string; activityId?: ID; workout?: string; courtId?: string; kcal?: number; avgHr?: number }) => {
+  const logSession = useCallback(async (input: { minutes: number; kind: PracticeSession['kind']; won?: boolean; sets?: MatchSet[]; opponent?: string; note?: string; day?: string; activityId?: ID; workout?: string; courtId?: string; lightsCourt?: boolean; kcal?: number; avgHr?: number }) => {
     const me = requireUser();
     // A score (migration 91), on any tennis session since Oct 6: on a match the result follows the sets when one side took more, as the server makes it.
     const sets = canScore(input.kind) && input.sets?.length ? input.sets.slice(0, 5) : undefined;
@@ -4881,6 +4881,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...(input.kind === 'fitness' && input.workout ? { workout: input.workout } : {}),
       // Where it was played (migration 130): the map's id for the court, private like the rest of your log.
       ...(isMapCourtId(input.courtId) ? { courtId: input.courtId } : {}),
+      // Light it up (migration 260): its court glows gold for a few days, with no name on it.
+      ...(isMapCourtId(input.courtId) && input.lightsCourt ? { lightsCourt: true } : {}),
       // Calories and average heart rate typed in (Oct 8, migration 154): only by hand (a tracker's own numbers win), only within the limits.
       ...(!input.activityId && keptKcal(input.kcal) ? { kcal: keptKcal(input.kcal) } : {}),
       ...(!input.activityId && keptAvgHr(input.avgHr) ? { avgHr: keptAvgHr(input.avgHr) } : {}),

@@ -169,7 +169,7 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
         html: litCourtPinHtml(c, pin),
         // lb, lbn, ls: all it reaches round its spot (faces, words; close in its words name it), and how much smaller zoomed out
         // (markers.ts .cs-far .cs-lit).
-        z: on ? 5 : 4, k: 'c' as const, r: -g.level * 1e7 - g.people * 1000 + i, sel: on, solo: true, lit: true, lb: litFootprint(c, pin), lbn: litFootprint(c, pin, true), ls: 0.84, n: c.count, cw: half, g: 'c' as const,
+        z: on ? 5 : 4, k: 'c' as const, r: -g.level * 1e7 - g.people * 1000 + i, sel: on, solo: true, lit: true, lb: litFootprint(c, pin), lbn: litFootprint(c, pin, true), ls: 1, n: c.count, cw: half, g: 'c' as const,
         role: 'button', label: [c.name, LESS_AI_COURTS && surfaceKind(c.surface) ? `${surfaceAdjective[surfaceKind(c.surface)!]} court${c.count === 1 ? '' : 's'}` : null, g.label, hitsSaid].filter(Boolean).join(', '),
       };
     }
@@ -188,7 +188,10 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
     // number and words, at 2): the light falls behind them, never over them. Still above the quiet courts (1), today's over yesterday's,
     // and yesterday's over the days before (LIT_DAYS), the fresher over the fainter (whole hundredths: the engine's z-index is z × 100).
     const z = on ? 4 : gold ? (tag ? 1.9 : played === 'today' ? 1.8 : (171 - playedAge(played!)) / 100) : tag || played ? 2 : 1;
-    return { id: `c:${c.id}`, lat: c.lat, lng: c.lng, html: courtPinHtml(c, on, ringed, underYou ? undefined : tag, underYou, !!glow && !!tag, hits, played), z, k: 'c' as const, r: (played === 'today' ? -1e6 : played ? -5e5 + (playedAge(played) - 1) * 5e4 : ringed ? 0 : 1e6) - c.count * 1000 + i, sel: on, solo: !!tag, pf: played ? playedFade(played) : undefined, lb: tag && !underYou ? tagFootprint(c, on, tag, !glow, false, gold) : undefined, lbn: tag && !underYou ? tagFootprint(c, on, tag, !glow, true, gold) : undefined, ls: gold ? PLAYED_FAR : glow || !tag ? 0.72 : 1, ...(gold ? { cw: Math.ceil(gold[0] / 2) + 3, ch: Math.ceil(gold[1] / 2) + 3 } : null), n: c.count, g: 'c' as const, role: 'button', label: [c.name, LESS_AI_COURTS && surfaceKind(c.surface) ? `${surfaceAdjective[surfaceKind(c.surface)!]} court${c.count === 1 ? '' : 's'}` : null, tag, played ? `played here ${playedWords(played)}` : null, hitsSaid].filter(Boolean).join(', '), mz: on || tag ? undefined : COURTS_MIN_ZOOM };
+    return { id: `c:${c.id}`, lat: c.lat, lng: c.lng, html: courtPinHtml(c, on, ringed, underYou ? undefined : tag, underYou, !!glow && !!tag, hits, played), z, k: 'c' as const, r: (played === 'today' ? -1e6 : played ? -5e5 + (playedAge(played) - 1) * 5e4 : ringed ? 0 : 1e6) - c.count * 1000 + i, sel: on, solo: !!tag, pf: played ? playedFade(played) : undefined, lb: tag && !underYou ? tagFootprint(c, on, tag, !glow, false, gold) : undefined, lbn: tag && !underYou ? tagFootprint(c, on, tag, !glow, true, gold) : undefined, ls: gold ? PLAYED_FAR : glow || !tag ? 0.72 : 1, ...(gold ? { cw: Math.ceil(gold[0] / 2) + 3, ch: Math.ceil(gold[1] / 2) + 3 } : null), n: c.count, g: 'c' as const, role: 'button', label: [c.name, LESS_AI_COURTS && surfaceKind(c.surface) ? `${surfaceAdjective[surfaceKind(c.surface)!]} court${c.count === 1 ? '' : 's'}` : null, tag, played ? `played here ${playedWords(played)}` : null, hitsSaid].filter(Boolean).join(', '),
+      // Played on lately (its gold glow) shows at every zoom too (Dec 22, owner: "the yellow glow should be seen or green
+      // glow should be seen from super far"), like a lit court and anything with something on.
+      mz: on || tag || played ? undefined : COURTS_MIN_ZOOM };
   });
   // The still card: your city's courts as quiet dots, under everything.
   // The still card shows people and hits only; courts live on the full map (Oct 3, owner).

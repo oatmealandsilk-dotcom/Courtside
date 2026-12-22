@@ -134,13 +134,14 @@ const PAINTS: { name: Paint; label: string }[] = [
 function storyLook(design: StoryDesign, paint: Paint, own: ThemeName, bare = false): StoryLook {
   // Heart rate is white words on nothing too, so it goes over the same two colours; so do Card and
   // Sticker under the Clear dot, and Photo and Story with See-through background on.
-  if (design === 'overlay' || design === 'heart' || (paint === 'clear' && (design === 'card' || design === 'sticker')) || (bare && onPhoto(design))) {
+  // With a colour dot (See-through off), Overlay and Heart rate fill the story in the court's colour (Dec 22).
+  if (((design === 'overlay' || design === 'heart') && paint === 'clear') || (paint === 'clear' && (design === 'card' || design === 'sticker')) || (bare && onPhoto(design))) {
     const deep = (pageIsDark() ? colors.bg : colors.text).slice(0, 7);
     return { sticker: true, top: mixHex(deep, colors.court.slice(0, 7), 0.15), bottom: deep };
   }
   // Photo, Card and Sticker: the court picked with the colour dots (your own under a Clear Photo).
   const court = themes[paint === 'clear' ? own : paint];
-  return { sticker: design === 'sticker', top: court.brand.slice(0, 7), bottom: court.bg.slice(0, 7) };
+  return { sticker: design === 'sticker', top: court.brand.slice(0, 7), bottom: (design === 'overlay' || design === 'heart' ? court.brand : court.bg).slice(0, 7) };
 }
 
 /**

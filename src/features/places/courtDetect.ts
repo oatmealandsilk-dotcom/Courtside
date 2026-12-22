@@ -300,7 +300,8 @@ const localDay = (t: number) => {
 /** "Log your tennis at Larkspur?" on this phone: opens Log a session with the day and length filled in. */
 async function offerLog(stay: Stay, minutes: number) {
   const end = stay.at + minutes * 60_000;
-  const href = `/log-session?day=${localDay(stay.at)}&minutes=${minutes}`;
+  // The court goes along (Played at on Log a session), so it can light up there with the session.
+  const href = `/log-session?day=${localDay(stay.at)}&minutes=${minutes}&court=${encodeURIComponent(stay.courtId)}&courtName=${encodeURIComponent(stay.name)}`;
   try {
     const allowed = await Notifications.getPermissionsAsync();
     // Alerts off: the open app offers it instead, the next time it opens (takePendingLog).

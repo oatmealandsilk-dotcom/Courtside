@@ -17,6 +17,7 @@ import { trackerName } from '@/features/activity/lengths';
 import { TrackedLength } from '@/components/session/TrackedLength';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { DayPicker } from '@/components/session/DayPicker';
+import { PlayedAt, type PlayedAtValue } from '@/components/session/PlayedAt';
 import { ScoreField } from '@/components/session/ScoreField';
 import { ManualStats } from '@/components/session/ManualStats';
 import { readManualStats, type ManualRead } from '@/features/activity/manualStats';
@@ -97,7 +98,7 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * with the caret in the box, and Save goes back to where it came from.
  *
  * "Who was there" (a match or a practice) tags CourtSide players, up to
- * 3 on a match or 8 on a practice, each asked to accept before their name shows on a post; a name
+ * 3 on a match or 20 on a practice, each asked to accept before their name shows on a post; a name
  * typed that isn't on CourtSide stays private, as before (migration 62).
  * From a hit, its people are offered first. Opened on a session already
  * logged (?edit=, a row in Your sessions), the sheet is its score and that
@@ -175,7 +176,11 @@ function ToComposer({ activity, hit }: { activity: string; hit?: string }) {
 function LogSession() {
   const styles = useThemedStyles(styleDefinitions);
   // `day`: the day it was played, already chosen (an empty day on the Tennis profile's calendar).
-  const { activity, hit, edit, focus, hand, day: onDay, minutes: forMinutes } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string; day?: string; minutes?: string }>();
+  const { activity, hit, edit, focus, hand, day: onDay, minutes: forMinutes, court: atCourt, courtName: atCourtName } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string; day?: string; minutes?: string; court?: string; courtName?: string }>();
+  // Where it was played and whether it lights that court (PlayedAt, Dec 22).
+  const [where, setWhere] = useState<PlayedAtValue>({ court: null, light: false });
+  // Whether Played at has answered yet: until then a hit's own court still goes with the session; after, only what it shows.
+  const whereSet = useRef(false);
   const { actions, detectedActivities, remoteLoaded, ready, hitRequests, currentUserId, users, posts, stories, sessions, sessionTags, sessionTagsReady, manualStatsReady } = useApp();
   // The box you type in stays above a phone's keyboard, and so do the names listed under it.
   const { scroller, onScroll, reveal } = useKeyboardReveal();
@@ -475,7 +480,7 @@ function LogSession() {
         // From a hit: where it was, as the note, and the court itself in your log (migration 130).
         // A hit with no court yet (Flexible) gives its town, or nothing.
         ...(fromHit?.place ? { note: `At ${fromHit.place}` } : {}),
-        ...(fromHit?.placeId ? { courtId: fromHit.placeId } : {}),
+        ...(where.court ? { courtId: where.court.id, lightsCourt: where.light } : !whereSet.current && fromHit?.placeId ? { courtId: fromHit.placeId } : {}),
         // Typed in by hand (Oct 8): private to your log.
         ...(typedStats.kcal ? { kcal: typedStats.kcal } : {}),
         ...(typedStats.avgHr ? { avgHr: typedStats.avgHr } : {}),
@@ -804,6 +809,16 @@ function LogSession() {
               />
             </Section>
           )} />
+          {/* Where it was played, and Light it up (Dec 22): tennis only. */}
+          {kind !== 'fitness' ? (
+            <PlayedAt
+              day={fresh ? activityDay(fresh) : playedOn}
+              adult={users.find((u) => u.id === currentUserId)?.ageGroup === 'adult'}
+              given={fromHit?.placeId ? { id: fromHit.placeId, name: fromHit.place || 'the court' } : atCourt ? { id: atCourt, name: atCourtName || 'the court' } : null}
+              value={where}
+              onChange={(next) => { whereSet.current = true; setWhere(next); }}
+            />
+          ) : null}
           {/* A tracker's session already knows its day. */}
           {fresh ? null : (
             <Section title="When">

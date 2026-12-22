@@ -87,7 +87,7 @@ export const LIT_CSS = `
 .cs-lit-glow{transform:scale(1);opacity:.92}
 .cs-lit-sheen{transform:translateX(-110%);opacity:0}
 .cs-lit-wave,.cs-lit-ground,.cs-lit-tide{opacity:0}
-.cs-far .cs-lit{scale:.84}
+.cs-far .cs-lit{scale:1}
 .cs-lit-a{--cs-rim:1.5px;--cs-gap:1px}
 .cs-close .cs-lit-a{--cs-rim:3px;--cs-gap:2px}
 .cs-lit-run .cs-lit-glow{animation:cs-lit-breathe 2.6s ease-in-out infinite alternate}
@@ -138,7 +138,7 @@ const TODAY_CSS = `
 .cs-still .cs-today-glow{animation:none}
 `;
 /** How much smaller a court played on today is drawn zoomed out (below FAR_ZOOM): as a lit one, where a quiet court goes to .72. */
-export const PLAYED_FAR = 0.84;
+export const PLAYED_FAR = 1;
 /**
  * The looks after 'today' (PLAYED_LOOK, Dec 14): the same slow breath, a little shallower so the wider glow never fades to
  * nothing, and zoomed out the court steps down only as far as a lit one does (PLAYED_FAR). Only the court is bigger: its
