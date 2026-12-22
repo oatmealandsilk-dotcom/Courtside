@@ -47,7 +47,7 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * screen with one question, while it can still say who invited it (a day from joining, nobody set yet).
  *
  * As a code or @username is typed, who it belongs to rises into view (invite_code_preview, migration 261): their face
- * and name, so the right person gets the credit. "Yes, Gabriel invited me" saves it (claim_invite_code, once, never
+ * and name, so the right person gets the credit. "That’s Gabriel" saves it (claim_invite_code, once, never
  * changed); "No one invited me" goes on to setup. A code an invite link left on this phone is already in the box.
  * Saved, the screen says so ("You're in with Gabriel") and hands over.
  */
@@ -131,7 +131,8 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
   };
 
   const canSave = !!found || (blind && !!handleFromText(text));
-  const label = found ? `Yes, ${firstName(found)} invited me` : 'Continue';
+  // Short enough to stay on the foot's one line beside "No one invited me", so nothing moves as their face appears.
+  const label = found ? `That’s ${firstName(found)}` : 'Continue';
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
@@ -139,7 +140,7 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={[styles.body, { paddingTop: insets.top + spacing.lg }]}>
           {saved ? (
-            <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))} style={styles.savedWrap}>
+            <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
                 You’re in with {saved.name}.
               </Text>
@@ -195,7 +196,7 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
               <Animated.View
                 key={found.id}
                 entering={still ? FadeIn : FadeInDown.springify().damping(15).stiffness(170)}
-                style={[styles.person, saved && styles.personDone]}
+                style={styles.person}
                 accessible
                 accessibilityLabel={`${found.name ? `${found.name}, ` : ''}@${found.handle}${saved ? ', saved as who invited you' : ''}`}
               >
@@ -232,11 +233,10 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1 },
   // The question in the middle of the screen (owner, Dec 22: "more in the middle"); the keyboard lifts it.
   body: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'center', paddingBottom: spacing.xl },
-  savedWrap: {},
   // Large, at the Medium Top weight (nothing this size heavier than 500).
   mark: { marginBottom: spacing.xl, alignSelf: 'center' },
   title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text, textAlign: 'center' },
-  lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.md, maxWidth: 320, alignSelf: 'center', textAlign: 'center' },
+  lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.sm, maxWidth: 320, alignSelf: 'center', textAlign: 'center' },
   field: { marginTop: spacing.xxl + spacing.lg },
   fieldDone: { opacity: 0.55 },
   fieldRow: { flexDirection: 'row', alignItems: 'center' },
@@ -249,7 +249,6 @@ const styleDefinitions = StyleSheet.create({
   reveal: { minHeight: 150, marginTop: spacing.xl, justifyContent: 'flex-start' },
   // A row, not a box (DESIGN.md): the face and name large enough to be the screen's answer.
   person: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
-  personDone: {},
   tick: { position: 'absolute', right: -3, bottom: -1, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg },
   personWords: { alignItems: 'center', gap: 2, maxWidth: '100%' },
   personName: { ...font('500'), fontSize: 26, letterSpacing: -0.6, color: colors.text },
