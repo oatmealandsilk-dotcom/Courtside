@@ -1,3 +1,4 @@
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -246,7 +247,7 @@ export function CommentThread({ thread, big = false, plain = false, open, onTogg
           accessibilityLabel={open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}
           hitSlop={{ top: 4, bottom: 8, left: 8, right: 24 }}
           onPress={onToggle}
-          style={styles.toggle}
+          style={({ pressed }) => [styles.toggle, pressed && { opacity: PRESS_DIM }]}
         >
           <View style={styles.dash} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.toggleText, big && styles.toggleTextBig, plain && styles.toggleTextPlain]}>{open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}</Text>

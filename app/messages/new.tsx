@@ -226,7 +226,7 @@ export default function NewMessage() {
         const stuck = blockers.includes(u.id);
         return (
           <Reanimated.View key={u.id} entering={CHIP_IN} exiting={CHIP_OUT} layout={CHIP_GLIDE}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${u.name}`} onPress={() => { void toggle(u.id); }} style={({ pressed }) => [styles.chip, stuck && styles.chipStuck, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${u.name}`} hitSlop={7} onPress={() => { void toggle(u.id); }} style={({ pressed }) => [styles.chip, stuck && styles.chipStuck, pressed && { opacity: PRESS_DIM }]}>
             <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} />
             {stuck ? <Ionicons name="lock-closed" size={11} color={colors.textMuted} /> : null}
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, stuck && styles.chipTextStuck]} numberOfLines={1}>{firstName(u)}</Text>
@@ -442,10 +442,10 @@ const styleDefinitions = StyleSheet.create({
   scroll: { flex: 1 },
   scrollBody: { paddingBottom: spacing.lg },
   label: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   rowOn: { backgroundColor: colors.surfaceAlt },
   words: { flex: 1, minWidth: 0, gap: 1 },
-  name: { ...typography.body, ...font('600'), color: colors.text },
+  name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text },
   handle: { ...typography.small, color: colors.textMuted },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   // The tick's fill, grown from the middle over the ring (Tick).

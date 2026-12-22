@@ -94,7 +94,8 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSidePanel } from '@/features/feed/sidePanel';
 import { CLOSE_MS, PAUSE_AT_FULL, SIDE_MIN_WINDOW, STAGE_EASING, STAGE_ON_ANDROID, begin as beginStage, clear as clearStage, currentY, getStage, markEnding, markLost, place as placeStage, stageGeometry, stageKeyOf, stageTop, useStageSelect, type StageSubject } from '@/features/feed/commentStage';
 import { StageChromeContext, useStageMotion, useStageOwnerChrome, useStagePageChrome } from '@/features/feed/useStageMotion';
-import { colors, radius, typography, spacing, font, lift, wordmarkFont } from '@/theme';
+import { colors, radius, typography, spacing, font, wordmarkFont } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { isTaggedIn } from '@/features/activity/sessionTags';
 import { useAndroidBack } from '@/lib/androidBack';
 import { TextScale } from '@/theme/textScale';
@@ -2037,7 +2038,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       <View style={styles.endCard}>
         <Wash height={300} strength={0.65} fade={colors.surface} />
         <View style={styles.endTile}><MarkDraw size={30} /></View>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endTitle}>You’re all caught up.</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endTitle}>You’re all caught up</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.endBody}>That’s every session from you and the people you follow. Log your next one after you play.</Text>
         {/* And the way to do it, right here (Oct 6, owner: "it should say log an activity … or it could say both"). */}
         <View style={styles.endActions}>
@@ -2086,8 +2087,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
           ) : last ? (
             <View style={styles.endActions}>
               <Button label="Share something" onPress={() => router.push('/compose')} full />
-              <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
-                <Text style={styles.endBack}>↑ Back to the top</Text>
+              <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={({ pressed }) => [styles.endBackWrap, pressed && { opacity: PRESS_DIM }]}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endBack}>↑ Back to the top</Text>
               </Pressable>
             </View>
           ) : (
@@ -2122,8 +2123,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         {PLAIN ? null : (
           <View style={styles.endActions}>
             <Button label="Leave something here" onPress={() => router.push('/compose')} full />
-            <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={styles.endBackWrap}>
-              <Text style={styles.endBack}>↑ Back to the top</Text>
+            <Pressable accessibilityRole="button" onPress={() => pager.current?.scrollToTop()} hitSlop={8} style={({ pressed }) => [styles.endBackWrap, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endBack}>↑ Back to the top</Text>
             </Pressable>
           </View>
         )}
@@ -2337,7 +2338,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                     <Wash height={300} strength={0.6} />
                     <View style={styles.eyebrowRow}>
                       <View style={{ flex: 1 }} />
-                      {hiddenMarks.has(item.question.id) ? <View style={{ width: 34, height: 34 }} /> : <TapAway label="Hide the CourtSide logo" onHidden={() => hideMark(item.question.id)} style={styles.threadMark}><BrandMark size={34} /></TapAway>}
+                      {hiddenMarks.has(item.question.id) ? <View style={[styles.threadMark, { width: 34, height: 34 }]} /> : <TapAway label="Hide the CourtSide logo" onHidden={() => hideMark(item.question.id)} style={styles.threadMark}><BrandMark size={34} /></TapAway>}
                     </View>
                     {strip}
                     <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: 'flex-start' }}>
@@ -2480,8 +2481,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                     // vertical one is a tall box in the middle, not a 9:16 picture stretched across the window).
                     <View style={[styles.clipFrame, post.orientation === 'landscape' && { backgroundColor: '#000' }]}>
                       <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Double tap to like"
+                        accessibilityRole="image"
+                        accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
+                        accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
+                        onAccessibilityAction={() => likeByTap(post.id, liked)}
                         onPress={doubleTapFor(post.id, liked)}
                         style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}
                       >
@@ -2495,8 +2498,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                     </View>
                   ) : (
                     <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Double tap to like"
+                      accessibilityRole="image"
+                      accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
+                      accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
+                      onAccessibilityAction={() => likeByTap(post.id, liked)}
                       onPress={doubleTapFor(post.id, liked)}
                       style={styles.preview}
                     >
@@ -2597,7 +2602,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
               /* A tap on the mark tucks it away for this page only. Over a clip or hit it is the
                  small mark at the top left, part of the picture; on a post, the wordmark. */
               const markTile = media && picture ? (
-                <TapAway label="Hide the CourtSide mark" onHidden={() => hideMark(key)} style={styles.markPill}>
+                <TapAway label="Hide the CourtSide logo" onHidden={() => hideMark(key)} style={styles.markPill}>
                   <BrandMark size={30} color={theme === 'us-open' ? '#FFFFFF' : colors.brand} />
                 </TapAway>
               ) : (
@@ -2735,8 +2740,9 @@ const styleDefinitions = StyleSheet.create({
     overflow: 'hidden',
   },
   previewNote: {
+    ...typography.caption,
+    letterSpacing: 0,
     color: colors.textMuted,
-    fontSize: 11,
     textAlign: 'center',
     maxWidth: 230,
     backgroundColor: colors.brandDim,
@@ -2783,7 +2789,7 @@ const styleDefinitions = StyleSheet.create({
   // The theme's own colours, so the page belongs to whichever look is on.
   endPage: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   // Centred in its page on every screen size (it sat to the left on a wide computer window).
-  endCard: { ...lift, alignSelf: 'center', maxWidth: 520, width: '100%', gap: spacing.lg, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  endCard: { borderWidth: 1, borderColor: colors.border, alignSelf: 'center', maxWidth: 520, width: '100%', gap: spacing.lg, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   // No boxes: a whole page of the feed states one thing, so it is placed as PlainPage places one (its top a third
   // of the way down the height the top row and the bar leave), on the page's own 16 margin, with a page's headline.
   plainEndPage: { alignItems: 'stretch', justifyContent: 'flex-start' },
@@ -2798,7 +2804,7 @@ const styleDefinitions = StyleSheet.create({
   endTitle: { ...typography.title, color: colors.text },
   endBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   endActions: { gap: spacing.md, paddingTop: spacing.xs },
-  endBackWrap: { alignSelf: 'center' },
+  endBackWrap: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
   endBack: { ...typography.smallStrong, color: colors.textMuted },
   caughtWords: { gap: spacing.xs },
   // "Earlier posts", a hairline either side: the posts you have seen start on the next page.

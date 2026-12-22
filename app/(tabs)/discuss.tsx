@@ -160,6 +160,8 @@ const MAP_TAP_MS = 500;
 // up to 10 above and below and 8 either side, less where another button is close.
 /** The header's search: the chats icon sits 18 to its left. */
 const SEARCH_HIT = webHitArea(9, 9);
+/** The small "More open hits" / "Show all" links: 13px words, so the finger's room reaches 44pt above and below them. */
+const FURTHER_SLOP = { top: 10, bottom: 10, left: 8, right: 8 };
 /** The "show more" words' own room above and below (styles.further), kept under the extra. */
 const FURTHER_PAD = { top: 4, bottom: 4 };
 /** "More open hits": its list's last card 12 above it, "Further away" 12 under it. */
@@ -851,14 +853,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
       <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
       {moreHits ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
           <Ionicons name={moreHitsOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}
       {listedFurther.length ? (
         <>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: furtherOpen }} onPress={() => setFurtherOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, FURTHER_HIT, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: furtherOpen }} onPress={() => setFurtherOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, FURTHER_HIT, pressed && { opacity: PRESS_DIM }]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
@@ -928,7 +930,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         </Pressable>
       )} />
       {townNear.length > NEW_SHOWN ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: nearOpen }} onPress={() => setNearOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: nearOpen }} onPress={() => setNearOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{nearOpen ? 'Fewer' : `Show all (${townNear.length})`}</Text>
           <Ionicons name={nearOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
         </Pressable>
@@ -940,7 +942,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const newSection = () => (
     <>
       <Fold open={newPlayers.length > 0 && newTucked} gap={16}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} onPress={() => setElsewhereOpen(true)} hitSlop={6} style={({ pressed }) => [styles.further, ELSEWHERE_HIT, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} onPress={() => setElsewhereOpen(true)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, ELSEWHERE_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>New players in other cities</Text>
           <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
         </Pressable>
@@ -965,7 +967,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             </Pressable>
           )} />
           {newPlayers.length > NEW_SHOWN ? (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: newOpen }} onPress={() => setNewOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: newOpen }} onPress={() => setNewOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, SHOW_ALL_HIT, pressed && { opacity: PRESS_DIM }]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{newOpen ? 'Fewer' : `Show all (${newPlayers.length})`}</Text>
               <Ionicons name={newOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
             </Pressable>
@@ -995,7 +997,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
             {search ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setSearch('')} {...KEEP_FOCUS}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={13} onPress={() => setSearch('')} style={({ pressed }) => pressed && { opacity: PRESS_DIM }} {...KEEP_FOCUS}>
                   <Ionicons name="close-circle" size={18} color={colors.textFaint} />
                 </Pressable>
               </Reanimated.View>
@@ -1299,7 +1301,7 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
   return (
     <Reanimated.View key={restKey} style={[styles.cancelWrap, style]} pointerEvents={shown ? 'box-none' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} aria-hidden={!shown}>
       <View style={styles.cancelInner} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={8} onPress={onPress} focusable={shown} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={styles.cancelButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.searchCancel} numberOfLines={1}>Cancel</Text>
         </Pressable>
       </View>

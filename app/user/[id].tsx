@@ -379,11 +379,7 @@ function UserProfile() {
 
       {blocked ? null : locked ? (
         <>
-          <View style={styles.lockedBox}>
-            <Ionicons name="lock-closed-outline" size={26} color={colors.textMuted} />
-            <Text style={styles.lockedTitle}>This account is private</Text>
-            <Text style={styles.lockedBody}>{requested ? `Requested. You’ll see their posts once ${user.name.split(' ')[0]} accepts.` : 'Follow to see their posts.'}</Text>
-          </View>
+          <EmptyState icon="lock-closed-outline" title="This account is private" body={requested ? `Requested. You’ll see their posts once ${user.name.split(' ')[0]} accepts.` : 'Follow to see their posts.'} />
           {/* Players you might know, so a private account's page is never just a lock. */}
           <SuggestedPlayers near={user.location} exclude={[user.id]} />
         </>
@@ -457,12 +453,12 @@ const styleDefinitions = StyleSheet.create({
   nameRow: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 4 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   // A long one-word name breaks inside the word on the website (as a chat bubble does) instead of running off the edge; a phone already does.
-  name: { fontSize: 20, ...font('700'), color: colors.text, flexShrink: 1, ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word', overflowWrap: 'anywhere' } as object) : null) },
+  name: { ...typography.title, fontSize: 20, color: colors.text, flexShrink: 1, ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word', overflowWrap: 'anywhere' } as object) : null) },
   bio: { fontSize: 14, lineHeight: 21, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
-  meta: { fontSize: 12, color: colors.textMuted, lineHeight: 19 },
+  meta: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   followRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   follow: { flexDirection: 'row', alignItems: 'baseline' },
-  followCount: { fontSize: 15, ...font('700'), color: colors.text },
+  followCount: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   followDot: { color: colors.textFaint, fontSize: 14 },
   buttons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 6 },
   blockedBox: {
@@ -471,9 +467,6 @@ const styleDefinitions = StyleSheet.create({
   },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
   notice: { ...typography.small, color: colors.brand, textAlign: 'center', paddingVertical: spacing.sm },
-  lockedBox: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.xl },
-  lockedTitle: { ...typography.heading, color: colors.text },
-  lockedBody: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
   tabs: { flexDirection: 'row', marginTop: 16, borderBottomWidth: 2, borderBottomColor: colors.border },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 18 },
   // Drawn over the row's grey rule, exactly where the selected tab's own green edge used to sit.

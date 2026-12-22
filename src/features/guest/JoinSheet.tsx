@@ -194,7 +194,7 @@ const styleDefinitions = StyleSheet.create({
   pressed: { opacity: 0.6 },
   words: { alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   icon: { marginBottom: spacing.md },
-  title: { ...typography.title, fontWeight: '700', color: colors.text, textAlign: 'center' },
+  title: { ...typography.title, color: colors.text, textAlign: 'center' },
   line: { ...typography.body, color: colors.textMuted, lineHeight: 21, textAlign: 'center', marginTop: spacing.sm },
   buttons: { gap: spacing.sm, marginTop: spacing.xl },
   outline: { backgroundColor: 'transparent' },
