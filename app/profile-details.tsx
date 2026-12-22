@@ -56,6 +56,9 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 
+/** Where recovery and sleep come from: Apple Watch exists only alongside an iPhone (Dec 22, Android prep). */
+const RECOVERY_FROM = Platform.OS === 'android' ? 'WHOOP' : 'WHOOP or Apple Watch';
+
 /**
  * The Tennis profile (Oct 5): a player's tennis in one place, yours or
  * anyone's. It opens on their player card (the rating, how they play, the
@@ -516,14 +519,14 @@ function Health() {
               title={`${(wearable ?? other)!.label} connected`}
               sub={wearable
                 ? (appleElsewhere ? 'Read on your iPhone: open CourtSide there to bring it in.' : 'Recovery and sleep show here after its next sync.')
-                : 'It brings in your sessions. Recovery and sleep come from WHOOP or Apple Watch.'}
+                : `It brings in your sessions. Recovery and sleep come from ${RECOVERY_FROM}.`}
               subLines={2}
               chevron
               accessibilityRole="link"
               onPress={() => router.push('/health')}
             />
           ) : (
-            <AddRow icon="pulse-outline" title="Connect a tracker" sub="Recovery, sleep and food from WHOOP or Apple Watch." onPress={() => router.push('/health')} />
+            <AddRow icon="pulse-outline" title="Connect a tracker" sub={Platform.OS === 'android' ? 'Recovery and sleep from WHOOP.' : 'Recovery, sleep and food from WHOOP or Apple Watch.'} onPress={() => router.push('/health')} />
           )}
         </Box>
       </View>

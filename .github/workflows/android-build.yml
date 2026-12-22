@@ -1,0 +1,79 @@
+# Starts an Android build on Expo's build service, from GitHub, so it can be started from a phone (Dec 22, Android
+# prep; the same EXPO_TOKEN secret as "Build for App Store" and "Send phone update"). Start it by hand only:
+# GitHub → Actions → "Build for Android" → Run workflow, and pick which kind:
+#   - "Test file (.apk)": the eas.json "preview" profile. A file that goes straight onto an Android phone from the link
+#     Expo gives, for trying the app before Google Play is involved.
+#   - "For Google Play (.aab)": the eas.json "production" profile, the file Google Play takes. Its build number goes up
+#     by one on its own (eas.json: appVersionSource remote, autoIncrement).
+# Each build counts towards the Expo plan's monthly builds, like an iPhone build. The build runs on Expo's computers
+# (about 15 to 30 minutes) and is followed at expo.dev → courtside → Builds. On the very first Android build Expo makes
+# the app's signing key itself and keeps it (non-interactive builds generate one; nothing to answer).
+# With "Send it to Google Play" ticked (a .aab only), Expo uploads it to Play Console's Closed testing - Alpha track as
+# a draft (eas.json submit.production). That needs the Google Play service-account key saved on Expo, and Google's rule
+# that the app's very first .aab is uploaded by hand in Play Console; until both are true leave it unticked. Nothing
+# reaches testers until a release is sent for review in Play Console, and nothing reaches the public until production.
+# Make Android builds from main only (docs/android-setup.md, "The order matters").
+name: Build for Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Which kind of build
+        type: choice
+        options:
+          - Test file (.apk)
+          - For Google Play (.aab)
+        default: Test file (.apk)
+      submit:
+        description: Send it to Google Play when it finishes (a .aab only; not for the first one)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the Expo token is there
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the secret EXPO_TOKEN under Settings → Secrets and variables → Actions → Secrets, then run this again. Nothing was built."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      # Hands the build to Expo and finishes (--no-wait): follow it at expo.dev → courtside → Builds.
+      - name: Start the Android build on Expo
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          KIND: ${{ inputs.kind }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          profile="preview"
+          extra=""
+          if [ "$KIND" = "For Google Play (.aab)" ]; then
+            profile="production"
+            if [ "$SUBMIT" = "true" ]; then extra="--auto-submit"; fi
+          elif [ "$SUBMIT" = "true" ]; then
+            echo "::warning::Only a Google Play (.aab) build can be sent to Google Play. Building the test file without sending it."
+          fi
+          npx eas-cli@latest build --platform android --profile "$profile" --non-interactive --no-wait $extra
