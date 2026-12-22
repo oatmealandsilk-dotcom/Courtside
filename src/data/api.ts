@@ -220,6 +220,18 @@ export async function demoPreviewInvite(code: string): Promise<{ ok: true; id: s
   if (u.handle === 'you') return { error: 'self' };
   return { ok: true, id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined };
 }
+/** The demo's dropdown: demo players whose @handle starts with the letters (3 or more, or the whole handle). */
+export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string }[]> {
+  await new Promise((r) => setTimeout(r, 220));
+  if (demoInviter) return [];
+  const want = demoHandleOf(q);
+  if (!/^[a-z0-9_]{2,24}$/.test(want)) return [];
+  return users
+    .filter((u) => u.handle !== 'you' && (u.handle === want || (want.length >= 3 && u.handle.toLowerCase().startsWith(want))))
+    .sort((a, b) => Number(b.handle === want) - Number(a.handle === want) || a.handle.localeCompare(b.handle))
+    .slice(0, 5)
+    .map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined }));
+}
 /** The demo's claim: kept in memory for the tab. */
 export async function demoClaimInvite(code: string): Promise<{ ok: true; id: string; handle: string; followed: boolean } | { error: 'not-found' | 'self' | 'already' }> {
   const r = await demoPreviewInvite(code);

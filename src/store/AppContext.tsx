@@ -28,7 +28,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
@@ -1400,6 +1400,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   claimInviteCode: (code: string) => Promise<InviteCodeResult>;
   /** "Who invited you?": who a code would credit, before it is saved (migration 261). Null: no preview (an older server). */
   previewInviteCode: (code: string) => Promise<InvitePreview | null>;
+  /** "Who invited you?": the players the letters could mean, to tap (migration 262). Null: no list (an older server). */
+  searchInviteCodes: (q: string) => Promise<InviteMatch[] | null>;
   /**
    * "How did you find CourtSide?" at setup (Oct 18, migration 166): your own answer, or null to
    * take it back. Sent and forgotten: setup never waits for it, and a failure costs nothing.
@@ -11093,6 +11095,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoPreviewInvite(code) : null;
     return remote.previewInviteCode(code).catch((): InvitePreview => ({ error: 'offline' }));
   }, []);
+  const searchInviteCodes = useCallback(async (q: string): Promise<InviteMatch[] | null> => {
+    if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoSearchInvites(q) : null;
+    return remote.searchInviteCodes(q).catch(() => []);
+  }, []);
   // "How did you find CourtSide?" (Oct 18, owner: "Add the question, as long as it's for the
   // benefit of the app and does not take away"): the server keeps it privately (migration 166);
   // the demo keeps it in memory. Nothing on screen depends on it, so nothing waits for it.
@@ -11792,7 +11798,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode,
+      claimInviteCode, previewInviteCode, searchInviteCodes,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
@@ -12069,7 +12075,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode,
+      claimInviteCode, previewInviteCode, searchInviteCodes,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,

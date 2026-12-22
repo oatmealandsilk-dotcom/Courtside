@@ -114,6 +114,8 @@ export type InviteCodeResult =
  * "Who invited you?" (migration 261): who a typed code or link would credit, before it is saved. 'closed': this
  * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
  */
+/** One player the typed letters could mean, to tap ("Who invited you?", migration 262). `code`: their short code, when that is what matched. */
+export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string }
 export type InvitePreview =
   | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
   | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
@@ -3263,6 +3265,14 @@ export const remote = {
     const r = (data ?? { error: 'not-found' }) as { ok?: boolean; id?: ID; handle?: string; name?: string; avatar_url?: string; error?: string };
     if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined };
     return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
+  },
+
+  /** "Who invited you?": up to 5 players the letters could mean (migration 262). Null: the server has no list yet. */
+  async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
+    const { data, error } = await need().rpc('invite_code_search', { p_q: q });
+    if (error) return missingFunction(error) ? null : [];
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */

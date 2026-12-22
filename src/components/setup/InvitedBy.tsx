@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -9,7 +9,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,8 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { MarkDraw } from '@/components/MarkDraw';
 import { CourtGlowBand } from '@/components/tennis/PlayerCard';
-import { SetupFooter } from '@/components/setup/SetupBits';
-import type { InviteCodeResult, InvitePreview } from '@/data/remote';
+import { Button } from '@/components/ui/Button';
+import type { InviteCodeResult, InviteMatch, InvitePreview } from '@/data/remote';
 import { handleFromText } from '@/features/invite/referral';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -27,11 +26,11 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, spacing } from '@/theme';
 
-type Found = Extract<InvitePreview, { ok: true }>;
+type Found = InviteMatch;
 type Claimed = Extract<InviteCodeResult, { ok: true }>;
 
 const ERRORS: Record<string, string> = {
-  'not-found': 'No player with that code yet. Check the spelling.',
+  'not-found': 'No one with that code yet. Check the spelling.',
   self: 'That’s you. Type the code of whoever invited you.',
   already: 'Someone is already saved as your inviter.',
   'too-late': 'Codes can only be added on the day you join.',
@@ -46,14 +45,18 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * like Latent where it's super hard to miss who invites them"). The first thing a new account sees in setup, a whole
  * screen with one question, while it can still say who invited it (a day from joining, nobody set yet).
  *
- * As a code or @username is typed, who it belongs to rises into view (invite_code_preview, migration 261): their face
- * and name, so the right person gets the credit. "That’s Gabriel" saves it (claim_invite_code, once, never
- * changed); "No one invited me" goes on to setup. A code an invite link left on this phone is already in the box.
- * Saved, the screen says so ("You're in with Gabriel") and hands over.
+ * As a code or @username is typed (the whole short code, or 3 letters of a longer one), a list drops down of who it
+ * could be (invite_code_search, migration 262): face, name, @username. They tap the one who invited them, so a stranger
+ * whose name happens to match never gets the credit (owner: "That way randoms won't get credits"). The pick shows as a
+ * pill under the box; "That’s Gabriel" saves exactly that account (claim_invite_code, once, never changed); "No one
+ * invited me" goes on to setup. A code an invite link left on this phone is already in the box, its owner picked.
+ * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
+ * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
  */
-export function InvitedBy({ initial, preview, claim, onDone }: {
+export function InvitedBy({ initial, search, preview, claim, onDone }: {
   /** A code already known (the invite link this phone opened, the waitlist's match): in the box, looked up at once. */
   initial?: string | null;
+  search: (q: string) => Promise<InviteMatch[] | null>;
   preview: (code: string) => Promise<InvitePreview | null>;
   claim: (code: string) => Promise<InviteCodeResult>;
   /** Saved (with who), or skipped (null). */
@@ -61,9 +64,12 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const still = useReducedMotion();
   const [text, setText] = useState(initial ?? '');
+  // Who they picked from the list (only a tap picks), and the list itself.
   const [found, setFound] = useState<Found | null>(null);
+  const [matches, setMatches] = useState<InviteMatch[]>([]);
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The server has no preview yet (an older database): the code is saved on Continue, as the old box did.
@@ -73,38 +79,46 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
   const asked = useRef(0);
   const input = useRef<TextInput>(null);
 
-  // The underline: grows across in green as something is typed, clay on an error; the box shakes once on a miss.
-  const line = useSharedValue(text ? 1 : 0);
+  // The box shakes once on a miss.
   const shake = useSharedValue(0);
-  const lineStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: line.value }] }));
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
-  useEffect(() => {
-    line.value = still ? (text ? 1 : 0) : withTiming(text ? 1 : 0, { duration: 420, easing: Easing.out(Easing.exp) });
-  }, [!!text, still]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Who it is, asked a moment after typing stops; an older answer never overwrites a newer one.
+  // Who it could be, asked a moment after typing stops; an older answer never overwrites a newer one. Typing again
+  // undoes a pick.
   useEffect(() => {
     const code = handleFromText(text);
     setError(null);
     setFound(null);
+    setMatches([]);
     if (!code || code.length < 2) { setLooking(false); return; }
     const mine = ++asked.current;
+    const fromLink = !!initial && code === handleFromText(initial);
     setLooking(true);
     const t = setTimeout(async () => {
-      const r = await preview(code).catch((): InvitePreview => ({ error: 'offline' }));
+      let list = await search(code).catch(() => [] as InviteMatch[]);
+      // An older server with no list: the exact match alone, as one row to tap.
+      if (list === null) {
+        const r = await preview(code).catch((): InvitePreview => ({ error: 'offline' }));
+        if (r === null) { if (mine === asked.current) { setLooking(false); setBlind(true); } return; }
+        list = 'ok' in r && r.ok ? [{ id: r.id, handle: r.handle, name: r.name, avatarUrl: r.avatarUrl }] : [];
+      }
       if (mine !== asked.current) return;
       setLooking(false);
-      if (r === null) { setBlind(true); return; }
-      if ('ok' in r && r.ok) {
-        setFound(r);
-        haptics.landed();
-        return;
-      }
-      // Still typing a longer code: say nothing yet; a finished word that matches no one gets the line.
-      setError(ERRORS[r.error] ?? ERRORS['not-found']);
-    }, initial && code === handleFromText(initial) ? 0 : 420);
+      // The invite link's own code: its owner is picked already (the link chose them).
+      const exact = list.find((m) => m.handle === code || m.code === code);
+      if (fromLink && exact) { pick(exact, false); return; }
+      setMatches(list);
+      if (!list.length && code.length >= 3) setError(ERRORS['not-found']);
+    }, fromLink ? 0 : 320);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (m: InviteMatch, felt = true) => {
+    setFound(m);
+    setMatches([]);
+    setError(null);
+    if (felt) haptics.landed();
+  };
 
   const miss = (message: string) => {
     setError(message);
@@ -113,7 +127,8 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
   };
 
   const confirm = async () => {
-    const code = handleFromText(text);
+    // Exactly the account they tapped; only an older server with no list at all goes by the typed code.
+    const code = found ? found.handle : blind ? handleFromText(text) : '';
     if (!code || saving) return;
     setSaving(true);
     const r = await claim(code);
@@ -131,14 +146,19 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
   };
 
   const canSave = !!found || (blind && !!handleFromText(text));
-  // Short enough to stay on the foot's one line beside "No one invited me", so nothing moves as their face appears.
+  // Names who it is, so the tap reads as a yes to that person.
   const label = found ? `That’s ${firstName(found)}` : 'Continue';
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.body, { paddingTop: insets.top + spacing.lg }]}>
+        <View style={[styles.body, { paddingTop: insets.top + Math.max(spacing.xl, Math.round(height * 0.1)) }]}>
+          {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
+              through both states, so nothing slides when it saves. */}
+          <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
+            <MarkDraw size={34} play={!still} />
+          </View>
           {saved ? (
             <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -148,10 +168,6 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
             </Animated.View>
           ) : (
             <Animated.View key="ask" exiting={FadeOut.duration(160)}>
-              {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. */}
-              <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
-                <MarkDraw size={34} play={!still} />
-              </View>
               <Animated.Text entering={still ? undefined : FadeInDown.duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">
                 Who invited you?
               </Animated.Text>
@@ -161,9 +177,9 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
             </Animated.View>
           )}
 
-          {/* The box: big enough to read across a room; its line grows as you type. */}
+          {/* The box: one rounded field, its edge green once something is typed, red on a miss. */}
           <Animated.View entering={still ? undefined : FadeInDown.delay(220).duration(620).easing(Easing.out(Easing.exp))} style={[styles.field, shakeStyle, saved && styles.fieldDone]}>
-            <View style={styles.fieldRow}>
+            <View style={[styles.fieldBox, !!text && styles.fieldOn, !!error && styles.fieldError]}>
               <TextInput
                 ref={input}
                 accessibilityLabel="Who invited you"
@@ -185,31 +201,45 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
               />
               {looking ? <Animated.View entering={FadeIn.duration(160)} style={styles.dot} /> : null}
             </View>
-            <View style={styles.rule}>
-              <Animated.View style={[styles.ruleFill, error ? styles.ruleError : null, lineStyle]} />
-            </View>
           </Animated.View>
 
-          {/* Who it is: rises into view when the code matches someone. A fixed room, so nothing below jumps. */}
+          {/* Who it could be, under the box: a list to tap, then the one picked as a pill. Below everything else, so
+              nothing above it moves as it opens. */}
           <View style={styles.reveal}>
-            {found ? (
+            {!found && matches.length ? (
+              <Animated.View entering={still ? FadeIn : FadeInDown.duration(260).easing(Easing.out(Easing.exp))} style={styles.list}>
+                {matches.map((m, i) => (
+                  <Pressable
+                    key={m.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pick ${m.name || `@${m.handle}`}, @${m.handle}`}
+                    onPress={() => pick(m)}
+                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                  >
+                    <Avatar uri={m.avatarUrl} name={m.name || m.handle} seed={m.id} size={40} quiet />
+                    <View style={[styles.rowWords, i > 0 && styles.rowLine]}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{m.name || `@${m.handle}`}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{m.handle}{m.code && m.code !== m.handle ? ` · code ${m.code}` : ''}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </Animated.View>
+            ) : found ? (
               <Animated.View
                 key={found.id}
-                entering={still ? FadeIn : FadeInDown.springify().damping(15).stiffness(170)}
+                entering={still ? FadeIn : ZoomIn.springify().damping(14).stiffness(190)}
                 style={styles.person}
                 accessible
                 accessibilityLabel={`${found.name ? `${found.name}, ` : ''}@${found.handle}${saved ? ', saved as who invited you' : ''}`}
               >
-                <View>
-                  <Avatar uri={found.avatarUrl} name={found.name || found.handle} seed={found.id} size={76} ring />
-                  <Animated.View entering={still ? undefined : ZoomIn.delay(260).springify().damping(11)} style={styles.tick}>
-                    <Ionicons name="checkmark" size={16} color={colors.brandInk} />
-                  </Animated.View>
-                </View>
+                <Avatar uri={found.avatarUrl} name={found.name || found.handle} seed={found.id} size={44} quiet />
                 <View style={styles.personWords}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{found.name || `@${found.handle}`}</Text>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{found.handle}</Text>
                 </View>
+                <Animated.View entering={still ? undefined : ZoomIn.delay(240).springify().damping(12)} style={styles.tick}>
+                  <Ionicons name="checkmark" size={14} color={colors.brandInk} />
+                </Animated.View>
               </Animated.View>
             ) : error ? (
               <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
@@ -217,12 +247,12 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
           </View>
         </View>
 
-        {saved ? <View style={{ height: insets.bottom + spacing.xxl }} /> : (
-          <SetupFooter
-            primary={{ label, onPress: () => void confirm(), disabled: !canSave, loading: saving, dim: !canSave }}
-            link={{ label: 'No one invited me', onPress: () => { haptics.tap(); onDone(null); } }}
-          />
-        )}
+        <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }, saved && styles.footGone]} pointerEvents={saved ? 'none' : 'auto'}>
+          <Button label={label} onPress={() => void confirm()} disabled={!canSave} loading={saving} full />
+          <Pressable accessibilityRole="button" accessibilityLabel="No one invited me" hitSlop={8} onPress={() => { haptics.tap(); onDone(null); }} style={({ pressed }) => [styles.skip, pressed && styles.skipPressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>No one invited me</Text>
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -231,27 +261,40 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
 const styleDefinitions = StyleSheet.create({
   page: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 50 },
   fill: { flex: 1 },
-  // The question in the middle of the screen (owner, Dec 22: "more in the middle"); the keyboard lifts it.
-  body: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'center', paddingBottom: spacing.xl },
+  // The question high in the middle of the screen (owner, Dec 22: "more in the middle"), started from the top so the
+  // list opening under the box never moves it.
+  body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
   // Large, at the Medium Top weight (nothing this size heavier than 500).
   mark: { marginBottom: spacing.xl, alignSelf: 'center' },
   title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text, textAlign: 'center' },
   lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.sm, maxWidth: 320, alignSelf: 'center', textAlign: 'center' },
-  field: { marginTop: spacing.xxl + spacing.lg },
-  fieldDone: { opacity: 0.55 },
-  fieldRow: { flexDirection: 'row', alignItems: 'center' },
+  field: { marginTop: spacing.xxl },
+  fieldDone: { opacity: 0.6 },
+  fieldBox: { flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingHorizontal: spacing.xl, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
+  fieldOn: { borderColor: colors.brand },
+  fieldError: { borderColor: colors.danger },
   // The browser's own focus box off: the green line under it is the focus.
-  input: { flex: 1, ...font('500'), fontSize: 36, letterSpacing: -0.8, color: colors.text, paddingVertical: spacing.sm, minHeight: 56, textAlign: 'center', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  dot: { position: 'absolute', right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, opacity: 0.6 },
-  rule: { height: 2, backgroundColor: colors.border, borderRadius: 1, overflow: 'hidden' },
-  ruleFill: { ...StyleSheet.absoluteFill, backgroundColor: colors.brand, transformOrigin: 'left' },
-  ruleError: { backgroundColor: colors.danger },
-  reveal: { minHeight: 150, marginTop: spacing.xl, justifyContent: 'flex-start' },
+  input: { flex: 1, ...font('500'), fontSize: 26, letterSpacing: -0.5, color: colors.text, paddingVertical: spacing.sm, minHeight: 56, textAlign: 'center', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  dot: { position: 'absolute', right: spacing.lg, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, opacity: 0.6 },
+  reveal: { marginTop: spacing.md, alignItems: 'center' },
+  // Hard to miss without being big (owner, Dec 22): the list and the pick both carry the field's green edge.
+  list: { alignSelf: 'stretch', borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.brand, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, minHeight: 64 },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
+  // The hairline belongs to the words, so it starts at the name, not the picture (DESIGN.md).
+  rowWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center', paddingRight: spacing.lg },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // A row, not a box (DESIGN.md): the face and name large enough to be the screen's answer.
-  person: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
-  tick: { position: 'absolute', right: -3, bottom: -1, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg },
-  personWords: { alignItems: 'center', gap: 2, maxWidth: '100%' },
-  personName: { ...font('500'), fontSize: 26, letterSpacing: -0.6, color: colors.text },
-  personHandle: { ...font('400'), fontSize: 16, color: colors.textMuted },
+  // Who it is, as one pill under the field: their face, name and @username, and a tick.
+  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm, paddingRight: spacing.lg, paddingVertical: spacing.sm, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.brand, maxWidth: '100%' },
+  tick: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  personWords: { flexShrink: 1, minWidth: 0 },
+  foot: { paddingHorizontal: spacing.xl, gap: spacing.xs, alignItems: 'stretch' },
+  footGone: { opacity: 0 },
+  skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  skipPressed: { opacity: 0.6 },
+  skipText: { ...font('500'), fontSize: 15, color: colors.textMuted },
+  personName: { ...font('500'), fontSize: 17, color: colors.text },
+  personHandle: { ...font('400'), fontSize: 14, color: colors.textMuted },
   error: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.danger, textAlign: 'center' },
 });

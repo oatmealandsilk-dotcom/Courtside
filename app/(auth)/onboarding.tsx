@@ -1122,6 +1122,7 @@ function OnboardingSteps() {
       {asksWhoFirst ? (
         <InvitedBy
           initial={prefilled}
+          search={actions.searchInviteCodes}
           preview={actions.previewInviteCode}
           claim={actions.claimInviteCode}
           onDone={(claimed) => {

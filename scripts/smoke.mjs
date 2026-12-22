@@ -2811,7 +2811,7 @@ const STEPS = [
   {
     // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
     // them"): a new account that can still say who invited it (the demo's ?invite=1) sees one whole screen first. A
-    // code typed shows who it belongs to before anything is saved (Sam Ortiz for "samhits"); "That’s Sam"
+    // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); "That’s Sam"
     // saves it and setup opens with "Invited by @samhits". Opened straight from its address, so this starts afresh.
     name: 'invited-by',
     title: 'Setup: "Who invited you?" shows the inviter before saving',
@@ -2821,7 +2821,10 @@ const STEPS = [
       await sleep(700);
       await page.tap({ label: 'Who invited you' });
       await page.type('samhits');
-      await page.waitFor({ text: 'Sam Ortiz' }, 15000);
+      // A list drops down of who it could be; only a tap picks (owner: "That way randoms won't get credits").
+      await page.waitFor({ label: 'Pick Sam Ortiz, @samhits' }, 15000);
+      await page.tap({ label: 'Pick Sam Ortiz, @samhits' });
+      await page.waitFor({ text: 'That’s Sam' }, 10000);
     },
     expect: [{ text: 'That’s Sam' }, { text: 'No one invited me' }, { text: '@samhits' }],
     after: async (page) => {
