@@ -1,3 +1,4 @@
+import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useContext, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Reanimated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -113,7 +114,7 @@ export function ProfileTabRow({ look, tabs, waiting = false, selected, onPress, 
 
   const buttons = tabs.map((t) => {
     const on = t.key === selected;
-    return <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={unknown(t) ? t.label : `${t.label}, ${t.count}`} onPress={() => onPress(t.key)} style={look === 'A' ? styles.tabA : look === 'B' ? styles.tabB : styles.tabC}>
+    return <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={unknown(t) ? t.label : `${t.label}, ${t.count}`} onPress={() => onPress(t.key)} style={({ pressed }) => [look === 'A' ? styles.tabA : look === 'B' ? styles.tabB : styles.tabC, pressed && !on && { opacity: PRESS_DIM }]}>
       {words(t, on)}
     </Pressable>;
   });

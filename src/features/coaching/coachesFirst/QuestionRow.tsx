@@ -78,7 +78,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
 
 const LOCK = 14;
 const styleDefinitions = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg, paddingVertical: 14 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg, paddingVertical: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { opacity: PRESS_DIM },
   words: { flex: 1, gap: 6, minWidth: 0 },
@@ -88,9 +88,9 @@ const styleDefinitions = StyleSheet.create({
   said: { flex: 1, minWidth: 0 },
   text: { ...font('400'), fontSize: SIZE, lineHeight: 20, color: colors.textMuted },
   lead: { ...font('500'), color: colors.text },
-  fresh: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9 },
+  fresh: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm },
   new: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
-  still: { marginTop: 3 },
+  still: { marginTop: spacing.xs },
   lock: { alignSelf: 'center' },
 });

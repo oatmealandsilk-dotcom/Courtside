@@ -158,5 +158,5 @@ const styleDefinitions = StyleSheet.create({
   badgeFrame: { position: 'absolute', top: -1, right: -2, width: 48, alignItems: 'flex-end' },
   badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg },
   tileBadge: { top: -6, right: -6 },
-  badgeText: { ...typography.caption, fontSize: 10, color: colors.brandInk },
+  badgeText: { ...typography.caption, fontSize: 10, color: colors.brandInk, fontVariant: ['tabular-nums'] },
 });

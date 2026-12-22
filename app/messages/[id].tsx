@@ -780,7 +780,7 @@ export default function Thread() {
         <Wash height={320} strength={0.7} />
         {/* A way back, even from a chat that is gone. */}
         <View style={styles.header}>
-          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10}>
+          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
@@ -1334,7 +1334,7 @@ export default function Thread() {
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.blockedBannerText} numberOfLines={2}>
               You blocked {listNames(blockedInGroup.map((u) => firstName(u)))}. They’re still in this group.
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Leave this group" hitSlop={8} onPress={leaveGroup}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Leave this group" hitSlop={8} onPress={leaveGroup} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockedBannerLink}>Leave</Text>
             </Pressable>
           </View>
@@ -1808,13 +1808,13 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   // last bubble of each run, a name over the first. Both open their profile.
   const sender = gutter ? ctx.faceOf(message.senderId) : undefined;
   const leading = !gutter ? undefined : item.face && sender ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${sender.name}'s profile`} hitSlop={4} onPress={() => router.push(`/user/${sender.id}`)}>
+    <Pressable accessibilityRole="link" accessibilityLabel={`${sender.name}'s profile`} hitSlop={8} onPress={() => router.push(`/user/${sender.id}`)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
       <Avatar name={sender.name} seed={sender.avatarSeed} uri={sender.avatarUrl} size={FACE} />
     </Pressable>
   ) : <View style={styles.faceSpace} />;
   const who = item.name ? (
     <View style={styles.senderLink}>
-      <Pressable accessibilityRole="link" disabled={!sender} onPress={() => sender && router.push(`/user/${sender.id}`)}>
+      <Pressable accessibilityRole="link" disabled={!sender} hitSlop={{ top: 8, bottom: 8 }} onPress={() => sender && router.push(`/user/${sender.id}`)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
         <Text style={[styles.sender, styles.senderBeside]}>{firstName(sender)}</Text>
       </Pressable>
     </View>
@@ -1845,7 +1845,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   ) : null);
   const quoteAbove = message.replyToId ? <View style={[styles.quoteAbove, mine ? styles.mineAlign : styles.theirsAlign, gutter && styles.quoteBeside]}>{quote(true)}</View> : null;
   const failedMark = mine && message.failed ? (
-    <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" hitSlop={8} onPress={() => call.retry(message.id)} style={styles.failedMark}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" hitSlop={11} onPress={() => call.retry(message.id)} style={({ pressed }) => [styles.failedMark, pressed && { opacity: PRESS_DIM }]}>
       <Ionicons name="alert-circle" size={22} color={colors.danger} />
     </Pressable>
   ) : null;
@@ -2040,13 +2040,13 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
       <View style={[styles.wordsShown, gutter && styles.wordsShownBeside]}>
         <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.wordsShownText}>Hidden by your Hidden words</Text>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.wordsShownDot}>·</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Report this message" hitSlop={{ top: 12, bottom: 12, left: 6, right: senderBlocked ? 12 : 6 }} onPress={() => call.reportMessage(message)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Report this message" hitSlop={{ top: 12, bottom: 12, left: 6, right: senderBlocked ? 12 : 6 }} onPress={() => call.reportMessage(message)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.wordsShownAction}>Report</Text>
         </Pressable>
         {senderBlocked ? null : (
           <>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.wordsShownDot}>·</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Block whoever sent it" hitSlop={{ top: 12, bottom: 12, left: 6, right: 12 }} onPress={() => call.blockSender(message.senderId)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Block whoever sent it" hitSlop={{ top: 12, bottom: 12, left: 6, right: 12 }} onPress={() => call.blockSender(message.senderId)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.wordsShownAction}>Block</Text>
             </Pressable>
           </>

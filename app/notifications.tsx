@@ -1052,8 +1052,8 @@ function NotificationsBody() {
                   ) : null}
                   {followAsk && !onRow ? (
                     <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.askRow}>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${nameOf(first)}`} onPress={() => takeAway(() => actions.acceptFollowRequest(first))} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Accept</Text></Pressable>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${nameOf(first)}`} onPress={() => takeAway(() => actions.declineFollowRequest(first))} style={({ pressed }) => [styles.decline, pressed && styles.buttonPressed]}><Text style={styles.declineText}>Decline</Text></Pressable>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${nameOf(first)}`} onPress={() => takeAway(() => actions.acceptFollowRequest(first))} hitSlop={PILL_SLOP} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Accept</Text></Pressable>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${nameOf(first)}`} onPress={() => takeAway(() => actions.declineFollowRequest(first))} hitSlop={PILL_SLOP} style={({ pressed }) => [styles.decline, pressed && styles.buttonPressed]}><Text style={styles.declineText}>Decline</Text></Pressable>
                     </Animated.View>
                   ) : null}
                 </View>
@@ -1101,10 +1101,10 @@ function NotificationsBody() {
                       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
                       goTo(popUp.message(actions.openConversationWith(first)));
                     } finally { openingChat.current = false; }
-                  }} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Message</Text></Pressable>
+                  }} hitSlop={PILL_SLOP} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Message</Text></Pressable>
                 ) : hitChat ? (
                   // In for your hit: straight to the hit's group chat, where the details get sorted.
-                  <Pressable accessibilityRole="button" accessibilityLabel="Open the hit’s chat" onPress={() => goTo(popUp.message(hitChat))} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Chat</Text></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Open the hit’s chat" onPress={() => goTo(popUp.message(hitChat))} hitSlop={PILL_SLOP} style={({ pressed }) => [styles.accept, pressed && styles.buttonPressed]}><Text style={styles.acceptText}>Chat</Text></Pressable>
                 ) : (group.kind === 'follow' || group.kind === 'joined' || group.kind === 'map-new-player') && first && first !== currentUserId ? (
                   <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(first)} userId={first} onPress={() => { const who = users.find((u) => u.id === first); if (who && followingIds.includes(first)) confirmUnfollow(who, () => actions.toggleFollow(first)); else actions.toggleFollow(first); }} name={nameOf(first).split(' ')[0]} />
                 ) : thumb ? (
@@ -1155,6 +1155,9 @@ function CourtTile() {
 /** A row changing place glides there; one that goes fades out. */
 const ROW_GLIDE = LinearTransition.duration(240).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_OUT = FadeOut.duration(180);
+
+/** Accept, Decline, Message and Chat are 31pt pills: the finger gets 44pt of room above and below them. */
+const PILL_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
 
 const styleDefinitions = StyleSheet.create({
   // One plain list (Oct 25, "D all for less ai", item 5): rows touch, a thin line between them.

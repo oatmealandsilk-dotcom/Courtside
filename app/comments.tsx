@@ -1,3 +1,4 @@
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { brandShadow } from '@/theme/fillMode';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -580,7 +581,7 @@ export default function CommentsSheet() {
             importantForAccessibility={canSend ? 'no-hide-descendants' : 'auto'}
             style={[StyleSheet.absoluteFill, styles.center, swapLooks.photo]}
           >
-            <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={({ pressed }) => [styles.target, pressed && { opacity: PRESS_DIM }]}>
               {({ pressed }) => (
                 <View style={[inside ? styles.photoInside : styles.photoButton, pressed && (inside ? styles.photoInsidePressed : styles.photoPressed)]}>
                   <Ionicons name="image-outline" size={inside ? 22 : 19} color={inside ? colors.text : colors.textMuted} />
@@ -597,7 +598,7 @@ export default function CommentsSheet() {
           style={[StyleSheet.absoluteFill, styles.center, kind === 'post' ? swapLooks.send : null]}
         >
           <Animated.View style={sendStyle}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
               <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
                 <BrandWash />
                 <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
@@ -613,7 +614,7 @@ export default function CommentsSheet() {
         <View style={styles.action}>
           {kind === 'post' && !canSend ? (
             <Animated.View key="photo" entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(110)} style={[StyleSheet.absoluteFill, styles.center]}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={styles.target}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add a photo" onPress={() => void addPhoto()} style={({ pressed }) => [styles.target, pressed && { opacity: PRESS_DIM }]}>
                 {({ pressed }) => (
                   <View style={[inside ? styles.photoInside : styles.photoButton, pressed && (inside ? styles.photoInsidePressed : styles.photoPressed)]}>
                     <Ionicons name="image-outline" size={inside ? 22 : 19} color={inside ? colors.text : colors.textMuted} />
@@ -624,7 +625,7 @@ export default function CommentsSheet() {
           ) : (
             <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
               <Animated.View style={sendStyle}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={styles.target}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
                   <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
                     <BrandWash />
                     <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
@@ -668,14 +669,14 @@ export default function CommentsSheet() {
     // Instagram's: "Comments" alone in the middle over a hairline (the count is still said to a screen reader); the × stays, quiet, at the right.
     <View style={styles.headerLook}>
       <Text ref={heading} accessibilityRole="header" accessibilityLabel={count ? `Comments, ${count}` : 'Comments'} maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.headingLook}>Comments</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={{ top: spacing.sm / 2, bottom: spacing.sm / 2 }} style={styles.closeLook}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={{ top: spacing.sm / 2, bottom: spacing.sm / 2 }} style={({ pressed }) => [styles.closeLook, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="close" size={20} color={colors.textFaint} />
       </Pressable>
     </View>
   ) : (
     <View style={styles.headerRow}>
       <Text ref={heading} accessibilityRole="header" accessibilityLabel={count ? `Comments, ${count}` : 'Comments'} style={styles.heading}>Comments{count ? ` · ${count}` : ''}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeButton}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={({ pressed }) => [styles.closeButton, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="close" size={22} color={colors.textMuted} />
       </Pressable>
     </View>
@@ -763,7 +764,7 @@ export default function CommentsSheet() {
             {photo ? (
               <View style={styles.attached}>
                 <ExpoImage source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                <Pressable accessibilityRole="button" accessibilityLabel="Remove the photo" onPress={() => setPhoto(null)} style={styles.attachedRemoveTarget}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Remove the photo" onPress={() => setPhoto(null)} style={({ pressed }) => [styles.attachedRemoveTarget, pressed && { opacity: PRESS_DIM }]}>
                   <View style={styles.attachedRemove}>
                     <Ionicons name="close" size={13} color="#fff" />
                   </View>

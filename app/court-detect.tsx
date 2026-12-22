@@ -14,7 +14,7 @@ import {
   type CourtDetectPrefs, type DetectMode,
 } from '@/features/places/courtDetect';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /*
@@ -144,6 +144,6 @@ const styleDefinitions = StyleSheet.create({
   rowDetail: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textFaint },
   how: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.md },
   howText: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textMuted },
-  howLink: { ...typography.small, fontSize: 13, color: colors.brand, fontWeight: '600' },
+  howLink: { ...typography.small, ...font('600'), fontSize: 13, color: colors.brand },
   note: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.lg },
 });

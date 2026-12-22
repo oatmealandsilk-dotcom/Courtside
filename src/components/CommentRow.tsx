@@ -1,3 +1,4 @@
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -189,18 +190,18 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {/* Beside the words' own button, not inside it: a button may not hold another on the web. */}
         {onReply && !comment.removed ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${who?.name ?? 'this comment'}`} onPress={onReply} style={styles.replyButton}>
-            {({ pressed }) => <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.replyText, big && styles.replyTextBig, plain && styles.replyTextPlain, v2 && pressed && styles.replyPressed]}>Reply</Text>}
+            {({ pressed }) => <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.replyText, big && styles.replyTextBig, plain && styles.replyTextPlain, pressed && styles.replyPressed]}>Reply</Text>}
           </Pressable>
         ) : null}
         {onUnhide ? (
           <View style={styles.hiddenActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Unhide ${who?.name ?? 'this'}'s comment`} hitSlop={{ top: 16, bottom: 12, left: 8, right: 8 }} onPress={onUnhide}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Unhide ${who?.name ?? 'this'}'s comment`} hitSlop={{ top: 16, bottom: 12, left: 8, right: 8 }} onPress={onUnhide} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.hiddenText, big && styles.replyTextBig]}>Unhide</Text>
             </Pressable>
             {deleteHidden ? (
               <>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.hiddenDot, big && styles.replyTextBig]}>·</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${who?.name ?? 'this'}'s comment`} hitSlop={{ top: 16, bottom: 12, left: 8, right: 16 }} onPress={deleteHidden}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${who?.name ?? 'this'}'s comment`} hitSlop={{ top: 16, bottom: 12, left: 8, right: 16 }} onPress={deleteHidden} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.hiddenText, big && styles.replyTextBig]}>Delete</Text>
                 </Pressable>
               </>

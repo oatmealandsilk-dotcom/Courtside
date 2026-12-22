@@ -208,11 +208,11 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
     <>
       <View style={styles.who}>
         {/* The face opens the profile too; the handle beside it is the one a screen reader hears. */}
-        <Pressable accessible={false} importantForAccessibility="no" onPress={onAuthor} hitSlop={4} style={styles.avatarRing}>
+        <Pressable accessible={false} importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={32} />
         </Pressable>
         <View style={styles.whoWords}>
-          <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={styles.nameRow} hitSlop={NAME_SLOP}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]} hitSlop={NAME_SLOP}>
             <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
             <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
             <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
@@ -220,7 +220,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
             {canFollow ? (
               // Tapped, it fades out (180 ms) rather than vanishing under the finger (Oct 22 sweep, item 26).
               <Animated.View exiting={FOLLOW_OUT} style={styles.followWrap}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Follow ${shownName(author)}`} hitSlop={8} onPress={(e) => { e?.stopPropagation?.(); actions.toggleFollow(author.id); }} style={({ pressed }) => [styles.follow, pressed && styles.pressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Follow ${shownName(author)}`} hitSlop={10} onPress={(e) => { e?.stopPropagation?.(); actions.toggleFollow(author.id); }} style={({ pressed }) => [styles.follow, pressed && styles.pressed]}>
                   <Text style={styles.followText} maxFontSizeMultiplier={MAX_GROW}>Follow</Text>
                 </Pressable>
               </Animated.View>
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
   placeText: { color: META_INK, fontSize: 12.5, lineHeight: 16, ...font('500'), letterSpacing: 0, opacity: 0.9, flexShrink: 1, ...EDGE_SMALL },
   // Instagram's outlined Follow: white hairline, white words, no fill.
   followWrap: { flexShrink: 0 },
-  follow: { minHeight: 24, paddingHorizontal: 11, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.75)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  follow: { minHeight: 24, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.75)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   followText: { color: '#fff', fontSize: 13, ...font('600'), letterSpacing: -0.1, ...EDGE_SMALL },
   // The time under an opened caption, 4 below its last line.
   when: { marginTop: 4 },

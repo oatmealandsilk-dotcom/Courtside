@@ -185,7 +185,7 @@ function PostCardInner({
 
   return (
     <Card style={styles.card}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name} profile${streakWords(streak)}`} onPress={onPressAuthor ?? (() => router.push(`/user/${author.id}`))} style={styles.header}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name} profile${streakWords(streak)}`} onPress={onPressAuthor ?? (() => router.push(`/user/${author.id}`))} style={({ pressed }) => [styles.header, pressed && styles.addCommentPressed]}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={42} />
         <View style={styles.headerText}>
           <View style={styles.nameRow}>
@@ -323,7 +323,7 @@ function PostCardInner({
           {post.likedBy.length + like.delta > 0 ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`${post.likedBy.length + like.delta} ${post.likedBy.length + like.delta === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
               {(state) => (
-                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, (state as { hovered?: boolean }).hovered && styles.countHover]}>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, (state as { hovered?: boolean }).hovered && styles.countHover, (state as { pressed?: boolean }).pressed && styles.addCommentPressed]}>
                   {compactNumber(post.likedBy.length + like.delta)}
                 </Text>
               )}
@@ -411,12 +411,12 @@ const styleDefinitions = StyleSheet.create({
   kindRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: spacing.xs,
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    paddingVertical: spacing.xs,
   },
   // The court is narrower than an icon: as wide as one, so the label sits where it always did.
   kindGlyph: { width: 13, alignItems: 'center' },

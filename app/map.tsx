@@ -87,7 +87,7 @@ export default function MapScreen() {
       {personAlert ? null : currentUser ? (
         <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} moveSwipe={moveSwipe} />
       ) : (
-        <EmptyState inset title="Log in to see who is around" />
+        <EmptyState inset title="Log in to see who is around" body="Friends who are up for a hit, and the courts near you." action={{ label: 'Log in', onPress: () => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } }) }} />
       )}
     </View>
   );
