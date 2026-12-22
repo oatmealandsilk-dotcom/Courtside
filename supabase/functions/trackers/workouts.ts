@@ -3,8 +3,12 @@
 // tracker's tennis session becomes the same payload WHOOP's does
 // (record_activity, migrations 58 and 69).
 
-export type ProviderId = 'fitbit' | 'oura' | 'polar';
-export const PROVIDERS: ProviderId[] = ['fitbit', 'oura', 'polar'];
+/**
+ * Garmin (Dec 22, migration 258) signs in here like the others, but nothing is read from it: Garmin pushes each
+ * activity to the garmin function (supabase/functions/garmin), which has its own reading of them (garmin/activity.ts).
+ */
+export type ProviderId = 'fitbit' | 'oura' | 'polar' | 'garmin';
+export const PROVIDERS: ProviderId[] = ['fitbit', 'oura', 'polar', 'garmin'];
 export const isProvider = (p: unknown): p is ProviderId => typeof p === 'string' && (PROVIDERS as string[]).includes(p);
 
 /** What record_activity checks and stores. Missing numbers are null; nothing else is sent. */

@@ -8,17 +8,18 @@ import { isDemo } from './flags';
 export { isTracker, TRACKERS } from './flags';
 
 /**
- * Which of Fitbit, Oura and Polar the server is set up for (their keys are in
- * its secrets; see docs/trackers-setup.md). One the server is not set up for,
+ * Which of Fitbit, Oura, Polar and Garmin the server is set up for (their keys are in
+ * its secrets; see docs/trackers-setup.md and docs/garmin-setup.md). One the server is not set up for,
  * or a server without the trackers function at all, is not listed on the
  * Health page (Oct 4: no "Coming soon" rows for Apple's review to find).
- * The demo has all three on, so the whole flow can be seen without a tracker.
+ * The demo has Fitbit, Oura and Polar on, so the whole flow can be seen without a tracker;
+ * Garmin stays off there until Garmin approves CourtSide.
  *
  * No .web twin: the call is the same in a browser.
  */
 export type TrackerStatus = Record<TrackerId, boolean>;
-const NONE: TrackerStatus = { fitbit: false, oura: false, polar: false };
-const ALL: TrackerStatus = { fitbit: true, oura: true, polar: true };
+const NONE: TrackerStatus = { fitbit: false, oura: false, polar: false, garmin: false };
+const ALL: TrackerStatus = { fitbit: true, oura: true, polar: true, garmin: false };
 /** Keys are pasted rarely; asking again after ten minutes is plenty. */
 const RECHECK_MS = 10 * 60 * 1000;
 
@@ -30,7 +31,7 @@ export function trackerStatus(me: string | null): Promise<TrackerStatus> {
   if (!me) return Promise.resolve(NONE);
   if (known && Date.now() - known.at < RECHECK_MS) return Promise.resolve(known.status);
   asking ??= remote.trackers<Partial<Record<TrackerId, { on?: boolean }>>>('status')
-    .then((r) => ({ fitbit: r?.fitbit?.on === true, oura: r?.oura?.on === true, polar: r?.polar?.on === true }))
+    .then((r) => ({ fitbit: r?.fitbit?.on === true, oura: r?.oura?.on === true, polar: r?.polar?.on === true, garmin: r?.garmin?.on === true }))
     .catch(() => NONE)
     .then((status) => { known = { at: Date.now(), status }; asking = null; return status; });
   return asking;

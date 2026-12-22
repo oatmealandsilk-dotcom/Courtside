@@ -474,8 +474,13 @@ export type HealthShareKey = 'hr' | 'zones' | 'strain' | 'kcal';
 /** Where a post's session numbers came from, for its label. */
 export type StatsSource = 'whoop' | 'apple-watch' | 'apple-health' | 'health-connect' | TrackerId;
 
-/** The trackers the server's trackers function signs in to (migration 69): tennis sessions only. */
-export type TrackerId = 'fitbit' | 'oura' | 'polar';
+/**
+ * The trackers the server's trackers function signs in to (migration 69): tennis sessions only. Garmin since Dec 22
+ * (migration 258): signs in the same way, but its sessions are pushed to the server by Garmin (the garmin function)
+ * rather than read. Off everywhere, the demo included, until Garmin approves CourtSide and its keys are in
+ * (docs/garmin-setup.md).
+ */
+export type TrackerId = 'fitbit' | 'oura' | 'polar' | 'garmin';
 
 export interface PlayerStats {
   sessionsLogged: number;
