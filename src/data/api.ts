@@ -189,6 +189,45 @@ export async function answerRatingCheck(userId: ID): Promise<boolean> {
  * to be logged. So Activities' first page, its "Near you" sessions and the
  * Connect Apple Health row can be seen, and connecting brings in the week.
  */
+/**
+ * Demo build in a browser: `?invite=1` (kept for the tab) plays an account that has just joined and can still say who
+ * invited it, so "Who invited you?" (InvitedBy) shows. The demo's @handles are the codes ("samhits").
+ */
+export function demoInviteOpen(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return false;
+    if (new URLSearchParams(window.location.search).get('invite') === '1') window.sessionStorage.setItem('courtside-demo-invite', '1');
+    return window.sessionStorage.getItem('courtside-demo-invite') === '1';
+  } catch {
+    return false;
+  }
+}
+/** Who the demo account said invited it (only while ?invite=1 plays). */
+let demoInviter: { id: string; handle: string } | null = null;
+/** The demo's "who invited you": open while ?invite=1 plays and nobody is picked yet. */
+export function demoMyInviter(): { id?: string; handle?: string; canSet: boolean } | null {
+  if (!demoInviteOpen()) return null;
+  return demoInviter ? { ...demoInviter, canSet: false } : { canSet: true };
+}
+const demoHandleOf = (code: string) => code.trim().toLowerCase().replace(/^.*ref=/, '').replace(/[@\s]/g, '');
+/** The demo's preview: a demo player by @handle. */
+export async function demoPreviewInvite(code: string): Promise<{ ok: true; id: string; handle: string; name?: string; avatarUrl?: string } | { error: 'not-found' | 'self' | 'closed' }> {
+  await new Promise((r) => setTimeout(r, 260));
+  if (demoInviter) return { error: 'closed' };
+  const want = demoHandleOf(code);
+  const u = users.find((x) => x.handle.toLowerCase() === want);
+  if (!u) return { error: 'not-found' };
+  if (u.handle === 'you') return { error: 'self' };
+  return { ok: true, id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined };
+}
+/** The demo's claim: kept in memory for the tab. */
+export async function demoClaimInvite(code: string): Promise<{ ok: true; id: string; handle: string; followed: boolean } | { error: 'not-found' | 'self' | 'already' }> {
+  const r = await demoPreviewInvite(code);
+  if (!('ok' in r)) return { error: r.error === 'closed' ? 'already' : r.error };
+  demoInviter = { id: r.id, handle: r.handle };
+  return { ok: true, id: r.id, handle: r.handle, followed: false };
+}
+
 export function demoNewPlayer(): boolean {
   try {
     if (typeof window === 'undefined' || !window.location || !window.sessionStorage) return false;

@@ -13,6 +13,7 @@ import { SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupB
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
+import { InvitedBy } from '@/components/setup/InvitedBy';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -421,6 +422,9 @@ function OnboardingSteps() {
   const yearNoteV2 = yearsText !== '' && !yearsOk ? yearNote : playing ? yearNote : '';
   // The redraw's "Invited by": a quiet link until it is tapped, or open from the start when a link filled it in.
   const [inviteOpen, setInviteOpen] = useState(false);
+  // "Who invited you?" as a whole screen first (InvitedBy, Dec 22), while joining and while it can still be said.
+  const [whoAnswered, setWhoAnswered] = useState(false);
+  const asksWhoFirst = setupRun && asksInviter && !!inviter?.canSet && !whoAnswered;
   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
   const inviteInput = useRef<TextInput>(null);
   useEffect(() => {
@@ -1115,6 +1119,26 @@ function OnboardingSteps() {
       )}
       {/* What scrolls up stops at the status bar, painted like the page behind it. */}
       {v2 ? <StatusShade wash={setupLook.wash} /> : null}
+      {asksWhoFirst ? (
+        <InvitedBy
+          initial={prefilled}
+          preview={actions.previewInviteCode}
+          claim={actions.claimInviteCode}
+          onDone={(claimed) => {
+            setWhoAnswered(true);
+            if (claimed) {
+              setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
+              setInviteNote(undefined);
+              // Not followed automatically (an adult and a teen): the Follow button waits under "Invited by".
+              if (!claimed.followed) setFollowOffer({ id: claimed.id, handle: claimed.handle });
+            } else {
+              // "No one invited me": nothing is saved for them on Continue either.
+              setInviteCode('');
+              setPrefilled(null);
+            }
+          }}
+        />
+      ) : null}
     </View>
     </KeyboardScrollContext.Provider>
   );

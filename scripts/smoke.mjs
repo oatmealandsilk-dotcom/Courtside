@@ -2809,6 +2809,30 @@ const STEPS = [
     expect: [{ text: 'Hit with Sam on court two' }, { label: 'Go back' }],
   },
   {
+    // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
+    // them"): a new account that can still say who invited it (the demo's ?invite=1) sees one whole screen first. A
+    // code typed shows who it belongs to before anything is saved (Sam Ortiz for "samhits"); "Yes, Sam invited me"
+    // saves it and setup opens with "Invited by @samhits". Opened straight from its address, so this starts afresh.
+    name: 'invited-by',
+    title: 'Setup: "Who invited you?" shows the inviter before saving',
+    async run(page) {
+      await page.goto('/onboarding?as=you&invite=1');
+      await page.waitFor({ text: 'Who invited you?' }, 45000);
+      await sleep(700);
+      await page.tap({ label: 'Who invited you' });
+      await page.type('samhits');
+      await page.waitFor({ text: 'Sam Ortiz' }, 15000);
+    },
+    expect: [{ text: 'Yes, Sam invited me' }, { text: 'No one invited me' }, { text: '@samhits' }],
+    after: async (page) => {
+      await page.tap({ text: 'Yes, Sam invited me' });
+      await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
+      await page.waitFor({ text: 'Invited by @samhits' }, 15000);
+      // Every step after this one plays an account that has already said.
+      await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
+    },
+  },
+  {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
     // take away"): setup's second page asks "How did you find CourtSide?" as one optional row of
     // chips, and Finish works without an answer. Opened as the demo account straight from its

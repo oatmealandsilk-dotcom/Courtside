@@ -111,6 +111,13 @@ export type InviteCodeResult =
   | { ok: true; id: ID; handle: string; followed: boolean; error?: undefined }
   | { ok?: undefined; error: 'not-found' | 'self' | 'already' | 'too-late' | 'offline'; handle?: string };
 /**
+ * "Who invited you?" (migration 261): who a typed code or link would credit, before it is saved. 'closed': this
+ * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
+ */
+export type InvitePreview =
+  | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
+  | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
+/**
  * Admin: one website link label (?ref=fb, ?ref=fbdm, a player's handle…) and
  * what it brought (migration 161). Visitors are browsers, not people: each
  * counted once however often they come back.
@@ -3247,6 +3254,15 @@ export const remote = {
     const { data, error } = await need().rpc('my_inviter');
     if (error || !data) return null;
     return data as MyInviter;
+  },
+
+  /** "Who invited you?": the player a code or link would credit, matched as the claim matches it; saves nothing. */
+  async previewInviteCode(code: string): Promise<InvitePreview | null> {
+    const { data, error } = await need().rpc('invite_code_preview', { p_code: code });
+    if (error) return missingFunction(error) ? null : { error: 'offline' };
+    const r = (data ?? { error: 'not-found' }) as { ok?: boolean; id?: ID; handle?: string; name?: string; avatar_url?: string; error?: string };
+    if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined };
+    return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */
