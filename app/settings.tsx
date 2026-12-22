@@ -38,6 +38,13 @@ import { LESS_AI } from '@/theme/look';
 
 /** CourtSide on the App Store, opened straight at "Write a Review". */
 const APP_STORE_REVIEW_URL = 'https://apps.apple.com/app/id6816828306?action=write-review';
+/** CourtSide on Google Play (Dec 22, Android prep): the Play app's own page, or the website's when the phone has no Play app. */
+const PLAY_STORE_APP_URL = 'market://details?id=co.courtside.app';
+const PLAY_STORE_WEB_URL = 'https://play.google.com/store/apps/details?id=co.courtside.app';
+const openReviewPage = () => {
+  if (Platform.OS === 'ios') { void Linking.openURL(APP_STORE_REVIEW_URL).catch(() => undefined); return; }
+  void Linking.openURL(PLAY_STORE_APP_URL).catch(() => Linking.openURL(PLAY_STORE_WEB_URL)).catch(() => undefined);
+};
 
 /**
  * Friend alerts (Oct 30, owner: "Make it hard to turn off friend alerts"): on is
@@ -292,8 +299,9 @@ export default function Settings() {
         { icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
         // Dec 17 (owner: "we need a review screen where ppl can leave a review especially since the app is new"): CourtSide's
         // page on the App Store, opened at its review form. Apple allows no review screen of an app's own (5.6.1), so this
-        // goes to Apple's. On an iPhone or iPad only: the app is not on Google Play yet, and a browser has no store page.
-        ...(Platform.OS === 'ios' ? [{ icon: 'star-outline' as const, label: 'Leave a review', onPress: () => { void Linking.openURL(APP_STORE_REVIEW_URL).catch(() => undefined); } }] : []),
+        // goes to Apple's. Dec 22: on Android, CourtSide's Google Play page (Google allows no review screen of an app's own
+        // either; its page is where reviews are written once the app is public). Not on the website: a browser has no store page.
+        ...(Platform.OS === 'ios' || Platform.OS === 'android' ? [{ icon: 'star-outline' as const, label: 'Leave a review', onPress: openReviewPage }] : []),
       ],
     },
   ];
