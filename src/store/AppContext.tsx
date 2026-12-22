@@ -95,6 +95,7 @@ import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
 import { COACHES_FIRST } from '@/features/coaching/coachesFirst/switch';
 import { forgetPushToken, registerForPush } from '@/features/push/push';
+import { stopCourtDetect } from '@/features/places/courtDetect';
 import { ALERTS_WHY, askForAlertsAt } from '@/features/push/alertsWhy';
 import { stopWorkoutWatch } from '@/features/health/workoutWatch';
 import { framesAt } from '@/features/compose/frames';
@@ -4493,7 +4494,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (isSupabaseConfigured) {
       // This phone stops getting the account's alerts while the session can still take its address off (as Log out does),
       // and your Up to hit ends (endCheckInFor).
-      await Promise.all([endCheckInFor(me), forgetPushToken(), lastSettingsSave(me)]);
+      // Court detection stops too, and the court stops counting you (stopCourtDetect), while the login can say so.
+      await Promise.all([endCheckInFor(me), forgetPushToken(), lastSettingsSave(me), stopCourtDetect()]);
       try { await remoteAuth.signOutEverywhere(); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
     }
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch).
@@ -4515,6 +4517,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // This phone stops getting the account's alerts while its login can still take the phone's address off (as Log out
     // does): kept, the alerts of the account left went on arriving for the one switched to (sweep Dec 15).
     if (isSupabaseConfigured) await forgetPushToken();
+    // Court detection was this account's choice: it stops, and the court stops counting it (stopCourtDetect).
+    await stopCourtDetect();
     let session;
     try {
       // The renewed login is saved the moment it exists, so a dropped connection after it can't leave a spent one in the list.
@@ -4623,7 +4627,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Someone signed in while those were still going (the sign-in screen is quick): the login on this
     // device is theirs by then, so it is left alone rather than ended in their place.
     const turnAt = signInTurn.current;
-    if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken()]).finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()));
+    // Court detection stops with it, and the court stops counting you, before the login ends (stopCourtDetect).
+    const courtsStopped = stopCourtDetect().catch(() => undefined);
+    if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken(), courtsStopped]).finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()));
     if (endLogin && leaving) void forgetAccount(leaving).catch(() => undefined);
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch): only signing out
     // stops them, never an open that merely could not read the session (useWorkoutWatch).

@@ -11,7 +11,7 @@ import { getPosition } from '@/lib/geo';
 import { CHANNEL, setUpNotificationChannels } from '@/features/push/channels';
 import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { milesBetween } from '@/features/players/geo';
-import { courtAt } from '@/features/places/courtReach';
+import { atCourtMiles, courtAt, placeCourts } from '@/features/places/courtReach';
 import { isMapCourtId } from '@/features/places/courtName';
 import { show as showToast } from '@/lib/toast';
 
@@ -38,8 +38,11 @@ import { show as showToast } from '@/lib/toast';
  * The website has its twin, courtDetect.web.ts, which does nothing.
  */
 
-/** The switch for the whole thing: off hides the Settings row and stops every watch. */
-export const COURT_DETECT_ON = true;
+/**
+ * The switch for the whole thing: off hides the Settings row and stops every watch. iPhone only for now: Android
+ * blocks background location in app.config.js, and its Play declaration comes first (docs/android-setup.md, part 9).
+ */
+export const COURT_DETECT_ON = Platform.OS === 'ios';
 
 export type CourtDetectPrefs = { lightUp: boolean; logSessions: boolean };
 /** How it can work on this phone right now. */
@@ -50,9 +53,17 @@ const STAY_KEY = 'courtside-court-stay';
 const NAMES_KEY = 'courtside-court-regions';
 const ASKED_KEY = 'courtside-court-show-asked';
 const PENDING_KEY = 'courtside-court-log-pending';
+/** Courts whose leave_court did not go through (offline): tried again on the next open, so nobody stays counted. */
+const LEAVES_KEY = 'courtside-court-leaves';
+/** The circles iOS watches now ("id,id,…"), so an open with the same nearest courts leaves them alone. */
+const WATCHED_KEY = 'courtside-court-watched';
 const TASK = 'courtside-courts';
-/** Each court's circle, in metres (iOS is reliable from about 100). */
-const RADIUS = 120;
+/**
+ * Each court's circle, in metres: as far as the open app counts you at it (courtAt: about 240 m, more at a big club),
+ * so the two never disagree about whether you are there. Capped at the server's own 300 m (arrive_at_court).
+ */
+const MIN_RADIUS = 240;
+const MAX_RADIUS = 300;
 /** iOS watches at most 20 circles for an app. */
 const MAX_REGIONS = 20;
 /** A stay this long or longer is offered as a session. */
@@ -60,7 +71,10 @@ export const LOG_AFTER_MIN = 20;
 /** The light-up wait, as the server holds it (migration 257); said in the words. */
 export const LIGHT_AFTER_MIN = 2;
 
-type Stay = { courtId: string; name: string; at: number };
+/** lit: arrive_at_court took it (the court counts you); false is tried again while you are there. */
+type Stay = { courtId: string; name: string; at: number; lit?: boolean };
+/** A stay older than this was never ended (a missed exit, a flat battery): it is dropped, never offered as a session. */
+const STAY_MAX_MS = 6 * 3_600_000;
 
 /* ----------------------------------------------------------------- stored */
 
@@ -84,13 +98,27 @@ export async function saveCourtDetect(next: CourtDetectPrefs): Promise<void> {
   prefsNow = next;
   listeners.forEach((l) => l(next));
   await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next)).catch(() => undefined);
-  // Light up switched off while at a court: you go dark there now, not when you leave.
-  if (was.lightUp && !next.lightUp) {
+  await queue(async () => {
     const stay = await readStay();
-    if (stay) await leave(stay.courtId);
-  }
-  if (!next.lightUp && !next.logSessions) await writeStay(null);
+    // Light up switched off while at a court: you go dark there now, not when you leave.
+    if (was.lightUp && !next.lightUp && stay) { await leave(stay.courtId); await writeStay({ ...stay, lit: false }); }
+    // Switched on while already at a court (logging was on): the court counts you from now.
+    if (!was.lightUp && next.lightUp && stay && !stay.lit) await lightStay(stay);
+    if (!next.lightUp && !next.logSessions) await writeStay(null);
+  });
   await syncCourtRegions();
+}
+
+/**
+ * Signing out, or switching account: this phone stops watching and the court stops counting you, while the login can
+ * still say so. The next account on this phone starts with both switches off, as it never turned them on.
+ */
+export async function stopCourtDetect(): Promise<void> {
+  if (!COURT_DETECT_ON) return;
+  const prefs = await readCourtDetect();
+  if (!prefs.lightUp && !prefs.logSessions) return;
+  // Never holds up signing out on a slow connection: the switches are off at once; a leave still on its way is kept.
+  await Promise.race([saveCourtDetect({ ...OFF }), new Promise<void>((r) => { setTimeout(r, 3000); })]);
 }
 
 export function onCourtDetectChange(l: (p: CourtDetectPrefs) => void): () => void {
@@ -99,7 +127,13 @@ export function onCourtDetectChange(l: (p: CourtDetectPrefs) => void): () => voi
 }
 
 async function readStay(): Promise<Stay | null> {
-  try { return JSON.parse((await AsyncStorage.getItem(STAY_KEY)) ?? 'null') as Stay | null; } catch { return null; }
+  try {
+    const stay = JSON.parse((await AsyncStorage.getItem(STAY_KEY)) ?? 'null') as Stay | null;
+    if (stay && !(Date.now() - stay.at < STAY_MAX_MS)) { await AsyncStorage.removeItem(STAY_KEY); return null; }
+    return stay;
+  } catch {
+    return null;
+  }
 }
 async function writeStay(stay: Stay | null) {
   try {
@@ -172,13 +206,32 @@ async function here(): Promise<{ lat: number; lng: number } | null> {
   }
 }
 
-async function arrive(courtId: string, name: string) {
-  if (!isSupabaseConfigured) return;
+/**
+ * One thing at a time: iOS can wake the app for several crossings at once (leaving one court, reaching the next) while
+ * the open app looks too. Each waits for the one before, so a stay is read only after the last one wrote it.
+ */
+let line: Promise<unknown> = Promise.resolve();
+function queue<T>(run: () => Promise<T>): Promise<T> {
+  const next = line.then(run, run);
+  line = next.catch(() => undefined);
+  return next;
+}
+
+/** Tells the server you are at the court; whether it took it (false: no fix, offline, or too far, tried again later). */
+async function arrive(courtId: string, name: string): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   const at = await here();
-  if (!at) return;
+  if (!at) return false;
   let taken = false;
-  try { taken = await remote.arriveAtCourt(courtId, at); } catch { /* the next crossing tries again */ }
+  try { taken = await remote.arriveAtCourt(courtId, at); } catch { /* tried again while you are there */ }
   if (taken) await offerShow(courtId, name);
+  return taken;
+}
+
+/** Lights the court of this stay, and keeps whether it did. */
+async function lightStay(stay: Stay) {
+  const lit = await arrive(stay.courtId, stay.name);
+  if (lit) await writeStay({ ...stay, lit: true });
 }
 
 const showId = (courtId: string) => `court-show-${courtId}`;
@@ -208,7 +261,33 @@ async function offerShow(courtId: string, name: string) {
 async function leave(courtId: string) {
   void Notifications.cancelScheduledNotificationAsync(showId(courtId)).catch(() => undefined);
   if (!isSupabaseConfigured) return;
-  try { await remote.leaveCourt(courtId); } catch { /* an automatic check-in runs out on its own (4 hours) */ }
+  try {
+    await remote.leaveCourt(courtId);
+  } catch {
+    // Offline: kept, and tried again on the next open (retryLeaves), so the court stops counting you then.
+    await keepLeave(courtId, true);
+  }
+}
+
+async function keepLeave(courtId: string, add: boolean) {
+  try {
+    const ids = JSON.parse((await AsyncStorage.getItem(LEAVES_KEY)) ?? '[]') as string[];
+    const next = add ? [...ids.filter((i) => i !== courtId), courtId].slice(-20) : ids.filter((i) => i !== courtId);
+    if (next.length) await AsyncStorage.setItem(LEAVES_KEY, JSON.stringify(next));
+    else await AsyncStorage.removeItem(LEAVES_KEY);
+  } catch { /* the server forgets an arrival after 4 hours anyway */ }
+}
+
+/** Leaves that did not go through, sent again (never the court you are at now). */
+async function retryLeaves() {
+  if (!isSupabaseConfigured) return;
+  let ids: string[] = [];
+  try { ids = JSON.parse((await AsyncStorage.getItem(LEAVES_KEY)) ?? '[]') as string[]; } catch { return; }
+  const stay = await readStay();
+  for (const id of ids) {
+    if (stay?.lit && stay.courtId === id) { await keepLeave(id, false); continue; }
+    try { await remote.leaveCourt(id); await keepLeave(id, false); } catch { return; }
+  }
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase();
@@ -241,21 +320,29 @@ async function offerLog(stay: Stay, minutes: number) {
   } catch { /* an offer is a nicety */ }
 }
 
-/** One crossing of a court's circle, from iOS (CourtSide closed) or the open app. */
-export async function onCourtEvent(kind: 'enter' | 'exit', courtId: string, name?: string, opts: { log?: boolean } = {}) {
+/** One crossing of a court's circle, from iOS (CourtSide closed) or the open app; one at a time (queue). */
+export function onCourtEvent(kind: 'enter' | 'exit', courtId: string, name?: string, opts: { log?: boolean } = {}): Promise<void> {
+  return queue(() => crossing(kind, courtId, name, opts));
+}
+
+async function crossing(kind: 'enter' | 'exit', courtId: string, name: string | undefined, opts: { log?: boolean }) {
   const prefs = await readCourtDetect();
   if (!prefs.lightUp && !prefs.logSessions) return;
   const stay = await readStay();
   if (kind === 'enter') {
     if (stay?.courtId === courtId) return;
     // Straight from one court to the next: the first one ends here.
-    if (stay) await onCourtEvent('exit', stay.courtId, undefined, opts);
-    await writeStay({ courtId, name: name ?? (await nameOf(courtId)), at: Date.now() });
-    if (prefs.lightUp) await arrive(courtId, name ?? (await nameOf(courtId)));
+    if (stay) await crossing('exit', stay.courtId, undefined, opts);
+    const fresh: Stay = { courtId, name: name ?? (await nameOf(courtId)), at: Date.now(), lit: false };
+    await writeStay(fresh);
+    if (prefs.lightUp) await lightStay(fresh);
     return;
   }
-  if (prefs.lightUp) await leave(courtId);
+  // Only the court you were at: iOS also reports every other circle you are outside of when they are watched anew.
   if (!stay || stay.courtId !== courtId) return;
+  // Left whenever light up is on, lit or not: an arrival whose answer was lost on the way is gone too.
+  if (prefs.lightUp || stay.lit) await leave(courtId);
+  else void Notifications.cancelScheduledNotificationAsync(showId(courtId)).catch(() => undefined);
   await writeStay(null);
   const minutes = Math.round((Date.now() - stay.at) / 60_000);
   if (prefs.logSessions && opts.log !== false && minutes >= LOG_AFTER_MIN) await offerLog(stay, minutes);
@@ -265,9 +352,14 @@ export async function onCourtEvent(kind: 'enter' | 'exit', courtId: string, name
 
 async function stopRegions() {
   try {
+    await AsyncStorage.removeItem(WATCHED_KEY);
     if (await Location.hasStartedGeofencingAsync(TASK)) await Location.stopGeofencingAsync(TASK);
   } catch { /* none started */ }
 }
+
+/** A court's circle: its reach as the open app measures it (courtAt), in metres, between MIN_RADIUS and MAX_RADIUS. */
+const radiusOf = (c: Court, list: Court[]) =>
+  Math.round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, atCourtMiles(placeCourts(c, list)) * 1609.34)));
 
 /** Whether Location is set to Always for CourtSide (read quietly, never asking). */
 async function alwaysAllowed(): Promise<boolean> {
@@ -291,9 +383,14 @@ export async function syncCourtRegions(): Promise<DetectMode> {
     .sort((a, b) => milesBetween(at, a) - milesBetween(at, b))
     .slice(0, MAX_REGIONS);
   if (!near.length) return 'pocket';
+  const regions = near.map((c) => ({ identifier: c.id, latitude: c.lat, longitude: c.lng, radius: radiusOf(c, list), notifyOnEnter: true, notifyOnExit: true }));
+  const watched = regions.map((r) => `${r.identifier}:${r.radius}`).join(',');
   try {
+    // The same nearest courts as last time: left alone, as watching them anew makes iOS report every circle again.
+    if ((await AsyncStorage.getItem(WATCHED_KEY)) === watched && (await Location.hasStartedGeofencingAsync(TASK))) return 'pocket';
     await AsyncStorage.setItem(NAMES_KEY, JSON.stringify(Object.fromEntries(near.map((c) => [c.id, c.name]))));
-    await Location.startGeofencingAsync(TASK, near.map((c) => ({ identifier: c.id, latitude: c.lat, longitude: c.lng, radius: RADIUS, notifyOnEnter: true, notifyOnExit: true })));
+    await Location.startGeofencingAsync(TASK, regions);
+    await AsyncStorage.setItem(WATCHED_KEY, watched);
   } catch { return 'open'; }
   return 'pocket';
 }
@@ -370,12 +467,18 @@ export function useCourtDetect(signedIn: boolean) {
         const stay = await readStay();
         if (found && found.id !== stay?.courtId) await onCourtEvent('enter', found.id, found.name);
         else if (!found && stay) await onCourtEvent('exit', stay.courtId);
+        // Still here, and the court did not take the arrival yet (no fix, offline): tried again each minute.
+        else if (found && stay && prefs.lightUp && !stay.lit) await queue(async () => {
+          const now = await readStay();
+          if (now?.courtId === found.id && !now.lit) await lightStay(now);
+        });
       } finally {
         busy.current = false;
       }
     };
     const start = () => {
       void syncCourtRegions();
+      void retryLeaves();
       void takePendingLog().then((p) => {
         if (p) showToast({ title: `Log your tennis at ${p.name}?`, body: `${clock(p.at)}–${clock(p.end)}. Tap to log it. Only you see it until you save it.`, icon: 'tennisball-outline', href: p.href });
       });

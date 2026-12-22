@@ -15,6 +15,7 @@ export const pocketAvailable = () => false;
 export const onCourtEvent = async (_kind: 'enter' | 'exit', _courtId: string, _name?: string, _opts: { log?: boolean } = {}) => undefined;
 export const syncCourtRegions = async (): Promise<DetectMode> => 'off';
 export const detectMode = async (): Promise<DetectMode> => 'off';
+export const stopCourtDetect = async (): Promise<void> => undefined;
 export const askCourtAlerts = async (): Promise<void> => undefined;
 export const askCourtLocation = async (): Promise<DetectMode | 'denied'> => 'denied';
 export function useCourtDetect(_signedIn: boolean) { /* nothing to watch in a browser */ }

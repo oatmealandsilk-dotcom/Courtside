@@ -114,7 +114,7 @@ export default function PrivacyCentre() {
         )) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
         {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
-        {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone and Android app only. */}
+        {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone app only (COURT_DETECT_ON). */}
         {COURT_DETECT_ON && currentUser ? link('locate-outline', 'Court detection', undefined, () => router.push('/court-detect')) : null}
         {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedCount || 'None'), () => router.push('/muted'))}
