@@ -16,6 +16,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/Avatar';
+import { MarkDraw } from '@/components/MarkDraw';
 import { CourtGlowBand } from '@/components/tennis/PlayerCard';
 import { SetupFooter } from '@/components/setup/SetupBits';
 import type { InviteCodeResult, InvitePreview } from '@/data/remote';
@@ -146,11 +147,15 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
             </Animated.View>
           ) : (
             <Animated.View key="ask" exiting={FadeOut.duration(160)}>
+              {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. */}
+              <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
+                <MarkDraw size={44} play={!still} />
+              </View>
               <Animated.Text entering={still ? undefined : FadeInDown.duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">
                 Who invited you?
               </Animated.Text>
               <Animated.Text entering={still ? undefined : FadeInDown.delay(110).duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                Type their code or @username, so they get the credit.
+                Type the code they sent you. They get the credit for bringing you, and you’ll find each other here.
               </Animated.Text>
             </Animated.View>
           )}
@@ -164,7 +169,7 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
                 accessibilityLabel="Who invited you"
                 value={text}
                 onChangeText={(t) => setText(t.replace(/^@+/, ''))}
-                placeholder="their code"
+                placeholder="code or username"
                 placeholderTextColor={colors.textFaint}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -206,6 +211,10 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{found.handle}</Text>
                 </View>
               </Animated.View>
+            ) : !text && !saved ? (
+              <Animated.Text entering={still ? undefined : FadeIn.delay(500).duration(400)} maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>
+                It’s in the link or message they sent you.
+              </Animated.Text>
             ) : error ? (
               <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
             ) : null}
@@ -229,6 +238,8 @@ const styleDefinitions = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: spacing.xl },
   savedWrap: {},
   // Large, at the Medium Top weight (nothing this size heavier than 500).
+  mark: { marginBottom: spacing.xl },
+  hint: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.textFaint },
   title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text },
   lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.md, maxWidth: 340 },
   field: { marginTop: spacing.xxl + spacing.lg },
