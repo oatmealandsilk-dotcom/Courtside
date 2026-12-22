@@ -175,7 +175,7 @@ function ToComposer({ activity, hit }: { activity: string; hit?: string }) {
 function LogSession() {
   const styles = useThemedStyles(styleDefinitions);
   // `day`: the day it was played, already chosen (an empty day on the Tennis profile's calendar).
-  const { activity, hit, edit, focus, hand, day: onDay } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string; day?: string }>();
+  const { activity, hit, edit, focus, hand, day: onDay, minutes: forMinutes } = useLocalSearchParams<{ activity?: string; hit?: string; edit?: string; focus?: string; hand?: string; day?: string; minutes?: string }>();
   const { actions, detectedActivities, remoteLoaded, ready, hitRequests, currentUserId, users, posts, stories, sessions, sessionTags, sessionTagsReady, manualStatsReady } = useApp();
   // The box you type in stays above a phone's keyboard, and so do the names listed under it.
   const { scroller, onScroll, reveal } = useKeyboardReveal();
@@ -241,7 +241,9 @@ function LogSession() {
   const [kinds] = useState(() => (kind === 'drills' ? WITH_DRILLS : KINDS));
   // A fitness session's kind ("run", "gym"), when picked.
   const [workout, setWorkout] = useState<string | undefined>();
-  const [minutes, setMinutes] = useState<number | null>(fresh ? fresh.minutes : fromHit ? fromHit.minutes : null);
+  // Court detection's "Log your tennis at Larkspur?" (Dec 22) opens with how long you were there: 10 minutes to 6 hours.
+  const courtMinutes = /^\d{1,3}$/.test(forMinutes ?? '') ? Math.min(360, Math.max(10, Number(forMinutes))) : null;
+  const [minutes, setMinutes] = useState<number | null>(fresh ? fresh.minutes : fromHit ? fromHit.minutes : courtMinutes);
   const [editLength, setEditLength] = useState(false);
   // A session that arrives after the sheet opened starts on its own length too.
   const [preset, setPreset] = useState(fresh?.id);

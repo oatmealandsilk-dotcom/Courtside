@@ -1,0 +1,402 @@
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+
+import { remote } from '@/data/remote';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { getPosition } from '@/lib/geo';
+import { CHANNEL, setUpNotificationChannels } from '@/features/push/channels';
+import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
+import { milesBetween } from '@/features/players/geo';
+import { courtAt } from '@/features/places/courtReach';
+import { isMapCourtId } from '@/features/places/courtName';
+import { show as showToast } from '@/lib/toast';
+
+/*
+ * Court detection (Dec 22, owner: "we'd be able to light courts up if [people] are there for a couple minutes
+ * automatically" and "we'd have the proximity logging"). Two switches, both off until the person turns them on in
+ * Settings → Privacy center → Court detection (app/court-detect), each with its own words first:
+ *
+ *   * Light up courts I'm at: arriving at a court tells the server (arrive_at_court, migration 257). From 2 minutes
+ *     there you add one to the court's count, and nothing else: never your name, face or pin, to friends or anyone
+ *     (App Review 5.1.2(i): a place someone is at is shown only after their own tap, each time). Leaving takes it
+ *     away at once (leave_court). Then, once a court a day, "You're at Larkspur. Show friends?" on this phone, whose
+ *     tap opens the court's page, where "I'm playing here" is the one tap that shows you to friends.
+ *   * Log sessions at courts: leaving a court after 20 minutes or more puts up an alert on this phone, "Log your
+ *     tennis at Larkspur? 6:02–7:30pm", that opens Log a session with that day and length. Nothing is posted or
+ *     shared by itself; it never reaches the server until you save it.
+ *
+ * How the phone knows: with Location set to Always, iOS watches up to 20 circles around the nearest courts (region
+ * monitoring) and wakes the app only on crossing one. No continuous tracking, no "location" background mode. With
+ * While Using only, the same thing happens while CourtSide is open, and the court goes dark when it is put away.
+ *
+ * App Store builds before the one with expo-task-manager have no task manager: everything here then does nothing
+ * in the background (requireOptionalNativeModule finds none), so it is safe to reach them as an instant update.
+ * The website has its twin, courtDetect.web.ts, which does nothing.
+ */
+
+/** The switch for the whole thing: off hides the Settings row and stops every watch. */
+export const COURT_DETECT_ON = true;
+
+export type CourtDetectPrefs = { lightUp: boolean; logSessions: boolean };
+/** How it can work on this phone right now. */
+export type DetectMode = 'pocket' | 'open' | 'off';
+
+const PREFS_KEY = 'courtside-court-detect';
+const STAY_KEY = 'courtside-court-stay';
+const NAMES_KEY = 'courtside-court-regions';
+const ASKED_KEY = 'courtside-court-show-asked';
+const PENDING_KEY = 'courtside-court-log-pending';
+const TASK = 'courtside-courts';
+/** Each court's circle, in metres (iOS is reliable from about 100). */
+const RADIUS = 120;
+/** iOS watches at most 20 circles for an app. */
+const MAX_REGIONS = 20;
+/** A stay this long or longer is offered as a session. */
+export const LOG_AFTER_MIN = 20;
+/** The light-up wait, as the server holds it (migration 257); said in the words. */
+export const LIGHT_AFTER_MIN = 2;
+
+type Stay = { courtId: string; name: string; at: number };
+
+/* ----------------------------------------------------------------- stored */
+
+const OFF: CourtDetectPrefs = { lightUp: false, logSessions: false };
+let prefsNow: CourtDetectPrefs | null = null;
+const listeners = new Set<(p: CourtDetectPrefs) => void>();
+
+export async function readCourtDetect(): Promise<CourtDetectPrefs> {
+  if (prefsNow) return prefsNow;
+  try {
+    const got = JSON.parse((await AsyncStorage.getItem(PREFS_KEY)) ?? 'null') as Partial<CourtDetectPrefs> | null;
+    prefsNow = { lightUp: got?.lightUp === true, logSessions: got?.logSessions === true };
+  } catch {
+    prefsNow = { ...OFF };
+  }
+  return prefsNow;
+}
+
+export async function saveCourtDetect(next: CourtDetectPrefs): Promise<void> {
+  const was = await readCourtDetect();
+  prefsNow = next;
+  listeners.forEach((l) => l(next));
+  await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next)).catch(() => undefined);
+  // Light up switched off while at a court: you go dark there now, not when you leave.
+  if (was.lightUp && !next.lightUp) {
+    const stay = await readStay();
+    if (stay) await leave(stay.courtId);
+  }
+  if (!next.lightUp && !next.logSessions) await writeStay(null);
+  await syncCourtRegions();
+}
+
+export function onCourtDetectChange(l: (p: CourtDetectPrefs) => void): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+
+async function readStay(): Promise<Stay | null> {
+  try { return JSON.parse((await AsyncStorage.getItem(STAY_KEY)) ?? 'null') as Stay | null; } catch { return null; }
+}
+async function writeStay(stay: Stay | null) {
+  try {
+    if (stay) await AsyncStorage.setItem(STAY_KEY, JSON.stringify(stay));
+    else await AsyncStorage.removeItem(STAY_KEY);
+  } catch { /* the next crossing starts again */ }
+}
+
+/* ------------------------------------------------------- the task manager */
+
+type TaskManagerLike = {
+  defineTask: (name: string, run: (body: { data?: unknown; error?: unknown }) => Promise<void>) => void;
+};
+let taskManager: TaskManagerLike | null | undefined;
+function tasks(): TaskManagerLike | null {
+  if (taskManager !== undefined) return taskManager;
+  taskManager = null;
+  if (Platform.OS !== 'ios' || !requireOptionalNativeModule('ExpoTaskManager')) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    taskManager = require('expo-task-manager') as TaskManagerLike;
+  } catch {
+    taskManager = null;
+  }
+  return taskManager;
+}
+
+/** Whether this phone can watch courts with CourtSide closed (an iPhone build with the task manager). */
+export const pocketAvailable = () => tasks() !== null;
+
+// Defined when the app loads, before anything else, as iOS may wake it only to run this (app/_layout imports this file).
+(() => {
+  const t = tasks();
+  if (!t) return;
+  try {
+    t.defineTask(TASK, async ({ data, error }) => {
+      if (error || !data) return;
+      const { eventType, region } = data as { eventType: Location.GeofencingEventType; region: Location.LocationRegion };
+      if (!region?.identifier) return;
+      await onCourtEvent(eventType === Location.GeofencingEventType.Enter ? 'enter' : 'exit', region.identifier);
+    });
+  } catch { /* defined already */ }
+})();
+
+/* ------------------------------------------------------------ the events */
+
+async function nameOf(courtId: string): Promise<string> {
+  try {
+    const names = JSON.parse((await AsyncStorage.getItem(NAMES_KEY)) ?? '{}') as Record<string, string>;
+    return names[courtId] || 'the court';
+  } catch {
+    return 'the court';
+  }
+}
+
+/** Where the phone is now, for the server's check that you are at the court; never kept. */
+async function here(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const fix = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+    ]);
+    if (fix) return { lat: fix.coords.latitude, lng: fix.coords.longitude };
+  } catch { /* fall back below */ }
+  try {
+    const last = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 });
+    return last ? { lat: last.coords.latitude, lng: last.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function arrive(courtId: string, name: string) {
+  if (!isSupabaseConfigured) return;
+  const at = await here();
+  if (!at) return;
+  let taken = false;
+  try { taken = await remote.arriveAtCourt(courtId, at); } catch { /* the next crossing tries again */ }
+  if (taken) await offerShow(courtId, name);
+}
+
+const showId = (courtId: string) => `court-show-${courtId}`;
+
+/** "You're at Larkspur. Show friends?" a little after arriving (gone if you leave first), once a court a day. */
+async function offerShow(courtId: string, name: string) {
+  try {
+    const today = new Date().toDateString();
+    const asked = JSON.parse((await AsyncStorage.getItem(ASKED_KEY)) ?? 'null') as { day: string; ids: string[] } | null;
+    const ids = asked?.day === today ? asked.ids : [];
+    if (ids.includes(courtId)) return;
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    await AsyncStorage.setItem(ASKED_KEY, JSON.stringify({ day: today, ids: [...ids, courtId].slice(-20) }));
+    await setUpNotificationChannels();
+    await Notifications.scheduleNotificationAsync({
+      identifier: showId(courtId),
+      content: {
+        title: `You’re at ${name}`,
+        body: 'It’s lit up, with no name on it. Want friends to see you’re playing? Tap to choose.',
+        data: { href: `/court/${encodeURIComponent(courtId)}` },
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: LIGHT_AFTER_MIN * 60 + 30, channelId: CHANNEL.reminders },
+    });
+  } catch { /* an offer is a nicety */ }
+}
+
+async function leave(courtId: string) {
+  void Notifications.cancelScheduledNotificationAsync(showId(courtId)).catch(() => undefined);
+  if (!isSupabaseConfigured) return;
+  try { await remote.leaveCourt(courtId); } catch { /* an automatic check-in runs out on its own (4 hours) */ }
+}
+
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase();
+const length = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`);
+const localDay = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** "Log your tennis at Larkspur?" on this phone: opens Log a session with the day and length filled in. */
+async function offerLog(stay: Stay, minutes: number) {
+  const end = stay.at + minutes * 60_000;
+  const href = `/log-session?day=${localDay(stay.at)}&minutes=${minutes}`;
+  try {
+    const allowed = await Notifications.getPermissionsAsync();
+    // Alerts off: the open app offers it instead, the next time it opens (takePendingLog).
+    if (!allowed.granted) {
+      await AsyncStorage.setItem(PENDING_KEY, JSON.stringify({ name: stay.name, at: stay.at, end, href }));
+      return;
+    }
+    await setUpNotificationChannels();
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `Log your tennis at ${stay.name}?`,
+        body: `${clock(stay.at)}–${clock(end)} · ${length(minutes)}. Only you see it until you save it.`,
+        data: { href },
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: CHANNEL.reminders },
+    });
+  } catch { /* an offer is a nicety */ }
+}
+
+/** One crossing of a court's circle, from iOS (CourtSide closed) or the open app. */
+export async function onCourtEvent(kind: 'enter' | 'exit', courtId: string, name?: string, opts: { log?: boolean } = {}) {
+  const prefs = await readCourtDetect();
+  if (!prefs.lightUp && !prefs.logSessions) return;
+  const stay = await readStay();
+  if (kind === 'enter') {
+    if (stay?.courtId === courtId) return;
+    // Straight from one court to the next: the first one ends here.
+    if (stay) await onCourtEvent('exit', stay.courtId, undefined, opts);
+    await writeStay({ courtId, name: name ?? (await nameOf(courtId)), at: Date.now() });
+    if (prefs.lightUp) await arrive(courtId, name ?? (await nameOf(courtId)));
+    return;
+  }
+  if (prefs.lightUp) await leave(courtId);
+  if (!stay || stay.courtId !== courtId) return;
+  await writeStay(null);
+  const minutes = Math.round((Date.now() - stay.at) / 60_000);
+  if (prefs.logSessions && opts.log !== false && minutes >= LOG_AFTER_MIN) await offerLog(stay, minutes);
+}
+
+/* ------------------------------------------------------------- watching */
+
+async function stopRegions() {
+  try {
+    if (await Location.hasStartedGeofencingAsync(TASK)) await Location.stopGeofencingAsync(TASK);
+  } catch { /* none started */ }
+}
+
+/** Whether Location is set to Always for CourtSide (read quietly, never asking). */
+async function alwaysAllowed(): Promise<boolean> {
+  try { return (await Location.getBackgroundPermissionsAsync()).granted; } catch { return false; }
+}
+
+/**
+ * Watches the nearest courts (or stops), as the switches and Location allow; how it can work right now. Called when
+ * the app opens and comes back, and whenever a switch changes.
+ */
+export async function syncCourtRegions(): Promise<DetectMode> {
+  const prefs = await readCourtDetect();
+  if (!COURT_DETECT_ON || (!prefs.lightUp && !prefs.logSessions)) { await stopRegions(); return 'off'; }
+  if (!pocketAvailable() || !(await alwaysAllowed())) { await stopRegions(); return 'open'; }
+  const fix = await getPosition({ quiet: true, recentMs: 10 * 60_000 });
+  if (!fix.ok) return 'pocket';
+  const at = { lat: fix.lat, lng: fix.lng };
+  const list = peekCourts(at) ?? (await fetchCourts(at).catch(() => [] as Court[]));
+  const near = list
+    .filter((c) => isMapCourtId(c.id) && c.access !== 'private')
+    .sort((a, b) => milesBetween(at, a) - milesBetween(at, b))
+    .slice(0, MAX_REGIONS);
+  if (!near.length) return 'pocket';
+  try {
+    await AsyncStorage.setItem(NAMES_KEY, JSON.stringify(Object.fromEntries(near.map((c) => [c.id, c.name]))));
+    await Location.startGeofencingAsync(TASK, near.map((c) => ({ identifier: c.id, latitude: c.lat, longitude: c.lng, radius: RADIUS, notifyOnEnter: true, notifyOnExit: true })));
+  } catch { return 'open'; }
+  return 'pocket';
+}
+
+/** How it can work on this phone now, read quietly (the Settings page's line). */
+export async function detectMode(): Promise<DetectMode> {
+  const prefs = await readCourtDetect();
+  if (!prefs.lightUp && !prefs.logSessions) return 'off';
+  return pocketAvailable() && (await alwaysAllowed()) ? 'pocket' : 'open';
+}
+
+/**
+ * Asks for Location the way Apple asks for it, from the switch's own tap: While Using first (the phone's prompt),
+ * then, on an iPhone that can watch courts closed, "Change to Always Allow?". 'denied': Location is off for CourtSide.
+ */
+export async function askCourtLocation(): Promise<DetectMode | 'denied'> {
+  try {
+    let fg = await Location.getForegroundPermissionsAsync();
+    if (!fg.granted && fg.canAskAgain) fg = await Location.requestForegroundPermissionsAsync();
+    if (!fg.granted) return 'denied';
+    if (!pocketAvailable()) return 'open';
+    let bg = await Location.getBackgroundPermissionsAsync();
+    if (!bg.granted && bg.canAskAgain) bg = await Location.requestBackgroundPermissionsAsync();
+    return bg.granted ? 'pocket' : 'open';
+  } catch {
+    return 'denied';
+  }
+}
+
+/** A session offer kept for the open app (alerts were off when you left the court), taken once; a day at most. */
+async function takePendingLog(): Promise<{ name: string; at: number; end: number; href: string } | null> {
+  try {
+    const got = JSON.parse((await AsyncStorage.getItem(PENDING_KEY)) ?? 'null') as { name: string; at: number; end: number; href: string } | null;
+    await AsyncStorage.removeItem(PENDING_KEY);
+    return got && Date.now() - got.end < 24 * 3_600_000 ? got : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Alerts for session offers, asked from the switch's own tap when never asked (with alerts off, offers wait in the app). */
+export async function askCourtAlerts(): Promise<void> {
+  try {
+    const n = await Notifications.getPermissionsAsync();
+    if (!n.granted && n.canAskAgain) await Notifications.requestPermissionsAsync();
+  } catch { /* offers wait in the app */ }
+}
+
+/** How often the open app looks where it is, while a switch is on. */
+const LOOK_EVERY_MS = 60_000;
+
+/**
+ * The open app's side (AppShell): watches the nearest courts again on each open, and while CourtSide is open looks
+ * every minute whether you are at a court (courtAt, as "You're at Larkspur? Light it up" does). Location on While
+ * Using only: put away, you go dark at the court (nobody is shown there for hours after you left), and no session
+ * is offered (you may still be playing).
+ */
+export function useCourtDetect(signedIn: boolean) {
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!COURT_DETECT_ON || !signedIn) return undefined;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const look = async () => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        const prefs = await readCourtDetect();
+        if (!prefs.lightUp && !prefs.logSessions) return;
+        const fix = await getPosition({ quiet: true, recentMs: 30_000 });
+        if (!fix.ok) return;
+        const at = { lat: fix.lat, lng: fix.lng };
+        const list = peekCourts(at) ?? (await fetchCourts(at).catch(() => [] as Court[]));
+        const found = courtAt(at, list);
+        const stay = await readStay();
+        if (found && found.id !== stay?.courtId) await onCourtEvent('enter', found.id, found.name);
+        else if (!found && stay) await onCourtEvent('exit', stay.courtId);
+      } finally {
+        busy.current = false;
+      }
+    };
+    const start = () => {
+      void syncCourtRegions();
+      void takePendingLog().then((p) => {
+        if (p) showToast({ title: `Log your tennis at ${p.name}?`, body: `${clock(p.at)}–${clock(p.end)}. Tap to log it. Only you see it until you save it.`, icon: 'tennisball-outline', href: p.href });
+      });
+      void look();
+      if (!timer) timer = setInterval(() => { void look(); }, LOOK_EVERY_MS);
+    };
+    const stop = async () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      // While Using only: nothing watches once the app is put away, so you go dark now rather than show for hours.
+      if ((await detectMode()) === 'open') {
+        const stay = await readStay();
+        if (stay) await onCourtEvent('exit', stay.courtId, undefined, { log: false });
+      }
+    };
+    if (AppState.currentState === 'active') start();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') start(); else if (s === 'background') void stop(); });
+    const unlisten = onCourtDetectChange(() => start());
+    return () => {
+      sub.remove();
+      unlisten();
+      if (timer) clearInterval(timer);
+    };
+  }, [signedIn]);
+}

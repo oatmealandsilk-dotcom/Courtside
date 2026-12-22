@@ -18,6 +18,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { mapWords } from '@/features/players/mapPeople';
+import { COURT_DETECT_ON } from '@/features/places/courtDetect';
 
 // At /privacy-center, never /privacy: on the website /privacy is the policy's own page (public/privacy.html), so a
 // reload or a shared link of this page brought the policy up instead (sweep Dec 15, round 2).
@@ -113,6 +114,8 @@ export default function PrivacyCentre() {
         )) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
         {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
+        {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone and Android app only. */}
+        {COURT_DETECT_ON && currentUser ? link('locate-outline', 'Court detection', undefined, () => router.push('/court-detect')) : null}
         {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedCount || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}

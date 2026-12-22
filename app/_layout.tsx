@@ -53,6 +53,8 @@ import { arrivingHeight } from '@/components/sheetHandOver';
 import { useInstantUpdates } from '@/lib/instantUpdates';
 import { stopMusicOnOpen } from '@/lib/stopMusicOnOpen';
 import { listenToVolumeKeys } from '@/features/feed/volumeKeys';
+// Court detection's background task is defined as the app loads: iOS may wake CourtSide only to run it.
+import '@/features/places/courtDetect';
 
 // Any error the app does not catch itself is filed as a crash report.
 installCrashReporting();

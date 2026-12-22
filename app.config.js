@@ -92,7 +92,7 @@ module.exports = {
         // Purpose-string changes like these reach phones only with the next App Store build.
         NSCameraUsageDescription: 'CourtSide uses the camera to take photos and videos you post and photos you send in chats.',
         NSPhotoLibraryUsageDescription: 'CourtSide uses your photo library to choose clips and photos to post or send in chats.',
-        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
+        NSLocationWhenInUseUsageDescription: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit or I’m playing here, people you both follow can see you on the map. Nothing is shared until you tap.',
         // Saving a chat photo to your camera roll from the share sheet (from build 11).
         NSPhotoLibraryAddUsageDescription: 'CourtSide saves the photos and videos you choose to your library.',
       },
@@ -178,6 +178,8 @@ module.exports = {
       // iOS 27 needs the scene start-up or the app stops at launch (Xcode 27 builds, Oct 29):
       // Expo's own ExpoAppSceneDelegate makes the window (plugins/withSceneLifecycle.js).
       './plugins/withSceneLifecycle',
+      // Court detection's task manager adds a background mode CourtSide never uses; taken back out (Apple 2.5.4).
+      './plugins/withoutBackgroundFetch',
       // adaptiveColors off (Oct 25): left on, expo-router redraws every page in the app the moment the
       // phone (or browser) turns dark or light, for its own Color API, which the app does not use. With
       // the app following the phone (userInterfaceStyle 'automatic'), that would be a whole-app redraw at
@@ -196,10 +198,12 @@ module.exports = {
       // The add-on fills in Apple's generic "Allow CourtSide to access your location" and motion texts for any it is not
       // given (they stay in the app even though CourtSide never asks for them), so each gets honest words instead.
       // None can be left out: the add-on's own code still mentions them. Next App Store build (Oct 5).
+      // Dec 22: Court detection (src/features/places/courtDetect) asks for Always from its own switch, never at launch,
+      // and watches only circles around courts (region monitoring): no "location" background mode is declared.
       ['expo-location', {
-        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today.',
-        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
-        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit, friends who follow you back can see that you are up for a hit today. It never tracks you in the background.',
+        locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit or I’m playing here, people you both follow can see you on the map. Nothing is shared until you tap.',
+        locationAlwaysAndWhenInUsePermission: 'Only if you turn on Court detection: CourtSide notices when you arrive at or leave a nearby tennis court, even when the app is closed, to light up the court with no name on it and to offer to log your session. It never tracks your route. Turn it off any time in Settings → Privacy center → Court detection.',
+        locationAlwaysPermission: 'Only if you turn on Court detection: CourtSide notices when you arrive at or leave a nearby tennis court, even when the app is closed, to light up the court with no name on it and to offer to log your session. It never tracks your route. Turn it off any time in Settings → Privacy center → Court detection.',
         motionUsagePermission: 'CourtSide does not use motion data.',
       }],
       // Android draws the status-bar alert icon in white from the picture's shape alone, so

@@ -5027,6 +5027,21 @@ export const remote = {
         // No yes to "Who can see you on the map?" yet (migration 191): asked first, then tried again.
         : /ask_first/.test(said) ? 'ask_first' : 'failed' };
   },
+  /**
+   * Court detection (migration 257): the phone arrived at a court. From 2 minutes there you add one to its count,
+   * never your name; `at` only checks you are within 300 m, never kept. False: not taken (a teen, No one, a home
+   * court, too far, a database without 257).
+   */
+  async arriveAtCourt(courtId: string, at: { lat: number; lng: number }): Promise<boolean> {
+    const { data, error } = await need().rpc('arrive_at_court', { p_court: courtId, p_lat: at.lat, p_lng: at.lng });
+    if (error) { if (!missingFunction(error)) fail('arrive at court')(error); return false; }
+    return data === true;
+  },
+  /** Court detection: the phone left a court; its arrival is gone at once. */
+  async leaveCourt(courtId: string): Promise<void> {
+    const { error } = await need().rpc('leave_court', { p_court: courtId });
+    if (error && !missingFunction(error)) fail('leave court')(error);
+  },
   /** False when it did not go through (you still show as playing there). */
   async checkOutOfCourt(): Promise<boolean> {
     const { error } = await need().rpc('check_out_of_court');

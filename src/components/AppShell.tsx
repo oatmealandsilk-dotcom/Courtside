@@ -41,6 +41,7 @@ import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
 import { useShareLanding } from '@/features/share/useShareLanding';
 import { useWorkoutWatch } from '@/features/activity/useWorkoutWatch';
+import { useCourtDetect } from '@/features/places/courtDetect';
 import { useRatePrompt } from '@/features/rating/useRatePrompt';
 import { claimCarriedBirthDate, isDeviceBlocked, recallAnswered } from '@/features/age/ageCheck';
 import { auth as remoteAuth } from '@/data/remote';
@@ -523,6 +524,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
   useWorkoutWatch({ settled: !detour && !onSplash });
+  // Court detection (Dec 22): watches the nearest courts again on each open, and looks while open; off until switched on.
+  useCourtDetect(!!currentUserId && !isGuest && !detour);
   // "Rate CourtSide" (build 15): the phone's own rating box after a happy moment, only ever on a calm
   // page: past the splash, the gates, the tutorial and the opening curtain, and then only on one of the
   // four tabs or Your sessions. A list of pages it may show on, not of pages it may not: anywhere else
