@@ -63,7 +63,7 @@ export const providerSetup: Record<IntegrationProvider, ProviderSetup> = {
     provider: 'garmin',
     authMethod: 'oauth2',
     docsUrl: 'https://developer.garmin.com/gc-developer-program/health-api/',
-    todo: 'Through Apple Health on iPhone (Garmin Connect writes workouts there). Garmin\'s own API needs a business application.',
+    todo: 'Built, switched off (migration 258, Dec 22): signs in through the trackers function, and Garmin pushes each finished activity to the garmin function. Waits for Garmin to approve CourtSide\'s developer application and its keys (docs/garmin-setup.md). Until then, on iPhone it comes in through Apple Health.',
   },
   strava: {
     provider: 'strava',
@@ -87,7 +87,7 @@ export const INTEGRATION_CATALOG: readonly Integration[] = [
   { provider: 'fitbit', label: 'Fitbit', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
   { provider: 'oura', label: 'Oura', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
   { provider: 'polar', label: 'Polar', category: 'activity', connected: false, provides: ['Tennis sessions', 'Heart rate'] },
-  // No connection of its own: on an iPhone it comes in through Apple Health.
+  // Through Apple Health on an iPhone until Garmin's own sign-in is open (migration 258, docs/garmin-setup.md): then a tracker like Polar.
   { provider: 'garmin', label: 'Garmin', category: 'activity', connected: false, provides: ['Tennis sessions'] },
   { provider: 'cronometer', label: 'Cronometer', category: 'nutrition', connected: false, provides: ['Calories', 'Protein', 'Carbs', 'Fat'] },
   { provider: 'myfitnesspal', label: 'MyFitnessPal', category: 'nutrition', connected: false, provides: ['Calories', 'Protein', 'Carbs', 'Fat'] },

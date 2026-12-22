@@ -231,12 +231,15 @@ Scope CourtSide asks for (automatic): `accesslink.read_all`.
 
 **Supabase secret names:** `POLAR_CLIENT_ID` and `POLAR_CLIENT_SECRET`.
 
-## 4. Garmin: nothing to set up
+## 4. Garmin: its own guide
 
-Garmin's own connection needs a business application to Garmin, so it is not
-included. On an iPhone, Garmin already works: in the Garmin Connect app, open
-**Settings → Connected Apps → Apple Health** and turn on **Workouts**. Garmin
-tennis then comes in with Apple Watch's. The app says this on Garmin's row.
+On an iPhone, Garmin already works through Apple Health: in the Garmin Connect
+app, open **Settings → Connected Apps → Apple Health** and turn on **Workouts**.
+Garmin tennis then comes in with Apple Watch's. The app says this on Garmin's row.
+
+A direct Garmin connection (iPhone and Android, no Apple Health needed) is built
+but switched off: it needs Garmin to approve a business application first. All
+the steps are in **docs/garmin-setup.md**.
 
 ---
 

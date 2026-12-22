@@ -44,7 +44,7 @@ const NO_SHEET_MS = 500;
  */
 const CARRY_ON_MS = 6000;
 
-const NAME: Partial<Record<string, string>> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' };
+const NAME: Partial<Record<string, string>> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar', garmin: 'Garmin' };
 
 /**
  * "Let your watch log it" (owner, Dec 16: "if someone cliciks session they should immediatly get a page that

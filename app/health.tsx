@@ -52,6 +52,14 @@ const ABOUT: Partial<Record<Integration['provider'], { icon: keyof typeof Ionico
   myfitnesspal: { icon: 'restaurant-outline', line: 'Calories, protein, carbs, fat.', how: appleHealthAvailable() ? 'Through Apple Health: in MyFitnessPal, Settings → Sharing & Privacy → Apple Health.' : 'Reads MyFitnessPal\'s export file (Premium → Export data).' },
 };
 
+/**
+ * Garmin connected directly (migration 258, docs/garmin-setup.md): once Garmin has approved CourtSide, its keys are in
+ * the server's secrets and 'flag:tennis-garmin' is on for this person, Garmin is a tracker like Polar: Connect signs in
+ * to Garmin Connect, and Garmin itself sends each tennis activity to the server (the garmin function). Until then the
+ * row stays as it was: through Apple Health on an iPhone.
+ */
+const GARMIN_DIRECT = { icon: 'navigate-outline' as const, line: 'Tennis activities and their heart rate.', how: 'Log in to Garmin Connect once. Tennis you record on your Garmin shows up here.' };
+
 /** "5 hours ago", "just now", "Sep 21": when a source last synced, for "Synced 5 hours ago." */
 function syncedWhen(iso: string): string {
   const words = agoInWords(iso);
@@ -138,6 +146,8 @@ export default function Health() {
   const workoutsOff = { off: pageHelp.workouts, fitbitToo: pageHelp.fitbitToo };
   const open = (provider: Integration['provider']) => !isTracker(provider) || (trackers[provider] && flags[provider]);
   const apple = integrations.find((i) => i.provider === 'apple-health');
+  // Garmin's own sign-in is open for this person (or already connected through it): a tracker row like Polar's (GARMIN_DIRECT).
+  const garminDirect = open('garmin') || !!integrations.find((i) => i.provider === 'garmin')?.connected;
   // The phone's own "Workout detected" alert (from build 15, features/health/workoutWatch): the card
   // says so only when it will come (this build has it, Settings' alert switch is on, and the phone allows alerts).
   const pushActivity = app.prefs.pushActivity;
@@ -152,18 +162,18 @@ export default function Health() {
    * Only what works is listed (Oct 4, owner: Apple must see nothing half-built
    * at review): a tracker the server is not set up for has no row at all,
    * where it used to show "Coming soon". One already connected keeps its row,
-   * so it can still be synced or disconnected. Garmin has no sign-in of its
-   * own; its tennis comes in through Apple Health's workouts, so it shows on
-   * an iPhone once those are on (flag:tennis-apple), as before.
+   * so it can still be synced or disconnected. Garmin, until its own sign-in
+   * is open (garminDirect): its tennis comes in through Apple Health's
+   * workouts, so it shows on an iPhone once those are on (flag:tennis-apple).
    */
   // Android (Oct 5): Apple Health lives on iPhones only, so its row shows there only once
   // connected on an iPhone, and says so (no dead Connect, no Sync that does nothing).
-  const shown = (i: Integration) => (i.provider === 'garmin' ? Platform.OS === 'ios' && flags.apple
+  const shown = (i: Integration) => (i.provider === 'garmin' && !garminDirect ? Platform.OS === 'ios' && flags.apple
     : i.provider === 'apple-health' && Platform.OS === 'android' ? i.connected
     : i.connected || open(i.provider));
   const trackerRows = TRACKER_ROWS.map((p) => integrations.find((i) => i.provider === p)).filter((i): i is Integration => !!i && !!ABOUT[i.provider] && shown(i));
   // The footer names only the trackers listed, WHOOP first: "WHOOP, Fitbit or Polar".
-  const removers = ['WHOOP', ...trackerRows.filter((i) => isTracker(i.provider)).map((i) => i.label)];
+  const removers = ['WHOOP', ...trackerRows.filter((i) => isTracker(i.provider) && (i.provider !== 'garmin' || garminDirect)).map((i) => i.label)];
   const removersText = removers.length > 1 ? `${removers.slice(0, -1).join(', ')} or ${removers[removers.length - 1]}` : removers[0];
 
   const run = async (provider: Integration['provider'], what: 'toggle' | 'sync' | 'tennis' | 'tennis-off' | 'workouts', told = false) => {
@@ -244,7 +254,7 @@ export default function Health() {
   );
 
   const row = (i: Integration, index: number) => {
-    const base = ABOUT[i.provider];
+    const base = i.provider === 'garmin' && garminDirect ? GARMIN_DIRECT : ABOUT[i.provider];
     if (!base) return null;
     const tennis = tennisOn(i.provider);
     const about = tennis ? { ...base, ...(what(i) === 'workouts' ? ABOUT_WORKOUTS[i.provider] : ABOUT_TENNIS[i.provider]) } : base;
@@ -252,8 +262,8 @@ export default function Health() {
     const needsBuild = i.provider === 'apple-health' && Platform.OS === 'ios' && !appleHealthAvailable();
     const wrongPhone = i.provider === 'apple-health' && Platform.OS !== 'ios';
     const blocked = needsBuild || wrongPhone;
-    // Garmin has no sign-in of its own: on an iPhone its workouts arrive through Apple Health.
-    const garmin = i.provider === 'garmin';
+    // Garmin without its own sign-in (not open yet, garminDirect): on an iPhone its workouts arrive through Apple Health.
+    const garmin = i.provider === 'garmin' && !garminDirect;
     const viaHealth = garmin && Platform.OS === 'ios';
     const linked = garmin ? viaHealth && !!apple?.connected && !!apple.readsWorkouts : i.connected;
     // A tracker is connected for its tennis sessions, so "on" needs no card of its own; only "off" (its sign-in ran out) does.
@@ -284,8 +294,8 @@ export default function Health() {
           </Text>}
           {i.connected ? (
             <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.actions}>
-              {/* Android cannot read Apple Health: syncing it is the iPhone's job. */}
-              {wrongPhone && Platform.OS === 'android' ? null : (
+              {/* Android cannot read Apple Health: syncing it is the iPhone's job. Garmin sends its own the moment the watch syncs: nothing to fetch. */}
+              {(wrongPhone && Platform.OS === 'android') || i.provider === 'garmin' ? null : (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Sync ${i.label}`} disabled={loading} onPress={() => run(i.provider, 'sync')} style={({ pressed }) => [styles.small, pressed && styles.pressedShrink]}>
                   <Ionicons name="refresh" size={14} color={colors.text} /><Text style={styles.smallText}>{(i.provider === 'cronometer' || i.provider === 'myfitnesspal') && !appleHealthAvailable() ? 'Import again' : 'Sync now'}</Text>
                 </Pressable>

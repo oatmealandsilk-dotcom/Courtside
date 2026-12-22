@@ -28,6 +28,7 @@ import { canScore } from '@/features/activity/score';
 import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { ATTACH_DAYS, pickSource, postOf, postedIndex, sourceOn, type SessionPick } from '@/features/activity/recent';
+import { isTracker } from '@/features/activity/flags';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { askWithSharing, formatDistance, isTennisActivity, workoutIcon, WORKOUTS_ASK } from '@/features/activity/workouts';
 import { consentLine, onConnect } from '@/features/activity/autoLogSharing';
@@ -122,7 +123,7 @@ export default function YourSessions() {
   const pastOn = flags.workoutsApple && !!apple?.readsWorkouts && !!apple.readsAllWorkouts;
   // The list also holds tennis from WHOOP and the other trackers that have sessions on: it says so.
   const otherTrackers = integrations.some((i) => i.provider !== 'apple-health' && i.connected && i.readsWorkouts
-    && (i.provider === 'whoop' ? flags.whoop : i.provider === 'fitbit' || i.provider === 'oura' || i.provider === 'polar' ? flags[i.provider] : false));
+    && (i.provider === 'whoop' ? flags.whoop : isTracker(i.provider) ? flags[i.provider] : false));
   const pastFrom = otherTrackers ? 'your trackers' : 'Apple Health';
   // Tennis sessions on from Apple Health, every workout not yet: offered here too (on this iPhone), never switched on for them.
   // Not on an iPhone or iPad (Apple's 5.1.1(iv), build 22 review, Nov 12): the card has its own Not now and leads to

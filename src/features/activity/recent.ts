@@ -145,6 +145,7 @@ export function sourceWord(a: Pick<DetectedActivity, 'source' | 'device'>): stri
     case 'fitbit': return 'Fitbit';
     case 'oura': return 'Oura';
     case 'polar': return 'Polar';
+    case 'garmin': return 'Garmin';
     default: return 'Health Connect';
   }
 }

@@ -1,4 +1,11 @@
 // CourtSide ↔ Fitbit, Oura and Polar — one Supabase Edge Function for all three.
+// And Garmin's sign-in since Dec 22 (migration 258, docs/garmin-setup.md): /start,
+// /callback/garmin, /finish and /disconnect work for it as for Polar, but its
+// sessions are never read from here. Garmin pushes each finished activity to the
+// garmin function instead (Business Starter is push only, with no history), so
+// /sync for Garmin answers at once with nothing new, the hourly run skips it, and
+// connecting looks back over nothing. Garmin is "set up" only once its push
+// secret is in too (GARMIN_PUSH_TOKEN): without it no session could arrive.
 // Fitbit goes through Google's Health API since Oct 10, 2026 (owner, Oct 10:
 // "Also can we make fibit work too"): Fitbit's own Web API shuts on Oct 30,
 // 2026, and a Fitbit now signs in with the Google account it belongs to.
@@ -11,7 +18,7 @@
 // {on: false}, and the app shows it as "Coming soon".
 //
 // Paths:
-//   /status             — which trackers are set up: {fitbit: {on}, oura: {on}, polar: {on}}
+//   /status             — which trackers are set up: {fitbit: {on}, oura: {on}, polar: {on}, garmin: {on}}
 //   /start              — (signed-in) {provider, back}: the tracker's sign-in page,
 //                         good for ten minutes. {on: false} when it is not set up
 //                         or its switch is off for this person
@@ -53,7 +60,8 @@
 // Secrets:  FITBIT_CLIENT_ID / FITBIT_CLIENT_SECRET (a Google Cloud OAuth
 //           client of type "Web application", with the Google Health API
 //           switched on), OURA_CLIENT_ID / OURA_CLIENT_SECRET,
-//           POLAR_CLIENT_ID / POLAR_CLIENT_SECRET.
+//           POLAR_CLIENT_ID / POLAR_CLIENT_SECRET,
+//           GARMIN_CLIENT_ID / GARMIN_CLIENT_SECRET (+ GARMIN_PUSH_TOKEN, shared with the garmin function).
 //           Any pair left out keeps that tracker "Coming soon".
 // Redirect URL to give each tracker:
 //           https://auth.courtsidebase.com/functions/v1/trackers/callback/<provider>
@@ -75,7 +83,7 @@ const redirectFor = (p: ProviderId) => `${BASE}/callback/${p}`;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const NAME: Record<ProviderId, string> = { fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' };
+const NAME: Record<ProviderId, string> = { fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar', garmin: 'Garmin' };
 
 /** Each tracker's addresses and how it signs in. */
 type Config = {
@@ -108,8 +116,19 @@ const CONFIG: Record<ProviderId, Config> = {
   },
   oura: { auth: 'https://cloud.ouraring.com/oauth/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'workout heartrate', pkce: false, basic: false, id: env('OURA_CLIENT_ID'), secret: env('OURA_CLIENT_SECRET') },
   polar: { auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', pkce: false, basic: true, id: env('POLAR_CLIENT_ID'), secret: env('POLAR_CLIENT_SECRET') },
+  // Garmin's OAuth 2.0 with PKCE (Garmin's "OAuth2 PKCE" spec, developerportal.garmin.com/sites/default/files/OAuth2PKCE.pdf).
+  // No scopes: the player ticks what to share on Garmin's own page (CourtSide needs Activities). Its sign-in key lasts a
+  // day and each refresh sends a new refresh key, which replaces the old one (tokensFor, under the refresh lock).
+  garmin: {
+    auth: 'https://connect.garmin.com/oauth2Confirm', token: env('GARMIN_TOKEN_URL') || 'https://connectapi.garmin.com/di-oauth2-service/oauth/token',
+    scope: '', pkce: true, basic: false, id: env('GARMIN_CLIENT_ID'), secret: env('GARMIN_CLIENT_SECRET'),
+  },
 };
-const isSetUp = (p: ProviderId) => !!(CONFIG[p].id && CONFIG[p].secret);
+/** Garmin's pushes reach the garmin function only at the address with this secret in it (garmin/index.ts). */
+const GARMIN_PUSH_READY = env('GARMIN_PUSH_TOKEN').length >= 32;
+const isSetUp = (p: ProviderId) => !!(CONFIG[p].id && CONFIG[p].secret) && (p !== 'garmin' || GARMIN_PUSH_READY);
+/** Garmin's API, as the player (its user id, what they share, and ending the connection). */
+const GARMIN_API = 'https://apis.garmin.com/wellness-api/rest/user';
 
 /** Who is asking, from the app's own token. */
 async function whoIs(req: Request): Promise<string | null> {
@@ -484,7 +503,9 @@ async function polarTennis(uid: string, since: Date): Promise<Found> {
   return out;
 }
 
-const FIND: Record<ProviderId, (uid: string, since: Date) => Promise<Found>> = { fitbit: fitbitTennis, oura: ouraTennis, polar: polarTennis };
+/** The trackers whose sessions are read from here: every one but Garmin, which pushes its own (the garmin function). */
+type Read = Exclude<ProviderId, 'garmin'>;
+const FIND: Record<Read, (uid: string, since: Date) => Promise<Found>> = { fitbit: fitbitTennis, oura: ouraTennis, polar: polarTennis };
 
 /**
  * Only a session this long or longer may buzz the lock screen (owner, Oct 24:
@@ -512,6 +533,8 @@ const longEnough = (s: Session) => (Date.parse(s.payload.ended_at) - Date.parse(
  * run (its failures are reported at most daily). Returns the ids just filed.
  */
 async function syncTennis(uid: string, p: ProviderId, hours: number, alerts = false, hourly = alerts): Promise<string[]> {
+  // Garmin sends its own, as each activity syncs (the garmin function); there is nothing to read from it, and no history.
+  if (p === 'garmin') return [];
   const { data: ok } = await admin.rpc('tennis_allowed', { u: uid, src: p });
   if (ok !== true) return [];
   const since = new Date(Date.now() - hours * 3_600_000);
@@ -565,6 +588,15 @@ async function syncTennis(uid: string, p: ProviderId, hours: number, alerts = fa
  * waits in To do / Past workouts to log.
  */
 async function link(uid: string, p: ProviderId, a: Answer): Promise<{ error?: string; fresh: string[] }> {
+  if (p === 'garmin' && a.member) {
+    // Garmin keeps one connection per player for CourtSide, and its pushes name only the player: a Garmin connected to
+    // another CourtSide account before is that account's no more (its keys are dead now). It is offered Reconnect.
+    const { data: before } = await admin.from('tracker_tokens').select('user_id').eq('provider', 'garmin').eq('member_id', a.member).neq('user_id', uid);
+    for (const r of (before ?? []) as { user_id: string }[]) {
+      await admin.from('tracker_tokens').delete().match({ user_id: r.user_id, provider: 'garmin' });
+      await setReadsWorkouts(r.user_id, 'garmin', false);
+    }
+  }
   const { error } = await admin.from('tracker_tokens').upsert({
     user_id: uid, provider: p, access_token: a.access_token, refresh_token: a.refresh_token, expires_at: a.expires_at,
     scope: a.scope, member_id: a.member, refresh_lock_until: null, updated_at: new Date().toISOString(),
@@ -586,6 +618,10 @@ async function revoke(uid: string, p: ProviderId) {
     if (p === 'fitbit') {
       // The refresh key, so the whole yes goes (Google needs no secret for this).
       await googleRevoke(row.refresh_token ?? row.access_token);
+    } else if (p === 'garmin') {
+      // Garmin's rule: an app with its own Disconnect must end the connection at Garmin too (its pushes then stop).
+      const live = await tokensFor(uid, 'garmin');
+      if (live) await fetch(`${GARMIN_API}/registration`, { method: 'DELETE', signal: t, headers: { authorization: `Bearer ${live.access}` } }).then((r) => r.body?.cancel());
     } else if (p === 'oura') {
       await fetch(`https://api.ouraring.com/oauth/revoke?${new URLSearchParams({ access_token: row.access_token })}`, { signal: t }).then((r) => r.body?.cancel());
     } else if (row.member_id) {
@@ -655,7 +691,8 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
  */
 async function syncAll(): Promise<{ players: number; done: number; failed: number; left: number }> {
   const t0 = Date.now();
-  const live = PROVIDERS.filter(isSetUp);
+  // Garmin is never read: it pushes (the garmin function).
+  const live = PROVIDERS.filter((p) => p !== 'garmin' && isSetUp(p));
   const tally = { players: 0, done: 0, failed: 0, left: 0 };
   if (!live.length) return tally;
   type Conn = { user_id: string; provider: ProviderId; last_synced_at: string | null };
@@ -763,6 +800,23 @@ Deno.serve(async (req) => {
       // Google's id for the player in its Health API (1 to 63 letters), as Fitbit's own user id was kept.
       answer.member = typeof id.healthUserId === 'string' && id.healthUserId && id.healthUserId.length <= 100 ? id.healthUserId : null;
     }
+    if (p === 'garmin') {
+      // Garmin's pushes name the player only by Garmin's own id for them (the same each time they connect).
+      const auth = { authorization: `Bearer ${answer.access_token}`, accept: 'application/json' };
+      const drop = async (result: string) => {
+        await fetch(`${GARMIN_API}/registration`, { method: 'DELETE', headers: auth, signal: AbortSignal.timeout(8_000) }).then((r) => r.body?.cancel()).catch(() => undefined);
+        return go(result);
+      };
+      const who = await fetch(`${GARMIN_API}/id`, { headers: auth, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      const id = who?.ok ? await who.json().catch(() => ({})) as { userId?: unknown } : null;
+      if (!who?.ok) await who?.body?.cancel();
+      answer.member = typeof id?.userId === 'string' || typeof id?.userId === 'number' ? String(id.userId).slice(0, 100) : null;
+      if (!answer.member) { console.error('[trackers] garmin user id', who?.status); return drop('failed'); }
+      // The player may untick Activities on Garmin's page: then no tennis could ever arrive. Best effort: unknown counts as yes.
+      const perms = await fetch(`${GARMIN_API}/permissions`, { headers: auth, signal: AbortSignal.timeout(10_000) })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null) as unknown;
+      if (Array.isArray(perms) && !perms.map(String).includes('ACTIVITY_EXPORT')) return drop('refused');
+    }
     if (p === 'polar') {
       // Polar shares a person's data only once they are registered with CourtSide's app (409: already are).
       const reg = await fetch('https://www.polaraccesslink.com/v3/users', { method: 'POST', headers: { authorization: `Bearer ${answer.access_token}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ 'member-id': crypto.randomUUID() }) }).catch(() => null);
@@ -816,7 +870,9 @@ Deno.serve(async (req) => {
     const c = CONFIG[p];
     const n = crypto.randomUUID();
     const state = await sign({ uid, back: safeBack(typeof posted.back === 'string' ? posted.back : 'courtside://health'), p, n, exp: Date.now() + SIGN_IN_MS });
-    const q = new URLSearchParams({ response_type: 'code', client_id: c.id, redirect_uri: redirectFor(p), scope: c.scope, state });
+    const q = new URLSearchParams({ response_type: 'code', client_id: c.id, redirect_uri: redirectFor(p), state });
+    // Garmin asks for no scopes: the player chooses on Garmin's own page.
+    if (c.scope) q.set('scope', c.scope);
     if (c.pkce) { q.set('code_challenge', await challengeOf(await verifierFor(n))); q.set('code_challenge_method', 'S256'); }
     for (const [k, v] of Object.entries(c.extra ?? {})) q.set(k, v);
     return json({ on: true, url: `${c.auth}?${q}` });

@@ -59,7 +59,7 @@ export const WORKOUT_WATCH = 'Next time you play, start a Tennis workout on your
 /** Under a tracker's row on the Health page while it is not sending sessions. */
 export const reconnectLine = (name: string) => `${name} isn’t syncing. Reconnect it to keep heart rate and calories coming.`;
 
-const NAME: Record<HelpSource, string> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar' };
+const NAME: Record<HelpSource, string> = { 'apple-health': 'Apple Health', whoop: 'WHOOP', fitbit: 'Fitbit', oura: 'Oura', polar: 'Polar', garmin: 'Garmin' };
 /** What a player wears, for 'connect' ("Apple Watch, WHOOP or Fitbit"). */
 const WEARS: Record<'apple-health' | 'whoop' | 'fitbit', string> = { 'apple-health': 'Apple Watch', whoop: 'WHOOP', fitbit: 'Fitbit' };
 const orList = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] ?? '');
@@ -111,10 +111,11 @@ const ago = (iso: string | undefined, now: number) => {
 
 /** (c) A tracker that stopped sending sessions, or null. */
 export function reconnectHelp(f: HelpFacts): TrackerHelp | null {
-  for (const p of ['fitbit', 'oura', 'polar', 'whoop'] as const) {
+  for (const p of ['fitbit', 'oura', 'polar', 'garmin', 'whoop'] as const) {
     const i = f.integrations.find((x) => x.provider === p && x.connected);
     if (!i || !f.trackerOn(p)) continue;
-    const stopped = p === 'whoop' ? !i.readsWorkouts : !i.readsWorkouts || ago(i.lastSyncedAt, f.now) > STALE_MS;
+    // WHOOP and Garmin send their sessions themselves (webhooks, pushes): days without one is days without a workout, not a fault.
+    const stopped = p === 'whoop' || p === 'garmin' ? !i.readsWorkouts : !i.readsWorkouts || ago(i.lastSyncedAt, f.now) > STALE_MS;
     if (!stopped) continue;
     return {
       case: 'reconnect', source: p, key: `reconnect:${p}`,
