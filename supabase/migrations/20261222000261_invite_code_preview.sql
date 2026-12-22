@@ -11,7 +11,7 @@
 
 do $$
 begin
-  if to_regprocedure('public.invite_handle_from(text)') is null or to_regprocedure('public.waitlist_code_owner(text)') is null
+  if to_regprocedure('public.invite_handle_from(text)') is null or to_regprocedure('public.waitlist_code_owner(text,uuid)') is null
      or to_regprocedure('public.is_blocked_between(uuid,uuid)') is null then
     raise exception 'Migration 261 stopped before changing anything: a function it needs is missing.';
   end if;
