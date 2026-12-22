@@ -137,7 +137,7 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
+        <View style={[styles.body, { paddingTop: insets.top + spacing.lg }]}>
           {saved ? (
             <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))} style={styles.savedWrap}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -149,13 +149,13 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
             <Animated.View key="ask" exiting={FadeOut.duration(160)}>
               {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. */}
               <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
-                <MarkDraw size={44} play={!still} />
+                <MarkDraw size={34} play={!still} />
               </View>
               <Animated.Text entering={still ? undefined : FadeInDown.duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">
                 Who invited you?
               </Animated.Text>
               <Animated.Text entering={still ? undefined : FadeInDown.delay(110).duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                Type the code they sent you. They get the credit for bringing you, and you’ll find each other here.
+                Type their code. They get the credit.
               </Animated.Text>
             </Animated.View>
           )}
@@ -163,13 +163,12 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
           {/* The box: big enough to read across a room; its line grows as you type. */}
           <Animated.View entering={still ? undefined : FadeInDown.delay(220).duration(620).easing(Easing.out(Easing.exp))} style={[styles.field, shakeStyle, saved && styles.fieldDone]}>
             <View style={styles.fieldRow}>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.at, !!text && styles.atOn]}>@</Text>
               <TextInput
                 ref={input}
                 accessibilityLabel="Who invited you"
                 value={text}
                 onChangeText={(t) => setText(t.replace(/^@+/, ''))}
-                placeholder="code or username"
+                placeholder="their code"
                 placeholderTextColor={colors.textFaint}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -211,10 +210,6 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{found.handle}</Text>
                 </View>
               </Animated.View>
-            ) : !text && !saved ? (
-              <Animated.Text entering={still ? undefined : FadeIn.delay(500).duration(400)} maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>
-                It’s in the link or message they sent you.
-              </Animated.Text>
             ) : error ? (
               <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
             ) : null}
@@ -235,31 +230,29 @@ export function InvitedBy({ initial, preview, claim, onDone }: {
 const styleDefinitions = StyleSheet.create({
   page: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 50 },
   fill: { flex: 1 },
-  body: { flex: 1, paddingHorizontal: spacing.xl },
+  // The question in the middle of the screen (owner, Dec 22: "more in the middle"); the keyboard lifts it.
+  body: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'center', paddingBottom: spacing.xl },
   savedWrap: {},
   // Large, at the Medium Top weight (nothing this size heavier than 500).
-  mark: { marginBottom: spacing.xl },
-  hint: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.textFaint },
-  title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text },
-  lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.md, maxWidth: 340 },
+  mark: { marginBottom: spacing.xl, alignSelf: 'center' },
+  title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text, textAlign: 'center' },
+  lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.md, maxWidth: 320, alignSelf: 'center', textAlign: 'center' },
   field: { marginTop: spacing.xxl + spacing.lg },
   fieldDone: { opacity: 0.55 },
-  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  at: { ...font('500'), fontSize: 36, color: colors.textFaint },
-  atOn: { color: colors.brand },
+  fieldRow: { flexDirection: 'row', alignItems: 'center' },
   // The browser's own focus box off: the green line under it is the focus.
-  input: { flex: 1, ...font('500'), fontSize: 36, letterSpacing: -0.8, color: colors.text, paddingVertical: spacing.sm, minHeight: 56, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, opacity: 0.6 },
+  input: { flex: 1, ...font('500'), fontSize: 36, letterSpacing: -0.8, color: colors.text, paddingVertical: spacing.sm, minHeight: 56, textAlign: 'center', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  dot: { position: 'absolute', right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, opacity: 0.6 },
   rule: { height: 2, backgroundColor: colors.border, borderRadius: 1, overflow: 'hidden' },
   ruleFill: { ...StyleSheet.absoluteFill, backgroundColor: colors.brand, transformOrigin: 'left' },
   ruleError: { backgroundColor: colors.danger },
-  reveal: { minHeight: 112, marginTop: spacing.xl, justifyContent: 'flex-start' },
+  reveal: { minHeight: 150, marginTop: spacing.xl, justifyContent: 'flex-start' },
   // A row, not a box (DESIGN.md): the face and name large enough to be the screen's answer.
-  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.sm },
+  person: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   personDone: {},
   tick: { position: 'absolute', right: -3, bottom: -1, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg },
-  personWords: { flex: 1, minWidth: 0, gap: 2 },
+  personWords: { alignItems: 'center', gap: 2, maxWidth: '100%' },
   personName: { ...font('500'), fontSize: 26, letterSpacing: -0.6, color: colors.text },
   personHandle: { ...font('400'), fontSize: 16, color: colors.textMuted },
-  error: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.danger },
+  error: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.danger, textAlign: 'center' },
 });
