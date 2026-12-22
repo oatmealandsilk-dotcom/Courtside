@@ -41,7 +41,7 @@ import { show as showToast } from '@/lib/toast';
 import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, lift, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
@@ -866,7 +866,8 @@ const styleDefinitions = StyleSheet.create({
   numbers: { ...typography.caption, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   hint: { ...typography.small, color: colors.textFaint },
   lengthNote: { paddingTop: spacing.sm },
-  hide: { alignSelf: 'center', paddingVertical: spacing.xs },
+  // A full 44-point target for the finger (it was about 34 with its slop).
+  hide: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
   hideText: { ...typography.smallStrong, color: colors.textMuted },
   // The quieter of the two buttons: Save's size and shape, outlined rather than filled.
   second: { flexDirection: 'row', gap: 10, minHeight: 48, marginTop: -spacing.sm, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
@@ -881,7 +882,8 @@ const styleDefinitions = StyleSheet.create({
   pickWords: { flex: 1, minWidth: 0, gap: 3 },
   pickHeroLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
   pickHero: { fontSize: 21, lineHeight: 26, ...font('600'), letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
-  pickTag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
+  // A tag, not a pill: it can't be pressed (DESIGN.md, the Pill Rule), so a small corner, as the hit card's tag.
+  pickTag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   pickTagText: { fontSize: 11, lineHeight: 15, ...font('600'), letterSpacing: 0.2, color: colors.textMuted },
   pickTitle: { fontSize: 15, lineHeight: 20, ...font('500'), color: colors.text },
   pickWhen: { fontSize: 14, lineHeight: 19, color: colors.textMuted, fontVariant: ['tabular-nums'] },

@@ -120,8 +120,10 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
     <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: fill }]}>
       {/* 'cleanD' keeps its glow even solid: the glow is the look (CLEAN_EDGE_LOOK, Dec 20). */}
       {pick === 'cleanD' ? <CourtGlow /> : null}
+      {/* 'cleanE' the Tennis profile page's own soft band (WashBand), so the card and the page it opens match (Dec 22). */}
+      {pick === 'cleanE' ? <WashBand bleed={0} /> : null}
       {/* Not solid: 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
-      {!washed || pick === 'cleanD' ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+      {!washed || pick === 'cleanD' || pick === 'cleanE' || pick === 'cleanF' ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
       {washed && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
       <PageFade at="top" height={top + fade.top} />
       <PageFade at="bottom" height={bottom + fade.bottom} />
@@ -138,6 +140,20 @@ const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS ==
  * Clean's 'cleanD' band (CLEAN_EDGE_LOOK, Dec 20): the "Welcome back" mockup's glow on the white page, clay low on the
  * left and Clean's own green high on the right, each feathered to nothing, over the band's white. Clean's colours only.
  */
+/**
+ * The Court glow on its own (Dec 22): the Profile tab's Tennis profile band as the Tennis profile page's This week wears
+ * it, so the card and the page it opens look the same. Clean's light page only (null elsewhere); lay it first, absolute.
+ */
+export function CourtGlowBand({ bleed, below = 0 }: { bleed: number; below?: number }) {
+  const { theme } = useTheme();
+  if (theme !== 'clean' || pageIsDark() || cleanEdgePick() !== 'cleanD') return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: -bleed, right: -bleed, bottom: -below, backgroundColor: themes.clean.bg }]}>
+      <CourtGlow />
+    </View>
+  );
+}
+
 function CourtGlow() {
   const p = themes.clean;
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -243,13 +259,13 @@ export function cleanEdgeLook(): CardLook {
   const pick = pageIsDark() ? 'today' : cleanEdgePick();
   const p = themes.clean;
   if (pick === 'cleanB') return { ...base, fill: mixHex(p.brand, p.text, 0.3) };
-  if (pick !== 'cleanC' && pick !== 'cleanD') return base;
+  if (pick !== 'cleanC' && pick !== 'cleanD' && pick !== 'cleanE' && pick !== 'cleanF') return base;
   const words = mixHex(p.brand, p.textMuted, 0.45);
   return {
     ...base,
     filled: false,
     // The Sage's pale green; the Court glow's white page, its glow drawn over it (CourtGlow).
-    fill: pick === 'cleanD' ? p.bg : mixHex(p.surface, p.brand, 0.1),
+    fill: pick === 'cleanD' || pick === 'cleanE' || pick === 'cleanF' ? p.bg : mixHex(p.surface, p.brand, 0.1),
     figure: p.brand,
     ink: p.brand,
     muted: words,

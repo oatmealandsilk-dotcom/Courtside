@@ -2721,9 +2721,9 @@ const STEPS = [
         await page.tap({ label: 'Add a photo or video' });
         await page.chooseFiles([first], () => page.tap({ label: 'Choose from library' }));
         if (POST_STEPS) {
-          // Step 1: "Add more photos" under the one photo makes it a carousel (Instagram's edit screen), then Next; step 2
+          // Step 1: "Add more" (photos or videos, Dec 22) under the one photo makes it a carousel (Instagram's edit screen), then Next; step 2
           // is the post as the feed will show it, a small Edit on its picture.
-          await page.chooseFiles([second], () => page.tap({ label: 'Add more photos' }));
+          await page.chooseFiles([second], () => page.tap({ label: 'Add more photos or videos' }));
           await page.waitFor({ label: 'Photo 2 of 2. Crop it' });
           await page.tap({ text: 'Next' });
           await page.waitFor({ label: 'Edit photo 1' });

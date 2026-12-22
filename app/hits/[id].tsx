@@ -138,7 +138,7 @@ function HitThread() {
 
       <View style={styles.authorRow}>
         <Pressable accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
-          <Avatar name={author.name} seed={author.avatarSeed} size={36} />
+          <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
           <View style={{ flex: 1 }}>
             <PlayerName userId={author.id} style={styles.name}>{shownName(author)}</PlayerName>
             <Text style={styles.meta}>{relativeTime(story.createdAt)}</Text>

@@ -16,7 +16,7 @@ import { useTabActive } from '@/features/navigation/tabFocus';
 import { courtRows, fetchCourts, isClosedCourt, type CourtRow } from '@/features/players/courts';
 import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
-import { colors, lift, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { GUEST_PEEK_LIMIT, GuestCourtsMap } from './GuestCourtsMap';
 import { openJoinSheet } from './joinAsk';
 import { TextScale } from '@/theme/textScale';
@@ -291,17 +291,18 @@ const styleDefinitions = StyleSheet.create({
   note: { ...typography.small, color: colors.textMuted },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
   list: { gap: spacing.md },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm, ...lift },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   when: { ...typography.title, color: colors.text, flexShrink: 1 },
-  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.brandDim },
+  // Tags, not buttons: a fully round shape is something to press (DESIGN.md's Pill Rule), so these keep a small corner.
+  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.brandDim },
   spotsText: { ...typography.smallStrong, color: colors.brand },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },
   where: { ...typography.small, color: colors.textMuted, marginTop: -4, marginLeft: 22 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, flex: 1 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   plain: { gap: spacing.md, paddingTop: spacing.lg },
   plainRow: { marginTop: 0 },

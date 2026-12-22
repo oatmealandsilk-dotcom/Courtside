@@ -10,7 +10,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
-import { colors, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /** For a coach: every open question, the ones with no reply yet at the top. */
@@ -63,5 +63,5 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.brandDim },
-  pillText: { ...typography.caption, letterSpacing: 0, color: colors.brand, fontWeight: '700' },
+  pillText: { ...typography.caption, ...font('700'), letterSpacing: 0, color: colors.brand },
 });

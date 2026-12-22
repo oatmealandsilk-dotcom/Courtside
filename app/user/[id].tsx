@@ -118,6 +118,8 @@ function UserProfile() {
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
   const [notice, setNotice] = useState('');
+  // One clock for the notice: a second one said within its time keeps its own full time, not what was left of the first's.
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // More players under Follow (discoverPeople's PROFILE_MORE_PLAYERS): the profile followed with this page's Follow
   // in this visit, and whether its x closed them again.
   const { profileMore } = useDiscoverPeople();
@@ -245,7 +247,8 @@ function UserProfile() {
 
   const say = (text: string) => {
     setNotice(text);
-    setTimeout(() => setNotice(''), 2200);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(''), 2200);
   };
 
   // One word, as on every app: a private account's Follow sends an ask, and the button then says so (QuickFollowArea).

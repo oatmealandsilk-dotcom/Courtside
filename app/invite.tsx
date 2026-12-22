@@ -84,6 +84,9 @@ export default function Invite() {
   const [affiliate, setAffiliate] = useState<AffiliateStats | null | undefined>(() => (onboarding ? null : known?.userId === userId ? known.stats : undefined));
   const [waited, setWaited] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  // Copy tapped again while it says Copied: the word stays its full time from the last tap (one clock each).
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copiedCodeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     let on = true;
     void Promise.allSettled([
@@ -119,7 +122,7 @@ export default function Invite() {
   const share = async () => {
     try { if ((await shareOutside('Hit with me on CourtSide', link)) !== null) haptics.commit(); } catch { /* the sheet was closed */ }
   };
-  const copy = async () => { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); setTimeout(() => setCopied(false), 1600); };
+  const copy = async () => { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1600); };
   // An affiliate's code, typed at "Invited by?": their short code when they
   // have one (migration 157), else their @handle (migration 80).
   const code = shortCode ?? currentUser?.handle ?? '';
@@ -128,7 +131,8 @@ export default function Invite() {
     await Clipboard.setStringAsync(code);
     haptics.tap();
     setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1600);
+    clearTimeout(copiedCodeTimer.current);
+    copiedCodeTimer.current = setTimeout(() => setCopiedCode(false), 1600);
   };
   // Newest first. An affiliate's own page has the ones who counted on top.
   const countedFirst = mode === 'affiliate';

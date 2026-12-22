@@ -22,7 +22,7 @@ import { colors, radius, spacing, typography } from '@/theme';
  */
 const LOOKED_FOR = new Set(['/', '/profile']);
 /** What a tap on "Posted" does, for a screen reader: it opens the very thing that just went up. */
-const SEE_IT = { post: 'See your post', instant: 'See your Instant', 'coach-question': 'See your question', photos: 'See your post' } as const;
+const SEE_IT = { post: 'See your post', instant: 'See your Instant', 'coach-question': 'See your question', photos: 'See your post', thread: 'See your thread' } as const;
 /** The pages of the bottom bar: going from one to another is opening it; closing a sheet or a page over the same one is not. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Long enough to read it and tap, as the trim's is (finishUpload). */

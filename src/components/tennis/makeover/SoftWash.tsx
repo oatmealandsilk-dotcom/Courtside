@@ -23,6 +23,9 @@ import { colors, pageIsDark } from '@/theme';
  * Faint enough that every word on it keeps the page's contrast (4.5:1 and up). Nothing on it moves.
  */
 
+/** The soft band drawn at all (Dec 22, owner: no gradients like it). */
+const SOFT_BAND: boolean = false;
+
 /** Smoothstep, sampled: an S-curve between two strengths, so a fade has no visible start or stop. */
 const EASE = [0, 0.104, 0.352, 0.648, 0.896, 1];
 
@@ -94,6 +97,8 @@ export function WashBand({ bleed, below = 0, rise = 0.26, fall = 0.6, tone = 'so
       </View>
     );
   }
+  // Off (Dec 22, owner: "All gradients like this should never exist"): the part sits on the plain page. Undo: true.
+  if (!SOFT_BAND) return null;
   return <SoftBand bleed={bleed} below={below} rise={rise} fall={fall} />;
 }
 

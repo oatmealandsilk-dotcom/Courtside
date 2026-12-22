@@ -154,7 +154,7 @@ export const popUp = {
 
   // Something of yours went up.
   /** The posting strip, once it says "Posted": the very thing that went up. */
-  strip: (job: { id: ID; what?: 'instant' | 'coach-question' | 'photos' }) => (job.what === 'instant' ? toInstant(job.id) : job.what === 'coach-question' ? toCoachQuestion(job.id) : toPost(job.id)),
+  strip: (job: { id: ID; what?: 'instant' | 'coach-question' | 'photos' | 'thread' }) => (job.what === 'instant' ? toInstant(job.id) : job.what === 'coach-question' ? toCoachQuestion(job.id) : job.what === 'thread' ? toThread(job.id) : toPost(job.id)),
   posted: toPost,
   instantPosted: toInstant,
   threadPosted: (id: ID) => toThread(id),

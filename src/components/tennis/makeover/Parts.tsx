@@ -62,7 +62,8 @@ export function Section({ title, line, action, children, first = false, big = fa
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={first ? styles.sectionFirst : styles.section}>
-      <View style={styles.sectionHead}>
+      {/* A lone title: its action word sits on the title's middle, not below it (sweep, Dec 22). */}
+      <View style={[styles.sectionHead, !line && styles.sectionHeadLone]}>
         <View style={styles.grow}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={big ? styles.titleBig : styles.title}>{title}</Text>
           {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
@@ -307,6 +308,7 @@ const styleDefinitions = StyleSheet.create({
   section: { marginTop: spacing.xxl },
   sectionFirst: { marginTop: spacing.xl },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: 6 },
+  sectionHeadLone: { alignItems: 'center' },
   title: { ...typography.heading, lineHeight: 22, color: colors.text },
   titleBig: { ...font('600'), fontSize: 22, lineHeight: 27, letterSpacing: -0.4, color: colors.text },
   line: { ...typography.small, lineHeight: 18, color: colors.textMuted, marginTop: 1 },

@@ -385,7 +385,8 @@ const styleDefinitions = StyleSheet.create({
   note: { ...typography.small, color: colors.textMuted, marginTop: -spacing.sm },
   loading: { paddingVertical: spacing.xxxl, alignItems: 'center' },
   list: { gap: spacing.md },
-  section: { ...typography.caption, letterSpacing: 0.3, color: colors.textMuted, textTransform: 'uppercase', marginTop: spacing.sm },
+  // A list's label in sentence case, as Groups' "Invites" and Settings' groups read: no all-caps kicker (DESIGN.md No-Kicker).
+  section: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.sm },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm, ...lift },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   when: { ...typography.title, color: colors.text, flexShrink: 1 },

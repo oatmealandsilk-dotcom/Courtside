@@ -257,8 +257,6 @@ function StartSession() {
                   {/* The map fades into the card at its foot, so the court's name reads as the map's own caption. */}
                   <LinearGradient pointerEvents="none" colors={[withAlpha(colors.surface, 0), colors.surface]} style={styles.mapFade} />
                   <CourtPin mapH={mapH} here={isHere} />
-                  {/* The map's credit, folded into a small ⓘ in its corner (Oct 25, owner: "just put a small dot instead of the full word"); its own press, so a tap on it does not change the court. */}
-                  <MapCreditDot style={styles.credit} />
                 </View>
               ) : null}
               <View style={[styles.place, court && styles.placeUnderMap]}>
@@ -281,6 +279,10 @@ function StartSession() {
                 {placeWords ? <Text style={[styles.change, (court || quiet) && styles.changeTop]}>Change</Text> : null}
               </View>
             </Pressable>
+            {/* The map's credit, folded into a small ⓘ in its corner (Oct 25, owner: "just put a small dot instead of the full word"); its own
+                press, so a tap on it does not change the court. Beside the court's button, over the map's corner, not inside it: a button in a
+                button is an error on the website (sweep, Dec 22). The card's top is the map's, so it sits where it did. */}
+            {court ? <MapCreditDot style={styles.credit} /> : null}
             {/* Who will see you, in the check-in's own words, as the court sheet says them. */}
             <View style={styles.seen} accessible accessibilityLabel={`${seen.line}.${seen.note ? ` ${seen.note}` : ''}`}>
               <View style={[styles.seenTile, seen.shared && styles.seenTileOn]}>
@@ -441,7 +443,8 @@ const styleDefinitions = StyleSheet.create({
   track: { flexDirection: 'row', borderRadius: radius.pill, padding: KNOB_INSET },
   knob: { position: 'absolute', top: KNOB_INSET, bottom: KNOB_INSET, left: KNOB_INSET, borderRadius: radius.pill },
   knobLight: { ...lift, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  kind: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
+  // 44 points tall, the finger's own size (it was 38).
+  kind: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 10, borderRadius: radius.pill },
   kindText: { ...typography.bodyStrong, color: colors.textMuted },
   kindTextOn: { color: colors.text },
   startWrap: { alignItems: 'center' },

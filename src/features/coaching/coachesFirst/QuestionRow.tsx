@@ -31,7 +31,9 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
   const { width, scale } = useLine();
   const clip = useStill(item.clip);
   const fresh = item.state === 'new';
-  const room = width - (FACE + spacing.sm) - (clip ? STILL + spacing.lg : 0) - (item.state === 'private' ? LOCK + spacing.md : 0);
+  // The lock sits a row's gap (spacing.lg) after the words, as the still does: with less taken off here, a private row's
+  // words were cut a little too long and could end in the phone's own "…" in place of "more" (sweep Dec 22).
+  const room = width - (FACE + spacing.sm) - (clip ? STILL + spacing.lg : 0) - (item.state === 'private' ? LOCK + spacing.lg : 0);
   // Cut here, not by measuring on screen: the row is drawn right the first time, at its full height.
   const said = useMemo(() => {
     if (!item.quote) return { text: item.words, cut: false };

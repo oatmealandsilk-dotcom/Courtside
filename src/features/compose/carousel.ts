@@ -40,3 +40,28 @@ export function carouselFor(cover: string | undefined, photos: (string | undefin
   const list = [cover, ...rest].slice(0, CAROUSEL_MAX);
   return list.length > 1 ? list : undefined;
 }
+
+/** One page of a carousel: its picture (a photo, or a video's still) and, for a video, the clip itself. */
+export interface Slide { picture: string; video?: string }
+
+/**
+ * Every page of a post, in order, cover first (Dec 22, owner: "in a carousel it can be photos and videos"): a photo
+ * carousel's photos, or a mixed one's photos and videos (slideVideos lines up with imageUrls). One photo is a list of one.
+ */
+export function slidesOf(post: Pick<Post, 'imageUrl' | 'imageUrls' | 'slideVideos'>): Slide[] {
+  const pictures = photosOf(post);
+  const videos = post.slideVideos && post.imageUrls && post.slideVideos.length === post.imageUrls.length && pictures === post.imageUrls ? post.slideVideos : undefined;
+  return pictures.map((picture, i) => (videos?.[i] ? { picture, video: videos[i] } : { picture }));
+}
+
+/**
+ * A new post's pages, kept in step: 2 to 10 pages, the cover first, each picture once, and the videos list only when
+ * at least one page is a video (carouselFor's rules, with the videos moved along with their stills).
+ */
+export function carouselWithVideos(slides: Slide[]): { imageUrls?: string[]; slideVideos?: string[] } {
+  const seen = new Set<string>();
+  const kept = slides.filter((s) => !!s.picture && !seen.has(s.picture) && (seen.add(s.picture), true)).slice(0, CAROUSEL_MAX);
+  if (kept.length < 2) return {};
+  const imageUrls = kept.map((s) => s.picture);
+  return kept.some((s) => s.video) ? { imageUrls, slideVideos: kept.map((s) => s.video ?? '') } : { imageUrls };
+}

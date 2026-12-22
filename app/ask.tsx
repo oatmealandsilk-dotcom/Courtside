@@ -5,7 +5,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
-import { Field } from '@/components/ui';
+import { Field, GlideHeight } from '@/components/ui';
+import { Image as ExpoImage } from 'expo-image';
+import Reanimated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { pickFromDevice } from '@/components/MediaPicker';
+import { PRESS_DIM } from '@/theme/press';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { TOPIC_META } from '@/components/QuestionCard';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
@@ -15,8 +19,8 @@ import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
-import type { QuestionTopic } from '@/data/types';
-import { colors, spacing, typography } from '@/theme';
+import type { Question, QuestionTopic } from '@/data/types';
+import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
 import { hashtagsIn } from '@/features/feed/tags';
 
@@ -47,6 +51,20 @@ export default function Ask() {
   // A poll: off until asked for, then two options to start, up to four.
   const [poll, setPoll] = useState<string[] | null>(unsent?.poll ?? null);
   const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
+  // A photo or video with the thread (owner, Dec 22: "I think u should be able to add video to discussion thread" /
+  // "Or picture"), one of either, from this device; addQuestion uploads it before the thread is saved.
+  const [media, setMedia] = useState<Question['media'] | null>(null);
+  const [picking, setPicking] = useState<'photo' | 'video' | null>(null);
+  const pick = async (kind: 'photo' | 'video') => {
+    if (picking) return;
+    setPicking(kind);
+    try {
+      const got = await pickFromDevice(kind);
+      if (got?.uri) { haptics.tap(); setMedia({ kind: got.kind, url: got.uri, thumb: got.thumbnailUrl ?? (got.kind === 'photo' ? got.uri : undefined) }); }
+    } catch (err) {
+      showToast({ title: kind === 'video' ? 'Couldn’t add that video' : 'Couldn’t add that photo', body: err instanceof Error ? err.message : undefined, icon: 'alert-circle-outline' });
+    } finally { setPicking(null); }
+  };
 
   const canSubmit = title.trim().length >= 3 && !!topic && pollOk;
 
@@ -70,6 +88,7 @@ export default function Ask() {
         topic,
         tags: hashtagsIn(body),
         poll: poll ?? undefined,
+        media: media ?? undefined,
       });
       setPosted(id);
       setCloseSignal((n) => n + 1);
@@ -78,7 +97,7 @@ export default function Ask() {
 
   // Closing with a question typed (the ×, a drag down, a tap on the page outside, Escape, Android's Back) asks before it
   // is thrown away; an empty card closes as before (sweep Dec 15). While it is being posted, the card stays until it is.
-  const typed = !!title.trim() || !!body.trim() || !!poll?.some((o) => o.trim());
+  const typed = !!title.trim() || !!body.trim() || !!poll?.some((o) => o.trim()) || !!media;
   const close = () => setCloseSignal((n) => n + 1);
   const mayClose = (): boolean => {
     if (checking) return false;
@@ -103,31 +122,50 @@ export default function Ask() {
             {/* Grows up to three lines, so a long question never runs off the edge (Dec 15, fix 10). */}
             <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder={edged ? 'What do you want to know?' : undefined} accessibilityLabel="Your question" maxLength={300} />
           </Section>
-          <Section title="Topic">
-            <Chips options={TOPICS.map((t) => ({ value: t, label: TOPIC_META[t].label }))} value={topic} onChange={(t) => { if (t) setTopic(t); }} />
-          </Section>
           <Section title="Details">
             <Field soft edged={edged} value={body} onChangeText={setBody} placeholder="Optional" accessibilityLabel="Details" multiline minHeight={96} mentions maxLength={10000} />
           </Section>
-          {poll ? (
-            <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Pressable>}>
-              {poll.map((option, i) => (
-                <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
-              ))}
-              {poll.length < 4 ? (
-                <Pressable accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
-                  <WebHitLayer slop={ADD_OPTION_SLOP} />
-                  <Ionicons name="add" size={18} color={colors.brand} /><Text style={styles.linkText}>Add an option</Text>
+          {/* What goes with the words: the photo or video, then the poll, each easing in where it will sit. */}
+          <GlideHeight contentStyle={styles.extras}>
+            {media ? (
+              <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.media}>
+                {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.mediaBlank]} />}
+                {media.kind === 'video' ? <View style={styles.play}><Ionicons name="play" size={22} color={colors.onMedia} /></View> : null}
+                <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Remove the video' : 'Remove the photo'} hitSlop={10} onPress={() => { haptics.untap(); setMedia(null); }} style={({ pressed }) => [styles.unpick, pressed && { opacity: PRESS_DIM }]}>
+                  <Ionicons name="close" size={16} color={colors.onMedia} />
                 </Pressable>
-              ) : null}
+              </Reanimated.View>
+            ) : null}
+            {poll ? (
+              <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Pressable>}>
+                {poll.map((option, i) => (
+                  <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
+                ))}
+                {poll.length < 4 ? (
+                  <Pressable accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
+                    <WebHitLayer slop={ADD_OPTION_SLOP} />
+                    <Ionicons name="add" size={18} color={colors.brand} /><Text style={styles.linkText}>Add an option</Text>
+                  </Pressable>
+                ) : null}
             </Section>
-          ) : (
-            <Pressable accessibilityRole="button" hitSlop={ADD_POLL_SLOP} onPress={() => setPoll(['', ''])} style={styles.link}>
-              <WebHitLayer slop={ADD_POLL_SLOP} />
-              <Ionicons name="stats-chart-outline" size={17} color={colors.brand} />
-              <Text style={styles.linkText}>Add a poll</Text>
-            </Pressable>
-          )}
+          ) : null}
+            {/* Add to it: photo, video, poll, one row of pills under the words (a pill is something to press). Each goes
+                once it is on the thread; with all of them on, the row goes too. */}
+            {!media || !poll ? (
+              <View style={styles.addRow}>
+                {!media ? (
+                  <>
+                    <AddPill icon="image-outline" label="Photo" spoken="Add a photo" busy={picking === 'photo'} onPress={() => void pick('photo')} />
+                    <AddPill icon="videocam-outline" label="Video" spoken="Add a video" busy={picking === 'video'} onPress={() => void pick('video')} />
+                  </>
+                ) : null}
+                {!poll ? <AddPill icon="stats-chart-outline" label="Poll" spoken="Add a poll" onPress={() => setPoll(['', ''])} /> : null}
+              </View>
+            ) : null}
+          </GlideHeight>
+          <Section title="Topic">
+            <Chips options={TOPICS.map((t) => ({ value: t, label: TOPIC_META[t].label }))} value={topic} onChange={(t) => { if (t) setTopic(t); }} />
+          </Section>
           <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : 'Fill in two poll options'} />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -137,12 +175,31 @@ export default function Ask() {
 
 // The poll's small words to 44pt tall, reaching only into the empty room around them, never over a field:
 // Remove (16pt) up into the 20 between parts and down to the first option; Add an option (26pt, right under the last
-// option) only down; Add a poll (26pt) a little either way.
+// option) only down.
 const REMOVE_SLOP = { top: 20, bottom: 8, left: 8, right: 8 } as const;
 const ADD_OPTION_SLOP = { top: 0, bottom: 18, left: 8, right: 8 } as const;
-const ADD_POLL_SLOP = { top: 8, bottom: 10, left: 8, right: 8 } as const;
+
+/** One thing to add to the thread: an icon and a word on a soft pill, 44pt tall. */
+function AddPill({ icon, label, spoken, busy = false, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; spoken: string; busy?: boolean; onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ busy }} disabled={busy} onPress={onPress} style={({ pressed }) => [styles.addPill, (pressed || busy) && { opacity: PRESS_DIM }]}>
+      <Ionicons name={icon} size={18} color={colors.brand} />
+      <Text style={styles.addPillText}>{label}</Text>
+    </Pressable>
+  );
+}
 
 const styleDefinitions = StyleSheet.create({
+  extras: { gap: spacing.lg },
+  // The picture as it will sit on the thread: wide, its corners the thread's own.
+  media: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  mediaBlank: { backgroundColor: colors.surfaceAlt },
+  play: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
+  unpick: { position: 'absolute', top: spacing.sm, right: spacing.sm, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
+  addRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  addPill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  addPillText: { ...typography.smallStrong, color: colors.text },
   remove: { ...typography.smallStrong, color: colors.textMuted },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4, marginTop: -spacing.sm },
   linkText: { ...typography.smallStrong, color: colors.brand },

@@ -77,6 +77,8 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Copy tapped again while it says Copied: the word stays its full time from the last tap.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const link = shareLink('group', groupId, currentUser?.handle);
   const here = feedGroups.find((g) => g.id === groupId);
   const inGroup = new Set(here?.members.map((m) => m.id) ?? []);
@@ -139,7 +141,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   };
 
   const copy = async () => {
-    try { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setNote(`Copy this link: ${link}`); }
+    try { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1800); } catch { setNote(`Copy this link: ${link}`); }
   };
   const share = async () => {
     try { const said = await shareOutside(`Join ${groupName} on CourtSide`, link); if (said) setNote(said); } catch { /* the share sheet was closed */ }

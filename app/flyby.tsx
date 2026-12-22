@@ -45,12 +45,17 @@ export default function FlybySheet() {
   // The list's own height, so a short one opens a short sheet (open-to-hit's way), never one mostly empty.
   const [contentH, setContentH] = useState(0);
   const [list, setList] = useState<FlybyPerson[] | null | undefined>(undefined);
+  // Null from flyby() means it could not be asked (offline, a server error): that says so with Try again, never
+  // "Nobody … was here", which would be untrue (sweep, Dec 22). `tries` asks again.
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!courtId || !day) { setList(null); return undefined; }
     let on = true;
+    setList(undefined);
     void actions.flyby(courtId, day).then((got) => { if (on) setList(got); });
     return () => { on = false; };
-  }, [courtId, day, actions]);
+  }, [courtId, day, actions, tries]);
+  const failed = list === null && !!courtId && !!day;
 
   // The people you played that day: on your session already, so not in the list (the server leaves them out too).
   const played = useMemo(() => {
@@ -99,6 +104,13 @@ export default function FlybySheet() {
               );
             })}
           </View>
+        ) : failed ? (
+          <View style={styles.failed}>
+            <Text style={styles.none}>Couldn’t load who was here {when}.</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Try again" hitSlop={8} onPress={() => setTries((n) => n + 1)} style={({ pressed }) => [styles.again, pressed && styles.pressed]}>
+              <Text style={styles.againText}>Try again</Text>
+            </Pressable>
+          </View>
         ) : (
           <Text style={styles.none}>Nobody else you can see was here {when}.</Text>
         )}
@@ -127,6 +139,9 @@ const styleDefinitions = StyleSheet.create({
   words: { flex: 1, minWidth: 0, gap: 2 },
   name: { ...font('500'), fontSize: 16, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
+  failed: { alignItems: 'flex-start' },
+  again: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: -spacing.sm },
+  againText: { ...typography.bodyStrong, color: colors.brand },
   none: { ...typography.body, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   fine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   // The second of two notes sits close under the first.

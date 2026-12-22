@@ -12,7 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClipPlayback } from '@/components/ClipPlayback';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
-import { Avatar, EmptyState } from '@/components/ui';
+import { Avatar } from '@/components/ui';
+import { LIKE_RED } from '@/components/Heart';
 import { hitClock, isLive } from '@/features/stories/stories';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { relativeTime } from '@/lib/format';
@@ -68,6 +69,9 @@ function StoryViewer() {
   const shown = list[Math.min(index, list.length - 1)];
   const current = held && !focused ? (stories.find((st) => st.id === held.story.id) ?? held.story) : shown;
   const progress = useRef(new Animated.Value(0)).current;
+  // Bumped by a tap back on the first Instant: its bar starts over and runs again. setValue stops the run under way
+  // (its end never comes), and nothing else would start a new one, so the bar sat empty and the viewer never moved on.
+  const [rerun, setRerun] = useState(0);
 
   // Count the view and start the bar afresh only when the Instant itself changes.
   useEffect(() => {
@@ -96,7 +100,7 @@ function StoryViewer() {
       });
     });
     return () => { stopped = true; run?.stop(); };
-  }, [current?.id, index, list.length, focused, progress]);
+  }, [current?.id, index, list.length, focused, progress, rerun]);
   // Back from the ••• menu: an Instant that went meanwhile (deleted, reported) or was put away
   // (archived from the rail's viewer) is left behind, the way it was when these lived on the viewer
   // itself: the next one slides into its place, or the viewer closes when there is none.
@@ -118,14 +122,20 @@ function StoryViewer() {
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.close}>
           <Ionicons name="close" size={28} color="#FFFFFF" />
         </Pressable>
-        {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : <EmptyState inset title="Nothing to show" body="This Instant has gone." />}
+        {/* White words, as everything else on the viewer's black: the page's own ink (EmptyState's) is dark on a light court. */}
+        {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : (
+          <View style={styles.gone}>
+            <Text accessibilityRole="header" style={styles.goneTitle}>Nothing to show</Text>
+            <Text style={styles.goneBody}>This Instant has gone.</Text>
+          </View>
+        )}
       </View>
     );
   }
 
   const step = (direction: 1 | -1) => {
     const next = index + direction;
-    if (next < 0) { progress.setValue(0); return; }
+    if (next < 0) { progress.setValue(0); setRerun((n) => n + 1); return; }
     if (next >= list.length) { goBack('/'); return; }
     setIndex(next);
   };
@@ -189,7 +199,7 @@ function StoryViewer() {
             views, then the ••• (Archive, Delete; or Report, Mute, Block) on the right. */}
         <View style={styles.reactRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike Instant. Hold to see who liked it' : 'Like Instant. Hold to see who liked it'} onPress={() => actions.toggleLikeStory(current.id)} onLongPress={() => { haptics.commit(); router.push({ pathname: '/likes', params: { id: current.id, kind: 'hit' } }); }} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}>
-            <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? '#E17B7B' : '#FFFFFF'} />
+            <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? LIKE_RED : '#FFFFFF'} />
             <Text style={styles.pillText}>{current.likedBy.length}</Text>
           </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel={`Comments on this Instant, ${current.commentIds.length}`} onPress={() => router.push(`/hits/${current.id}`)} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}>
@@ -215,6 +225,9 @@ function StoryViewer() {
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0F0C' },
   close: { alignSelf: 'flex-end', padding: spacing.md },
+  gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
+  goneTitle: { ...typography.heading, color: '#FFFFFF', textAlign: 'center' },
+  goneBody: { ...typography.small, lineHeight: 19, color: 'rgba(255,255,255,0.75)', textAlign: 'center', maxWidth: 300 },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   placeholder: { width: '100%', maxWidth: 520, padding: spacing.lg },
   zoneLeft: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '33%' },

@@ -15,6 +15,7 @@ import { TextScale } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
 import { EmptyAsk, GoalRows, MoreRows, Section, SessionLine, WaitingRows, WhoRow, useSessionWords } from './Parts';
 import { WashBand } from './SoftWash';
+import { CourtGlowBand } from '@/components/tennis/PlayerCard';
 
 /** A bar's length, short enough for a seventh of the phone: "45m", "80m", "2h", "2.5h". */
 const barWord = (m: number) => (m < 120 ? `${Math.round(m)}m` : `${Math.round(m / 30) / 2}h`);
@@ -29,7 +30,7 @@ const dayLetter = (day: string) => LETTER[new Date(`${day}T12:00:00`).getDay()];
  */
 export function PlayPage({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
-  useTheme();
+  const { theme } = useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
   useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
@@ -48,7 +49,9 @@ export function PlayPage({ user }: { user: User }) {
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
           like before"): no card; its fade runs on into the room under the button, so nothing below it moves. */}
       <View style={styles.week}>
-      <WashBand bleed={spacing.lg} below={spacing.xl} />
+      {/* Dec 22, owner: the Tennis profile card's Court glow here too ("When you click in the tennis profile it should
+          look like this too"); the soft band is off (SoftWash) and draws nothing on the other courts. */}
+      {theme === 'clean' ? <CourtGlowBand bleed={spacing.lg} below={spacing.xl} /> : <WashBand bleed={spacing.lg} below={spacing.xl} />}
       <Section title="This week" first>
         {week.times ? (
           <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>

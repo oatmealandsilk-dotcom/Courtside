@@ -441,7 +441,8 @@ const styleDefinitions = StyleSheet.create({
   lockedBody: { ...typography.body, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
   join: { gap: spacing.md, paddingTop: spacing.sm },
   pitch: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
-  already: { alignSelf: 'center', paddingVertical: spacing.xs },
+  // A full 44-point target for the finger (it was about 34 with its slop).
+  already: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
   alreadyText: { ...typography.small, color: colors.textMuted },
   alreadyLink: { ...typography.smallStrong, color: colors.brand },
   // A locked page: the column takes the height under the bar, so PlainPage can place the words in it.

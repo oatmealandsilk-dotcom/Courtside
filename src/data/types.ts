@@ -621,6 +621,13 @@ export interface Post {
    * (grids, shares, notifications, older app builds) simply shows the cover.
    */
   imageUrls?: string[];
+  /**
+   * A carousel with videos in it (migration 256; owner, Dec 22: "in a carousel it can be photos and videos"): one entry
+   * per imageUrls slide, the video's address where that slide is a video and '' where it is a photo. A video slide's
+   * imageUrls entry is its still, so everything that shows pictures (grids, older builds) shows the carousel as stills.
+   * Only set when at least one slide is a video. Read it through features/compose/carousel's slidesOf.
+   */
+  slideVideos?: string[];
   videoUrl?: string;
   /** Cover image shown before a clip plays and in every grid tile. */
   thumbnailUrl?: string;
@@ -976,6 +983,8 @@ export interface Question {
   source?: ThreadSource;
   /** A poll with the thread (migration 41): its options, the totals so far, and your own pick if you voted. */
   poll?: { options: string[]; counts: number[]; myVote?: number };
+  /** A photo or video with the thread itself (migration 255; owner, Dec 22), the same shape as a reply's. */
+  media?: { kind: 'photo' | 'video'; url: string; thumb?: string };
   /** Taken down by an admin (migration 108). */
   removed?: Removed;
 }

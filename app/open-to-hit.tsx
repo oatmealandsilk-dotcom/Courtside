@@ -1,5 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -98,6 +98,7 @@ export default function OpenToHitSheet() {
     return m ? (String(m) as Distance) : 'any';
   });
   const [saving, setSaving] = useState(false);
+  const turningOff = useRef(false);
   // Opened only as tall as the form (it grows when "Pick a time" opens the picker).
   const [contentH, setContentH] = useState(0);
 
@@ -120,7 +121,7 @@ export default function OpenToHitSheet() {
   const teen = onTeenMap(currentUser, teenMap);
 
   const save = async () => {
-    if (!currentUser || saving) return;
+    if (!currentUser || saving || turningOff.current) return;
     const at = chosen;
     if (at.getTime() <= Date.now()) return;
     setSaving(true);
@@ -142,7 +143,9 @@ export default function OpenToHitSheet() {
     close();
   };
   const turnOff = async () => {
-    if (saving) return;
+    // Once only: a second tap while it is on its way sends nothing more (held quietly, so Save never reads "Saving…").
+    if (saving || turningOff.current) return;
+    turningOff.current = true;
     haptics.tap();
     await toggleOpen(false);
     close();

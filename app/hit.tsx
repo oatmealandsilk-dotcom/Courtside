@@ -130,7 +130,9 @@ function Hit() {
     });
   };
   // Another go: the count starts again the moment the camera is back.
-  const retake = () => { setShot(null); setCount(null); };
+  // The camera is drawn afresh after the photo, so the count waits for it to say it is ready again: started on the
+  // old camera's "ready", it could reach zero before the new one could take a picture.
+  const retake = () => { setShot(null); setReady(false); setCount(null); };
 
   if (!permission) return <View style={styles.root} />;
   // An iPhone or iPad, the camera never asked yet (Apple's 5.1.1(iv), build 22 review, Nov 12): Apple's own camera
@@ -176,7 +178,7 @@ function Hit() {
         <View pointerEvents="none" style={styles.scrimTop} />
         <View pointerEvents="none" style={styles.scrimBottom} />
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} style={styles.iconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
@@ -221,7 +223,7 @@ function Hit() {
       />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'white', opacity: flash }]} />
       <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
           <Ionicons name="close" size={24} color="white" />
         </Pressable>
         {/* The word alone in a quiet frosted pill: the cartoon ball read as childish (Oct 2). */}

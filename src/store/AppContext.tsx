@@ -70,7 +70,7 @@ import { checkInEnds } from '@/features/players/checkIn';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
 import { mediaFields, type PostMediaChange, type PostMediaFields } from '@/features/posts/postMedia';
-import { carouselFor } from '@/features/compose/carousel';
+import { carouselFor, carouselWithVideos } from '@/features/compose/carousel';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
 import * as Linking from 'expo-linking';
@@ -205,6 +205,8 @@ interface NewPostInput {
   imageUrl?: string;
   /** A carousel's photos in order, the cover (imageUrl) first: a plain post's or, since Dec 14, a session post's. Never a clip's. */
   imageUrls?: string[];
+  /** A mixed carousel's videos, one per imageUrls page, '' for a photo (migration 256); never with videoUrl. */
+  slideVideos?: string[];
   videoUrl?: string;
   thumbnailUrl?: string;
   /** Where the clip starts, in seconds, when its cover is another moment: its first frame goes up beside the cover (features/compose/firstFrame). */
@@ -247,6 +249,8 @@ interface NewQuestionInput {
   tags: string[];
   /** 2 to 4 poll options, when the thread asks the room to vote. */
   poll?: string[];
+  /** A photo or video from this device (migration 255): uploaded before the thread is saved. */
+  media?: Question['media'];
 }
 
 /**
@@ -2607,7 +2611,7 @@ function postFailure(error: unknown): { reason: string; retry: boolean } {
 const NOT_REMOVED = { title: 'That didn’t remove', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' };
 
 /** Every file a post carries from this phone. */
-const postFiles = (post: Post): string[] => [...new Set([post.imageUrl, post.videoUrl, post.thumbnailUrl, ...(post.imageUrls ?? [])])].filter((uri): uri is string => !!uri && isLocalMedia(uri));
+const postFiles = (post: Post): string[] => [...new Set([post.imageUrl, post.videoUrl, post.thumbnailUrl, ...(post.imageUrls ?? []), ...(post.slideVideos ?? [])])].filter((uri): uri is string => !!uri && isLocalMedia(uri));
 
 /** Posts (or sessions) taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
 function putBackPosts<T extends { id: ID }>(now: T[], was: T[], off: T[]): T[] {
@@ -6260,7 +6264,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // A carousel's later photos are sent after the cover, each its own file.
     const extraPhotos = (post.imageUrls ?? []).slice(1);
     // (One tried again goes the same way, files or not: on the strip, and into the lists once it has landed.)
-    const uploading = !!again || live(me) && (isLocalMedia(post.imageUrl) || isLocalMedia(post.videoUrl) || isLocalMedia(post.thumbnailUrl) || extraPhotos.some((uri) => isLocalMedia(uri)));
+    // A mixed carousel's videos (Dec 22), one per page ('' for a photo), each sent after the pictures.
+    const slideVideos = post.slideVideos ?? [];
+    const uploading = !!again || live(me) && (isLocalMedia(post.imageUrl) || isLocalMedia(post.videoUrl) || isLocalMedia(post.thumbnailUrl) || extraPhotos.some((uri) => isLocalMedia(uri)) || slideVideos.some((uri) => !!uri && isLocalMedia(uri)));
     const label = post.body ? snippet(post.body, 60) : post.kind === 'clip' ? 'Your clip' : 'Your post';
     // Everyone tagged hears about it.
     const tell = (state: AppState) => (post.taggedUserIds ?? []).reduce(
@@ -6313,7 +6319,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // A carousel's other photos weigh the same as the cover, so the bar
           // moves evenly across all of them (they come after slots 0–2).
           const extraLocal = extraPhotos.map((uri) => isLocalMedia(uri));
-          const weights = [local[0] ? 0.85 : 0, local[1] ? 0.9 : 0, local[2] ? 0.1 : 0, ...extraLocal.map((l) => (l ? 0.85 : 0))];
+          // Then its videos, each nearly all of its page's bytes (after the photos' slots).
+          const videoLocal = slideVideos.map((uri) => !!uri && isLocalMedia(uri));
+          const weights = [local[0] ? 0.85 : 0, local[1] ? 0.9 : 0, local[2] ? 0.1 : 0, ...extraLocal.map((l) => (l ? 0.85 : 0)), ...videoLocal.map((l) => (l ? 3 : 0))];
           const total = weights.reduce((a, b) => a + b, 0) || 1;
           const before = (i: number) => weights.slice(0, i).reduce((a, b) => a + b, 0) / total;
           const report = (i: number) => (f: number) => setUploadProgress(post.id, before(i) + (weights[i] / total) * f);
@@ -6330,6 +6338,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           for (let k = 0; k < extraPhotos.length; k += 1) {
             extraHosted.push(extraLocal[k] ? await send(me, extraPhotos[k], 'photo', report(3 + k)) : extraPhotos[k]);
           }
+          // The carousel's videos, in order; any one that fails throws, so the post fails whole, as a photo does.
+          const videosHosted: string[] = [];
+          for (let k = 0; k < slideVideos.length; k += 1) {
+            videosHosted.push(videoLocal[k] ? await send(me, slideVideos[k], 'video', report(3 + extraPhotos.length + k)) : slideVideos[k]);
+          }
           // Last, so it can never take the day's last upload from the post itself; without it the post goes up all the same.
           let firstFrameUrl = post.firstFrameUrl;
           if (!firstFrameUrl && options?.firstFrameAt !== undefined && post.videoUrl) {
@@ -6337,7 +6350,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             firstFrameUrl = await uploadFirstFrame(me, post.videoUrl, options.firstFrameAt);
             if (firstFrameUrl) sentFiles.push(firstFrameUrl);
           }
-          let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl, imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined };
+          let hosted: Post = { ...post, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl, ...(post.imageUrls && imageUrl && videosHosted.some(Boolean)
+            // Mixed: each page keeps its own still and video, in the order picked.
+            ? carouselWithVideos([imageUrl, ...extraHosted].map((picture, k) => ({ picture, video: videosHosted[k] || undefined })))
+            : { imageUrls: post.imageUrls ? carouselFor(imageUrl, extraHosted.length ? [imageUrl, ...extraHosted] : undefined) : undefined, slideVideos: undefined }) };
           // Saved under the id made on this phone when Share was tapped:
           // sent twice, it is still one post (see remote.insertPost).
           await noteStep('saving the post');
@@ -6351,6 +6367,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // The database has no photos list yet (migration 159 not run): it
           // went up with its cover, and the poster is told rather than
           // finding the other photos missing later.
+          // No place for the videos yet (migration 256 not run): the post went up as its stills, and says so.
+          if (hosted.slideVideos && (dropped.includes('slide_videos') || dropped.includes('image_urls'))) {
+            hosted = { ...hosted, slideVideos: undefined };
+            if (!dropped.includes('image_urls')) toast.show({ title: 'Posted with stills for the videos', body: 'The videos in it could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
+          }
           if (hosted.imageUrls && dropped.includes('image_urls')) {
             hosted = { ...hosted, imageUrls: undefined };
             toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
@@ -6368,7 +6389,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setState((prev) => tellAll(celebratePosted({ ...prev, posts: [hosted, ...withoutAuto(prev.posts).filter((p) => p.id !== post.id)] }, { ...celebration, quiet: true })));
             requestFeedRefresh(`p:${post.id}`);
           } else {
-            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl: hosted.firstFrameUrl, imageUrls: hosted.imageUrls } : p)) }));
+            setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === post.id ? { ...p, imageUrl, videoUrl, thumbnailUrl, firstFrameUrl: hosted.firstFrameUrl, imageUrls: hosted.imageUrls, slideVideos: hosted.slideVideos } : p)) }));
           }
         } catch (error) {
           console.warn('[remote] post did not land', error);
@@ -6453,7 +6474,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...input,
         taggedUserIds: tagged?.length ? tagged : undefined,
         // Two to ten photos, cover first, or none at all (a list of one is just the cover).
-        imageUrls: input.videoUrl ? undefined : carouselFor(input.imageUrl, input.imageUrls),
+        ...(input.videoUrl ? { imageUrls: undefined, slideVideos: undefined }
+          : input.slideVideos?.some(Boolean) && input.imageUrls && input.imageUrls.length === input.slideVideos.length && input.imageUrls[0] === input.imageUrl
+            // Photos and videos (Dec 22): pictures and videos moved together, so each video stays with its still.
+            ? carouselWithVideos(input.imageUrls.map((picture, i) => ({ picture, video: input.slideVideos?.[i] || undefined })))
+            : { imageUrls: carouselFor(input.imageUrl, input.imageUrls), slideVideos: undefined }),
         // Who accepted a tag on the session shows straight away; the server works it out again and keeps its own (migration 62).
         session: withOnNewPost(input.session, me, now.sessions, now.sessionTags, now.users),
         // The server marks it too; this shows the tag before the round trip. A post the server made for
@@ -7163,7 +7188,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The poll is saved once its thread is, since it hangs off the thread. Deleting it meanwhile waits for this
       // save (questionSaves, true once it reached the server); one deleted before it saved is never said to have failed.
       if (live(me, question.id)) {
-        const saving = remote.upsertQuestion(question).then((r) => {
+        // A photo or video on this phone goes up first, on the upload strip, and the thread is saved with its web
+        // address (as a reply's: addAnswer). One that does not upload: the thread still goes up without it, and says so.
+        const local = question.media && isLocalMedia(question.media.url) ? question.media : null;
+        const hosting: Promise<Question> = !local ? Promise.resolve(question) : (async () => {
+          startUpload(question.id, local.kind === 'video' ? 'Uploading your video' : 'Uploading your photo', local.thumb, undefined, 'thread');
+          try {
+            const url = await uploadMedia(me, local.url, local.kind, (f) => setUploadProgress(question.id, f));
+            const thumb = local.kind === 'photo' ? url : local.thumb && isLocalMedia(local.thumb) ? await uploadMedia(me, local.thumb, 'photo') : local.thumb;
+            finishUpload(question.id);
+            const hosted: Question = { ...question, media: { kind: local.kind, url, thumb } };
+            if (!questionsDeleted.current.has(question.id)) setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === question.id ? { ...q, media: hosted.media } : q)) }));
+            return hosted;
+          } catch (e) {
+            finishUpload(question.id, false, e instanceof Error ? e.message : undefined);
+            if (!questionsDeleted.current.has(question.id)) {
+              setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === question.id ? { ...q, media: undefined } : q)) }));
+              showToast({ title: local.kind === 'video' ? 'Your video didn’t upload' : 'Your photo didn’t upload', body: 'Your thread was posted without it.', icon: 'alert-circle-outline' });
+            }
+            return { ...question, media: undefined };
+          }
+        })();
+        const saving = hosting.then((ready) => (questionsDeleted.current.has(question.id) ? 'failed' as const : remote.upsertQuestion(ready))).then((r) => {
           // Refused for its words (migration 117): it comes down again (the toast says why).
           if (r === 'blocked') { setState((prev) => ({ ...prev, questions: prev.questions.filter((q) => q.id !== question.id) })); return false; }
           // Not saved for any other reason (offline, say): it comes down too, with its

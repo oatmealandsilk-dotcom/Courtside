@@ -36,7 +36,7 @@ export interface UploadJob {
    */
   aside?: boolean;
   /** What is going up, when it is not a post: an Instant, a clip for a question to the coaches, or photos (or a clip) added to a post already up. A tap on "Posted" opens it. */
-  what?: 'instant' | 'coach-question' | 'photos';
+  what?: 'instant' | 'coach-question' | 'photos' | 'thread';
 }
 
 /** The words every "too big to send" reason carries, so the strip knows to offer the trim. */

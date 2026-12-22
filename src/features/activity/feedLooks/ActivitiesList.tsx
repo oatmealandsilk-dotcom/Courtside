@@ -44,7 +44,7 @@ import { useReducedMotion as useAppReducedMotion } from '@/lib/useReducedMotion'
 import { webHitArea } from '@/lib/webHitArea';
 import { PhotoViewer, type TileRect } from '@/features/messages/ChatPhotoViews';
 import { warmOpenOutside } from '@/features/share/openOutside';
-import { photosOf } from '@/features/compose/carousel';
+import { photosOf, slidesOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TaggedLine } from '@/components/TaggedLine';
@@ -319,15 +319,20 @@ const openCommentsWords = (words: string) => {
  * `turnRef` is handed a way to turn them to one at once, unseen (the full-screen viewer over them closing on another).
  * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, turnRef, initial = 0 }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number }) {
+function Photos({ urls, label, onPage, turnRef, initial = 0, videos }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number;
+  /** A mixed carousel's videos by page, '' for a photo (Dec 22): a video page is its still with a play mark until tapped. */
+  videos?: string[] }) {
+  const styles = useThemedStyles(styleDefinitions);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // The video page playing here, if any: started by a tap, with its sound (as a reply's video), stopped by a swipe away.
+  const [playing, setPlaying] = useState<number | null>(null);
   const opensOn = useRef(initial > 0 && initial < urls.length ? initial : 0).current;
   const atRef = useRef(opensOn);
   const listRef = useRef<FlatList<string>>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
     const i = Math.max(0, Math.min(urls.length - 1, Math.round(e.nativeEvent.contentOffset.x / box.w)));
-    if (i !== atRef.current) { atRef.current = i; onPage(i); }
+    if (i !== atRef.current) { atRef.current = i; onPage(i); setPlaying(null); }
   };
   useEffect(() => {
     if (!turnRef) return undefined;
@@ -355,7 +360,17 @@ function Photos({ urls, label, onPage, turnRef, initial = 0 }: { urls: string[];
           pagingEnabled
           data={urls}
           keyExtractor={(_, i) => `${i}`}
-          renderItem={({ item, index }) => <ExpoImage source={{ uri: item }} contentFit="cover" style={{ width: box.w, height: box.h }} accessibilityLabel={`${label}, photo ${index + 1} of ${urls.length}`} />}
+          extraData={playing}
+          renderItem={({ item, index }) => videos?.[index] ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`${label}, video ${index + 1} of ${urls.length}. ${playing === index ? 'Pause it' : 'Play it'}`} onPress={() => setPlaying((p) => (p === index ? null : index))} style={{ width: box.w, height: box.h }}>
+              {playing === index ? <ClipVideo uri={videos[index]} poster={item} active muted={false} fit="cover" /> : (
+                <>
+                  <ExpoImage source={{ uri: item }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
+                  <View pointerEvents="none" style={styles.pagePlay}><Ionicons name="play" size={26} color={colors.onMedia} /></View>
+                </>
+              )}
+            </Pressable>
+          ) : <ExpoImage source={{ uri: item }} contentFit="cover" style={{ width: box.w, height: box.h }} accessibilityLabel={`${label}, photo ${index + 1} of ${urls.length}`} />}
           getItemLayout={(_, index) => ({ length: box.w, offset: box.w * index, index })}
           initialScrollIndex={opensOn || undefined}
           onScroll={onScroll}
@@ -398,7 +413,9 @@ function Media({ post, stand, onPage, turnRef, bare = false, plays = false, onAs
   const uri = clip ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
   const length = clipLength(post);
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
-  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} turnRef={turnRef} /></View>;
+  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} /></View>;
+  // Not swiped (a grid, the New post page's preview): a mixed carousel whose cover is a video says so with its mark.
+  const coverIsVideo = !clip && !!post.slideVideos?.[0];
   const label = post.mediaLabel ?? stand ?? 'Session';
   return (
     <View style={styles.media}>
@@ -406,6 +423,7 @@ function Media({ post, stand, onPage, turnRef, bare = false, plays = false, onAs
       {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy={onAspect ? 'memory-disk' : undefined} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
         : <MediaPlaceholder fill label={label} seed={post.id} />}
       {/* A clip's small play mark and length, where it waits for a tap; the demo's court card with a length in its label already carries one. */}
+      {coverIsVideo ? <View pointerEvents="none" style={styles.pagePlay}><Ionicons name="play" size={26} color={colors.onMedia} /></View> : null}
       {clip && !plays && (uri || !/·\s*\d+:\d+/.test(label)) ? (
         <View pointerEvents="none" style={bare ? styles.clipBare : styles.clipMark}>
           <Ionicons name="play" size={bare ? 22 : 11} color={colors.onMedia} style={bare ? styles.clipBareGlyph : undefined} />
@@ -3692,6 +3710,8 @@ export function useGalleryInPage({ posts, rollup, nearCount, near, paused, posts
 const ROW_BAND = postGapOn ? 0 : GALLERY.band;
 
 const styleDefinitions = StyleSheet.create({
+  // A video page's play mark in a carousel (Dec 22): centred on its still.
+  pagePlay: { position: 'absolute', left: '50%', top: '50%', marginLeft: -28, marginTop: -28, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   band: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg },

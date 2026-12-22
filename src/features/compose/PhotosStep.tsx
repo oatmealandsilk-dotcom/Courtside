@@ -67,6 +67,10 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   const [at, setAt] = useState(Math.max(0, Math.min(photos.length - 1, startAt)));
   const canAdd = photos.length < max;
   const cropOk = (i: number) => (canCrop ? canCrop(i) : true);
+  // Photos and videos together since Dec 22: each named as what it is, a video shown by its still with a play mark.
+  const word = (i: number) => (photos[i]?.kind === 'video' ? 'Video' : 'Photo');
+  const anyVideo = photos.some((p) => p.kind === 'video');
+  const things = anyVideo ? 'photos and videos' : 'photos';
 
   // Opened on a photo (from step 2's Edit): the row starts there, once its width is known.
   const placed = useRef(false);
@@ -126,20 +130,21 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
           {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})}
           contentContainerStyle={{ paddingRight: Math.max(GAP, W - step - (canAdd ? ADD_W + GAP : 0)) }}
           style={{ flexGrow: 0, height: photoH }}
-          accessibilityLabel={`Your ${photos.length} photos`}
+          accessibilityLabel={`Your ${photos.length} ${things}`}
         >
           {photos.map((shot, i) => (
             <View key={keys[i]} style={{ width: step, paddingLeft: GAP, height: photoH }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Photo ${i + 1} of ${photos.length}${i === 0 ? ', the cover' : ''}${cropOk(i) ? '. Crop it' : ''}`}
+                accessibilityLabel={`${word(i)} ${i + 1} of ${photos.length}${i === 0 ? ', the cover' : ''}${cropOk(i) ? '. Crop it' : ''}`}
                 disabled={!cropOk(i)}
                 onPress={() => onCrop(i)}
                 style={({ pressed }) => [styles.photo, { width: photoW, height: photoH }, pressed && { opacity: PRESS_DIM }]}
               >
-                {shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
+                {(shot.kind === 'video' ? shot.thumbnailUrl : shot.uri) ? <Image accessibilityIgnoresInvertColors source={{ uri: (shot.kind === 'video' ? shot.thumbnailUrl : shot.uri) as string }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
+                {shot.kind === 'video' ? <View pointerEvents="none" style={styles.play}><Ionicons name="play" size={26} color={colors.onMedia} /></View> : null}
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word(i).toLowerCase()} ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.onMedia} />
               </Pressable>
               <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
@@ -151,10 +156,10 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
                 ) : <View />}
                 {onMove && photos.length > 1 ? (
                   <View style={styles.moves}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Move photo ${i + 1} earlier`} accessibilityState={{ disabled: i === 0 }} disabled={i === 0} hitSlop={6} onPress={() => onMove(i, i - 1)} style={({ pressed }) => [styles.chip, i === 0 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} earlier`} accessibilityState={{ disabled: i === 0 }} disabled={i === 0} hitSlop={6} onPress={() => onMove(i, i - 1)} style={({ pressed }) => [styles.chip, i === 0 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
                       <Ionicons name="chevron-back" size={16} color={colors.onMedia} />
                     </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Move photo ${i + 1} later`} accessibilityState={{ disabled: i === photos.length - 1 }} disabled={i === photos.length - 1} hitSlop={6} onPress={() => onMove(i, i + 1)} style={({ pressed }) => [styles.chip, i === photos.length - 1 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} later`} accessibilityState={{ disabled: i === photos.length - 1 }} disabled={i === photos.length - 1} hitSlop={6} onPress={() => onMove(i, i + 1)} style={({ pressed }) => [styles.chip, i === photos.length - 1 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
                       <Ionicons name="chevron-forward" size={16} color={colors.onMedia} />
                     </Pressable>
                   </View>
@@ -164,7 +169,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text>
                   </View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Make photo ${i + 1} the cover`} hitSlop={6} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Make ${word(i).toLowerCase()} ${i + 1} the cover`} hitSlop={6} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Make cover</Text>
                   </Pressable>
                 )}
@@ -175,7 +180,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
             <View style={{ paddingLeft: GAP, height: photoH, justifyContent: 'center' }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Add more photos"
+                accessibilityLabel={anyVideo ? 'Add more photos or videos' : 'Add more photos'}
                 accessibilityState={{ busy: adding }}
                 onPress={onAdd}
                 style={({ pressed }) => [styles.add, { width: ADD_W, height: photoH }, pressed && { opacity: PRESS_DIM }]}
@@ -185,10 +190,10 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
             </View>
           ) : null}
         </ScrollView>
-        <View style={styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${photos.length}`}>
+        <View style={styles.dots} accessible accessibilityLabel={`${word(at)} ${at + 1} of ${photos.length}`}>
           {photos.map((_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
         </View>
-        <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>Swipe through your photos. Tap one to crop it.</Text>
+        <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>{onMove ? `Swipe through your ${things}. The arrows change the order.` : 'Swipe through your photos. Tap one to crop it.'}</Text>
       </View>
     </View>
   );
@@ -216,5 +221,6 @@ const styleDefinitions = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: spacing.lg },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)' },
   dotOn: { backgroundColor: colors.onMedia },
+  play: { position: 'absolute', left: '50%', top: '50%', marginLeft: -28, marginTop: -28, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
   hint: { ...typography.small, color: colors.onMedia, opacity: 0.7, textAlign: 'center', marginTop: spacing.md },
 });

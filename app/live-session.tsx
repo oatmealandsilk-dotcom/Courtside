@@ -280,6 +280,7 @@ const styleDefinitions = StyleSheet.create({
   primaryText: { ...typography.bodyStrong, fontSize: 16, color: colors.brandInk },
   pressed: { opacity: PRESS_DIM },
   pressedScale: { transform: [{ scale: PRESS_SHRINK }] },
-  discard: { alignSelf: 'center', paddingVertical: spacing.xs },
+  // A full 44-point target for the finger (it was about 34 with its slop).
+  discard: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
   discardText: { ...typography.smallStrong, color: colors.textMuted },
 });

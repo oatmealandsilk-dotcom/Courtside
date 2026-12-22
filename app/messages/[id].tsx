@@ -136,6 +136,9 @@ const NEAR_PX = 80;
 
 /** Held this long, the mic records while held and sends on letting go; a quicker tap records until Send (or the bin). */
 const HOLD_MS = 350;
+/** The mic tip's pointer from the box's right edge: the box's 3 pt of padding, then half the mic's 40 pt slot, less half the
+ * pointer (sweep Dec 22: it sat at the box's very edge, past the mic it names). */
+const MIC_POINTER = 3 + 20 - 6;
 /** An older page of a chat: one came (or may still), there is nothing older (or nothing to ask), or it didn't come. */
 type OlderPage = 'more' | 'end' | 'failed';
 /** How many older pages (40 messages each) a reply's quote may load looking for its original: high, only so it can never run on. */
@@ -1616,7 +1619,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           )}
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
-          <TipBubble tip="hold-to-record" shown={micTip.shown && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
+          <TipBubble tip="hold-to-record" shown={micTip.shown && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}
             ready={voice.recording ? true : sendReady}

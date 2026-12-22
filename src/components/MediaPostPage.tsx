@@ -45,7 +45,7 @@ import { colors, spacing, typography } from '@/theme';
 import { tagsNotInCaption } from '@/features/feed/tags';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { PhotoCarousel } from '@/components/PhotoCarousel';
-import { photosOf } from '@/features/compose/carousel';
+import { photosOf, slidesOf } from '@/features/compose/carousel';
 import { startPicture } from '@/features/feed/startPicture';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
@@ -187,6 +187,8 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // A carousel's photos, cover first (one photo is a list of one), and the one in view:
   // full screen opens on that one. Kept per post, so a redraw never jumps back to the first.
   const photos = post.videoUrl ? [] : photosOf(post);
+  // A mixed carousel's videos (Dec 22), by page: a page that is a video plays when it is the one in view.
+  const slides = post.videoUrl ? [] : slidesOf(post);
   const [photoAt, setPhotoAt] = useState(0);
   useEffect(() => { setPhotoAt(0); }, [post.id]);
   const shownPhoto = photos[Math.min(photoAt, photos.length - 1)] ?? post.imageUrl ?? post.thumbnailUrl;
@@ -354,7 +356,13 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             onIndex={setPhotoAt}
             bottomRoom={footZones ? 6 : 0}
             style={StyleSheet.absoluteFill}
-            renderPage={(uri, i, near) => (
+            renderPage={(uri, i, near) => slides[i]?.video ? (
+              // A video page: its still until it is near, then the clip, playing only while it is the page in view
+              // and the post is the one on screen (as a single clip does). Taps are the player's own.
+              near ? (
+                <PostVideo uri={slides[i].video!} poster={uri} active={active && i === Math.min(photoAt, photos.length - 1)} preload onDoubleTap={onDoubleTap} discInk={discInk} />
+              ) : <ExpoImage accessibilityIgnoresInvertColors source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+            ) : (
               <Pressable accessibilityRole="image" accessibilityLabel={`${post.mediaLabel ?? 'Post photo'} ${i + 1} of ${photos.length}`} onPress={tapPicture} style={StyleSheet.absoluteFill}>
                 {/* The cover sets the frame's shape (Instagram's rule); a later photo of another shape
                     stands whole in it, the sides its own blurred copy, so nothing of it is ever cut off. */}

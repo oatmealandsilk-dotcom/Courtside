@@ -247,7 +247,8 @@ const styleDefinitions = StyleSheet.create({
   rowWords: { flex: 1, minWidth: 0, gap: 2 },
   rowHeroLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowHero: { fontSize: 21, lineHeight: 26, ...font('600'), letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
-  tag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
+  // A tag, not a pill: it can't be pressed (DESIGN.md, the Pill Rule), so a small corner, as the hit card's tag.
+  tag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   tagText: { fontSize: 11, lineHeight: 15, ...font('600'), letterSpacing: 0.2, color: colors.textMuted },
   rowTitle: { fontSize: 14, lineHeight: 19, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   logIt: { minHeight: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -3,6 +3,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -144,6 +145,13 @@ function QuestionCardInner({
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
       {showBody && !!question.body && <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.preview}>{question.body}</RichText>}
+      {/* Its photo or video (migration 255): the picture only, a tap on it opens the thread like the rest of the card. */}
+      {question.media ? (
+        <View style={styles.media} accessible accessibilityLabel={question.media.kind === 'video' ? 'Video with this thread' : 'Photo with this thread'}>
+          {question.media.thumb ? <ExpoImage source={{ uri: question.media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+          {question.media.kind === 'video' ? <View style={styles.mediaPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View> : null}
+        </View>
+      ) : null}
       {question.poll ? <PollView question={question} compact /> : null}
       {topReply ? <TopReply answer={topReply} writer={topReplyBy} /> : null}
       {LESS_AI_DISCUSS ? null : <View style={styles.metaRow}>
@@ -195,6 +203,8 @@ function QuestionCardInner({
 }
 
 const styleDefinitions = StyleSheet.create({
+  media: { width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  mediaPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   card: { gap: 16, borderWidth: 0, borderBottomWidth: 1, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 20, backgroundColor: 'transparent' },
   row: { flexDirection: 'row', gap: spacing.lg },
   voteBox: { alignItems: 'center', width: 44, gap: 1 },

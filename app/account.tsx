@@ -56,6 +56,8 @@ export default function AccountCentre() {
   const sheetBottom = useModalSheetBottom(sheet !== null, spacing.xxl);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  // One clock for the notice: a second one said within its time keeps its own full time, not what was left of the first's.
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [error, setError] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
@@ -70,7 +72,7 @@ export default function AccountCentre() {
     return () => { current = false; };
   }, [actions, currentUser?.id]);
 
-  const say = (text: string) => { setNotice(text); setError(''); setTimeout(() => setNotice(''), 3000); };
+  const say = (text: string) => { setNotice(text); setError(''); clearTimeout(noticeTimer.current); noticeTimer.current = setTimeout(() => setNotice(''), 3000); };
   // What went wrong shows in the pop-up it happened in. With none open (Log out everywhere, Link Google), or that one
   // closed since, it is a toast: kept, it turned up later inside the next pop-up opened.
   const sheetNow = useRef(sheet);

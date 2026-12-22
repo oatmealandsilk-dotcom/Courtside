@@ -324,7 +324,8 @@ export function FormFold({ open, render }: { open: boolean; render: () => React.
 }
 
 const styleDefinitions = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  // The × sits by the title's first line, so a title that wraps (a long goal) does not push it down the middle.
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   title: { ...typography.title, fontSize: 24, letterSpacing: -0.5, color: colors.text },
   line: { ...typography.small, color: colors.textMuted },
   lineBrand: { color: colors.brand, ...font('600') },

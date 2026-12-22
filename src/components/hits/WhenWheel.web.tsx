@@ -215,7 +215,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
             height: WHEEL_ROW, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px',
             scrollSnapAlign: i < min ? 'none' : 'center', whiteSpace: 'nowrap', overflow: 'hidden',
             fontSize: 20, lineHeight: '24px', letterSpacing: -0.3, fontVariantNumeric: 'tabular-nums',
-            fontFamily: font('500').fontFamily, fontWeight: 500, color: i < min ? colors.textFaint : colors.text,
+            ...font('500'), color: i < min ? colors.textFaint : colors.text,
             cursor: i < min ? 'default' : 'pointer', willChange: 'transform, opacity',
           }}
         >

@@ -5,7 +5,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { ThreadReply } from '@/components/ThreadReplies';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
-import { AttachButton, AttachedPreview, MediaLaterContext, type ReplyAttachment } from '@/components/ReplyMedia';
+import { AttachButton, AttachedPreview, MediaLaterContext, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
 import { SwipeSurface } from '@/components/SwipeSurface';
 import { askDiscussions, openDiscussions } from '@/features/navigation/discussionsTab';
 import { TabFocus } from '@/features/navigation/tabFocus';
@@ -31,7 +31,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { VoteControls } from '@/components/VoteControls';
 import { topicMeta, topicTint } from '@/components/QuestionCard';
 import { openTopic } from '@/features/community/openTopic';
-import { Avatar, Card, Chip, EmptyState, Screen } from '@/components/ui';
+import { Avatar, Card, Chip, DottedRule, EmptyState, Screen } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { JumpProvider, useJumpTo } from '@/components/JumpTo';
@@ -357,7 +357,7 @@ function QuestionDetail() {
 
   return (
     // Swiped back: Discussions, where it is (Community's, Discover's on the iPhone with DISCOVER, or the website's Feed's), its picture sliding in.
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><WebHitLayer slop={10} /><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><WebHitLayer slop={10} /><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}
@@ -373,12 +373,15 @@ function QuestionDetail() {
           {/* The hand-made look (Oct 24): the topic a muted word, not a filled chip; still a tap to its threads. */}
           {LESS_AI_DISCUSS ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} hitSlop={10} onPress={() => openTopic(question.topic)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+              <WebHitLayer slop={10} />
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{meta.label}</Text>
             </Pressable>
           ) : <Chip label={meta.label} selected tint={tint} ink={inkOn(tint)} small onPress={() => openTopic(question.topic)} />}
         </View>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
         <RichText style={styles.body}>{question.body}</RichText>
+        {/* The thread's own photo or video (migration 255): shown as a reply's is, tap for full screen or to play. */}
+        {question.media ? <ReplyMediaView media={question.media} /> : null}
         {question.poll ? <PollView question={question} /> : null}
         <View style={styles.tagRow}>
           {question.tags.map((tag) => (LESS_AI_DISCUSS ? (
@@ -435,6 +438,8 @@ function QuestionDetail() {
           </View>
         </Fold>
       </Card>
+      {/* The thread and its replies are two sections of one page: a dotted break between them (DESIGN, the Dotted Break Rule). */}
+      <DottedRule />
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>
@@ -547,7 +552,7 @@ const styleDefinitions = StyleSheet.create({
   grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.md },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
   menuLabel: { ...typography.body, color: colors.text },
-  questionCard: { gap: spacing.md, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: colors.border },
+  questionCard: { gap: spacing.md, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingBottom: 0 },
   askerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   replyButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   // A soft rounded box to write in, the way messaging apps do it.
@@ -580,7 +585,7 @@ const styleDefinitions = StyleSheet.create({
     justifyContent: 'center',
   },
   voteCount: { ...typography.bodyStrong, color: colors.text, minWidth: 24, textAlign: 'center' },
-  section: { gap: spacing.md, paddingTop: spacing.xl },
+  section: { gap: spacing.md },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   sectionTitle: { ...typography.heading, color: colors.text },
   sectionCount: { ...typography.bodyStrong, color: colors.textFaint },

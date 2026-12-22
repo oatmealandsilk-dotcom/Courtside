@@ -140,7 +140,19 @@ export const tennisCardEdge = (TENNIS_CARD_EDGE as string) !== 'admins';
  * 'cleanD' Court glow: the white page with that glow, every word in Clean's green as on the Sage. It is the one band
  * that keeps a glow while TENNIS_BAND_SOLID is on, since the glow is the look. Undo: 'cleanC' (the Sage), then an update.
  */
-export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC' | 'cleanD';
+/*
+ * Dec 22, owner: "Current tennis profile card is bad gradient make it like the tennis profile one". So 'cleanE' Soft
+ * wash: the Tennis profile page's own band (components/tennis/makeover/SoftWash's WashBand, under This week): the white
+ * page under a pale mint veil eased in and out, a whisper of Clean's green high on the left, words in Clean's green.
+ * No clay. Undo: 'cleanD' (the Court glow), then an update.
+ */
+/*
+ * Dec 22, owner, of the Soft wash on the phone: "This card is the worst. All gradients like this should never exist",
+ * then of the before/after picture, the Court glow on top: "This top one is good" / "When you click in the tennis profile
+ * it should look like this too". So back to 'cleanD', and the Tennis profile page wears the same glow under This week
+ * (makeover/PlayPage, CourtGlowBand). 'cleanF' Plain (the white page, no glow) is kept as a choice.
+ */
+export type CleanEdgeLook = 'today' | 'cleanA' | 'cleanB' | 'cleanC' | 'cleanD' | 'cleanE' | 'cleanF';
 export const CLEAN_EDGE_LOOK: CleanEdgeLook = 'cleanD';
 
 /**
@@ -163,7 +175,7 @@ export const TENNIS_BAND_SOLID: boolean = true;
  */
 export const EDGE_FADE_DARK: 'fade' | 'today' = 'today';
 
-const CLEAN_WORDS: Record<string, CleanEdgeLook> = { today: 'today', a: 'cleanA', b: 'cleanB', c: 'cleanC', d: 'cleanD' };
+const CLEAN_WORDS: Record<string, CleanEdgeLook> = { today: 'today', a: 'cleanA', b: 'cleanB', c: 'cleanC', d: 'cleanD', e: 'cleanE', f: 'cleanF' };
 
 /** A demo website's own pick from the address (?name=…, kept for the visit), or null. Never read with Supabase set. */
 function demoWord(name: string): string | null {

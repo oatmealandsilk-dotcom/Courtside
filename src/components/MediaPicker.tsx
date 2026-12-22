@@ -122,10 +122,9 @@ export async function pickFromDevice(selection: 'video' | 'photo' | 'all', optio
 /**
  * The library for "Create a post" (Oct 15, carousels): up to `limit` at once,
  * numbered in the order they were tapped, as Instagram's picker does. One
- * pick is exactly what pickFromDevice hands back; several are a carousel,
- * and the composer keeps only their photos (a video stays a post of its
- * own). `photosOnly` is for adding more photos to a carousel already
- * started. Apple's trimmer does not work with several at once, so this is
+ * pick is what pickFromDevice hands back (with a first-frame still on a
+ * video); several are a carousel of photos and videos (Dec 22). `photosOnly`
+ * is for adding photos to a session's carousel. Apple's trimmer does not work with several at once, so this is
  * never used for a clip. Null if cancelled.
  */
 export async function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
@@ -137,7 +136,7 @@ export async function pickPostMedia(limit: number, options?: { photosOnly?: bool
       allowsMultipleSelection: most > 1, selectionLimit: most, orderedSelection: true,
     });
     if (result.canceled || !result.assets.length) return null;
-    return result.assets.slice(0, most).map((asset) => {
+    const picked: PickedMedia[] = result.assets.slice(0, most).map((asset) => {
       const isVideo = asset.type === 'video';
       return {
         uri: asset.uri,
@@ -145,8 +144,19 @@ export async function pickPostMedia(limit: number, options?: { photosOnly?: bool
         kind: isVideo ? 'video' : 'photo',
         thumbnailUrl: isVideo ? undefined : asset.uri,
         orientation: asset.width && asset.height && asset.width > asset.height ? 'landscape' : 'portrait',
+        ...(isVideo && asset.duration ? { seconds: asset.duration / 1000 } : null),
       };
     });
+    // A video among them (a carousel of photos and videos, Dec 22, or one added to one): its first frame as the still it
+    // is shown by in the carousel, the grid and older builds. A clip on its own still gets its cover in the clip editor.
+    {
+      for (const one of picked) {
+        if (one.kind !== 'video' || !one.uri) continue;
+        const [frame] = await framesAt(one.uri, [0.1], 1080).catch(() => []);
+        if (frame) one.thumbnailUrl = frame.uri;
+      }
+    }
+    return picked;
   } catch (err) {
     throw new Error(explainPickError(err));
   }

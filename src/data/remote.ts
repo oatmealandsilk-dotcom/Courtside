@@ -289,6 +289,8 @@ type PostRow = {
   image_url: string | null; video_url: string | null; thumbnail_url: string | null;
   /** A carousel's photos in order, the cover first (migration 159). */
   image_urls?: string[] | null;
+  /** A carousel's videos, one per slide, '' for a photo (migration 256). */
+  slide_videos?: string[] | null;
   /** A clip's first kept frame, when its cover is another moment (migration 215). */
   first_frame_url?: string | null;
   match: Post['match'] | null; session: Post['session'] | null; tags: string[]; tagged_user_ids: string[];
@@ -447,6 +449,18 @@ const carouselOf = (row: PostRow): string[] | undefined => {
 };
 
 /**
+ * A carousel's videos (migration 256), one per slide in carouselOf's order: kept only when they line up with the photos
+ * list exactly as it came (same length, the cover first) and at least one is a video; otherwise there are none.
+ */
+const slideVideosOf = (row: PostRow): string[] | undefined => {
+  const list = row.slide_videos;
+  const photos = row.image_urls ?? [];
+  if (!Array.isArray(list) || list.length < 2 || list.length !== photos.length || media(photos[0]) !== media(row.image_url)) return undefined;
+  const videos = list.map((v) => (typeof v === 'string' && v ? media(v) : ''));
+  return videos.some(Boolean) ? videos.slice(0, CAROUSEL_MAX) : undefined;
+};
+
+/**
  * Whether this server keeps a clip's first frame (migration 215), told by the posts it sends: undefined until one has
  * come. A guest's post says nothing either way (its empty parts are left out), so only whole rows are asked.
  */
@@ -466,6 +480,7 @@ const postOf = (row: PostRow): Post => withRemoved<Post>({
   mediaLabel: row.media_label ?? undefined,
   imageUrl: media(row.image_url),
   imageUrls: carouselOf(row),
+  slideVideos: slideVideosOf(row),
   videoUrl: media(row.video_url),
   thumbnailUrl: media(row.thumbnail_url),
   firstFrameUrl: media(row.first_frame_url),
@@ -883,7 +898,7 @@ const toCourtReview = (r: CourtReviewRow): CourtReview => ({
   ...(r.from_hit ? { fromHit: r.from_hit } : {}),
   updatedAt: r.updated_at,
 });
-interface QuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string }
+interface QuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface AnswerRow extends RemovedColumns { id: string; question_id: string; author_id: string; parent_answer_id: string | null; body: string; votes: number; voted_by: Record<string, 1 | -1>; from_coach: boolean; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface CoachQuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; specialty: string; video_url: string | null; media_label: string | null; resolved: boolean; created_at: string }
 interface CoachReplyRow extends RemovedColumns { id: string; question_id: string; coach_user_id: string; body: string; helpful_by: string[]; created_at: string }
@@ -945,6 +960,8 @@ const toQuestion = (r: QuestionRow, answers: AnswerRow[]): Question => withRemov
   id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'general', tags: r.tags ?? [],
   createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id),
   acceptedAnswerId: r.accepted_answer_id ?? undefined, editedAt: r.edited_at ?? undefined,
+  // Its photo or video (migration 255); before that runs the columns are not there, and there is none.
+  media: r.media_url && r.media_kind ? { kind: r.media_kind, url: media(r.media_url), thumb: media(r.media_thumb) } : undefined,
 }, r);
 const toAnswer = (r: AnswerRow): Answer => withHidden(withRemoved<Answer>({
   id: r.id, questionId: r.question_id, authorId: r.author_id, parentAnswerId: r.parent_answer_id ?? undefined, body: r.body,
@@ -1966,7 +1983,7 @@ const needs75 = (what: string) => console.warn(`[remote] ${what} needs the messa
 const needs54 = (what: string) => console.warn(`[remote] ${what} needs the group chat update. Open Supabase → SQL Editor → New query, paste the file supabase/migrations/20261001000054_group_chats.sql and press Run. It is safe to run more than once.`);
 
 /** The edits a post can carry, and the migration file that adds each one's column. */
-const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls|first_frame/;
+const OPTIONAL_COLUMNS = /trim_|muted|crop|location|speed|volume|feature_ok|court_|image_urls|slide_videos|first_frame/;
 const MIGRATION_FOR: Record<string, string> = {
   trim_start: '20260916000002_post_trim.sql', trim_end: '20260916000002_post_trim.sql', muted: '20260916000002_post_trim.sql',
   crop: '20260916000003_post_crop.sql', location: '20260916000004_post_edit.sql',
@@ -1974,6 +1991,7 @@ const MIGRATION_FOR: Record<string, string> = {
   feature_ok: '20260926000028_feature_ok_referrals.sql',
   court_id: '20260930000051_post_court.sql', court_name: '20260930000051_post_court.sql', court_lat: '20260930000051_post_court.sql', court_lng: '20260930000051_post_court.sql',
   image_urls: '20261015000159_post_carousel.sql',
+  slide_videos: '20261222000256_carousel_videos.sql',
   first_frame_url: '20261214000215_post_first_frame.sql',
 };
 const missingColumnsNote = (cols: string[]) =>
@@ -2179,6 +2197,8 @@ export const remote = {
     const { error } = await need().from('questions').upsert({
       id: q.id, author_id: q.authorId, title: q.title, body: q.body, topic: q.topic, tags: q.tags, accepted_answer_id: q.acceptedAnswerId ?? null,
       edited_at: q.editedAt ?? null, created_at: q.createdAt,
+      // Only a web address is ever saved (a file still on this phone is uploaded first: addQuestion).
+      ...(q.media && /^https:\/\//.test(q.media.url) ? { media_url: q.media.url, media_kind: q.media.kind, media_thumb: q.media.thumb && /^https:\/\//.test(q.media.thumb) ? q.media.thumb : null } : {}),
     });
     if (error) fail('thread save')(error);
     // 'blocked': refused for its words (migration 117); 'failed': not saved for any other reason
@@ -5416,6 +5436,8 @@ export const remote = {
       // A carousel's photos (migration 159). Before that runs it is dropped
       // like any other edit and the post still goes up with its cover.
       ...(post.imageUrls && post.imageUrls.length > 1 ? { image_urls: post.imageUrls.slice(0, CAROUSEL_MAX) } : {}),
+      // Its videos, one per slide (migration 256). Before that runs it is dropped and the post goes up as its stills.
+      ...(post.imageUrls && post.imageUrls.length > 1 && post.slideVideos?.length === post.imageUrls.length && post.slideVideos.some((v) => v && !isLocalMedia(v)) ? { slide_videos: post.slideVideos.slice(0, CAROUSEL_MAX) } : {}),
       // Where its picture starts, when the cover is another moment (migration 215). Before that runs the post goes up without it.
       ...(post.firstFrameUrl && !isLocalMedia(post.firstFrameUrl) ? { first_frame_url: post.firstFrameUrl } : {}),
     };
@@ -5454,8 +5476,14 @@ export const remote = {
       }
       // The photos list refused on its own (posts_image_urls_shape names no
       // column): only it goes, so the court, the trim and the rest stay.
+      if ('slide_videos' in sending && /slide_videos/.test(error.message)) {
+        delete sending.slide_videos;
+        dropped.push('slide_videos');
+        continue;
+      }
       if ('image_urls' in sending && /image_urls/.test(error.message)) {
         delete sending.image_urls;
+        delete sending.slide_videos;
         dropped.push('image_urls');
         continue;
       }
@@ -5532,7 +5560,7 @@ export const remote = {
    * database does not know yet (an edit that came with a later migration) is left out, as insertPost does. False when
    * nothing was saved (not yours, no connection).
    */
-  async updatePostMedia(postId: ID, media: Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'videoUrl' | 'thumbnailUrl' | 'firstFrameUrl' | 'orientation' | 'mediaLabel' | 'trimStart' | 'trimEnd' | 'crop' | 'muted' | 'speed' | 'volume'>): Promise<boolean> {
+  async updatePostMedia(postId: ID, media: Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'slideVideos' | 'videoUrl' | 'thumbnailUrl' | 'firstFrameUrl' | 'orientation' | 'mediaLabel' | 'trimStart' | 'trimEnd' | 'crop' | 'muted' | 'speed' | 'volume'>): Promise<boolean> {
     const row: Record<string, unknown> = {
       kind: media.kind,
       image_url: media.imageUrl ?? null,
@@ -5544,6 +5572,7 @@ export const remote = {
     // The optional edits, each with its own migration: every one is set (or cleared), so nothing of the old media stays.
     const extras: Record<string, unknown> = {
       image_urls: media.imageUrls && media.imageUrls.length > 1 ? media.imageUrls.slice(0, CAROUSEL_MAX) : null,
+      slide_videos: media.imageUrls && media.imageUrls.length > 1 && media.slideVideos?.length === media.imageUrls.length ? media.slideVideos.slice(0, CAROUSEL_MAX) : null,
       first_frame_url: media.firstFrameUrl && !isLocalMedia(media.firstFrameUrl) ? media.firstFrameUrl : null,
       trim_start: media.trimStart ?? null,
       trim_end: media.trimEnd ?? null,

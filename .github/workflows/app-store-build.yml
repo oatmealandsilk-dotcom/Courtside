@@ -1,0 +1,57 @@
+# Starts a new iPhone App Store build on Expo's build service, from GitHub, so it can be started from a phone
+# (Dec 22, owner: "Get the next build ready"; the same EXPO_TOKEN secret as "Send phone update"). Start it by hand:
+# GitHub → Actions → "Build for App Store" → Run workflow. The build itself runs on Expo's computers (about 20 to 40
+# minutes) and its number goes up by one on its own (eas.json: appVersionSource remote, autoIncrement). With "Send it
+# to App Store Connect" ticked, Expo uploads it to App Store Connect when it finishes (eas.json submit.production);
+# that upload needs the App Store Connect key saved on Expo, and if it is missing the build still finishes and only
+# the upload fails, on expo.dev. Nothing reaches the App Store until it is sent for review in App Store Connect.
+name: Build for App Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Send it to App Store Connect when it finishes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the Expo token is there
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the secret EXPO_TOKEN under Settings → Secrets and variables → Actions → Secrets, then run this again. Nothing was built."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      # Hands the build to Expo and finishes (--no-wait): follow it at expo.dev → courtside → Builds.
+      - name: Start the iPhone build on Expo
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          extra=""
+          if [ "$SUBMIT" = "true" ]; then extra="--auto-submit"; fi
+          npx eas-cli@latest build --platform ios --profile production --non-interactive --no-wait $extra

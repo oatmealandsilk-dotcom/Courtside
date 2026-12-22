@@ -500,6 +500,18 @@ function Compose() {
   // What goes up with the post: every photo in order, the cover first (it is still imageUrl and the thumbnail). Left out with one.
   const photoList = mode === 'post' && media?.kind === 'photo' && media.uri && album.length
     ? [media.uri, ...album.map((a) => a.uri).filter((u): u is string => !!u)] : undefined;
+  // Photos and videos together (Dec 22, owner: "For posts u can select multiple videos too in a carousel it can be photos
+  // and videos"): every page in order, cover first. A video page goes up as its still in imageUrls and its clip in
+  // slideVideos (migration 256); the post is a Post (not a Clip) with no single video, trim or crop of its own. Spread
+  // last into every post made here, so it wins over the single-clip fields before it.
+  const mixedCarousel = mode === 'post' && !!media?.uri && album.length > 0 && [media, ...album].some((s) => s.kind === 'video');
+  const mixedFields = media && mixedCarousel ? {
+    kind: 'note' as const, orientation: 'portrait' as const,
+    imageUrl: pagePicture(media), thumbnailUrl: pagePicture(media),
+    imageUrls: [media, ...album].map((s) => pagePicture(s) ?? ''),
+    slideVideos: [media, ...album].map((s) => (s.kind === 'video' ? s.uri ?? '' : '')),
+    videoUrl: undefined, trimStart: undefined, trimEnd: undefined, crop: undefined, speed: undefined, volume: undefined, muted: undefined, firstFrameAt: undefined,
+  } : {};
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
   // What the edit step decided: where a clip starts and stops, how fast and how loud it plays, and its crop.
   const [edit, setEdit] = useState<Pick<EditedMedia, 'trimStart' | 'trimEnd' | 'muted' | 'volume' | 'speed' | 'crop' | 'coverAt'>>({});
@@ -859,6 +871,7 @@ function Compose() {
     videoUrl: media.kind === 'video' ? media.uri : undefined,
     thumbnailUrl: media.thumbnailUrl ?? (media.kind === 'photo' ? media.uri : undefined),
     mediaLabel: media.label,
+    ...mixedFields,
     location: (adult && location.trim()) || undefined,
     court: adult && location.trim() && court ? court : undefined,
     session: logMode ? cardSession ?? undefined : undefined,
@@ -1252,6 +1265,7 @@ function Compose() {
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
         firstFrameAt: firstFrameAt(media, edit.trimStart),
+        ...mixedFields,
         session,
       }, { quiet: shareAfter });
       const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
@@ -1291,6 +1305,7 @@ function Compose() {
       mediaLabel: media?.label,
       thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
       firstFrameAt: firstFrameAt(media, edit.trimStart),
+      ...mixedFields,
       session,
     }, { quiet: shareAfter });
     // The first post is the moment to ask who they hit with, but only after
@@ -1372,6 +1387,7 @@ function Compose() {
         mediaLabel: media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
         firstFrameAt: firstFrameAt(media, edit.trimStart),
+        ...mixedFields,
         session: postSession ?? undefined,
       }, { quiet: shareAfter });
     } catch {
@@ -1440,16 +1456,32 @@ function Compose() {
   const picking = useRef(false);
   /**
    * Several picked at once for a post (a plain one or a session's): one is
-   * today's post, photo or video. Several are a carousel of their photos, the
-   * first the cover; a video among them is left out and said so (a video stays
-   * a post of its own, as on Instagram).
+   * today's post, photo or video. Several are a carousel, the first the cover: photos and videos together since Dec 22
+   * (owner: "For posts u can select multiple videos too in a carousel it can be photos and videos"). A video with no
+   * still to show it by (a browser that could not read a frame) is left out, and said so.
    */
   const pickMany = (list: PickedMedia[]) => {
     if (list.length === 1) { pick(list[0]); return; }
-    const photos = list.filter((m) => m.kind === 'photo' && !!m.uri);
-    if (!photos.length) { setPickError('A post with several things in it is photos only. Pick one video on its own, or several photos.'); return; }
-    if (photos.length < list.length) showToast({ title: 'Videos left out', body: 'A carousel is photos only, so just the photos were kept. Post a video on its own.', icon: 'images-outline' });
-    pick(photos[0], photos.slice(1, CAROUSEL_MAX));
+    const pages = list.filter((m) => !!m.uri && (m.kind === 'photo' || !!m.thumbnailUrl));
+    if (!pages.length) { setPickError('Those could not be opened. Try picking them again.'); return; }
+    if (pages.length < list.length) showToast({ title: 'A video was left out', body: 'Its picture could not be read here. Try adding it again.', icon: 'images-outline' });
+    pick(pages[0], pages.slice(1, CAROUSEL_MAX));
+  };
+  /**
+   * The carousel in a new order (Dec 22, owner: "And you should be able to reorder them too"): the first is the cover.
+   * A cover that changes keeps the old one's first pick, so cropping it again starts from the photo as picked.
+   */
+  const arrange = (list: PickedMedia[]) => {
+    const [first, ...rest] = list;
+    if (!first) return;
+    if (first !== media) {
+      if (picked && picked !== media && media?.uri) originals.current.set(media.uri, picked);
+      setMedia(first);
+      setPicked((first.uri && originals.current.get(first.uri)) || first);
+      setOrientation(first.orientation ?? 'portrait');
+      setEdit({});
+    }
+    setAlbum(rest);
   };
   // These photos, the first of them the cover, uncut, as it was picked.
   const leadWith = ([first, ...rest]: PickedMedia[]) => {
@@ -1466,7 +1498,7 @@ function Compose() {
     if (index === 0) { leadWith(album); return; }
     setAlbum((was) => was.filter((_, k) => k !== index - 1));
   };
-  // Its +: straight to your photos (photos only) for as many as are left of the ten. On a phone, one library at a
+  // Its +: straight to your photos and videos (a post's) for as many as are left of the ten. On a phone, one library at a
   // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); a
   // browser's file box holds the page by itself and converts nothing.
   const [adding, setAdding] = useState(false);
@@ -1479,9 +1511,10 @@ function Compose() {
     if (phone) picking.current = true;
     const hold = phone ? setTimeout(() => setAdding(true), 600) : null;
     const forPick = pickNo.current;
-    pickPostMedia(room, { photosOnly: true })
+    pickPostMedia(room, { photosOnly: mode !== 'post' })
       .then((list) => {
-        const photos = (list ?? []).filter((m) => m.kind === 'photo' && !!m.uri);
+        // Videos too on a post (Dec 22), each with the still it is shown by.
+        const photos = (list ?? []).filter((m) => !!m.uri && (m.kind === 'photo' || (mode === 'post' && !!m.thumbnailUrl)));
         // Something else picked while these were being got ready: they were for the photo before it.
         if (!photos.length || pickNo.current !== forPick) return;
         photos.forEach(addToBank);
@@ -1489,7 +1522,7 @@ function Compose() {
         if (!mediaNow.current) { leadWith(photos); return; }
         setAlbum((was) => [...was, ...photos].slice(0, CAROUSEL_MAX - 1));
       })
-      .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
+      .catch((err) => showToast({ title: 'Couldn’t add those', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
       .finally(() => {
         if (!hold) return;
         clearTimeout(hold);
@@ -1657,8 +1690,8 @@ function Compose() {
     if (writingNow || keysUp) placeFit.current.held = true;
     fitPlace();
   });
-  const stepShots = media ? [media, ...(media.kind === 'photo' ? album : [])] : [];
-  const stepCanAdd = !media || (media.kind === 'photo' && mode === 'post' && album.length < CAROUSEL_MAX - 1);
+  const stepShots = media ? [media, ...(media.kind === 'photo' || mode === 'post' ? album : [])] : [];
+  const stepCanAdd = !media || (mode === 'post' && album.length < CAROUSEL_MAX - 1);
   const stepPhotos = (
     <View style={styles.stepPhotos}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepPhotoRow} keyboardShouldPersistTaps="handled">
@@ -1771,7 +1804,7 @@ function Compose() {
     stageBack.current = () => { editBack(); return true; };
     // Step 1 with several photos (features/compose/postFlow, round 2): Instagram's edit screen, the photos side by side
     // as a carousel (PhotosStep); a tap on one opens the photo editor on it, Next there comes back to the carousel.
-    const several = steps && mode === 'post' && media.kind === 'photo' && album.length > 0;
+    const several = steps && mode === 'post' && album.length > 0;
     const shots = [media, ...album];
     const toForm = () => { slideNext.current = 'on'; fromTiles.current = false; setCropAt(null); setStage('form'); };
     if (several && cropAt === null) {
@@ -1811,6 +1844,16 @@ function Compose() {
             onRemove={removeAt}
             onCover={coverOf}
             onAdd={addPhotos}
+            // Only a photo is cropped here; a video goes as it is (Dec 22).
+            canCrop={(index) => shots[index]?.kind === 'photo'}
+            onMove={(from, to) => {
+              if (to < 0 || to >= shots.length) return;
+              const next = [...shots];
+              const [moved] = next.splice(from, 1);
+              next.splice(to, 0, moved);
+              setStepAt(to);
+              arrange(next);
+            }}
           />
         </Reanimated.View>
         </View>
@@ -1849,9 +1892,9 @@ function Compose() {
           foot={steps && mode === 'post' && source.kind === 'photo' && !several ? (
             // One photo: a small + to make it a carousel (Instagram's), the photos then side by side.
             <View style={styles.addMoreRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={addPhotos} style={({ pressed }) => [styles.addMorePill, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add more photos or videos" accessibilityState={{ busy: adding }} onPress={addPhotos} style={({ pressed }) => [styles.addMorePill, pressed && { opacity: PRESS_DIM }]}>
                 {adding ? <PreparingRing size={16} /> : <Ionicons name="add" size={17} color={colors.onMedia} />}
-                <Text style={styles.addMoreText} maxFontSizeMultiplier={TextScale.CARD}>Add photos</Text>
+                <Text style={styles.addMoreText} maxFontSizeMultiplier={TextScale.CARD}>Add more</Text>
               </Pressable>
             </View>
           ) : undefined}
@@ -2520,7 +2563,8 @@ const styleDefinitions = StyleSheet.create({
   choiceList: { gap: 12 },
   choiceListTight: { gap: 8 },
   choiceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
-  choiceTitle: { fontSize: 22, ...font('700'), color: colors.text },
+  // A sheet's title: medium, not bold (DESIGN.md, the Medium Top Rule).
+  choiceTitle: { ...typography.title, color: colors.text },
   choiceOption: { padding: 20, gap: 8, borderRadius: corner(18), backgroundColor: colors.surface },
   choiceOptionTight: { paddingVertical: 14, paddingHorizontal: 16, gap: 5 },
   choiceOptionTighter: { paddingVertical: 12, gap: 4 },
@@ -2652,4 +2696,9 @@ function useKeysUp(): boolean {
     return () => { a.remove(); b.remove(); };
   }, []);
   return up;
+}
+
+/** A carousel page's picture: a photo itself, or a video's still. */
+function pagePicture(m: PickedMedia): string | undefined {
+  return m.kind === 'photo' ? m.uri : m.thumbnailUrl;
 }
