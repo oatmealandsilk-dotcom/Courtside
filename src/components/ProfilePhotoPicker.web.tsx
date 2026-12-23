@@ -8,7 +8,7 @@ import { colors, font } from '@/theme';
  * profile uses it as it is; a group chat passes its own picture (`preview`)
  * and words (`label`), so the same picker serves both.
  */
-export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview' }: {
+export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview', inline = false }: {
   value?: string; name: string; onChange: (uri: string) => void;
   /** The link's words under the picture. */
   label?: string;
@@ -18,11 +18,13 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   preview?: React.ReactNode;
   /** Whose picture it is (their avatarSeed), so a face with no photo wears their colour: your own on Edit profile (SELF_AVATAR_COLOR). */
   seed?: string;
+  /** Only `preview`, as a full-width row (sign-up's "Add a profile photo"): no 88px face, no link under it, no padding. */
+  inline?: boolean;
 }) {
   useTheme();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
-  return <View style={{ alignItems: 'center', gap: 12, paddingVertical: 16 }}>
+  return <View style={inline ? undefined : { alignItems: 'center', gap: 12, paddingVertical: 16 }}>
     <input ref={input} type="file" accept="image/*" style={{display:'none'}} onChange={event => {
       const file = event.target.files?.[0]; if (!file) return;
       if (!file.type.startsWith('image/')) { setError('Choose an image file.'); return; }
@@ -47,10 +49,12 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
       reader.onerror = () => setError('This photo could not be opened.');
       reader.readAsDataURL(file); event.target.value = '';
     }}/>
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
-      {preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}
-      <Text style={{color:colors.brand,...font('600')}}>{label}</Text>
-    </Pressable>
-    {!!error && <Text style={{color:colors.danger}}>{error}</Text>}
+    {inline
+      ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={({ pressed }) => pressed ? { opacity: 0.6 } : null}>{preview}</Pressable>
+      : <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
+          {preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}
+          <Text style={{color:colors.brand,...font('600')}}>{label}</Text>
+        </Pressable>}
+    {!!error && <Text style={{color:colors.danger, ...(inline ? { paddingHorizontal: 16, paddingBottom: 12 } : null)}}>{error}</Text>}
   </View>;
 }
