@@ -156,6 +156,18 @@
       };
       note('visit', 'courtside-seen-' + label);
       if (toStore && !stay) note('app', 'courtside-seen-app-' + label);
+      // A person's link (an affiliate's code, a player's @username), Dec 22 (migration 264): the server notes the
+      // tap against a salted hash of this connection's internet address, for 2 days, so the iPhone app's "Who
+      // invited you?" can open on them without anyone typing the code. Never our own campaign labels.
+      if (!own && !stay) {
+        try {
+          notes.push(fetch(SUPABASE_URL + '/rest/v1/rpc/note_link_tap', {
+            method: 'POST', keepalive: true,
+            headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_label: label }),
+          }).catch(function () {}));
+        } catch (e) {}
+      }
     }
 
     // 2. On into the app, carrying the person who shared it (?ref=: a handle or a code) or the
