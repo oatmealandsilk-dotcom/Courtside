@@ -43,12 +43,12 @@ export default function PhotoStep() {
   const [chose, setChose] = useState(false);
 
   // The same way on as Your game's Finish had: anyone who has posted, or joined from a shared link, into the app;
-  // everyone else to Log your tennis automatically (which steps on to the first-move page itself).
+  // everyone else to Pick your look, then Log your tennis automatically (which steps on to the first-move page itself).
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/look'); };
 
   if (!currentUser) return <View style={styles.root} />;
-  if (currentUser.avatarUrl && !chose) return <Redirect href={hasPosted || peekShareTarget() ? '/' : '/auto-log'} />;
+  if (currentUser.avatarUrl && !chose) return <Redirect href={hasPosted || peekShareTarget() ? '/' : '/look'} />;
 
   const has = !!currentUser.avatarUrl;
   const seed = (SELF_AVATAR_COLOR as string) === 'today' ? undefined : currentUser.avatarSeed;
