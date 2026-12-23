@@ -262,7 +262,7 @@ export default function Birthday() {
           <Rise>
             <SetupProgress count={setupCount} />
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.titleV2, !!setupCount && styles.titleUnderBar]}>{fromSettings ? 'Add your birthday' : "When’s your birthday?"}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.leadV2}>Optional. It helps us keep younger players safe.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.leadV2}>Optional. It keeps younger players safe, and it’s never shown on your profile.</Text>
           </Rise>
           <Rise delay={70} style={styles.wheelV2}>
             {look === 'a'

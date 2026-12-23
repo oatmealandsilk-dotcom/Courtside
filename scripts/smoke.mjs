@@ -1305,7 +1305,7 @@ const STEPS = [
       await page.goto('/birthday');
       // The date picker (a wheel, or three boxes) is named "Birthday (optional)" (Oct 17 redesign).
       await page.waitFor({ label: 'Birthday (optional)' }, 45000);
-      await page.waitFor({ text: /^Optional\. It helps us keep younger players safe/ });
+      await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday instead' }],

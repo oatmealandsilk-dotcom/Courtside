@@ -1,4 +1,6 @@
 import { useTheme } from '@/theme/ThemeProvider';
+import { useCrew } from '@/features/crew/useCrew';
+import { crewLockOn, openWhileLocked } from '@/features/crew/crew';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
@@ -519,7 +521,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // with the app left mounted underneath. Swapping the whole app for a
   // redirect unmounted the navigator; when it came back on the page it had
   // left, the gate fired again, and the two bounced until React gave up.
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : null;
+  // The crew lock (Dec 23 experiment, features/crew): set up, but no crew of CREW_MIN_OTHERS yet, only the crew's own
+  // pages open. Off in the iPhone app (CREW_LOCK 'web'); ?crewlock=1 turns it on in the demo.
+  const crew = useCrew();
+  const needsCrew = !!currentUserId && !isGuest && onboardingComplete && crewLockOn() && crew !== undefined && !crew?.full
+    && !needsBirthday && !needsTerms && !openWhileLocked(pathname) && pathname !== '/';
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsCrew ? (crew ? '/crew' : '/crew-start') : null;
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.

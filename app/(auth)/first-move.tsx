@@ -15,6 +15,7 @@ import { useNearCourts } from '@/components/place/CourtsNear';
 import { Avatar, Button } from '@/components/ui';
 import { QuietButton, SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { CREW_STEP } from '@/features/crew/crew';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
 import type { FirstMove } from '@/data/remote';
@@ -249,6 +250,8 @@ export default function FirstMove() {
     const move = chosen ?? moveWith(waiting);
     actions.noteFirstMove(move);
     if (overApp && move === 'later') { goBack('/(tabs)/profile'); return; }
+    // Setup's next page: Start your crew (Dec 23 experiment, features/crew), unless it is off or this was opened again later.
+    if (!overApp && CREW_STEP) { router.replace('/crew-start'); if (then) setTimeout(then, 380); return; }
     leave(() => { if (overApp) goToStart(); else replaceWithStart(); if (then) setTimeout(then, 380); });
   };
   // Shared the link: the page stays (a share sheet closed without sending looks the same as
@@ -353,7 +356,8 @@ export default function FirstMove() {
           {setupCount ? <Animated.View entering={enter(0)} style={styles.v2Bar}><SetupProgress count={setupCount} /></Animated.View> : null}
           <Animated.View entering={enter(0)} style={styles.head}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : 'People you may know'}</Text>
-            {empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{emptyLine}</Text> : null}
+            {/* Dec 23: the full list says why too, in a player's words (owner: "emphasize why we are asking"). */}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{empty ? emptyLine : adult ? 'Follow a few and your feed is people you’d actually hit with, not pros you’ll never meet.' : 'Follow your friends and your feed is people you actually know.'}</Text>
           </Animated.View>
           <Animated.View entering={enter(1)} style={styles.v2Body}>
             {contacts && !adult ? contactsRow : null}

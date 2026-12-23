@@ -72,7 +72,7 @@ export default function PhotoStep() {
         <Animated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.title}>{has ? 'Looking good' : 'Add a profile photo'}</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-            {has ? 'This is what players see on your Open to hits, messages and posts.' : 'It’s the first thing players see on your Open to hits, messages and posts.'}
+            {has ? 'Now your partner can spot you at court 4 instead of texting “which one are you?”' : 'So your partner can spot you at court 4 instead of texting “which one are you?”'}
           </Text>
         </Animated.View>
         <View style={styles.middle}>

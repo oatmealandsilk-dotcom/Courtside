@@ -110,16 +110,18 @@ const STEPS: { title: string; lead?: string; skip?: SetupStep }[] = [
  * specifically need to push more for ppl to put in information"): why it is worth filling in, said once.
  */
 const V2_LEADS: Record<number, string> = {
-  0: 'Players near you find you by town and level.',
-  1: 'This is what other players see.',
+  // Dec 23 (owner: "emphasize why we are asking … them putting it in to help them and join a community", "relatable
+  // is good as well"): each line says what the answer gets them, in a player's words, never what CourtSide needs.
+  0: 'Nobody wants a 6–0, 6–0. Your level finds you a real match nearby.',
+  1: 'Lefty with a big serve? Warn your partners.',
 };
 /**
  * A teen's (round 2 review): a teen is never listed to strangers by town (players_in_town, migration 190) and is
  * searched for by name or @handle only (migration 118), so the adults' lines would not be true for them.
  */
 const V2_TEEN_LEADS: Record<number, string> = {
-  0: 'Friends find you by name and see your level.',
-  1: 'This is what your friends see.',
+  0: 'Your friends find you by name, and your level tells them how hard to hit.',
+  1: 'Lefty with a big serve? Warn your friends.',
 };
 
 /** Opened from the Tennis profile to change your answers: the steps about you and your game, with Save on each. */
