@@ -20,7 +20,7 @@ import { previousWeekKey, weekKey } from '@/features/commit/week';
  */
 
 /** Show "Start your crew" in sign-up, after People you may know. */
-export const CREW_STEP = true;
+export const CREW_STEP = false;
 
 /** How many other people have to be in your crew before the app opens up, when the lock is on. */
 export const CREW_MIN_OTHERS = 2;
