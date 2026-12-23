@@ -62,6 +62,9 @@ import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/secti
 import { SwipePressable } from '@/components/SwipePressable';
 import { PRESS_DIM } from '@/theme/press';
 
+/** Follow, Message and Edit profile at your own profile's height (its tallButton), so the two pages' buttons match. */
+const tallButton = { minHeight: buttonShape.profileHeight };
+
 // Activity (Oct 24, owner): their posts that carry a hit's or a match's numbers, as on your own profile.
 const TABS = ['Posts', 'Activity', 'Clips', 'Tagged'] as const; // Activity second (Oct 25, owner: yes to All · Activity · Clips · Tagged).
 
@@ -342,7 +345,8 @@ function UserProfile() {
         ) : !isMe ? (
           <View style={styles.buttons}>
             <View style={{ flex: 1 }}>
-              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" />
+              {/* Dec 22 polish: as tall as your own profile's Edit profile and Share (tallButton there), so the two pages share one row. */}
+              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
             </View>
             <View style={{ flex: 1 }}>
               {/* Locked, it asks the server again first (they may have followed you
@@ -350,15 +354,17 @@ function UserProfile() {
                   Already open to you, with taps answering sooner (pressV2's TAP_FAST, admins first): the chat
                   opens in the tap, with no spinner drawn first, which redrew this whole page before the chat
                   could start to slide in (Nov 2, owner: "Clicking should respond much faster"). */}
-              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" />
+              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" style={tallButton} />
             </View>
           </View>
         ) : (
-          <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={{ minHeight: buttonShape.profileHeight }} /></View></View>
+          <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton} /></View></View>
         )}
         </>}</QuickFollowArea>
+        {/* Dec 22 polish: the row's height and the secondary pill, so Follow stays the one green action on the page (DESIGN: a
+            single green pill is the loudest thing) instead of a second, taller green slab under it. */}
         {coach && !blocked && !locked ? (
-          <Button label="See coaching services" onPress={() => router.push(`/coach/${coach.id}`)} full />
+          <Button label="See coaching services" variant="secondary" onPress={() => router.push(`/coach/${coach.id}`)} full size="sm" style={tallButton} />
         ) : null}
       </View>
 

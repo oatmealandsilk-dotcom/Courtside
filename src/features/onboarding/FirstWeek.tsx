@@ -198,7 +198,8 @@ const styleDefinitions = StyleSheet.create({
   card: { marginTop: 16, paddingTop: 14, paddingBottom: 6, borderRadius: corner(16), backgroundColor: colors.brandDim, gap: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14 },
   title: { ...typography.smallStrong, fontSize: 14, color: colors.text },
-  sub: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  // Dec 22 polish: set in the app's face (typography.small); with only a size it fell back to the system font.
+  sub: { ...typography.small, fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   count: { ...typography.smallStrong, color: colors.brand },
   close: { padding: 2 },
   bar: { height: 4, borderRadius: 2, marginHorizontal: 14, marginTop: 8, marginBottom: 4, backgroundColor: colors.surface, overflow: 'hidden' },

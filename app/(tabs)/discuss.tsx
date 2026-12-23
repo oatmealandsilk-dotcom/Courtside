@@ -1515,8 +1515,6 @@ const styleDefinitions = StyleSheet.create({
   playerTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   playerName: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
   playerMeta: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  near: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.brandDim },
-  nearText: { ...typography.caption, fontSize: 11, color: colors.brand, letterSpacing: 0 },
   playerChevron: { marginRight: spacing.lg },
   // A row with Follow at its end: the words take the room, the pill keeps the page's right margin.
   playerFollowBody: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingRight: spacing.lg },

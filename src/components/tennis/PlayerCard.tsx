@@ -519,6 +519,7 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
   const look = LESS_AI_ROUND2 || quietBox(theme) ? boxLook(theme) : cardLook(theme);
   const ratingInk = look.plain ? look.touch ?? colors.brand : look.figure;
   const pop = look.plain ? BANNER_POP : 'now';
+  const cleanGlow = theme === 'clean' && !pageIsDark() && (pop === 'A' || pop === 'D');
   const p = user.profile;
   const system = p.skillSystem === 'UTR' ? 'UTR' : 'NTRP';
   const name = user.name.trim();
@@ -551,7 +552,11 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
   return (
     <View accessible accessibilityRole="summary" accessibilityLabel={spoken} style={[styles.setupCard, draft.roomy && styles.setupRoomy, { backgroundColor: look.fill, borderColor: look.border }, look.dark && styles.bordered, (pop === 'A' || pop === 'D') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, (pop === 'C' || pop === 'D') && [lift, styles.popLift]]}>
       <CardWash look={look} radius={corner(16)} />
-      {pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
+      {/* Dec 22 polish: on Clean's light page the card wears the Court glow (clay low-left, green high-right), as the
+          Profile tab's Tennis profile it previews does, not the soft mint veil from the top corner, which the owner
+          ruled out that day ("All gradients like this should never exist"). The card clips it to its corners. Other
+          courts keep their own pale-accent wash. */}
+      {cleanGlow ? <CourtGlow /> : pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
       <View style={styles.setupTop}>
         {/* The disc and its initials change apart: a new disc colour grows in over the old; new initials swap on the same disc. */}
         <View>
@@ -797,7 +802,8 @@ const styles = StyleSheet.create({
   setupTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   setupName: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   setupRating: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  setupFigure: { ...font('700'), fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  // Dec 22 polish: the banner's own figure weight (600; it was 700, the one bold number left on the card).
+  setupFigure: { ...font('600'), fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ['tabular-nums'] },
   setupSystem: { ...font('600'), fontSize: 13, letterSpacing: 1 },
   setupGame: { marginTop: 10, gap: 0 },
   setupFacts: { flexDirection: 'row', marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },

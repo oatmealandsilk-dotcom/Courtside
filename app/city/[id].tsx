@@ -635,10 +635,11 @@ const styleDefinitions = StyleSheet.create({
   rankLow: { color: colors.textFaint },
   mineInk: { color: colors.brand },
   playerWords: { flex: 1, minWidth: 0, gap: 1 },
-  playerNameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Dec 22 polish: the level tag wraps under the name when both don't fit (a long "UTR 10.4 · Not verified" cut a
+  // top player down to "Mira ..."): the name always reads whole, the tag drops a line, the row keeps its height.
+  playerNameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: 2 },
   name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
   mineName: { ...font('600'), color: colors.brand },
-  sub: { ...typography.small, color: colors.textFaint },
   subMine: { ...typography.small, ...font('500'), color: colors.text },
   value: { ...font('700'), fontSize: 17, color: colors.text, fontVariant: ['tabular-nums'] },
   // Most active courts: Courts near you's strip and cards (its outline, corners and press; the size and room are the look's frame), from the page's margins.

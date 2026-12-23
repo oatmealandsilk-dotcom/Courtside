@@ -136,7 +136,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
                     </View>
                     {index < STEPS.length - 1 ? <View style={[styles.line, done && styles.lineDone]} /> : null}
                   </View>
-                  <View style={styles.stepWords}>
+                  <View style={[styles.stepWords, index === STEPS.length - 1 && styles.stepWordsLast]}>
                     <View style={styles.stepTop}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stepTitle, !done && !now && styles.stepTitleLater]}>{step.title}</Text>
                       {now ? <Text style={styles.nowTag}>Now</Text> : null}
@@ -187,9 +187,11 @@ const styleDefinitions = StyleSheet.create({
   whoWords: { flex: 1, minWidth: 0, gap: 2 },
   whoName: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
-  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.bgElevated },
+  // Dec 22 polish: the stamp on surfaceAlt, a real step off the card (bgElevated all but matched the card's surface, so
+  // "In review" read as loose words); "Not approved" as an empty tag on a Strong Tan hairline, DESIGN's "Full".
+  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
   pillGood: { backgroundColor: colors.brand },
-  pillQuiet: { backgroundColor: colors.surfaceAlt },
+  pillQuiet: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   pillText: { ...typography.caption, ...font('600'), letterSpacing: 0, color: colors.textMuted },
   pillTextGood: { color: colors.brandInk },
   track: { gap: 0 },
@@ -202,13 +204,16 @@ const styleDefinitions = StyleSheet.create({
   line: { flex: 1, width: 2, minHeight: 22, marginVertical: 3, borderRadius: 1, backgroundColor: colors.border },
   lineDone: { backgroundColor: colors.brand },
   stepWords: { flex: 1, gap: 2, paddingBottom: spacing.lg },
+  // Dec 22 polish: the card's own padding closes it; with the step's as well the foot had twice the air of the head.
+  stepWordsLast: { paddingBottom: 0 },
   stepTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   stepTitle: { ...typography.body, ...font('600'), color: colors.text },
   stepTitleLater: { color: colors.textMuted, ...font('500') },
-  nowTag: { ...typography.caption, ...font('700'), letterSpacing: 0.3, color: colors.brand },
+  nowTag: { ...typography.caption, ...font('600'), letterSpacing: 0.3, color: colors.brand },
   stepNote: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   meanwhile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  meanwhileMark: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  // Dec 22 polish: the brand icon on Dim Green, as DESIGN's icon tiles are (bgElevated vanished on the Clean page).
+  meanwhileMark: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   meanwhileTitle: { ...typography.bodyStrong, color: colors.text },
   actions: { marginTop: spacing.sm },
 });

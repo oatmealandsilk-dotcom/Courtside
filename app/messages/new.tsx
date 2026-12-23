@@ -23,7 +23,7 @@ import { useApp, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { corner } from '@/theme/look';
+import { corner, inputCorner } from '@/theme/look';
 
 
 /**
@@ -463,7 +463,10 @@ const styleDefinitions = StyleSheet.create({
   // The group name's room: the footer's gap under it comes off while it is shut, and goes inside it while open.
   groupNameRoom: { marginBottom: -spacing.sm },
   groupNameWrap: { paddingBottom: spacing.sm },
-  groupName: { ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.bgElevated, outlineStyle: 'none' } as object,
+  // Dec 22 polish: a field's hairline edge and the roundness switch's input corner, as the inbox's and Add
+  // people's search boxes have them. With no edge, the half-step of warmth was all that told it from the
+  // footer it sits in, and on the Clean court that was nothing.
+  groupName: { ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: inputCorner(12), backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, outlineStyle: 'none' } as object,
   start: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, ...brandShadow, backgroundColor: colors.brand, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center' },
   startGroup: { boxShadow: brandBoxShadow },
   toPinned: { paddingBottom: spacing.xs },

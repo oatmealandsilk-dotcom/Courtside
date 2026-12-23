@@ -725,7 +725,9 @@ const styleDefinitions = StyleSheet.create({
   fine: { flex: 1, ...typography.small, color: colors.textFaint, lineHeight: 18 },
   remind: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, marginBottom: spacing.xl },
   remindTitle: { ...typography.bodyStrong, color: colors.text },
-  remindBody: { ...typography.caption, color: colors.textMuted },
+  // Dec 22 polish: a sentence, so Small (13, regular) like every other line under a row's name; Caption (11, semibold) is
+  // for stamps and tile labels only.
+  remindBody: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   link: { ...typography.smallStrong, color: colors.brand },
   writing: { alignItems: 'center', gap: spacing.sm, paddingVertical: 56, paddingHorizontal: spacing.xl },
   writingTitle: { ...typography.heading, color: colors.text, marginTop: spacing.md },

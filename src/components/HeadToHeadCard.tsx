@@ -47,7 +47,9 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
   if (!record || !line) return <Collapse open={false} unclip>{null}</Collapse>;
   const last = record.last;
   // The dot held to the score and the day with no-break spaces (sweep Dec 15): a line never starts or ends on "·".
-  const lastWords = last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)}\u00A0·\u00A0${dayWords(last.day)}` : null;
+  // Dec 22 polish: each set held whole too (a word joiner either side of its dash), so a line breaks between sets, never
+  // inside one: it broke as "(10–" over "7)".
+  const lastWords = last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets).replace(/–/g, '\u2060–\u2060')}\u00A0·\u00A0${dayWords(last.day)}` : null;
   // Only someone you may message, as "Ask to hit" on the map (an adult, or a teen who follows you):
   // otherwise the form would open with nobody to invite (Oct 5, review).
   const canAsk = actions.canMessage(userId);
@@ -87,9 +89,11 @@ const styleDefinitions = StyleSheet.create({
   gap: { paddingBottom: spacing.md },
   words: { flex: 1, minWidth: 0, gap: 2 },
   eyebrow: { ...typography.smallStrong, color: colors.textMuted },
-  record: { ...font('700'), fontSize: 20, letterSpacing: -0.2, color: colors.text, fontVariant: ['tabular-nums'] },
+  // Dec 22 polish: medium, as every title above 17pt is (DESIGN's Medium Top Rule; it was 700), tracking tightened to match.
+  record: { ...font('500'), fontSize: 20, letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
   last: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   rematch: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  rematchText: { ...font('700'), fontSize: 14, color: colors.brandInk },
+  // A pill's label at the app's pill weight (600; it was 700).
+  rematchText: { ...font('600'), fontSize: 14, color: colors.brandInk },
   pressed: { opacity: PRESS_DIM },
 });

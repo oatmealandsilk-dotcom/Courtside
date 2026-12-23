@@ -15,12 +15,13 @@ import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { PAGE_TOP, useSectionFloor } from '@/features/profile/sectionFloor';
 import { levelLabel } from '@/lib/badges';
-import { Avatar, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
+import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
+import { SearchField } from '@/components/SearchField';
 import { useApp } from '@/store/AppContext';
 import { useFollowsOf } from '@/features/posts/useLoads';
 import { confirmUnfollow } from '@/lib/confirm';
 import { compactNumber } from '@/lib/format';
-import { colors, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
@@ -135,6 +136,8 @@ export default function Follows() {
                 {/* Held, the row tints edge to edge (PersonRow's way), its line under it still showing. */}
                 {pressed ? <View pointerEvents="none" style={styles.pressedTint} /> : null}
                 <Avatar name={user.name} seed={user.avatarSeed} size={48} ring={user.isCoach} />
+                {/* Dec 22 polish: the words and Follow own the hairline, so it starts at the name, not the picture (PersonRow's way). */}
+                <View style={styles.rowBody}>
                 <View style={{ flex: 1, gap: 3 }}>
                   <View style={styles.nameLine}>
                     <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
@@ -149,6 +152,7 @@ export default function Follows() {
                   // The pill knows about a request sent to a private account: it says Requested, not Follow.
                   <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small onPress={toggle} />
                 )}
+                </View>
                 </>)}
               </SwipePressable>
             );
@@ -173,8 +177,10 @@ export default function Follows() {
           ]}
         />
       </View>
+      {/* Dec 22 polish: the app's search pill (glass, clear button, a hairline that darkens while typing), as Messages and
+          Search have it, in place of a plain rounded field. */}
       <View style={styles.searchWrap}>
-        <Field value={search} onChangeText={setSearch} placeholder="Search" autoCapitalize="none" />
+        <SearchField value={search} onChangeText={setSearch} placeholder="Search" accessibilityLabel="Search" />
       </View>
       <SectionPager index={TABS.indexOf(tab)} panes={TABS.map(pane)} depth={1} edgeBack slideOnTap bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
     </Screen>
@@ -185,11 +191,15 @@ const styleDefinitions = StyleSheet.create({
   tabs: { paddingBottom: spacing.md },
   searchWrap: { paddingBottom: spacing.sm },
   loading: { paddingVertical: spacing.xl, alignItems: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // The row's padding and its hairline are the words' (with Follow), so the line runs from the name to the page's edge.
+  // At least the picture's 48 and its 12 above and below, so the list keeps the pitch it had when the row held the padding.
+  rowBody: { flex: 1, minWidth: 0, minHeight: 48 + spacing.md * 2, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   // Out to the page's edges, past its side margins.
   pressedTint: { position: 'absolute', top: 0, bottom: 0, left: -spacing.lg, right: -spacing.lg, backgroundColor: colors.surfaceAlt },
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
+  // A name in a row: body at 500 and 16 (DESIGN; PersonRow's), not body-strong.
+  name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

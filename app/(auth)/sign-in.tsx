@@ -896,7 +896,8 @@ const styleDefinitions = StyleSheet.create({
   column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xxl },
   hero: { gap: spacing.lg },
   back: { width: 36, height: 36, borderRadius: 18, marginBottom: -spacing.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...lift },
-  title: { ...typography.display, fontSize: 32, letterSpacing: -0.7, color: colors.text },
+  // Dec 22 polish: the display size every other gate page uses (30, DESIGN.md: never above 30 on a screen title); was 32.
+  title: { ...typography.display, color: colors.text },
   line: { ...typography.body, fontSize: 16, color: colors.textMuted, lineHeight: 23 },
   // One line's room for "Invited by @handle", kept while the server checks the handle.
   invitedRoom: { height: 23 },
@@ -966,7 +967,8 @@ const styleDefinitions = StyleSheet.create({
     letterSpacing: 10,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
-    ...font('600'),
+    // Dec 22 polish: 500, not 600 (the Medium Top Rule: nothing above 17px heavier than 500).
+    ...font('500'),
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
   plainCode: { marginTop: spacing.xl },

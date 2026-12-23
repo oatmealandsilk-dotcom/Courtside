@@ -196,14 +196,17 @@ const styleDefinitions = StyleSheet.create({
   words: { ...typography.body, color: colors.text },
   heading: { ...typography.heading, color: colors.text, marginBottom: spacing.sm },
   list: { gap: 4, marginBottom: spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent' },
+  // Dec 22 polish: the radio sits 12pt from its words, the house gap between a mark and the words beside it (was an off-scale 14).
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.danger, backgroundColor: colors.surface },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   label: { ...typography.bodyStrong, color: colors.text },
   muted: { ...typography.small, color: colors.textMuted },
   body: { ...typography.small, color: colors.text, lineHeight: 20 },
   quote: { ...typography.smallStrong, color: colors.text },
-  what: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.xl },
-  whatIcon: { marginTop: 1 },
+  // Dec 22 polish: the bell sits in the radios' column and its words start on the reasons' left edge, so the
+  // page reads as one column instead of two indents 12pt apart.
+  what: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: spacing.xl },
+  whatIcon: { width: 22, textAlign: 'center', marginTop: 1 },
   already: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
 });

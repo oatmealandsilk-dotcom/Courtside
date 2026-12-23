@@ -354,6 +354,13 @@ export function CardWash({ look, radius, edge = true, keepGlow = false, flat = L
   return <ShirtWash radius={radius} rim={edge ? look.rim : null} lift={look.lift} calm={look.calm} />;
 }
 
+/**
+ * Dec 22 polish: every big figure on the card (the time, max and avg bpm, a distance, strain, calories) at medium
+ * weight. Duration and Figure draw at 600 by default, and at 96px and 38px that broke the Medium Top Rule (nothing
+ * above 17px heavier than 500). Merged in front of the card's own text style (Clear's shade), so it changes the
+ * weight only; the numerals stay tabular.
+ */
+const FIGURE_WEIGHT: TextStyle = font('500');
 
 /**
  * A session as a card: the post's picture when there is no photo, and the
@@ -512,7 +519,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
       </View>
       <Reanimated.View layout={picture ? undefined : LinearTransition.duration(220)} style={[styles.middle, { justifyContent: health && !tall ? 'flex-start' : 'center', paddingTop: health && !tall ? 18 * k : 0 }]}>
-        <Duration minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={shade} />
+        <Duration minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
         <Text style={{ ...font('500'), fontSize: small(14, 10), color: look.muted, marginTop: 2 * k, ...shade }} maxFontSizeMultiplier={1.2}>{onCourtWord(session)}</Text>
         {score ? (
           // The ScoreBoard (T1, Oct 22) in the box's own lettering: the box already says Won or Lost.
@@ -522,7 +529,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
         {far ? (
           <View style={{ marginTop: 8 * k }}>
-            <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={shade} />
+            <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
           </View>
         ) : null}
         {place ? (
@@ -535,15 +542,15 @@ export function SessionCard({ session, width, height, play = false, people, hidd
           <Reanimated.View entering={picture ? undefined : FadeIn.duration(220)} exiting={picture ? undefined : FadeOut.duration(160)} style={{ marginTop: 20 * k }}>
             {hr || avg ? (
               <View style={[styles.hrRow, { columnGap: 26 * k, rowGap: 6 * k }]}>
-                {hr ? <Figure value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={shade} /> : null}
-                {avg ? <Figure value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={shade} /> : null}
+                {hr ? <Figure value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {avg ? <Figure value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
             {zones ? <ZoneBar zones={zones} colors={look.zones} height={10 * k} play={play} delay={countDelay + 200} duration={600} style={{ marginTop: hr || avg ? 14 * k : 0 }} /> : null}
             {strain != null || kcal ? (
               <View style={[styles.hrRow, { columnGap: 22 * k, rowGap: 6 * k, marginTop: hr || avg || zones ? 12 * k : 0 }]}>
-                {strain != null ? <Figure value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={shade} /> : null}
-                {kcal ? <Figure value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={shade} /> : null}
+                {strain != null ? <Figure value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {kcal ? <Figure value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
           </Reanimated.View>
@@ -660,7 +667,7 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
         ) : null}
       </View>
       <View style={[styles.middle, styles.sidewaysMiddle, { paddingTop: 12 * k, paddingBottom: foot ? 14 * k : 0 }]}>
-        <Duration minutes={session.minutes} size={hero} color={look.figure} unitColor={look.muted} play={play} delay={wait + 120} duration={700} />
+        <Duration minutes={session.minutes} size={hero} color={look.figure} unitColor={look.muted} play={play} delay={wait + 120} duration={700} textStyle={FIGURE_WEIGHT} />
         <Text style={{ ...font('500'), fontSize: small(14, 10), lineHeight: line(small(14, 10)), color: look.muted, marginTop: 2 * k }} maxFontSizeMultiplier={1.2}>{onCourtWord(session)}</Text>
         {score ? (
           // The ScoreBoard (T1, Oct 22) in the box's own lettering, at the height the card measured.
@@ -672,7 +679,7 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
           <View style={[styles.statRow, { gap: 10 * k, marginTop: 14 * k, paddingTop: 10 * k, borderTopColor: look.lines }, look.plain && styles.hairTop]}>
             {stats.map((s) => (
               <View key={s.key} style={styles.stat}>
-                <Figure value={s.value} part={s.part} size={26 * k} color={look.figure} unitColor={look.muted} play={play} delay={wait + 200} />
+                <Figure value={s.value} part={s.part} size={26 * k} color={look.figure} unitColor={look.muted} play={play} delay={wait + 200} textStyle={FIGURE_WEIGHT} />
                 <Text style={[{ ...font('500'), fontSize: small(12, 10), lineHeight: line(small(12, 10)), color: look.muted, marginTop: 2 * k }, look.plain && styles.capsLabel]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{s.label}</Text>
               </View>
             ))}

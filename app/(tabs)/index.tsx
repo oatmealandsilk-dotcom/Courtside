@@ -2511,7 +2511,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                       </View>
                       {/* The demo's stand-in clips are court cards on purpose (see unfinishedClip): just the card and its label.
                           Live, only a clip's author ever sees this, and is told why. */}
-                      {isSupabaseConfigured ? <Ionicons name="cloud-offline-outline" size={54} color={colors.court} /> : null}
+                      {isSupabaseConfigured ? <Ionicons name="cloud-offline-outline" size={54} color={colors.onMedia} /> : null}
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.previewTitle}>{post.mediaLabel}</Text>
                       {isSupabaseConfigured ? (
                         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.previewNote}>
@@ -2716,7 +2716,10 @@ const styleDefinitions = StyleSheet.create({
   clipFrame: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   clipPortrait: { height: '100%', aspectRatio: 9 / 16, maxWidth: '100%', overflow: 'hidden', backgroundColor: colors.bg },
   clipLandscape: { width: '100%', aspectRatio: 16 / 9, maxHeight: '100%', overflow: 'hidden', backgroundColor: '#000' },
-  preview: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 14 },
+  // Dec 22 polish: a clip with nothing to play draws on a dark media ground (the share sticker's checker, the same
+  // on every court), not the page: the reel's white name, Follow, caption and rail sit on it as they sit on a video,
+  // where on the light courts they were white on near-white. The court is drawn in chalk on it.
+  preview: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 14, backgroundColor: colors.checker },
   court: {
     position: 'absolute',
     top: '15%',
@@ -2724,10 +2727,10 @@ const styleDefinitions = StyleSheet.create({
     left: '12%',
     right: '12%',
     borderWidth: 1,
-    borderColor: colors.court,
+    borderColor: `${colors.onMedia}59`,
   },
-  net: { position: 'absolute', top: '50%', height: 1, width: '100%', backgroundColor: colors.court },
-  service: { position: 'absolute', top: '20%', bottom: '20%', left: '50%', width: 1, backgroundColor: colors.court },
+  net: { position: 'absolute', top: '50%', height: 1, width: '100%', backgroundColor: `${colors.onMedia}59` },
+  service: { position: 'absolute', top: '20%', bottom: '20%', left: '50%', width: 1, backgroundColor: `${colors.onMedia}59` },
   // On the theme's own pale green (dark green at night), so the theme's text reads on it in every theme.
   previewTitle: {
     color: colors.text,

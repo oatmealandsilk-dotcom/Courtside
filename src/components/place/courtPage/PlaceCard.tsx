@@ -448,7 +448,9 @@ const styleDefinitions = StyleSheet.create({
   sheet: {
     flexGrow: 1, marginTop: -SHEET_OVER, paddingTop: 20, borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24), backgroundColor: colors.bg,
     // It floats over the map, so it keeps an overlay's plain shadow, cast upward.
-    boxShadow: '0px -4px 16px rgba(0, 0, 0, 0.07)',
+    // Dec 22 polish: pulled in at the sides and foot (the negative spread), so on a short page (a club with no posts)
+    // the shadow no longer shows as a grey band where the sheet ends, half way down the screen; upward it is as before.
+    boxShadow: '0px -8px 16px -8px rgba(0, 0, 0, 0.08)',
   },
   sheetWide: { marginTop: spacing.lg, borderRadius: 0, boxShadow: 'none' },
   name: { ...font('500'), fontSize: 28, lineHeight: 33, letterSpacing: -0.5, color: colors.text },

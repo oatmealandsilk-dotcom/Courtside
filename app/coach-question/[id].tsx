@@ -284,7 +284,7 @@ export default function CoachQuestionDetail() {
           </Reanimated.View>
           {question.authorId === currentUserId && replies.length ? (
             <Pressable accessibilityRole="button" accessibilityLabel={question.resolved ? 'Reopen the question' : 'This answered it'} onPress={() => actions.resolveCoachQuestion(question.id)} hitSlop={8} style={{ marginLeft: 'auto' }}>
-              {withWebReach(<Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('700') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>, 8)}
+              {withWebReach(<Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('600') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>, 8)}
             </Pressable>
           ) : null}
         </View>
@@ -489,7 +489,8 @@ const FADE = FadeIn.duration(240).easing(Easing.bezier(0.33, 1, 0.68, 1));
 const ACTION_REACH = { top: 12, bottom: 12, left: 8, right: 8 };
 
 const styleDefinitions = StyleSheet.create({
-  head: { gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
+  // Dec 22 polish: hairlines, not 1px rules, as every other row line in the app (DESIGN: rules are hairlines).
+  head: { gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // A reply's name line, with its "…" at the end of it on your own.
   replyHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -501,17 +502,20 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.text, lineHeight: 23 },
   clip: { width: '100%', maxWidth: 420, aspectRatio: 4 / 3, borderRadius: radius.md, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingVertical: spacing.lg },
+  // Dec 22 polish: the replies open as a section does on the new Coaching pages (coachesFirst/Parts Head: 17/600 in ink,
+  // 24 above), not as a small grey label, and with more room above it than below (it floated 16 under the line and 32
+  // over the first reply). "No replies yet" then has its one muted line straight under it.
+  sectionTitle: { ...typography.heading, lineHeight: 20, color: colors.text, paddingTop: spacing.xl, paddingBottom: spacing.xs },
   reply: {
     gap: spacing.md,
     paddingVertical: spacing.lg,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   // With large text the last of them goes to a second line rather than off the side.
   replyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl, rowGap: spacing.md },
   helpful: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  waiting: { ...typography.small, color: colors.textFaint, lineHeight: 20, paddingBottom: spacing.lg },
+  waiting: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.
   hiddenReplies: { marginTop: spacing.lg, marginBottom: spacing.lg },
   composer: { gap: spacing.md, paddingTop: spacing.xl },

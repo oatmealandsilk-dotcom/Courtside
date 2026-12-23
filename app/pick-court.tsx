@@ -23,6 +23,9 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 
+/** Dec 22 polish: the 17-point clear mark reaches the full 44 points up and down (and out to the pill's edge), less into the words. */
+const CLEAR_REACH = { top: 14, bottom: 14, left: 8, right: 14 } as const;
+
 /**
  * Send a court in a chat: a sheet that rises over the chat (the chat stays
  * where it was underneath, so nothing in it moves), with the public courts
@@ -99,7 +102,7 @@ export default function PickCourt() {
             returnKeyType="search"
           />
           {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8} onPress={() => setQuery('')}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
               <Ionicons name="close-circle" size={17} color={colors.textFaint} />
             </Pressable>
           ) : null}

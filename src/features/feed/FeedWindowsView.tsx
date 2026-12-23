@@ -1070,7 +1070,9 @@ const styles = StyleSheet.create({
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 3, marginTop: 12 },
   kindGlyph: { width: 13, alignItems: 'center' },
   kindLabel: { ...typography.caption, fontSize: 12, letterSpacing: 0 },
-  writtenWords: { fontSize: 32, lineHeight: 41, letterSpacing: -0.5, ...font('600'), marginTop: 14 },
+  // Dec 22 polish: at medium weight (Medium Top Rule: nothing above 17 heavier than 500; at the card's size these read
+  // at about 22). The written page it stands for sets its words at 400, so 500 sits closer to it than 600 did.
+  writtenWords: { fontSize: 32, lineHeight: 41, letterSpacing: -0.5, ...font('500'), marginTop: 14 },
   writtenActions: { flexDirection: 'row', alignItems: 'center', marginTop: 18 },
   writtenCount: { fontSize: 15, ...font('600'), marginLeft: 5 },
   writtenAction: { marginLeft: 18 },

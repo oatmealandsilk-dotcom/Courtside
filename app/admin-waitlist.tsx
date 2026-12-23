@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { goBack } from '@/lib/goBack';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import type { BetaInviteStatus, SiteFeedback, WaitlistEntry } from '@/data/remote';
 import { relativeTime } from '@/lib/format';
@@ -116,7 +117,8 @@ export default function AdminWaitlist() {
 
       {tab === 'list' ? (
         entries === null ? (
-          <Text style={styles.muted}>Loading the waitlist…</Text>
+          // Dec 22 polish: the court spinner every other admin page waits on, not a bare line of text; the words stay for screen readers.
+          <View style={styles.loading} accessible accessibilityLabel="Loading the waitlist…"><CourtSpinner size={28} /></View>
         ) : entries.length === 0 ? (
           <EmptyState icon="mail-outline" title="Nobody on the list yet" body="Signups from the waitlist page show up here, newest first." />
         ) : (
@@ -154,7 +156,7 @@ export default function AdminWaitlist() {
                       ].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${entry.email} from the waitlist`} disabled={removing === entry.id} onPress={() => confirm({ title: 'Remove from the waitlist?', message: `${entry.email} comes off the list for good.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('waitlist', entry.id) })} hitSlop={8}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${entry.email} from the waitlist`} disabled={removing === entry.id} onPress={() => confirm({ title: 'Remove from the waitlist?', message: `${entry.email} comes off the list for good.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('waitlist', entry.id) })} hitSlop={13}>
                     <Text style={styles.remove}>{removing === entry.id ? 'Removing…' : 'Remove'}</Text>
                   </Pressable>
                 </View>
@@ -163,7 +165,7 @@ export default function AdminWaitlist() {
           </>
         )
       ) : notes === null ? (
-        <Text style={styles.muted}>Loading feedback…</Text>
+        <View style={styles.loading} accessible accessibilityLabel="Loading feedback…"><CourtSpinner size={28} /></View>
       ) : notes.length === 0 ? (
         <EmptyState icon="chatbox-ellipses-outline" title="No feedback yet" body="Notes from the waitlist page’s feedback box show up here." />
       ) : (
@@ -176,7 +178,7 @@ export default function AdminWaitlist() {
                   {[note.email ?? 'No email left', relativeTime(note.createdAt)].join(' · ')}
                 </Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It’s deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It’s deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={13}>
                 <Text style={styles.remove}>{removing === note.id ? 'Removing…' : 'Remove'}</Text>
               </Pressable>
             </View>
@@ -189,6 +191,7 @@ export default function AdminWaitlist() {
 
 const styleDefinitions = StyleSheet.create({
   tabs: { paddingBottom: spacing.md },
+  loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
   summary: { gap: spacing.sm, paddingBottom: spacing.lg, alignItems: 'flex-start' },
   beta: { gap: spacing.sm, padding: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'flex-start' },
   summaryText: { ...typography.smallStrong, color: colors.textMuted },

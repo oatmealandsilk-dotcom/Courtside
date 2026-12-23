@@ -553,8 +553,10 @@ function Words({ style, contentStyle, children }: { style: StyleProp<ViewStyle>;
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
-  today: { gap: spacing.md, paddingBottom: spacing.xl },
-  todayTitle: { ...typography.heading, color: colors.text },
+  // Dec 22 polish: "Latest" heads its tiles as "Injuries and limits" and "Your trackers" head theirs (one section
+  // head on the page, not a 17pt heading beside small grey ones), and the tiles sit 8pt apart both ways.
+  today: { gap: spacing.sm, paddingBottom: spacing.xl },
+  todayTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
   todayDate: { ...typography.small, color: colors.textFaint },
   stats: { flexDirection: 'row', gap: spacing.sm },
   stat: { flex: 1, minWidth: 0, gap: 2, paddingVertical: spacing.md, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
@@ -596,7 +598,8 @@ const styleDefinitions = StyleSheet.create({
   pressedShrink: { transform: [{ scale: PRESS_SHRINK }] },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
   sectionGap: { paddingTop: spacing.xl },
-  foodRows: { marginTop: spacing.md },
+  // Dec 22 polish: the food apps' card sits under Food's own card at the section's 8pt step, not a section's gap below it.
+  foodRows: { marginTop: spacing.sm },
   badge: { height: 28, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   badgeText: { ...typography.caption, color: colors.textMuted },
   connect: { height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
@@ -605,7 +608,8 @@ const styleDefinitions = StyleSheet.create({
   connectSoft: { backgroundColor: colors.brandDim },
   connectTextSoft: { color: colors.brand },
   numLine: { ...typography.body, color: colors.text, fontVariant: ['tabular-nums'] },
-  numLineSoft: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], marginTop: -spacing.sm },
+  // Dec 22 polish: -4, not -8, now that "today" steps by 8 (was 12): the two quiet lines keep the 4pt between them, not touching.
+  numLineSoft: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], marginTop: -spacing.xs },
   onLine: { gap: 4, marginTop: spacing.xs },
   onRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   onText: { ...typography.smallStrong, color: colors.text },

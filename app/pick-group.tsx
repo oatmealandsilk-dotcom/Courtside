@@ -118,7 +118,7 @@ export default function PickGroup() {
             {refused && !locked ? <LockNote text={refused} tone="alert" onClose={() => setRefused(null)} style={styles.lockedNote} /> : null}
 
             {groups.length >= SEARCH_FROM ? (
-              <Field value={search} onChangeText={setSearch} placeholder="Search your groups" autoCapitalize="none" autoCorrect={false} />
+              <View style={styles.search}><Field value={search} onChangeText={setSearch} placeholder="Search your groups" autoCapitalize="none" autoCorrect={false} /></View>
             ) : null}
 
             <Pressable
@@ -179,9 +179,12 @@ export default function PickGroup() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md },
-  lockedNote: { marginBottom: spacing.sm },
+  // Dec 22 polish: the rows' own 8 of padding (for their highlight) sits inside 8 here, so each face lines up with the
+  // sheet's title at 16 instead of 8 further in; the notes and the search keep the title's 16 with 8 of their own.
+  body: { paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md, paddingHorizontal: spacing.sm },
+  lockedNote: { marginBottom: spacing.sm, marginHorizontal: spacing.sm },
+  search: { marginHorizontal: spacing.sm },
   // The same rows as New message's list: a face, two lines, and a soft highlight under a finger or the mouse.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   rowOn: { backgroundColor: colors.surfaceAlt },

@@ -2,6 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
+import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,7 +27,7 @@ import { TextScale, oneLine } from '@/theme/textScale';
 import { courtLink, shareLink } from '@/lib/shareLink';
 import { courtShareText, hitShareText, postShareText, profileShareText, questionShareText } from '@/features/share/shareText';
 import { isMapCourtId } from '@/features/places/courtName';
-import { corner } from '@/theme/look';
+import { corner, inputCorner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
 import { useFindable } from '@/features/people/findable';
 import { TextAction } from '@/components/plain/Plain';
@@ -347,7 +348,10 @@ export default function ShareSheet() {
     if (kind === 'post') {
       const post = posts.find((x) => x.id === id);
       const pic = post?.thumbnailUrl ?? post?.imageUrl;
-      return pic ? <Image source={{ uri: pic }} style={styles.thumb} /> : icon(post?.kind === 'clip' ? 'play-circle-outline' : 'image-outline');
+      // Dec 22 polish: the post's mark sits under its picture, so a cover still on its way (or one that won't load)
+      // reads as a post, never an empty grey square; the picture is the small-tile cover the app's grids use.
+      const mark = icon(post?.kind === 'clip' ? 'play-circle-outline' : 'image-outline');
+      return pic ? <View style={styles.thumb}>{mark}<TileCover uri={pic} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors /></View> : mark;
     }
     if (kind === 'question') return icon('chatbubbles-outline');
     if (kind === 'court') return icon('location-outline');
@@ -526,8 +530,10 @@ const styleDefinitions = StyleSheet.create({
   itemLine: { ...typography.body, color: colors.textMuted, flex: 1 },
   thumb: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbInk: { ...font('500'), fontSize: 14, color: colors.text },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, borderRadius: 10, backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, marginTop: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.xs },
-  searchInput: { flex: 1, minHeight: 36, color: colors.text, ...typography.body, paddingVertical: 0, paddingHorizontal: 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
+  // Dec 22 polish: a search is a pill (DESIGN.md, the Pill Rule), as on Add location and Send a court, and 40 tall
+  // so the whole field is an easy target; the theme's corner scale still applies (inputCorner).
+  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surfaceAlt, paddingHorizontal: 14, marginTop: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.xs },
+  searchInput: { flex: 1, minHeight: 40, color: colors.text, ...typography.body, paddingVertical: 0, paddingHorizontal: 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
   // Fills whatever the sheet has between the search and the bottom row.
   list: { flex: 1, minHeight: 120 },
   fill: { flex: 1 },

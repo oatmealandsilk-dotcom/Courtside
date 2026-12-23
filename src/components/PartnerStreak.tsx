@@ -265,7 +265,9 @@ function StreakRow({ p, first }: { p: PartnerStreak; first: boolean }) {
           // Two lines at most (sweep Dec 15): a long name, or a bigger Text Size, cut "12-week streak with Alexand…" short.
           <Text style={styles.rowTitle} numberOfLines={2}>
             {/* One flame a streak (item 10): on a milestone the lead is the flame, so the title goes without its own. */}
-            {LESS_AI_ROUND2 && party ? null : <Text style={styles.rowFlame}>🔥 </Text>}{`${p.weeks}-week streak with ${name}`}
+            {/* Dec 22 polish: the title's own flame comes after the words, held to the name by a no-break space, so every
+                row's title starts at the same x whether its lead is a face or the milestone flame. */}
+            {`${p.weeks}-week streak with ${name}`}{LESS_AI_ROUND2 && party ? null : <Text style={styles.rowFlame}>{'\u00A0🔥'}</Text>}
           </Text>
         }
         sub={
@@ -291,7 +293,8 @@ const styleDefinitions = StyleSheet.create({
   words: { flex: 1, minWidth: 0, gap: 2 },
   eyebrow: { ...typography.smallStrong, color: colors.textMuted },
   eyebrowOn: { color: colors.brand },
-  title: { ...font('700'), fontSize: 18, letterSpacing: -0.2, color: colors.text },
+  // Dec 22 polish: Heading (17 at 600), not 18 at 700: DESIGN's Medium Top Rule. Only drawn while LESS_AI and LESS_AI_ROUND2 are off.
+  title: { ...typography.heading, color: colors.text },
   sub: { ...typography.small, color: colors.textMuted },
   flameTile: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
   flameTileOn: { backgroundColor: colors.brand },

@@ -1167,7 +1167,7 @@ function NotificationsBody() {
                     {photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0]
                       ? <TileCover uri={(photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0])!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
                       : <View style={[StyleSheet.absoluteFill, styles.thumbTint, { backgroundColor: surfaceColorFor(photoOn.id) }]}><CourtGlyph size={14} color={colors.brandInk} /></View>}
-                    {photoOn.videoUrl ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
+                    {photoOn.videoUrl ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color={colors.onMedia} /></View> : null}
                   </View>
                 ) : group.kind === 'hit-match' && first && first !== currentUserId ? (
                   // Someone after the same game: the message is one tap away.
@@ -1194,7 +1194,7 @@ function NotificationsBody() {
                       : thumb.pending ? null
                       // A photo or clip with no picture yet: the tinted court tile the app uses everywhere for that.
                       : <CourtGlyph size={14} color={colors.brandInk} />}
-                    {thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color="#fff" /></View> : null}
+                    {thumb.clip ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color={colors.onMedia} /></View> : null}
                   </View>
                 ) : courtTile ? (
                   // (Answers on the row) Where it is: the court's small tile, where a post's picture goes.

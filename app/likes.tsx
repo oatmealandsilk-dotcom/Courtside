@@ -15,7 +15,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { PeopleSkeleton } from '@/components/Skeleton';
 import { useApp } from '@/store/AppContext';
 import { confirmUnfollow } from '@/lib/confirm';
-import { colors, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
@@ -76,7 +76,8 @@ export default function Likes() {
         <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." />
       ) : (
         <>
-          <Text style={styles.count}>{played ? (count === 1 ? '1 player' : `${count} players`) : tagged ? (count === 1 ? '1 person tagged' : `${count} people tagged`) : count === 1 ? '1 like' : `${count.toLocaleString()} likes`}</Text>
+          {/* Dec 22 polish: no "0 likes" / "0 people tagged" line over the empty state that already says so. */}
+          {people.length > 0 ? <Text style={styles.count}>{played ? (count === 1 ? '1 player' : `${count} players`) : tagged ? (count === 1 ? '1 person tagged' : `${count} people tagged`) : count === 1 ? '1 like' : `${count.toLocaleString()} likes`}</Text> : null}
           {people.length > 6 ? (
             <View style={styles.searchWrap}>
               <Field value={search} onChangeText={setSearch} placeholder="Search" autoCapitalize="none" />
@@ -89,7 +90,7 @@ export default function Likes() {
               body={wanted ? 'Try another name or @username.' : tagged ? 'People tagged in this post show up here.' : `When people like this ${isHit ? 'Instant' : 'post'}, they show up here.`}
             />
           ) : (
-            shown.map((user) => {
+            shown.map((user, i) => {
               const isMe = user.id === currentUserId;
               const following = followingIds.includes(user.id);
               const asked = !following && !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
@@ -107,24 +108,27 @@ export default function Likes() {
                   style={styles.row}
                 >
                   {({ pressed }) => (<>
-                  {/* Held, the row tints edge to edge (PersonRow's way), its line under it still showing. */}
+                  {/* Held, the row tints edge to edge (PersonRow's way), its hairline still showing over the tint. */}
                   {pressed ? <View pointerEvents="none" style={styles.pressedTint} /> : null}
                   <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={48} ring={user.isCoach} />
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <View style={styles.nameLine}>
-                      <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
-                      <StreakFlame days={shownStreak(user, currentUserId)} />
+                  {/* The words own the hairline (PersonRow's way): it runs from them, above every row but the first. */}
+                  <View style={[styles.body, i > 0 && styles.rule]}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={styles.nameLine}>
+                        <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
+                        <StreakFlame days={shownStreak(user, currentUserId)} />
+                      </View>
+                      {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
+                      <View style={styles.meta}>
+                        <LevelPill profile={user.profile} userId={user.id} small />
+                      </View>
                     </View>
-                    {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
-                    <View style={styles.meta}>
-                      <LevelPill profile={user.profile} userId={user.id} small />
-                    </View>
+                    {isMe ? <Text style={styles.you}>You</Text> : (
+                      // The pill knows about an ask sent to a private account: it reads Requested, not Follow
+                      // (a plain Button stayed "Follow" after the tap, so following looked broken).
+                      <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
+                    )}
                   </View>
-                  {isMe ? <Text style={styles.you}>You</Text> : (
-                    // The pill knows about an ask sent to a private account: it reads Requested, not Follow
-                    // (a plain Button stayed "Follow" after the tap, so following looked broken).
-                    <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
-                  )}
                   </>)}
                 </Pressable>
               );
@@ -139,12 +143,18 @@ export default function Likes() {
 const styleDefinitions = StyleSheet.create({
   count: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
   searchWrap: { paddingBottom: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  // Dec 22 polish: rows on hairlines the way every other list of people is (PersonRow): the line starts at the words and
+  // sits above each row after the first, rather than edge to edge under every row (the picture's too) and a stray one
+  // under the last.
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  body: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // Out to the page's edges, past its side margins.
   pressedTint: { position: 'absolute', top: 0, bottom: 0, left: -spacing.lg, right: -spacing.lg, backgroundColor: colors.surfaceAlt },
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  name: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
+  // A name in a row: 16 at medium, as PersonRow and DESIGN's rows set it.
+  name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
 });

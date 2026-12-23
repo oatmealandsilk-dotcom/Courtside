@@ -473,7 +473,7 @@ function HitBadge() {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.hitBadge}>
-      <HitGlyph size={10} color={colors.brandInk} />
+      <HitGlyph size={9} color={colors.brandInk} />
     </View>
   );
 }
@@ -642,7 +642,9 @@ const styleDefinitions = StyleSheet.create({
   fillSlim: { minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
   noteTitle: { ...typography.bodyStrong, fontSize: 14, color: colors.text, letterSpacing: -0.1 },
   noteBody: { ...typography.small, fontSize: 12, color: colors.textMuted, marginTop: 1 },
-  hitBadge: { position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
+  // Dec 22 polish: a touch smaller and further out on the corner (was 18 at -3), so it no longer sits over the
+  // second initial of a 32px initials face ("MO" read as "M" and a badge).
+  hitBadge: { position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
   fill: { minHeight: 34, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   fillPressed: { opacity: 0.75 },
   fillLabel: { ...typography.smallStrong, color: colors.brandInk, letterSpacing: -0.1 },

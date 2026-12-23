@@ -1734,7 +1734,7 @@ function Compose() {
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
     <Reanimated.View style={[styles.choiceSheet, tight && styles.choiceSheetTight, { maxHeight: menuMaxH }, popStyle]}>
-      <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={24} color={colors.text}/></Pressable></View>
+      <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
       <ScrollView style={styles.choiceScroll} contentContainerStyle={[styles.choiceList, tight && styles.choiceListTight, plainMenu && styles.choiceListPlain]} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
@@ -2562,6 +2562,8 @@ const styleDefinitions = StyleSheet.create({
   choiceScroll: { flexGrow: 0, flexShrink: 1 },
   choiceList: { gap: 12 },
   choiceListTight: { gap: 8 },
+  // Dec 22 polish: the close is every sheet's plain × (SheetTitle's: 22, Muted Ink), not a heavier one in Court Ink; its
+  // slop keeps the 44-point target.
   choiceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
   // A sheet's title: medium, not bold (DESIGN.md, the Medium Top Rule).
   choiceTitle: { ...typography.title, color: colors.text },

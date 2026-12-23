@@ -220,7 +220,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
       {/* A tap anywhere outside the open sort menu closes it (under the controls, over the threads). */}
       {sortOpen ? <Pressable accessibilityLabel="Close sort menu" onPress={() => setSortOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 4, elevation: 4 }]} /> : null}
       <View style={styles.controls}>
-        <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
+        <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} style={styles.topicStrip} contentContainerStyle={styles.topicRow}>
           {TOPICS.map((t) => (
             // The picked topic is filled in the section's own colour, so it is plain which one is on.
             <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; }}>
@@ -353,7 +353,11 @@ const styleDefinitions = StyleSheet.create({
   // Above the list, so the Sort menu opens over the threads rather than under them.
   // No room of its own under the sort line (Oct 25, owner: "Too much dead space here"): the first thread's own top air is the gap.
   controls: { gap: spacing.md, zIndex: 10, elevation: 10 },
-  topicRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: 8 },
+  // Dec 22 polish: the topics run to the screen's edges, as People you may know's and Courts near you's strips do, so
+  // a chip half in view says "more this way" instead of being sliced off at the page's margin; the first chip still
+  // starts on the margin (the row's own padding).
+  topicStrip: { marginHorizontal: -spacing.lg, flexGrow: 0 },
+  topicRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: 8, paddingHorizontal: spacing.lg },
   list: { gap: spacing.md },
   pinned: { gap: spacing.sm },
   pinnedLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.xs },

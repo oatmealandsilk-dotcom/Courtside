@@ -138,7 +138,7 @@ export default function AutoLog() {
             <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.title}>Your tennis, logged for you</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>Connect once. Your past week comes in first, then every hit logs itself.</Text>
           </Animated.View>
-          <Animated.View entering={enter(1)} style={styles.v2Card} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+          <Animated.View entering={enter(1)} style={[styles.v2Card, { maxHeight: cardMax }]} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
             <SessionCard session={sample} width={contentW} height={cardH} author={firstName} eyebrow="EXAMPLE · TODAY" showSource play countDelay={COUNT_AFTER - 120} people={[]} accessibilityHint="An example, not a real session" />
           </Animated.View>
           {loggers.length ? (
@@ -158,6 +158,10 @@ export default function AutoLog() {
               {consentLine(auto.seenBy(auto.apple ? 'apple-health' : 'whoop'), currentUser, autoLogSharing)} Other workouts only you see until you post one.{auto.apple ? ' Also adds sleep, steps and food to your Health page.' : ''}
             </Animated.Text>
           ) : <View style={styles.v2WhoWaiting}><ActivityIndicator color={colors.textFaint} /></View>}
+          {/* Dec 22 polish: on a tall phone the card's slot grew past the card's own 4:5 height, and the spare
+              opened up between the card and the line that belongs under it. The slot now stops at the card's
+              most (maxHeight above) and the rest settles here, at the foot, over the buttons. */}
+          <View style={styles.v2Spare} />
         </ScrollView>
         <Animated.View entering={enter(3)}>
           <SetupFooter
@@ -245,6 +249,8 @@ const styleDefinitions = StyleSheet.create({
   v2Lead: { ...setupLook.lead },
   // Grows into the page's spare height (never below 170, minHeight 0 so the card drawn in it never props it open).
   v2Card: { marginTop: 20, flexGrow: 1, flexBasis: 170, minHeight: 0 },
+  // Takes only what the card (capped at its 4:5 height) leaves: a hair of grow, so the card is always served first.
+  v2Spare: { flexGrow: 0.0001 },
   v2Faces: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg },
   v2Stack: { flexDirection: 'row' },
   // Each face ringed in the page's colour, so the overlap reads as three faces, not one shape.

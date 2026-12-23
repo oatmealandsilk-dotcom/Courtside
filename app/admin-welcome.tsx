@@ -18,6 +18,7 @@ import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, lift } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
 /**
@@ -63,7 +64,7 @@ export default function AdminWelcome() {
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
       {joined ? <NewThisWeek players={joined} longer={longer} onLonger={() => setLonger((l) => !l)} /> : null}
-      {posts !== null ? <Text style={styles.heading}>First posts</Text> : null}
+      {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
       {posts === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : !posts.length ? (
@@ -154,7 +155,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
                 ) : messaged.has(user.id) ? (
                   <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={6} onPress={() => { void sayHi(user.id); }} style={styles.hiQuiet}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={8} onPress={() => { void sayHi(user.id); }} style={styles.hiQuiet}>
                     <Text style={styles.hiQuietText}>Say hi</Text>
                   </Pressable>
                 )}
@@ -163,7 +164,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
           ))}
         </View>
       ) : null}
-      <Pressable accessibilityRole="button" onPress={onLonger} hitSlop={6} style={({ pressed }) => [styles.longer, pressed && { opacity: 0.6 }]}>
+      <Pressable accessibilityRole="button" onPress={onLonger} hitSlop={13} style={({ pressed }) => [styles.longer, pressed && { opacity: PRESS_DIM }]}>
         <Text style={styles.longerText}>{longer ? 'Just this week' : 'Show the last 30 days'}</Text>
       </Pressable>
     </View>
@@ -245,23 +246,28 @@ const styleDefinitions = StyleSheet.create({
   numVs: { ...typography.body, color: colors.textMuted },
   numLabel: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   numFoot: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, marginTop: 2 },
-  picks: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.xs },
+  picks: { ...typography.small, color: colors.textMuted },
   card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  words: { flex: 1, gap: 1 },
+  // minWidth 0 so a long name truncates instead of pushing Say hi off the row.
+  words: { flex: 1, gap: 1, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   body: { ...typography.small, color: colors.textFaint },
   thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
-  joined: { marginBottom: spacing.lg },
-  heading: { ...typography.bodyStrong, color: colors.text, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs },
-  sub: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingHorizontal: spacing.xs, paddingBottom: spacing.md },
+  // Dec 22 polish: the section heads, their lines and the 30-days link sat 4pt in from the page's own edge (the lead above
+  // them has none), so nothing lined up; they start on the same edge now. Heads take the Heading style, as Invites' do,
+  // and a section break is 24pt.
+  joined: { marginBottom: spacing.xl },
+  heading: { ...typography.heading, color: colors.text, paddingBottom: spacing.xs },
+  headingAlone: { paddingBottom: spacing.sm },
+  sub: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingBottom: spacing.md },
   buttons: { alignItems: 'flex-end', gap: 6 },
   hiQuiet: { height: 28, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   hiQuietText: { ...typography.smallStrong, color: colors.text },
   teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28 },
-  longer: { alignSelf: 'flex-start', paddingHorizontal: spacing.xs, paddingTop: spacing.sm },
+  longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },
   longerText: { ...typography.smallStrong, color: colors.brand },
   hi: { height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   hiText: { ...typography.smallStrong, color: colors.brandInk },

@@ -231,7 +231,7 @@ export default function EditProfile() {
                 <View style={styles.inset}>
                   {/* Your UTR or NTRP, right here: the number, the scale, and what it means. */}
                   <View style={styles.ratingBlock}>
-                    <View style={styles.row}>
+                    <View style={[styles.row, styles.ratingRowRoomy]}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Rating</Text>
                       <View style={styles.rowBox}>
                         <Field row accessibilityLabel={`${system} rating`} value={ratingText} onChangeText={setRatingText} placeholder={system === 'UTR' ? '6.0' : '3.5'} keyboardType="decimal-pad" selectTextOnFocus />
@@ -343,6 +343,8 @@ const styleDefinitions = StyleSheet.create({
   bioLabel: { paddingTop: 7 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: spacing.lg },
   ratingBlock: { paddingBottom: spacing.md },
+  // Dec 22 polish: the NTRP / UTR switch is as tall as the row, so it sat on the list's top edge: 8 above it.
+  ratingRowRoomy: { paddingTop: spacing.sm },
   system: { width: 132, marginLeft: spacing.sm },
   level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: -4 },
   linkText: { flex: 1, ...typography.body, color: colors.text },

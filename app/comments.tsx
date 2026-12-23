@@ -244,6 +244,9 @@ export default function CommentsSheet() {
     if (!el || (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable))) return;
     // A heading takes the focus only when told it may (and never by Tab).
     el.tabIndex = -1;
+    // Dec 22 polish: no browser focus ring round the title. It is a heading a screen reader starts on, never a control
+    // (Tab never reaches it), and the ring drew a blue box round "Comments" every time the sheet opened.
+    if (el.style) el.style.outline = 'none';
     el.focus?.({ preventScroll: true });
   };
 

@@ -1607,19 +1607,24 @@ function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles: number }) {
 function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: PlayedDay; author?: User; mine: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const cover = post.thumbnailUrl ?? post.imageUrl;
+  const standIn = post.mediaLabel ?? 'Clip · 0:15';
+  // The stand-in card (MediaPlaceholder) draws its own play mark only for a label with a length ("Third set · 0:24").
+  const standInPlays = !cover && /·\s*\d+:\d+/.test(standIn);
   // People on the map off (mapPeople): over the map, whose clip it is goes unsaid (only "You" for your own); the clip says it.
   const who = mine ? 'You' : author && mapPeopleOn ? shownName(author) : '';
   const when = relativeTime(post.createdAt);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${playedWords(day)}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
       <View style={styles.todayClip}>
-        {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={post.mediaLabel ?? 'Clip · 0:15'} seed={post.id} fill /></View>}
+        {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={standIn} seed={post.id} fill /></View>}
         <View style={styles.todayShade} />
         <View style={styles.todayTag}>
           <View style={[styles.todayDot, { backgroundColor: playedDot() }]} />
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayTagText} numberOfLines={1}>{`Played here ${playedWords(day)}`}</Text>
         </View>
-        <View style={styles.todayPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View>
+        {/* Dec 22 polish: no play mark of ours where the stand-in card already draws one (a label with a length), or
+            the two sat on top of each other, one off-centre from the other. Any other clip keeps ours. */}
+        {!standInPlays ? <View style={styles.todayPlay}><Ionicons name="play" size={18} color={colors.onMedia} /></View> : null}
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.todayWho} numberOfLines={1}>{[who, when].filter(Boolean).join(' · ')}</Text>
       </View>
     </Pressable>
@@ -1787,7 +1792,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
             {strip.map((p) => (
               <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.kind === 'clip' ? 'A clip from this court' : 'A post from this court'} onPress={() => openCourtReel(place, p.id)} style={({ pressed }) => [styles.postedThumb, pressed && styles.postedPressed]}>
                 <TileCover uri={p.thumbnailUrl ?? p.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
-                {p.kind === 'clip' || p.videoUrl ? <View style={styles.postedPlay}><Ionicons name="play" size={11} color="#fff" /></View> : null}
+                {p.kind === 'clip' || p.videoUrl ? <View style={styles.postedPlay}><Ionicons name="play" size={11} color={colors.onMedia} /></View> : null}
               </Pressable>
             ))}
           </ScrollView> : null}

@@ -132,7 +132,9 @@ export default function InviteClaim() {
 const styleDefinitions = StyleSheet.create({
   loading: { paddingTop: spacing.xxl, alignItems: 'center' },
   body: { paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.lg },
-  lead: { ...typography.body, color: colors.textMuted },
+  // Dec 22 polish: the page's one muted line, set as every page Settings opens sets it (small, 20 line height): at
+  // body size with no line height its three lines sat cramped under the title.
+  lead: { ...typography.small, lineHeight: 20, color: colors.textMuted },
   // The affiliate page's own list (AffiliateDashboard's "Your players"): one card, rows with a hairline from the name.
   list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg },
@@ -152,5 +154,6 @@ const styleDefinitions = StyleSheet.create({
   pillNo: { opacity: 0.7 },
   pillText: { ...typography.smallStrong, color: colors.textMuted },
   pillOnText: { color: colors.text },
-  foot: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.xs },
+  // On the lead's edge, with room between its two lines (Dec 22 polish).
+  foot: { ...typography.small, lineHeight: 19, color: colors.textFaint },
 });

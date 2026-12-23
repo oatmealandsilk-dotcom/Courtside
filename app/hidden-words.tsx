@@ -14,7 +14,7 @@ import { show as showToast } from '@/lib/toast';
 import { ageUnknown } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
-import { corner } from '@/theme/look';
+import { settingsCard } from '@/components/plain/settingsCard';
 
 /**
  * Settings → Hidden words (migration 117), the way Instagram has it: hide
@@ -124,16 +124,19 @@ export default function HiddenWordsPage() {
       aria-checked={value}
       disabled={disabled}
       onPress={() => onChange(!value)}
-      style={({ pressed }) => [styles.row, !first && styles.rowBorder, pressed && !disabled && { backgroundColor: colors.surfaceAlt }]}
+      style={({ pressed }) => [styles.row, pressed && !disabled && { backgroundColor: colors.surfaceAlt }]}
     >
-      <Ionicons name={icon} size={19} color={colors.textMuted} />
-      <View style={{ flex: 1, gap: 1 }}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text style={styles.rowDetail}>{detail}</Text>
-      </View>
-      {/* The row is the switch; this one only shows it, so a tap is never counted twice. */}
-      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Toggle value={value} onChange={onChange} disabled={disabled} accessibilityLabel={label} />
+      {/* Settings' row (Dec 22 polish): the icon in a fixed lead, and the hairline runs from the words, not across the icon. */}
+      <View style={styles.lead}><Ionicons name={icon} size={20} color={colors.textMuted} /></View>
+      <View style={[styles.rowBody, !first && styles.rowBorder]}>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={styles.rowLabel}>{label}</Text>
+          <Text style={styles.rowDetail}>{detail}</Text>
+        </View>
+        {/* The row is the switch; this one only shows it, so a tap is never counted twice. */}
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Toggle value={value} onChange={onChange} disabled={disabled} accessibilityLabel={label} />
+        </View>
       </View>
     </Pressable>
   );
@@ -207,16 +210,20 @@ const WORD_X_HIT = Platform.OS === 'web'
   : null;
 
 const styleDefinitions = StyleSheet.create({
-  // The Privacy page's look: short labels, flat grouped lists with a hairline edge.
+  // Dec 22 polish: Settings' grouped list (app/settings.tsx), as the Privacy page now is: its section heads, its card,
+  // its rows with the hairline inset past the icons. The intro is the page's one muted line, on the title's edge as
+  // every other page Settings opens has it.
   wait: { paddingTop: spacing.xl * 2, alignItems: 'center' },
-  intro: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.sm },
-  sectionTitle: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: 6 },
-  card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  intro: { ...typography.small, color: colors.textMuted, lineHeight: 20 },
+  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  card: settingsCard,
   cardGap: { marginTop: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 48 },
+  row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
+  lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11, paddingRight: spacing.lg },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  rowLabel: { ...typography.body, fontSize: 15, color: colors.text },
-  rowDetail: { ...typography.small, fontSize: 13, color: colors.textFaint, lineHeight: 18 },
+  rowLabel: { ...typography.body, color: colors.text },
+  rowDetail: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   note: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, lineHeight: 19 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   addButton: { height: 44, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },

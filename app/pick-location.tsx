@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
@@ -36,6 +36,8 @@ function nearestAnswer(q: string): PlaceHit[] {
 const NEAR_ROWS = 8;
 const TYPED_ROWS = 12;
 const RECENT_ROWS = 4;
+/** Dec 22 polish: the 17-point clear mark reaches the full 44 points up and down (and out to the pill's edge), less into the words. */
+const CLEAR_REACH = { top: 14, bottom: 14, left: 8, right: 14 } as const;
 
 /** The courts already on the phone around a spot: what the page opens on, before any answer. */
 function courtsOnPhone(at: LatLng | null): Court[] {
@@ -287,7 +289,7 @@ export default function PickLocation() {
         />
         {/* The clear button stays put while the world's search runs; the list never waits on it. */}
         {query ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={8} onPress={() => setQuery('')}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
             <Ionicons name="close-circle" size={17} color={colors.textFaint} />
           </Pressable>
         ) : null}
@@ -354,15 +356,17 @@ export default function PickLocation() {
 const styleDefinitions = StyleSheet.create({
   // Sized by the text box's padding, not a fixed height with none (that drew "Search" low and cut off on an iPhone).
   search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: 14, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.sm },
-  input: { flex: 1, ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingVertical: 10 },
+  // Dec 22 polish: no browser focus ring inside the pill (it drew a blue box around the words, the pill's own edge is the field).
+  input: { flex: 1, ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingVertical: 10, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
   list: { paddingBottom: spacing.xxl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  // Dec 22 polish: the words own the hairline (DESIGN.md, Layout), so it runs from the name's left edge, not under the disc.
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   disc: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   discOn: { backgroundColor: colors.brand },
   discCourt: { backgroundColor: colors.brandDim },
   section: { ...typography.smallStrong, color: colors.textMuted, paddingTop: spacing.md, paddingBottom: 2 },
-  words: { flex: 1, gap: 2 },
+  words: { flex: 1, gap: 2, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   title: { ...typography.bodyStrong, color: colors.text },
   // While typing, a name reads in the plain weight with the matching letters in bold, the way a search box shows why each came up.
   titleSoft: { ...typography.body, color: colors.textMuted },

@@ -30,6 +30,7 @@ import { newPostLookOn } from '@/features/posts/newPostLook';
 import { duration } from '@/lib/format';
 import { useHoldWebLoader } from '@/lib/webLoader';
 import { shownName } from '@/features/people/shownName';
+import { corner } from '@/theme/look';
 
 /** No boxes (features/noBoxes, #13): the locked note as plain words, the join as words and one ink button. */
 const PLAIN = noBoxes(13);
@@ -413,13 +414,17 @@ const styleDefinitions = StyleSheet.create({
   plainPlay: { position: 'absolute', top: spacing.md, right: spacing.md, shadowColor: colors.overlay, shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 1 } },
   plainWhat: { ...font('500'), fontSize: 15, lineHeight: 20, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  // Dec 22 polish: a tag, not a pill: it cannot be pressed, so it takes the hit card's small 6px corner (DESIGN.md, the
+  // Pill Rule and the Hit card's room tag) instead of the fully round shape that promises a tap.
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: corner(6), backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   chipStrong: { backgroundColor: colors.brandDim, borderColor: colors.brandDim },
   chipStrongText: { color: colors.brand },
   chipMark: { ...font('500'), color: colors.textMuted },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  eyebrow: { ...typography.caption, letterSpacing: 0.3, color: colors.brand, textTransform: 'uppercase' },
+  // Dec 22 polish: what the card is, as a Small Strong line in its own words, not an all-caps kicker over the heading
+  // (DESIGN.md, the No-Kicker Rule).
+  eyebrow: { ...typography.smallStrong, color: colors.brand, flexShrink: 1 },
   hitWhen: { ...typography.display, color: colors.text },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -spacing.xs },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },

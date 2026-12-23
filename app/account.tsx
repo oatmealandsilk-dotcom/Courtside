@@ -25,7 +25,8 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { StatusShade } from '@/components/StatusShade';
-import { colors, radius, spacing, typography, lift } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
@@ -183,7 +184,7 @@ export default function AccountCentre() {
             it was the label that was cut, so the row no longer said what it was (sweep Dec 15). */}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[detail ? styles.rowLabelBeside : styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={2}>{label}</Text>
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail} numberOfLines={1}>{detail}</Text> : null}
-        {onPress ? <Ionicons name="chevron-forward" size={15} color={colors.textFaint} /> : null}
+        {onPress ? <Ionicons name="chevron-forward" size={16} color={colors.textFaint} /> : null}
       </View>
     </Pressable>
   );
@@ -413,10 +414,12 @@ const styleDefinitions = StyleSheet.create({
   // Quiet, the way Settings reads: short labels, the value at the right,
   // flat grouped lists with a hairline edge instead of a raised shadow.
   sectionTitle: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: 6 },
-  card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  // Dec 22 polish: Settings' own card and row (settingsCard; its 26-wide icon column, 50-tall rows and 16 at the right), so
+  // the chevrons and values line up with the page this one opens from instead of sitting 4 further right.
+  card: settingsCard,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
-  lead: { width: 22, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
-  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingVertical: 10, paddingRight: spacing.md },
+  lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11, paddingRight: spacing.lg },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowLabel: { ...typography.body, fontSize: 15, color: colors.text, flex: 1 },
   // Beside a value: as wide as its words, so the value is what shrinks when the two don't fit (rowDetail's flexShrink).
@@ -435,7 +438,8 @@ const styleDefinitions = StyleSheet.create({
   // Top and bottom padding come from useGateSpace, clear of the status bar and the home bar.
   pageScroll: { flexGrow: 1, paddingHorizontal: spacing.xl, justifyContent: 'center' },
   column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xxl },
-  pageTitle: { ...typography.display, fontSize: 32, letterSpacing: -0.7, color: colors.text },
+  // Dec 22 polish: the display style as it is (30): DESIGN caps a screen title at 30 (it was 32).
+  pageTitle: { ...typography.display, color: colors.text },
   pageLine: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted },
   // The done page: the page's headline, its line 8 under it, the way on 24 under that.
   plainTitle: { ...plainText.titleXl },

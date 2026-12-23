@@ -142,9 +142,12 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
     body = (
       <View style={styles.options}>
         {options.map((o, i) => (
-          <Pressable key={o.label} accessibilityRole="button" onPress={o.onPress} style={({ pressed }) => [styles.option, i > 0 && styles.optionLine, pressed && styles.pressed]}>
+          <Pressable key={o.label} accessibilityRole="button" onPress={o.onPress} style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
             <Ionicons name={o.icon} size={21} color={o.danger ? colors.danger : colors.text} />
-            <Text style={[styles.optionText, o.danger && { color: colors.danger }]}>{o.label}</Text>
+            {/* Dec 22 polish: the words own the hairline, so it starts at the label, past the icon (the phone's own lists, a player's ⋯ menu). */}
+            <View style={[styles.optionWords, i > 0 && styles.optionLine]}>
+              <Text style={[styles.optionText, o.danger && { color: colors.danger }]}>{o.label}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -225,7 +228,9 @@ const styleDefinitions = StyleSheet.create({
   grid: { paddingTop: spacing.xs },
   menuBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
   options: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, minHeight: 54 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: spacing.lg },
+  // The row's height and right padding are the words', so their hairline runs from the label to the list's edge.
+  optionWords: { flex: 1, minWidth: 0, minHeight: 54, justifyContent: 'center', paddingRight: spacing.lg },
   optionLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   optionText: { ...typography.body, ...font('500'), color: colors.text },
   pressed: { opacity: PRESS_DIM },

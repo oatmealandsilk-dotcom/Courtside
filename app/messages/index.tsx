@@ -540,7 +540,10 @@ const styleDefinitions = StyleSheet.create({
   searchWrap: { marginBottom: spacing.md },
   // Who is up to hit today: a row of faces in the live green ring.
   upToday: { marginBottom: spacing.sm },
-  upTodayTitle: { ...typography.caption, color: colors.textFaint, marginBottom: spacing.sm },
+  // Dec 22 polish: the strip's label in the same voice as every other list label in Messages (New message's
+  // "Groups" / "Suggested", a group's "4 members"): small strong, muted. It was the 11-point faint caption,
+  // the stamp style, which read as a different kind of thing and sat at the edge of legible.
+  upTodayTitle: { ...typography.smallStrong, color: colors.textMuted, marginBottom: spacing.sm },
   upTodayScroll: { marginHorizontal: -spacing.lg },
   upTodayRow: { paddingHorizontal: spacing.lg, gap: spacing.md },
   face: { width: 64, alignItems: 'center', gap: 5 },

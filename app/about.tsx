@@ -48,10 +48,12 @@ export default function About() {
           { icon: 'document-text-outline', label: 'Terms of Use', open: () => openLegal('terms'), external: true },
           { icon: 'lock-closed-outline', label: 'Privacy Policy', open: () => openLegal('privacy'), external: true },
         ].map((row, index) => (
-          <Pressable key={row.label} accessibilityRole="link" onPress={row.open} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
-            <Ionicons name={row.icon as keyof typeof Ionicons.glyphMap} size={20} color={colors.text} />
-            <Text style={styles.rowLabel}>{row.label}</Text>
-            <Ionicons name={row.external ? 'open-outline' : 'chevron-forward'} size={16} color={colors.textFaint} />
+          <Pressable key={row.label} accessibilityRole="link" onPress={row.open} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+            <View style={styles.lead}><Ionicons name={row.icon as keyof typeof Ionicons.glyphMap} size={20} color={colors.textMuted} /></View>
+            <View style={[styles.rowBody, index > 0 && styles.rowBorder]}>
+              <Text style={styles.rowLabel}>{row.label}</Text>
+              <Ionicons name={row.external ? 'open-outline' : 'chevron-forward'} size={16} color={colors.textFaint} />
+            </View>
           </Pressable>
         ))}
       </View>
@@ -63,8 +65,10 @@ export default function About() {
           'Coaches are verified by hand: credentials, ratings, and references.',
           isSupabaseConfigured ? 'Your account and what you post are saved securely so they follow you between devices.' : 'This build runs on sample data. Nothing leaves your device.',
         ].map((line, index) => (
-          <View key={line} style={[styles.item, index > 0 && styles.rowBorder]}>
-            <Text style={styles.itemBody}>{line}</Text>
+          <View key={line} style={styles.item}>
+            <View style={[styles.itemInner, index > 0 && styles.rowBorder]}>
+              <Text style={styles.itemBody}>{line}</Text>
+            </View>
           </View>
         ))}
       </View>
@@ -72,10 +76,12 @@ export default function About() {
       <Text style={styles.sectionTitle}>Credits</Text>
       <View style={styles.card}>
         {MAP_CREDITS.map((c, index) => (
-          <Pressable key={c.url} accessibilityRole="link" onPress={() => { void Linking.openURL(c.url); }} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
-            <Ionicons name={index === 0 ? 'map-outline' : 'partly-sunny-outline'} size={20} color={colors.text} />
-            <Text style={styles.rowLabel}>{c.label}</Text>
-            <Ionicons name="open-outline" size={16} color={colors.textFaint} />
+          <Pressable key={c.url} accessibilityRole="link" onPress={() => { void Linking.openURL(c.url); }} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+            <View style={styles.lead}><Ionicons name={index === 0 ? 'map-outline' : 'partly-sunny-outline'} size={20} color={colors.textMuted} /></View>
+            <View style={[styles.rowBody, index > 0 && styles.rowBorder]}>
+              <Text style={styles.rowLabel}>{c.label}</Text>
+              <Ionicons name="open-outline" size={16} color={colors.textFaint} />
+            </View>
           </Pressable>
         ))}
       </View>
@@ -90,14 +96,20 @@ const styleDefinitions = StyleSheet.create({
   name: { fontSize: 26, ...wordmarkFont('700'), color: colors.text, letterSpacing: -0.5 },
   version: { ...typography.small, color: colors.textFaint },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', paddingBottom: spacing.xl },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  // Dec 22 polish: Settings' section heads, on their edge (8 in from the card's), and Settings' rows: icons in its
+  // muted ink and a fixed lead, the hairline running from the words rather than across the icons.
+  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   card: settingsCard,
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
+  row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
+  lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingVertical: spacing.md, paddingRight: spacing.lg },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // Under a finger, the tint Settings' rows take.
   rowPressed: { backgroundColor: colors.surfaceAlt },
   rowLabel: { ...typography.body, color: colors.text, flex: 1 },
-  item: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  // Words only: the hairline runs from their left edge, as on the rows above.
+  item: { paddingLeft: spacing.lg },
+  itemInner: { paddingVertical: spacing.md, paddingRight: spacing.lg },
   itemBody: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   footer: { ...typography.caption, color: colors.textFaint, textAlign: 'center', paddingVertical: spacing.xxl, letterSpacing: 0 },
 });

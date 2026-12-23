@@ -319,7 +319,8 @@ const styleDefinitions = StyleSheet.create({
   figure: { ...font('600'), letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   figureLabel: { ...typography.small, lineHeight: 17, color: colors.textMuted },
   who: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  whoName: { ...font('600'), fontSize: 18, lineHeight: 23, letterSpacing: -0.2, color: colors.text },
+  // Dec 22 polish: the name at medium, as your Profile sets it (DESIGN's Medium Top Rule; it was 600 at 18).
+  whoName: { ...font('500'), fontSize: 18, lineHeight: 23, letterSpacing: -0.3, color: colors.text },
   session: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingVertical: 10 },
   when: { ...typography.caption, ...font('500'), fontSize: 12, lineHeight: 16, color: colors.textMuted },
   sessionTitle: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },

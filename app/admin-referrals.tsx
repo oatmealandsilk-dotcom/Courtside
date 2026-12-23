@@ -96,8 +96,9 @@ export default function AdminReferrals() {
 const styleDefinitions = StyleSheet.create({
   body: { paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.lg },
   loading: { paddingTop: spacing.xxl, alignItems: 'center' },
-  lead: { ...typography.body, color: colors.textMuted },
-  error: { ...typography.body, color: colors.danger },
+  // Dec 22 polish: the page's one muted line at the size every other admin page uses for it (Ratings, Removed, Links).
+  lead: { ...typography.small, lineHeight: 19, color: colors.textMuted },
+  error: { ...typography.small, color: colors.danger },
   list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
   pressed: { backgroundColor: colors.surfaceAlt },

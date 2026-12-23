@@ -421,7 +421,8 @@ function ReportedChatCard({ chat, showAll, lines, onShowAll, styles, users, busy
         {!chat.messages.length ? <Text style={styles.muted}>No messages.</Text> : null}
         {flagged && !chat.messages.some((m) => m.id === flagged) ? <Text style={styles.muted}>The reported message is no longer in the chat (unsent, or older than the last 30). The copy kept when it was reported is below.</Text> : null}
         {!showAll && chat.messages.length > lines.length ? (
-          <Pressable accessibilityRole="button" onPress={onShowAll} hitSlop={6}>
+          // Dec 22 polish: 13pt of slop takes the 18pt line to a 44pt target.
+          <Pressable accessibilityRole="button" onPress={onShowAll} hitSlop={13} style={({ pressed }) => pressed && styles.showAllPressed}>
             <Text style={styles.showAll}>Show all {chat.messages.length} messages</Text>
           </Pressable>
         ) : null}
@@ -544,6 +545,7 @@ const styleDefinitions = StyleSheet.create({
   chatWho: { ...typography.smallStrong, color: colors.text },
   chatEvent: { ...typography.small, color: colors.textMuted, fontStyle: 'italic', textAlign: 'center' },
   showAll: { ...typography.smallStrong, color: colors.brand },
+  showAllPressed: { opacity: PRESS_DIM },
   flagged: { padding: 6, borderRadius: radius.sm, backgroundColor: colors.brandDim },
   // Dark enough on the tint, and on the card, in every court.
   flagText: { ...typography.caption, fontSize: 12, letterSpacing: 0.2, color: colors.textMuted },

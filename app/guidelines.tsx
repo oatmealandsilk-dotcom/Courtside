@@ -4,7 +4,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View, type LayoutChange
 import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Screen } from '@/components/ui';
+import { DottedRule, Screen } from '@/components/ui';
 import type { TakedownReason } from '@/data/types';
 import { TAKEDOWN_REASONS, asRuleThing, reasonLabel } from '@/features/moderation/reasons';
 import { goBack } from '@/lib/goBack';
@@ -244,7 +244,9 @@ export default function Guidelines() {
           );
         })}
 
-        <View nativeID="removed" onLayout={place('removed')} style={[styles.section, styles.sectionBreak]}>
+        {/* Dec 22 polish: the break into "after the rules" is the app's dotted rule, 24 above and below (DESIGN.md). */}
+        <DottedRule gap={spacing.md} />
+        <View nativeID="removed" onLayout={place('removed')} style={[styles.section, styles.afterRule]}>
           <Text style={styles.h2} accessibilityRole="header">What happens when something is removed</Text>
           <View style={styles.steps}>
             {AFTER.filter((step) => !(step.review && reviewsOff)).map((step) => (
@@ -263,7 +265,8 @@ export default function Guidelines() {
           <Text style={styles.body}>You can also block or mute anyone. If someone might be in danger right now, call your local emergency number first.</Text>
         </View>
 
-        <View style={styles.footer}>
+        <DottedRule gap={spacing.md} />
+        <View>
           <Text style={styles.fine}>
             These are the rules from our{' '}
             <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={styles.fineLink}>Terms of Use</Text>
@@ -280,13 +283,16 @@ const styleDefinitions = StyleSheet.create({
   // The Terms page's measure: one comfortable column, however wide the screen.
   page: { gap: spacing.md, maxWidth: 680, width: '100%', alignSelf: 'center', paddingTop: spacing.xs },
   head: { gap: 4, paddingBottom: spacing.sm },
-  // The Terms page's title: the brand's green, large and close-set.
-  title: { ...typography.display, ...font('600'), color: colors.brand },
+  // The Terms page's title: the brand's green, large and close-set. At the display's own 500 (Dec 22 polish: it was
+  // 600, and nothing above 17pt is set heavier than 500, DESIGN.md's Medium Top Rule).
+  title: { ...typography.display, color: colors.brand },
   meta: { ...typography.small, color: colors.textMuted },
   body: { ...typography.body, color: colors.text, lineHeight: 23 },
-  h2: { ...typography.heading, fontSize: 19, color: colors.text, marginBottom: 2 },
+  // A rule's head at 19pt, so at 500 with the tracking tightened to match (the Medium Top Rule, Dec 22 polish).
+  h2: { ...font('500'), fontSize: 19, letterSpacing: -0.4, color: colors.text, marginBottom: 2 },
   section: { gap: spacing.sm, paddingTop: spacing.xl },
-  sectionBreak: { marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // The section under a dotted rule: the rule's own gap is its air above.
+  afterRule: { paddingTop: 0 },
   // The rule a removal pointed to: lifted off the page, marked with why you are here.
   marked: { marginTop: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg, marginHorizontal: -spacing.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   markRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -308,7 +314,6 @@ const styleDefinitions = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   stepIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
   stepText: { flex: 1, paddingTop: 3 },
-  footer: { paddingTop: spacing.xl, marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   fine: { ...typography.small, color: colors.textMuted, lineHeight: 20 },
   fineLink: { ...font('600'), color: colors.text, textDecorationLine: 'underline' },
 });

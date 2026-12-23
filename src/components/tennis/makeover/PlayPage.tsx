@@ -44,7 +44,11 @@ export function PlayPage({ user }: { user: User }) {
   const streak = user.stats.currentStreakDays;
   return (
     <View>
-      <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure}${level.mark ? ` · ${level.mark}` : ''} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
+      {/* Dec 22 polish: a little air under the header, and room between the name and the band's top edge (the picture sat
+          right on it). */}
+      <View style={styles.who}>
+        <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure}${level.mark ? ` · ${level.mark}` : ''} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
+      </View>
 
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
           like before"): no card; its fade runs on into the room under the button, so nothing below it moves. */}
@@ -113,7 +117,7 @@ function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
           <View style={styles.dayTrack}>
             <View style={[styles.dayBar, { height: d.minutes ? Math.max(6, Math.round((d.minutes / most) * 56)) : 3, backgroundColor: d.minutes ? tones.won : colors.border }]} />
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayLetter, d.today && { color: todayInk, ...font('700') }]}>{d.today ? 'Today' : dayLetter(d.day)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayLetter, d.today && { color: todayInk, ...font('600') }]}>{d.today ? 'Today' : dayLetter(d.day)}</Text>
         </View>
       ))}
     </View>
@@ -134,7 +138,7 @@ function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
           <View style={styles.monthTrack}>
             <View style={[styles.monthBar, { height: m.minutes ? Math.max(6, Math.round((m.minutes / most) * 72)) : 3, backgroundColor: m.minutes ? (m.current ? tones.won : tones.courtEdge) : colors.border }]} />
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayLetter, m.current && { color: tones.link, ...font('700') }]}>{m.label}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayLetter, m.current && { color: tones.link, ...font('600') }]}>{m.label}</Text>
         </View>
       ))}
     </View>
@@ -144,8 +148,10 @@ function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
 const styleDefinitions = StyleSheet.create({
   muted: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   strong: { ...font('600'), color: colors.text },
-  // The band's part: the same room above This week and under the button the card had, the words on the page's gutter.
-  week: { paddingTop: spacing.lg, paddingBottom: spacing.lg },
+  who: { paddingTop: spacing.sm },
+  // The band's part: the same room above This week and under the button the card had, the words on the page's gutter;
+  // set 16 under the name row (Dec 22 polish) so the band's top edge never touches the picture.
+  week: { marginTop: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.lg },
   weekHead: { marginTop: 2, gap: 2 },
   weekFigure: { ...font('600'), fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
   weekWords: { ...typography.body, lineHeight: 20, color: colors.textMuted },

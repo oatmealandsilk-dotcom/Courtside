@@ -9,7 +9,7 @@ import { sourceWord } from '@/features/activity/recent';
 import { formatDistance, isTennisActivity, workoutIcon } from '@/features/activity/workouts';
 import { duration } from '@/lib/format';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, lift, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
 
 /** A row's top and bottom padding, and the height of its first line (the big number, and the button beside it). */
@@ -86,8 +86,10 @@ const styleDefinitions = StyleSheet.create({
   icon: { width: 22, height: HERO_LINE, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0, gap: 3 },
   heroLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: HERO_LINE, paddingRight: 96 },
-  hero: { fontSize: 21, lineHeight: 26, ...font('600'), letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
-  tag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
+  // Dec 22 polish: medium, not semibold (DESIGN.md, the Medium Top Rule: nothing above 17px heavier than 500), tracked as the scale tightens.
+  hero: { fontSize: 21, lineHeight: 26, ...font('500'), letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
+  // Dec 22 polish: a tag, not a pill: it can't be pressed (DESIGN.md, the Pill Rule), so the small corner Log a session's tag has.
+  tag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   tagText: { fontSize: 11, lineHeight: 15, ...font('600'), letterSpacing: 0.2, color: colors.textMuted },
   title: { fontSize: 15, lineHeight: 20, ...font('500'), color: colors.text },
   when: { fontSize: 14, lineHeight: 19, color: colors.textMuted, fontVariant: ['tabular-nums'] },
@@ -95,7 +97,8 @@ const styleDefinitions = StyleSheet.create({
   // Log it: the brand's filled pill, as on Your sessions' rows waiting to be logged.
   action: { minWidth: 72, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
   actionText: { ...typography.smallStrong, color: colors.brandInk },
-  done: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 4, paddingVertical: 6 },
+  // Dec 22 polish: no right padding, so "Logged" ends on the same edge as the Log it buttons above it.
+  done: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 4, paddingVertical: 6 },
   doneText: { ...typography.smallStrong, color: colors.textMuted },
   pressed: { opacity: PRESS_DIM },
 });

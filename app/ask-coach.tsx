@@ -305,7 +305,7 @@ export default function AskCoach() {
   // Only coaches players can find count (a coach also holds their own page before it is listed).
   const watching = coaches.some((c) => c.listed !== false);
   const topics = SPECIALTIES.map((item) => (
-    <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} style={[styles.topic, specialty === item.value && styles.topicOn]}>
+    <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} hitSlop={TOPIC_REACH} style={[styles.topic, specialty === item.value && styles.topicOn]}>
       <Text style={[styles.topicText, specialty === item.value && styles.topicTextOn]}>{item.label}</Text>
     </Pressable>
   ));
@@ -427,6 +427,10 @@ function secondsOf(clip: PickedMedia): number | undefined {
 /** The card and the fill at rest once the page is in: after the animated styles, so they win at rest. */
 const RISEN = { transform: [{ translateY: 0 }] };
 const UNCOVERED = { opacity: 0 } as const;
+
+/** Dec 22 polish: a topic is 32 tall; 6 above and below brings it to 44 for the finger, and 3 a side just meets the chip
+ *  beside it (6 apart) without taking its taps. */
+const TOPIC_REACH = { top: 6, bottom: 6, left: 3, right: 3 };
 
 const styleDefinitions = StyleSheet.create({
   page: { paddingBottom: spacing.xxl },

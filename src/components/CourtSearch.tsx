@@ -13,7 +13,7 @@ import { awayWords, formatMiles, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
 import { labelOf, score } from '@/features/places/courtName';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
@@ -83,6 +83,9 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   focusSignal?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  // Dec 22 polish: on Clean the open line's ground (bgElevated) and this white box (surface) are all but the same white,
+  // so the box lost its edge. There only, it takes the thin outline the choices under it take (HitForm1's useEdged).
+  const edged = useTheme().theme === 'clean' && pillOnly && pillOnSurface;
   const input = useRef<TextInput>(null);
   // Typing looks further afield than the courts around you: about 15 miles,
   // loaded as the form opens so the first letter already finds them.
@@ -179,7 +182,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={[styles.search, pillOnly && styles.searchFlat, pillOnly && pillOnSurface && styles.searchOnSurface]}>
+      <View style={[styles.search, pillOnly && styles.searchFlat, pillOnly && pillOnSurface && styles.searchOnSurface, edged && styles.searchEdge]}>
         <Ionicons name="search" size={16} color={colors.textFaint} />
         {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
         <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textFaint} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
@@ -238,6 +241,7 @@ const styleDefinitions = StyleSheet.create({
   // pillOnly: the found courts as rows on the page itself, the glyph bare.
   searchFlat: { boxShadow: 'none', backgroundColor: colors.surfaceAlt, minHeight: 46 },
   searchOnSurface: { backgroundColor: colors.surface },
+  searchEdge: { borderWidth: 1, borderColor: colors.border },
   listPlain: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0 },
   tilePlain: { width: 24, backgroundColor: 'transparent' },
   tileOn: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },

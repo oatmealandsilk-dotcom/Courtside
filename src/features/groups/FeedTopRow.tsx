@@ -490,7 +490,6 @@ const styleDefinitions = StyleSheet.create({
   word: { fontSize: 16, lineHeight: 22, ...font('600'), letterSpacing: -0.1, maxWidth: WORD_MAX, paddingVertical: 2 },
   marker: { position: 'absolute', bottom: 3, width: 16, height: 2.5, borderRadius: 2 },
   markerEdge: { backgroundColor: '#FFFFFF', boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.35)' },
-  wordOn: { ...font('700') },
   dot: { fontSize: 14, lineHeight: 22, opacity: 0.3 },
   plusSpot: { position: 'absolute', left: 0, top: (TOP_BAND_HEIGHT - PLUS) / 2, width: PLUS, height: PLUS },
   plusHit: { width: PLUS, height: PLUS, alignItems: 'center', justifyContent: 'center' },

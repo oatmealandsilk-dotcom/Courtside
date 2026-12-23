@@ -182,8 +182,8 @@ function StoryViewer() {
         <View style={styles.head}>
           <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
             <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
-            <Text style={styles.name}>{mine ? 'Your Instant' : user.name}</Text>
-            <Text style={styles.time}>{relativeTime(current.createdAt)} · {hitClock(current)}</Text>
+            <Text style={styles.name} numberOfLines={1}>{mine ? 'Your Instant' : user.name}</Text>
+            <Text style={styles.time} numberOfLines={1}>{relativeTime(current.createdAt)} · {hitClock(current)}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.closeTarget}>
             <Ionicons name="close" size={28} color="#FFFFFF" />
@@ -222,6 +222,9 @@ function StoryViewer() {
   );
 }
 
+// The header's soft shade over the picture, one value for the name and the time (Dec 22 review: shared, not a second literal).
+const HEAD_SHADE = { textShadowColor: '#0009', textShadowRadius: 4 } as const;
+
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0F0C' },
   close: { alignSelf: 'flex-end', padding: spacing.md },
@@ -238,8 +241,10 @@ const styleDefinitions = StyleSheet.create({
   barFill: { height: '100%', width: '100%', transformOrigin: 'left', backgroundColor: '#FFFFFF' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   who: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, flexShrink: 1 },
-  name: { ...typography.smallStrong, color: '#FFFFFF', textShadowColor: '#0009', textShadowRadius: 4 },
-  time: { ...typography.small, color: 'rgba(255,255,255,0.75)' },
+  // Dec 22 polish: a long name gives way (one line, the name first) instead of pushing the time and the × off the
+  // screen, and the time wears the name's soft shade, so it still reads over a bright sky.
+  name: { ...typography.smallStrong, color: '#FFFFFF', ...HEAD_SHADE, flexShrink: 1 },
+  time: { ...typography.small, color: 'rgba(255,255,255,0.75)', ...HEAD_SHADE, flexShrink: 0 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.lg, gap: spacing.md },
   caption: {
     ...typography.body, color: '#FFFFFF', lineHeight: 22,

@@ -122,7 +122,8 @@ const styleDefinitions = StyleSheet.create({
   list: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
-  lead: { width: 22, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  // Dec 22 polish: the icon column at Settings' width (26), so the words and the hairline start where Settings' do.
+  lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.md, paddingRight: spacing.lg },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowText: { flex: 1, gap: 2 },
@@ -131,5 +132,6 @@ const styleDefinitions = StyleSheet.create({
   why: { ...typography.small, lineHeight: 19, color: colors.textFaint },
   // Something this browser or phone cannot do at all reads as set aside, not broken.
   dim: { opacity: 0.5 },
-  footnote: { ...typography.small, lineHeight: 19, color: colors.textFaint, paddingTop: spacing.sm, paddingHorizontal: spacing.lg },
+  // Dec 22 polish: inset 8, as Settings sets the note under a list (was 16, which sat it 16pt right of the page's lead).
+  footnote: { ...typography.small, lineHeight: 19, color: colors.textFaint, paddingTop: spacing.sm, paddingHorizontal: spacing.sm },
 });

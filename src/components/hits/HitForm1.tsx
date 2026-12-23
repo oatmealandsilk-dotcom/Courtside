@@ -17,7 +17,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale, colors, font, radius, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 
 import { brandOn } from './HitFormE';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
@@ -32,6 +32,13 @@ import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
  */
 
 const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
+
+/**
+ * Dec 22 polish: on Clean an open line's ground (bgElevated) and the white choices on it (surface) are all but the same
+ * white, so the unpicked pills, the stepper's discs, the wheels and the lists lost their edges. There only, they take
+ * the thin outline the court's "How is it right now?" tiles take on Clean (court-now, Nov 3); every other court is as before.
+ */
+const useEdged = () => useTheme().theme === 'clean';
 
 /** A line at rest (its answer and the line under it), small (another line is open: its answer alone), or open. */
 export type LineState = 'rest' | 'small' | 'open';
@@ -110,8 +117,9 @@ export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin }: {
   timeMin: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
   return (
-    <View style={styles.wheels}>
+    <View style={[styles.wheels, edged && styles.wheelsEdge]}>
       <View pointerEvents="none" style={styles.band} />
       <Wheel items={days} index={day} onIndex={onDay} label="Day" flex={1.3} />
       <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />
@@ -131,9 +139,10 @@ export interface WhereChoice {
 /** The Where line, open: your court and the nearest ones (each with how far, how many courts, lights), then Flexible. */
 export function WhereList({ rows, chosen, onPick }: { rows: WhereChoice[]; chosen: string | null; onPick: (p: HitRequest['place']) => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
   if (!rows.length) return null;
   return (
-    <View style={styles.box} accessibilityRole="radiogroup" accessibilityLabel="Places to play">
+    <View style={[styles.box, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Places to play">
       {rows.map((r, i) => {
         const on = r.key === chosen;
         const flexible = !!r.place.flexible;
@@ -187,6 +196,7 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
   spots: number; onStep: (by: 1 | -1) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
   return (
     <View style={styles.game}>
       <View style={styles.pills} accessibilityRole="radiogroup" accessibilityLabel="Game">
@@ -194,7 +204,7 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
           const on = f === format;
           return (
             <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={FORMAT_LABEL[f]} onPress={() => onFormat(f)}
-              style={({ pressed }) => [styles.pill, styles.pillFill, on && styles.chosen, pressed && !on && styles.shrink]}>
+              style={({ pressed }) => [styles.pill, styles.pillFill, edged && styles.pillEdge, on && styles.chosen, pressed && !on && styles.shrink]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.pillText, on && styles.pillTextOn]}>{FORMAT_LABEL[f]}</Text>
             </Pressable>
           );
@@ -206,7 +216,7 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
           {levelHint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>{levelHint}</Text> : null}
         </View>
         {rating ? (
-          <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel="Level">
+          <View style={[styles.track, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Level">
             {([['mine', `Around ${rating.toFixed(1)}`], ['any', 'Any']] as const).map(([v, words]) => {
               const on = v === level;
               return (
@@ -225,11 +235,11 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>Not counting you</Text>
         </View>
         <View style={styles.stepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, pressed && styles.shrink]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
             <Ionicons name="remove" size={20} color={spots <= 1 ? colors.textFaint : colors.text} />
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, pressed && styles.shrink]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
             <Ionicons name="add" size={20} color={spots >= 3 ? colors.textFaint : colors.text} />
           </Pressable>
         </View>
@@ -249,9 +259,10 @@ export const whoTitle = (v: HitAudience, forFriends: boolean) => (v === 'everyon
  */
 export function WhoPanel({ value, onChange, forFriends, children }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; children?: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
   return (
     <View style={styles.who}>
-      <View style={styles.box} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
+      <View style={[styles.box, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
         {AUDIENCES.map((o, i) => {
           const on = o.value === value;
           const name = o.value === 'everyone' && forFriends ? 'Followers' : o.title;
@@ -344,6 +355,8 @@ const styleDefinitions = StyleSheet.create({
   pills: { flexDirection: 'row', gap: spacing.sm },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   pillFill: { flex: 1, paddingHorizontal: spacing.xs },
+  // Clean only (useEdged): an unpicked pill's ring in the hairline's colour, the same width as a chosen one's, so nothing shifts.
+  pillEdge: { borderColor: colors.border },
   // Chosen, anywhere on the sheet: the brand's pale tint and a ring in the brand, the words in ink.
   chosen: { backgroundColor: colors.brandDim, borderColor: colors.brand },
   pillText: { ...font('500'), fontSize: 15, color: colors.textMuted, fontVariant: ['tabular-nums'] },
@@ -359,6 +372,10 @@ const styleDefinitions = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 18, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
+  // Clean only (useEdged): the thin outline round a white ground on the open line's near-white.
+  edge: { borderWidth: 1, borderColor: colors.border },
+  // The wheels' ground keeps its inside height with the outline on (a fixed height, so the last row is never cut).
+  wheelsEdge: { borderWidth: 1, borderColor: colors.border, height: WHEEL_ROW * WHEEL_ROWS + spacing.md + 2 },
   // Who can join.
   who: { gap: spacing.md },
   option: { paddingLeft: spacing.md },

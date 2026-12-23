@@ -8,7 +8,7 @@ import { SpreadComments } from '@/features/feed/SpreadComments';
 import type { Post } from '@/data/types';
 import { goBack } from '@/lib/goBack';
 import { useComments, useUsers } from '@/store/AppContext';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -48,7 +48,9 @@ export function PostSpreadPage({ post }: { post: Post }) {
 
 const styleDefinitions = StyleSheet.create({
   page: { paddingTop: spacing.sm, paddingBottom: spacing.xxl },
-  add: { marginTop: spacing.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  // Dec 22 polish: the pill field's own look (DESIGN, Inputs: surface fill, 1px hairline, fully round), from the radius
+  // token, so it reads as the comment box it opens rather than a ring drawn on the page.
+  add: { marginTop: spacing.md, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   addText: { ...typography.body, fontSize: 14, color: colors.textMuted },
   pressed: { opacity: 0.6 },
 });

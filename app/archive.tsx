@@ -124,7 +124,8 @@ export default function Archive() {
                 accessibilityLabel={`Open archived ${post.kind}`}
                 // Opens among your archived posts, starting on this one.
                 onPress={() => openGridTile(post, post.authorId, 'archived', myPosts, currentUserId)}
-                style={styles.postBody}
+                // Dec 22 polish: the row and its button answer a press, as the Instant tiles above do.
+                style={({ pressed }) => [styles.postBody, pressed && styles.pressed]}
               >
                 <View style={styles.postThumb}>
                   {/* A photo post is often its own cover: no thumbnail of its own, the photo instead. */}
@@ -145,7 +146,7 @@ export default function Archive() {
                 accessibilityRole="button"
                 accessibilityLabel="Unarchive post"
                 onPress={() => actions.toggleArchivePost(post.id)}
-                style={styles.restore}
+                style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
               >
                 <Text style={styles.restoreText}>Unarchive</Text>
               </Pressable>
@@ -276,7 +277,9 @@ const styleDefinitions = StyleSheet.create({
   postKind: { ...typography.small, color: colors.textMuted },
   postText: { ...typography.small, color: colors.text, lineHeight: 19 },
   // A full 44-point pill, the same height as the app's other small buttons.
-  restore: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.bgElevated },
+  // Dec 22 polish: the secondary pill's own fill (surfaceAlt), one step off the list's surface in every palette. The page's
+  // bgElevated it had was a shade lighter than the list on Clean, so Unarchive read as loose words with no button round them.
+  restore: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   restoreText: { ...typography.smallStrong, color: colors.text },
 });
 

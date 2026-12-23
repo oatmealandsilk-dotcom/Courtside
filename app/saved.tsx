@@ -143,7 +143,8 @@ const styleDefinitions = StyleSheet.create({
   // The same tile as the profile grid: a hairline of page colour between tiles, no rounding, no wash.
   tile: { borderWidth: 1, borderColor: colors.bg, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   tileBlank: { padding: 10, justifyContent: 'center' },
-  tileText: { fontSize: 11, lineHeight: 15, color: colors.textMuted },
+  // Dec 22 polish: its weight through font(), as every other line in the app sets one (it had no family or weight of its own).
+  tileText: { ...font('400'), fontSize: 11, lineHeight: 15, color: colors.textMuted },
   tileMark: { position: 'absolute', top: 6, right: 6, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
   tileMarkFlat: { textShadowColor: 'transparent', textShadowRadius: 0 },
 });

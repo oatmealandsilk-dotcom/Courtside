@@ -92,7 +92,9 @@ export default function Help() {
         {TOPICS.map((topic, index) => {
           const expanded = open === index;
           return (
-            <View key={topic.title} style={[index > 0 && styles.rowBorder]}>
+            <View key={topic.title}>
+              {/* The hairline runs from the question's left edge, as Settings' do from their words (Dec 22 polish). */}
+              {index > 0 ? <View style={styles.rule} /> : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
@@ -115,10 +117,12 @@ export default function Help() {
           { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy-center') },
           { icon: 'information-circle-outline' as const, label: 'About CourtSide', role: 'link' as const, open: () => router.push('/about') },
         ].map((link, index) => (
-          <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
-            <Ionicons name={link.icon} size={19} color={colors.text} />
-            <Text style={styles.question}>{link.label}</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+          <Pressable key={link.label} accessibilityRole={link.role} onPress={link.open} style={({ pressed }) => [styles.linkRow, pressed && styles.rowPressed]}>
+            <View style={styles.linkLead}><Ionicons name={link.icon} size={20} color={colors.textMuted} /></View>
+            <View style={[styles.linkBody, index > 0 && styles.rowBorder]}>
+              <Text style={styles.question}>{link.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+            </View>
           </Pressable>
         ))}
       </View>
@@ -132,6 +136,12 @@ const styleDefinitions = StyleSheet.create({
   links: { marginTop: spacing.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // Dec 22 polish: the hairline between questions, from the words' edge to the card's right (it was edge to edge).
+  rule: { marginLeft: spacing.lg, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  // The links: Settings' own rows, the icon in its muted ink in a fixed lead, the hairline from the words.
+  linkRow: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
+  linkLead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  linkBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingVertical: spacing.md, paddingRight: spacing.lg },
   // Under a finger, the tint Settings' rows take.
   rowPressed: { backgroundColor: colors.surfaceAlt },
   question: { ...typography.body, color: colors.text, flex: 1 },

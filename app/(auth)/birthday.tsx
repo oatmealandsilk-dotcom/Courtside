@@ -26,6 +26,13 @@ import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { webHitArea } from '@/lib/webHitArea';
+
+/**
+ * Dec 22 polish: "Add my birthday instead" is a 13pt word on 4pt of padding; a browser ignores its hitSlop, so on the
+ * website it was about 26px tall. Padding grows it to 44 there and an equal negative margin takes the room back.
+ */
+const LINK_HIT = webHitArea(10, 8,{ own: { top: spacing.xs, bottom: spacing.xs } });
 
 /**
  * The age check. The birthday is optional (Oct 17: Apple turned down build
@@ -191,7 +198,7 @@ export default function Birthday() {
             onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }}
             full
           />
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={styles.linkWrap}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
           </Pressable>
         </View>
@@ -233,7 +240,7 @@ export default function Birthday() {
             full
           />
           {/* The way back to the birthday stays in sight on the shortest phone, under Continue. */}
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={styles.linkWrap}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Add my birthday instead</Text>
           </Pressable>
         </View>

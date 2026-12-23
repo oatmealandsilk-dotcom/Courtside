@@ -15,7 +15,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { shownName } from '@/features/people/shownName';
@@ -112,7 +112,7 @@ export default function FindContacts() {
         <View style={styles.intro}><CourtSpinner /></View>
       ) : phase === 'start' || phase === 'reading' ? (
         <View style={styles.intro}>
-          <View style={styles.badge}><Ionicons name="people" size={30} color={colors.brand} /></View>
+          <View style={styles.badge}><Ionicons name="people" size={24} color={colors.brand} /></View>
           <Text style={styles.title}>See who you know on CourtSide</Text>
           <Text style={styles.lead}>{INTRO}</Text>
           <Button label={phase === 'reading' ? 'Checking your contacts…' : 'Find friends from contacts'} onPress={() => void run()} loading={phase === 'reading'} full />
@@ -169,7 +169,7 @@ export default function FindContacts() {
                   <Text style={styles.meta} numberOfLines={1}>{c.phones[0]}</Text>
                 </View>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} style={[styles.pill, styles.pillOff]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.pill, styles.pillOff, pressed && { opacity: PRESS_DIM }]}>
                 <Text style={[styles.pillText, styles.pillTextOff]}>Invite</Text>
               </Pressable>
             </View>
@@ -184,7 +184,7 @@ export default function FindContacts() {
 function Message({ styles, icon, title, body, action }: { styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>; icon: keyof typeof Ionicons.glyphMap; title: string; body: string; action?: { label: string; onPress: () => void } }) {
   return (
     <View style={styles.intro}>
-      <View style={styles.badge}><Ionicons name={icon} size={28} color={colors.textMuted} /></View>
+      <View style={styles.badge}><Ionicons name={icon} size={24} color={colors.brand} /></View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.lead}>{body}</Text>
       {action ? <Button label={action.label} onPress={action.onPress} full /> : null}
@@ -194,9 +194,12 @@ function Message({ styles, icon, title, body, action }: { styles: ReturnType<typ
 
 const styleDefinitions = StyleSheet.create({
   intro: { alignItems: 'center', gap: spacing.md, paddingTop: spacing.xl, paddingHorizontal: spacing.sm },
-  badge: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
+  // Dec 22 polish: DESIGN's empty-state tile (56, 16 corners, brand-dim, the icon at 24 in brand) in place of a 72 disc,
+  // the same on the start page and on every "can't" page (those had a grey icon on the green tile).
+  badge: { width: 56, height: 56, borderRadius: corner(16), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim, marginBottom: spacing.xs },
   title: { ...typography.title, color: colors.text, textAlign: 'center' },
-  lead: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', marginBottom: spacing.sm },
+  // The body under the title at a reading measure (300, as an empty state's), not the page's full width.
+  lead: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', maxWidth: 320, marginBottom: spacing.sm },
   results: { gap: 4 },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: corner(16), backgroundColor: colors.surfaceAlt, marginBottom: spacing.md },
   nudgeText: { ...typography.smallStrong, color: colors.text, flex: 1 },
@@ -204,7 +207,8 @@ const styleDefinitions = StyleSheet.create({
   empty: { ...typography.small, color: colors.textFaint, paddingVertical: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  name: { ...typography.bodyStrong, color: colors.text },
+  // A name in a row: body at 500 and 16 (DESIGN; PersonRow's), not body-strong.
+  name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   pill: { height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   pillOn: { backgroundColor: colors.brand },

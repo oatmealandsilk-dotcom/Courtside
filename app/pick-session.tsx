@@ -150,7 +150,9 @@ export default function PickSession() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
+  // Dec 22 polish: the rows' own 8 of padding (for their highlight) sits inside 8 here, so each icon lines up with the
+  // sheet's title at 16 instead of 8 further in.
+  body: { paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
   // The rows of "Add to a group": an icon, two lines, a soft highlight under a finger or the mouse.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   rowOn: { backgroundColor: colors.surfaceAlt },

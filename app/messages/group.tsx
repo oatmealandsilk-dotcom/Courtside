@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen, Toggle } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
+import { SearchField } from '@/components/SearchField';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import type { User } from '@/data/types';
@@ -21,9 +22,9 @@ import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, lift, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { corner, inputCorner } from '@/theme/look';
+import { corner } from '@/theme/look';
 import { shownName } from '@/features/people/shownName';
 
 const first = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
@@ -422,7 +423,10 @@ export default function ChatDetails() {
         <Text style={styles.addTo} numberOfLines={1}>{room > 0 ? `To ${name} · room for ${room} more` : `To ${name}`}</Text>
         {room <= 0 ? <LockNote text={fullText} tone="alert" /> : (
           <View style={styles.adding}>
-            <TextBox maxFontSizeMultiplier={TextScale.TITLE} value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={styles.search} accessibilityLabel="Find people to add" />
+            {/* Dec 22 polish: the app's own search box (the inbox's, a club's Invite people), glass, hairline and all.
+                The bare box before it was the card colour on the page with no edge, and on the Clean court all but
+                vanished. Given a style, it keeps the inbox's search corner rather than a full pill. */}
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search" accessibilityLabel="Find people to add" style={styles.searchPlace} />
             {pickedUsers.length ? (
               <View style={styles.chips}>
                 {pickedUsers.map((u) => {
@@ -599,7 +603,7 @@ export default function ChatDetails() {
               </Pressable>
               {canRemove ? (
                 <>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${u.name} from the group`} hitSlop={6} onPress={() => removeMember(u)} style={({ pressed }) => [styles.remove, pressed && styles.removePressed]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${u.name} from the group`} hitSlop={7} onPress={() => removeMember(u)} style={({ pressed }) => [styles.remove, pressed && styles.removePressed]}>
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.removeText}>Remove</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" accessibilityLabel={`More for ${u.name}`} hitSlop={8} onPress={() => setMember(u)} style={({ pressed }) => [styles.more, pressed && styles.removePressed]}>
@@ -675,7 +679,8 @@ const styleDefinitions = StyleSheet.create({
   // Remove, on each row an admin sees: plain words in a soft pill, in the
   // page's own text colour. Red is kept for the confirm's Remove button, so
   // a full group reads as a list of people, not a list of things to delete
-  // (and the words stay easy to read on every court theme's grey).
+  // (and the words stay easy to read on every court theme's grey). 30 tall with a 7-point hitSlop: a 44-point
+  // tap (Dec 22 polish; it was 6, two points short).
   remove: { paddingHorizontal: 12, minHeight: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   removePressed: { opacity: PRESS_DIM },
   removeText: { ...typography.smallStrong, color: colors.text },
@@ -693,8 +698,8 @@ const styleDefinitions = StyleSheet.create({
   headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   headAddOff: { opacity: 0.4 },
   headAddText: { ...typography.smallStrong, color: colors.brandInk },
-  // Sized by its padding, not a fixed height (a fixed one drew "Search" low and cut off on an iPhone).
-  search: { ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface, outlineStyle: 'none' } as object,
+  // Where the search box sits: in the column, nothing more (passed so it takes the inbox's search corner).
+  searchPlace: {},
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 9, minHeight: 30, borderRadius: 15, backgroundColor: colors.brandDim },
   chipText: { ...typography.smallStrong, color: colors.brand, maxWidth: 120 },
@@ -703,6 +708,8 @@ const styleDefinitions = StyleSheet.create({
   chipTextStuck: { color: colors.textMuted },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  leave: { marginTop: spacing.xl, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...lift },
+  // Dec 22 polish: the grouped lists' own corner and row height, as a club's Leave group has it (app/g/[id]),
+  // not a 24-point capsule that was the one fully round box among the rounded cards above it.
+  leave: { marginTop: spacing.xl, minHeight: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...lift },
   leaveText: { ...typography.bodyStrong, color: colors.danger },
 });

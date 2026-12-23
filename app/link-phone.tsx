@@ -138,7 +138,8 @@ const styleDefinitions = StyleSheet.create({
   code: { letterSpacing: 6, ...font('600') },
   note: { ...typography.small, color: colors.textFaint, marginTop: -4 },
   error: { ...typography.small, color: colors.danger },
-  card: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  // Dec 22 polish: a hairline edge, as every card has (without it the warm surface melts into the page).
+  card: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   head: { ...typography.bodyStrong, color: colors.text },
   sub: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: 2 },
 });

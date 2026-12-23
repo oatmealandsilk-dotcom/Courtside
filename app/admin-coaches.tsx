@@ -12,7 +12,8 @@ import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { confirm } from '@/lib/confirm';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, radius, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
 type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | null;
@@ -117,10 +118,11 @@ export default function AdminCoaches() {
                     <Detail label="Clients now" value={a.currentClients} />
                     <Detail label="References" value={a.references} />
                     <Detail label="About" value={a.about} />
+                    {/* Dec 22 polish: the three links were bare 18pt words; a link role and a slop take each to 44pt. */}
                     <View style={styles.linksRow}>
-                      {a.utrLink ? <Pressable onPress={() => void Linking.openURL(a.utrLink!)}><Text style={styles.link}>UTR page</Text></Pressable> : null}
-                      {a.ntrpLink ? <Pressable onPress={() => void Linking.openURL(a.ntrpLink!)}><Text style={styles.link}>USTA page</Text></Pressable> : null}
-                      {a.resumePath ? <Pressable onPress={() => void openResume(a.resumePath!)}><Text style={styles.link}>Résumé{a.resumeLabel ? ` (${a.resumeLabel})` : ''}</Text></Pressable> : null}
+                      {a.utrLink ? <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} onPress={() => void Linking.openURL(a.utrLink!)} style={({ pressed }) => pressed && styles.linkPressed}><Text style={styles.link}>UTR page</Text></Pressable> : null}
+                      {a.ntrpLink ? <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} onPress={() => void Linking.openURL(a.ntrpLink!)} style={({ pressed }) => pressed && styles.linkPressed}><Text style={styles.link}>USTA page</Text></Pressable> : null}
+                      {a.resumePath ? <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} onPress={() => void openResume(a.resumePath!)} style={({ pressed }) => pressed && styles.linkPressed}><Text style={styles.link}>Résumé{a.resumeLabel ? ` (${a.resumeLabel})` : ''}</Text></Pressable> : null}
                     </View>
                     {a.status === 'submitted' || a.status === 'in-review' ? (
                       <>
@@ -168,6 +170,9 @@ const styleDefinitions = StyleSheet.create({
   detailValue: { ...typography.small, color: colors.text, lineHeight: 19 },
   linksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
   link: { ...typography.smallStrong, color: colors.brand },
+  linkPressed: { opacity: PRESS_DIM },
   buttons: { flexDirection: 'row', gap: spacing.sm },
-  radius: { borderRadius: radius.md },
 });
+
+/** Takes an 18pt line of words to a 44pt target, reaching only half into the 16pt between links. */
+const LINK_SLOP = { top: 13, bottom: 13, left: 8, right: 8 };

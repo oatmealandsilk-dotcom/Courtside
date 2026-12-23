@@ -152,7 +152,7 @@ export default function Booking() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {/* Once you have reviewed this coach there is nothing left to do on their page. */}
       {!asCoach && request.status === 'answered' && coach && !coachReviews.some((r) => r.coachId === coach.id && r.authorId === currentUserId) ? (
-        <Button label={`Review ${otherFirst}`} variant="secondary" onPress={() => reviewCoach(coach.id)} full />
+        <Button label={`Review ${otherFirst}`} variant="secondary" onPress={() => reviewCoach(coach.id)} full style={styles.next} />
       ) : null}
     </Screen>
   );
@@ -179,9 +179,12 @@ const styleDefinitions = StyleSheet.create({
   pillTextDone: { color: colors.brand },
   due: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
   label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
-  card: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
-  // The answer reads as the answer by a stripe of the court's colour down its edge, not a tinted box (which went olive on dark courts).
-  answer: { borderLeftWidth: 3, borderLeftColor: colors.brand, borderTopLeftRadius: 6, borderBottomLeftRadius: 6 },
+  // Dec 22 polish: a card carries a 1px hairline (DESIGN: without it the warm surfaces collapse into one another; on
+  // Clean the surface is a step off white and the question's card all but vanished).
+  card: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  // The answer reads as the answer by its edge in the court's colour, not a tinted box (which went olive on dark courts).
+  // Dec 22 polish: the whole edge, not a stripe down the left side of a rounded box (craft floor: no side bars).
+  answer: { borderColor: colors.brand },
   body: { ...typography.body, color: colors.text, lineHeight: 23 },
   video: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.bg },
   videoText: { ...typography.smallStrong, color: colors.text },
@@ -189,4 +192,6 @@ const styleDefinitions = StyleSheet.create({
   quiet: { alignSelf: 'center', paddingVertical: spacing.sm },
   quietText: { ...typography.small, color: colors.textMuted, textDecorationLine: 'underline' },
   error: { ...typography.small, color: colors.danger, marginTop: spacing.md },
+  // Dec 22 polish: "Review {coach}" sat flush against the answer's edge; a section's worth of air above it.
+  next: { marginTop: spacing.xl },
 });

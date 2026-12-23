@@ -16,7 +16,7 @@ import { audienceValue } from '@/features/activity/autoLogSharing';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { settingsCard } from '@/components/plain/settingsCard';
 import { mapWords } from '@/features/players/mapPeople';
 import { COURT_DETECT_ON } from '@/features/places/courtDetect';
 
@@ -38,27 +38,37 @@ export default function PrivacyCentre() {
   const mutedCount = mutedIds.filter((id) => users.some((u) => u.id === id)).length;
   // The whole row is the switch, as in Settings: a press anywhere along it flips it, and the switch drawn in it only
   // shows it (tapping the words did nothing, sweep Dec 15).
-  const switchRow = (label: string, on: boolean, flip: (next: boolean) => void, children: React.ReactNode) => (
+  // Dec 22 polish: Settings' own row (app/settings.tsx), so the page it opens reads as part of it: the icon in a
+  // fixed lead, and the words own the hairline, which runs from their left edge rather than across the icon.
+  const lead = (icon: keyof typeof Ionicons.glyphMap, top = false) => (
+    <View style={[styles.lead, top && styles.leadTop]}><Ionicons name={icon} size={20} color={colors.textMuted} /></View>
+  );
+  const switchRow = (icon: keyof typeof Ionicons.glyphMap, label: string, on: boolean, flip: (next: boolean) => void, words: React.ReactNode) => (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: on }}
       aria-checked={on}
       onPress={() => flip(!on)}
-      style={({ pressed }) => [styles.row, styles.rowBorder, pressed && styles.rowPressed]}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      {children}
-      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Toggle value={on} onChange={flip} accessibilityLabel={label} />
+      {lead(icon)}
+      <View style={[styles.rowBody, styles.rowLine]}>
+        {words}
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Toggle value={on} onChange={flip} accessibilityLabel={label} />
+        </View>
       </View>
     </Pressable>
   );
   const link = (icon: keyof typeof Ionicons.glyphMap, label: string, value: string | undefined, onPress: () => void) => (
-    <Pressable key={label} accessibilityRole="link" onPress={onPress} style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { backgroundColor: colors.surfaceAlt }]}>
-      <Ionicons name={icon} size={19} color={colors.textMuted} />
-      <Text style={styles.rowLabel}>{label}</Text>
-      {value ? <Text style={styles.rowDetail}>{value}</Text> : null}
-      <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
+    <Pressable key={label} accessibilityRole="link" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+      {lead(icon)}
+      <View style={[styles.rowBody, styles.rowLine]}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {value ? <Text style={styles.rowValue} numberOfLines={1}>{value}</Text> : null}
+        <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+      </View>
     </Pressable>
   );
 
@@ -67,50 +77,41 @@ export default function PrivacyCentre() {
       <Text style={styles.sectionTitle}>Your controls</Text>
       <View style={styles.card}>
         <View style={styles.row}>
-          <Ionicons name="lock-closed-outline" size={19} color={colors.textMuted} />
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text style={styles.rowLabel}>Private account</Text>
-            <Text style={styles.rowDetail}>Only followers see your posts</Text>
+          {lead('lock-closed-outline')}
+          <View style={styles.rowBody}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Private account</Text>
+              <Text style={styles.rowDetail}>Only followers see your posts</Text>
+            </View>
+            <Toggle value={!!currentUser?.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
           </View>
-          <Toggle value={!!currentUser?.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
         </View>
-        {switchRow('Read receipts', receipts, (next) => {
+        {switchRow('checkmark-done-outline', 'Read receipts', receipts, (next) => {
           (next ? haptics.tap : haptics.untap)();
           actions.setReadReceiptsEnabled(next);
-        }, (
-          <>
-            <Ionicons name="checkmark-done-outline" size={19} color={colors.textMuted} />
-            <Text style={styles.rowLabel}>Read receipts</Text>
-          </>
-        ))}
+        }, <Text style={styles.rowLabel}>Read receipts</Text>)}
         {/* Oct 4: the same switch as in Settings (migration 89), shown once the database has it. */}
-        {contactsFindableLive ? switchRow('Let people find me from their contacts', prefs.contactsFindable, (next) => actions.setPref('contactsFindable', next), (
-          <>
-            <Ionicons name="person-add-outline" size={19} color={colors.textMuted} />
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowLabel}>Let people find me from their contacts</Text>
-              <Text style={styles.rowDetail}>By your phone number or email</Text>
-            </View>
-          </>
+        {contactsFindableLive ? switchRow('person-add-outline', 'Let people find me from their contacts', prefs.contactsFindable, (next) => actions.setPref('contactsFindable', next), (
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel}>Let people find me from their contacts</Text>
+            <Text style={styles.rowDetail}>By your phone number or email</Text>
+          </View>
         )) : null}
-        {showCityBoards ? switchRow('Show me on city boards', boardsOn, (next) => {
+        {showCityBoards ? switchRow('podium-outline', 'Show me on city boards', boardsOn, (next) => {
           (next ? haptics.tap : haptics.untap)();
           // Not saved: the switch goes back, and says why (as Read receipts does).
           void actions.setCityBoardsVisible(next).then((ok) => {
             if (!ok) showToast({ title: 'Couldn’t change city boards', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
           });
         }, (
-          <>
-            <Ionicons name="podium-outline" size={19} color={colors.textMuted} />
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowLabel}>Show me on city boards</Text>
-              <Text style={styles.rowDetail}>
-                {teenBoards
-                  ? `Only friends who follow each other with you see your name there. Your sessions always count for ${boardCity ?? 'your city'}. Off: friends don’t see you either.`
-                  : `Your sessions always count for ${boardCity ?? 'your city'}. Off: your name and clips stay off the boards.`}
-              </Text>
-            </View>
-          </>
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel}>Show me on city boards</Text>
+            <Text style={styles.rowDetail}>
+              {teenBoards
+                ? `Only friends who follow each other with you see your name there. Your sessions always count for ${boardCity ?? 'your city'}. Off: friends don’t see you either.`
+                : `Your sessions always count for ${boardCity ?? 'your city'}. Off: your name and clips stay off the boards.`}
+            </Text>
+          </View>
         )) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
         {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
@@ -127,10 +128,13 @@ export default function PrivacyCentre() {
       <Text style={styles.sectionTitle}>Courts</Text>
       <View style={styles.card}>
         <View style={styles.row}>
-          <Ionicons name="people-outline" size={19} color={colors.textMuted} />
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-            <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+          {/* A paragraph, not a switch: its icon sits level with the first line rather than halfway down the words. */}
+          {lead('people-outline', true)}
+          <View style={styles.rowBody}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
+              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+            </View>
           </View>
         </View>
       </View>
@@ -144,15 +148,24 @@ export default function PrivacyCentre() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  // Quiet, the way Settings reads: short labels, the value at the right,
-  // flat grouped lists with a hairline edge instead of a raised shadow.
-  sectionTitle: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: 6 },
-  card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 48 },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // Dec 22 polish: Settings' grouped list exactly (app/settings.tsx): its section heads, its card, its rows with the
+  // hairline inset past the icons, its value at the right. The page had drifted into a look of its own (square-ish
+  // 16 corners, regular-weight heads, full-width rules, a 14pt line under each label that sat off the type scale).
+  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  card: settingsCard,
+  row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
-  rowLabel: { ...typography.body, fontSize: 15, color: colors.text, flex: 1 },
-  rowDetail: { ...typography.small, fontSize: 14, color: colors.textFaint },
+  lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  // Level with the first line of a long paragraph (the row's top padding).
+  leadTop: { justifyContent: 'flex-start', paddingTop: 11 },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11, paddingRight: spacing.lg },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowText: { flex: 1, gap: 1 },
+  rowLabel: { ...typography.body, color: colors.text, flex: 1 },
+  rowDetail: { ...typography.small, lineHeight: 18, color: colors.textFaint },
+  // The values here are a word or two ("No one", "Not chosen"): shown whole while the label wraps beside them, and
+  // never more than about half the row, so the label always keeps its room.
+  rowValue: { ...typography.body, color: colors.textMuted, maxWidth: '45%', flexShrink: 0 },
   policy: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingTop: spacing.xl, paddingBottom: spacing.lg },
   policyText: { ...typography.small, color: colors.textFaint },
 });

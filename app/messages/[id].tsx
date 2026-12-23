@@ -162,6 +162,18 @@ const MORE_AREA = webArea(MORE_SLOP, 3);
 /** A reaction chip: wider, and down into the room under it; barely up into the bubble it sits on, whose hold is its own. */
 const CHIP_SLOP = { top: 4, bottom: 8, left: 6, right: 6 };
 const CHIP_AREA = webArea(CHIP_SLOP);
+/**
+ * A pill drawn shorter than a finger (Say hi, Send a court and Add people at 38, the "+" row's Photos and Court at 36,
+ * a hit's Send a court and Set court at 34): grown up and down to 44, never sideways into the pill beside it
+ * (Dec 22 polish).
+ */
+const tallTo44 = (drawn: number) => { const v = Math.ceil((44 - drawn) / 2); return { top: v, bottom: v, left: 0, right: 0 }; };
+const HELLO_SLOP = tallTo44(38);
+const HELLO_AREA = webArea(HELLO_SLOP);
+const PLUS_SLOP = tallTo44(36);
+const PLUS_AREA = webArea(PLUS_SLOP);
+const NO_COURT_SLOP = tallTo44(34);
+const NO_COURT_AREA = webArea(NO_COURT_SLOP);
 
 type Styles = typeof styleDefinitions;
 
@@ -1170,12 +1182,12 @@ export default function Thread() {
           <View style={styles.noCourt}>
             <Ionicons name="chatbubbles-outline" size={16} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noCourtText} numberOfLines={2}>No court picked yet.</Text>
-            <Tappable accessibilityLabel="Send a court to pick it together" onPress={openCourtPicker} style={styles.noCourtChip}>
+            <Tappable accessibilityLabel="Send a court to pick it together" onPress={openCourtPicker} hitSlop={NO_COURT_SLOP} areaStyle={NO_COURT_AREA} style={styles.noCourtChip}>
               <Ionicons name="location-outline" size={15} color={colors.text} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Send a court</Text>
             </Tappable>
             {setCourtId ? (
-              <Tappable accessibilityLabel="Set court. Pick the court for this hit" onPress={() => openSetCourt(setCourtId)} style={styles.noCourtChip}>
+              <Tappable accessibilityLabel="Set court. Pick the court for this hit" onPress={() => openSetCourt(setCourtId)} hitSlop={NO_COURT_SLOP} areaStyle={NO_COURT_AREA} style={styles.noCourtChip}>
                 <Ionicons name="checkmark-circle-outline" size={15} color={colors.text} />
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Set court</Text>
               </Tappable>
@@ -1200,16 +1212,16 @@ export default function Thread() {
             ) : null}
             {canWrite ? (
               <View style={styles.helloActions}>
-                <Tappable accessibilityLabel="Say hi" onPress={sayHi} style={styles.helloChip}>
+                <Tappable accessibilityLabel="Say hi" onPress={sayHi} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
                   <Text style={styles.helloWave}>👋</Text>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Say hi</Text>
                 </Tappable>
-                <Tappable accessibilityLabel="Send a court" onPress={openCourtPicker} style={styles.helloChip}>
+                <Tappable accessibilityLabel="Send a court" onPress={openCourtPicker} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
                   <Ionicons name="location-outline" size={16} color={colors.text} />
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Send a court</Text>
                 </Tappable>
                 {group && !removed && members < GROUP_CAP ? (
-                  <Tappable accessibilityLabel="Add people" onPress={openAddPeople} style={styles.helloChip}>
+                  <Tappable accessibilityLabel="Add people" onPress={openAddPeople} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
                     <Ionicons name="person-add-outline" size={15} color={colors.text} />
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Add people</Text>
                   </Tappable>
@@ -1545,12 +1557,12 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
         // The "+": what else can go in the chat, one tap away (iMessage's apps row).
         <Reanimated.View entering={FadeInDown.duration(160).easing(EASE_OUT)} exiting={FadeOut.duration(100)} style={styles.plusRow}>
           {cameraOn ? (
-            <Tappable accessibilityLabel="Send photos" onPress={call.photos} style={styles.plusChip}>
+            <Tappable accessibilityLabel="Send photos" onPress={call.photos} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
               <Ionicons name="images-outline" size={17} color={colors.brand} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Photos</Text>
             </Tappable>
           ) : null}
-          <Tappable accessibilityLabel="Send a court" onPress={call.court} style={styles.plusChip}>
+          <Tappable accessibilityLabel="Send a court" onPress={call.court} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
             <Ionicons name="location-outline" size={17} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Court</Text>
           </Tappable>

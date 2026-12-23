@@ -8,6 +8,7 @@ import { pickSource } from '@/features/activity/recent';
 import { cutShort, sessionMinutes } from '@/features/activity/sessionLength';
 import { duration } from '@/lib/format';
 import { useFeedSwiped } from '@/features/feed/firstSwipe';
+import { isTabPage } from '@/features/navigation/startTab';
 import { useOpenSettled } from '@/features/feed/warmup';
 import { dueHits, keepHitPrefill, markAsked, nextHitEnd, prefillFor, readAsked, shortPlace, trackerFor } from '@/features/hits/followUp';
 import { useTourBusy } from '@/features/tour/tourStore';
@@ -29,8 +30,12 @@ export const isBusy = (path: string) => BUSY.has(path) || path === '/messages' |
 /**
  * This note waits out the full map, hit pages and court pages too: there it would sit over the only way back
  * (the map's, the hit page's Go back and Report, the court page's header), for its 6 seconds.
+ * Dec 22 polish: and every other page opened on top of the tabs, for the same reason. It lands on the title row,
+ * and on a page on top that row is the back chevron and the title (a coach's question, Coach memory, Settings
+ * and the rest were all covered and untappable for its 6 seconds). It waits for one of the four tabs, whose
+ * title row has no way back to cover.
  */
-const waitsOut = (path: string) => isBusy(path) || path === '/map' || path.startsWith('/hit-request/') || path.startsWith('/hits/') || path.startsWith('/court/');
+const waitsOut = (path: string) => isBusy(path) || !isTabPage(path);
 /** A moment after the way is clear, so it never lands on the app's own opening notes. */
 const SETTLE_MS = 2500;
 /**

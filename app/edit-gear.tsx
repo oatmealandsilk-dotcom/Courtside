@@ -45,7 +45,7 @@ export default function EditGear() {
           <View style={{ width: 110 }}><Field label="Tension" value={tension} onChangeText={setTension} placeholder="lbs" /></View>
         </View>
         <Field label="Shoes" value={shoes} onChangeText={setShoes} autoCapitalize="words" />
-        <Button label="Save" onPress={save} full />
+        <View style={styles.save}><Button label="Save" onPress={save} full /></View>
       </View>
     </Screen>
   );
@@ -55,4 +55,6 @@ const styleDefinitions = StyleSheet.create({
   body: { gap: spacing.lg, paddingBottom: spacing.xxl },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   pair: { flexDirection: 'row', gap: spacing.md },
+  // Dec 22 polish: the action a step apart from the fields (24 above it, not the fields' own 16).
+  save: { marginTop: spacing.sm },
 });

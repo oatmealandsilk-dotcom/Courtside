@@ -35,11 +35,14 @@ export function AdminRewardPicks({ picks, busy, onMarkSent }: {
         const saving = busy === pickKey(p);
         return (
           <View key={p.tier} style={styles.row}>
-            {/* The step in a column of its own, so the picks line up: "25  Cap · Court green · one size". */}
-            <Text style={styles.tier}>{p.tier}</Text>
-            <View style={styles.words}>
-              <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{words}</Text>
-              {extra ? <Text style={styles.extra}>{`+ ${extra}`}</Text> : null}
+            {/* The step in a column of its own, so the picks line up: "25  Cap · Court green · one size". Dec 22 polish: the
+                step and the words share a top edge, so a pick that wraps keeps its number on its first line, not halfway down. */}
+            <View style={styles.pick}>
+              <Text style={styles.tier}>{p.tier}</Text>
+              <View style={styles.words}>
+                <Text style={[styles.line, p.sentAt && styles.lineSent]} numberOfLines={2}>{words}</Text>
+                {extra ? <Text style={styles.extra}>{`+ ${extra}`}</Text> : null}
+              </View>
             </View>
             {p.sentAt ? (
               <Text style={styles.sent}>{`Sent ${shortDate(p.sentAt)}`}</Text>
@@ -47,7 +50,7 @@ export function AdminRewardPicks({ picks, busy, onMarkSent }: {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Mark sent: ${line.replace(/ · /g, ', ')}${extra ? `, plus the ${extra}` : ''}`}
-                hitSlop={6}
+                hitSlop={7}
                 disabled={saving}
                 onPress={() => onMarkSent(p)}
                 style={({ pressed }) => [styles.mark, (saving || pressed) && styles.markBusy]}
@@ -67,6 +70,7 @@ const styleDefinitions = StyleSheet.create({
   wrap: { gap: 6, paddingLeft: 40 + spacing.md },
   head: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 30 },
+  pick: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   tier: { ...typography.smallStrong, color: colors.textMuted, width: 20, fontVariant: ['tabular-nums'] },
   words: { flex: 1, minWidth: 0 },
   line: { ...typography.smallStrong, color: colors.text, fontVariant: ['tabular-nums'] },

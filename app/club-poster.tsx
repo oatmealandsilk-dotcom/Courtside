@@ -54,14 +54,17 @@ export default function ClubPoster() {
   };
 
   return (
-    <Screen title="Club poster" onBack={() => goBack()}>
+    // Compact, beside the back chevron, as every other page pushed over the app is (Dec 22 polish).
+    <Screen title="Club poster" compactTitle onBack={() => goBack()}>
       <View style={styles.body}>
         <Text style={styles.lead}>For your club’s notice board. The QR code is your invite link: players who join from it follow you{court ? `, and land on ${court.name}’s page` : ''}.</Text>
         <Field label="Your club or courts" value={club} onChangeText={setClub} autoCapitalize="words" autoCorrect={false} />
         <PosterPreview html={preview} />
         <View style={styles.actions}>
-          {posterActions.includes('print') ? <Button label="Print" onPress={() => { void run('print'); }} loading={busy === 'print'} disabled={busy !== null} style={{ flex: 1 }} /> : null}
-          {posterActions.includes('pdf') ? <Button label="Save as PDF" variant="secondary" onPress={() => { void run('pdf'); }} loading={busy === 'pdf'} disabled={busy !== null} style={{ flex: 1 }} /> : null}
+          {/* Each in a box of its own share of the row: Button draws its style on the pressable inside, where flex: 1
+              never reached the row, so Print alone on the website sat at its words' width at the left (Dec 22 polish). */}
+          {posterActions.includes('print') ? <View style={styles.action}><Button label="Print" onPress={() => { void run('print'); }} loading={busy === 'print'} disabled={busy !== null} full /></View> : null}
+          {posterActions.includes('pdf') ? <View style={styles.action}><Button label="Save as PDF" variant="secondary" onPress={() => { void run('pdf'); }} loading={busy === 'pdf'} disabled={busy !== null} full /></View> : null}
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : <Text style={styles.fine}>Prints on US Letter or A4. The strips at the bottom tear off.</Text>}
       </View>
@@ -73,6 +76,8 @@ const styleDefinitions = StyleSheet.create({
   body: { gap: spacing.lg, paddingBottom: spacing.xxl },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  fine: { ...typography.caption, color: colors.textFaint, textAlign: 'center' },
+  action: { flex: 1 },
+  // A sentence, so the small style rather than caption (caption is for stamps and tile labels; Dec 22 polish).
+  fine: { ...typography.small, lineHeight: 19, color: colors.textFaint, textAlign: 'center' },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

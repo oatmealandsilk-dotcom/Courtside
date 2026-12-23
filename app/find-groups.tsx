@@ -433,7 +433,9 @@ const styleDefinitions = StyleSheet.create({
   // Header: the left title and close disc, with one fact line under it.
   head: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs, gap: 2 },
   headTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  title: { ...typography.title, ...font('600'), fontSize: 24, letterSpacing: -0.5, color: colors.text, flex: 1 },
+  // Dec 22 polish: at the sheets' own weight (SheetTitle, FlowHeader: 24 at 500), not 600: nothing above 17px is set
+  // heavier than 500 (DESIGN, the Medium Top Rule), and this sheet's title read a step bolder than every other sheet's.
+  title: { ...typography.title, fontSize: 24, letterSpacing: -0.5, color: colors.text, flex: 1 },
   factRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
   fact: { ...typography.small, color: colors.textMuted },
   manage: { ...typography.smallStrong, color: colors.brand },
@@ -465,7 +467,8 @@ const styleDefinitions = StyleSheet.create({
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginBottom: spacing.xs },
   listTitle: { ...typography.heading, color: colors.text },
   findIcon: { width: 44, height: 44, marginRight: -12, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  hair: { height: 1, backgroundColor: colors.border, marginLeft: TILE + spacing.md },
+  // Dec 22 polish: a true hairline, as every other row rule in the app (it was a full 1pt, heavier on a phone).
+  hair: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: TILE + spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
   // The group itself (its tile and words), which a hold reports.
   group: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },

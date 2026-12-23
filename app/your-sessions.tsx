@@ -789,7 +789,8 @@ const styleDefinitions = StyleSheet.create({
   scoredWords: { flex: 1, minWidth: 0 },
   board: { flexShrink: 0 },
   // The figure in the brand's green, as on the Share card.
-  hero: { fontSize: 19, lineHeight: 24, ...font('600'), letterSpacing: -0.2, color: colors.brand, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  // Dec 22 polish: medium, not semibold (DESIGN.md, the Medium Top Rule: nothing above 17px heavier than 500).
+  hero: { fontSize: 19, lineHeight: 24, ...font('500'), letterSpacing: -0.4, color: colors.brand, fontVariant: ['tabular-nums'], flexShrink: 0 },
   // Flyby's pill, lined up with the words (past the icon and the gap).
   flybyRow: { paddingLeft: LEAD + spacing.md, paddingTop: 6 },
   title: { fontSize: 15, lineHeight: 20, ...font('500'), color: colors.text },

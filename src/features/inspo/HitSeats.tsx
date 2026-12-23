@@ -351,7 +351,9 @@ const styleDefinitions = StyleSheet.create({
   page: { paddingTop: 6, paddingBottom: spacing.xl },
   pressed: { opacity: 0.6 },
   shrink: { transform: [{ scale: PRESS_SHRINK }] },
-  headerButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  // Dec 22 polish: a browser ignores hitSlop, so there the circle itself is the 44-point target, its margin giving the
+  // extra back so the glyph stays where it was. The phone keeps 36 and its slop.
+  headerButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', ...(Platform.OS === 'web' ? { width: 44, height: 44, borderRadius: 22, margin: -4 } : null) },
   headerButtonPressed: { backgroundColor: colors.surfaceAlt },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   headWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },

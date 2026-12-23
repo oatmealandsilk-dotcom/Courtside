@@ -251,9 +251,12 @@ export function FoodSection({ userId }: { userId: string | null }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  section: { gap: spacing.sm, paddingBottom: spacing.xl },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  title: { ...typography.heading, color: colors.text },
+  // Dec 22 polish: no space of its own under the card: the Health page's food rows follow at the section's 8pt step,
+  // and its footnote keeps its own 16pt above it, as under every other list on that page.
+  section: { gap: spacing.sm },
+  // Dec 22 polish: the Health page's section head ("Injuries and limits", "Your trackers"), not a 17pt heading.
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: spacing.sm },
+  title: { ...typography.smallStrong, color: colors.textMuted },
   private: { ...typography.small, color: colors.textFaint },
   card: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   noteCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },

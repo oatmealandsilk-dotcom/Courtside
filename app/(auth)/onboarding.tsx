@@ -9,7 +9,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { LocationField } from '@/components/LocationField';
 import { PermissionRows } from '@/components/PermissionRows';
 import { Button, Collapse, Field, SegmentedControl, Toggle } from '@/components/ui';
-import { SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
@@ -195,6 +195,9 @@ function OnboardingSteps() {
   // (automaticallyAdjustKeyboardInsets) and the same reveal scrolls the box up.
   const keyboard = useKeyboardReveal();
   const keyboardRoom = useKeyboardRoom(space.footer);
+  // Dec 22 polish: the foot draws its hairline when the step runs on under it (useFootEdge), as on every
+  // other setup page; here the chips of "How did you find CourtSide?" were cut mid-height with no edge.
+  const foot = useFootEdge();
   // The profile's "finish setting up" card lands straight on the step it names.
   const params = useLocalSearchParams<{ step?: string; from?: string; only?: string }>();
   const editing = params.from === 'edit';
@@ -717,16 +720,26 @@ function OnboardingSteps() {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
           </Pressable>
         </View>
-        <Collapse open={proofShown}>
-          <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
-        </Collapse>
-        <Collapse open={levelsOpen}>
-          <View style={[styles.v2Inset, styles.v2Levels]}>
-            {levels.map((l, i) => (
-              <Row key={l.label} check label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
-            ))}
-          </View>
-        </Collapse>
+        {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
+            left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
+            Town). Held together with the gap taken back, each fold carries its own 8 inside it: open, the spacing is
+            exactly as before; shut, nothing. */}
+        <View style={styles.v2Folds}>
+          <Collapse open={proofShown}>
+            <View style={styles.v2FoldIn}>
+              <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+            </View>
+          </Collapse>
+          <Collapse open={levelsOpen}>
+            <View style={styles.v2FoldIn}>
+              <View style={[styles.v2Inset, styles.v2Levels]}>
+                {levels.map((l, i) => (
+                  <Row key={l.label} check label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
+                ))}
+              </View>
+            </View>
+          </Collapse>
+        </View>
       </View>
       <View style={styles.v2Section}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2SmallLabel}>Years playing</Text>
@@ -841,7 +854,9 @@ function OnboardingSteps() {
       <Reanimated.View layout={STEP_GLIDE} style={styles.bodyBox}>
       <ScrollView
         ref={scrollRef}
-        onScroll={keyboard.onScroll}
+        onScroll={(e) => { keyboard.onScroll(e); foot.scroll.onScroll(e); }}
+        onLayout={foot.scroll.onLayout}
+        onContentSizeChange={foot.scroll.onContentSizeChange}
         scrollEventThrottle={16}
         // The rating alone sits right under its title; the setup steps stay centred as before.
         contentContainerStyle={[styles.body, ratingOnly && styles.bodyTop, v2 && styles.v2Body]}
@@ -897,17 +912,25 @@ function OnboardingSteps() {
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
                 </Pressable>
               </View>
-              <Collapse open={proofShown}>
-                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
-              </Collapse>
-              {/* The levels in plain words, easing open under the rating; one tap fills it in. */}
-              <Collapse open={levelsOpen}>
-                <View style={styles.list}>
-                  {levels.map((l, i) => (
-                    <Row key={l.label} label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
-                  ))}
-                </View>
-              </Collapse>
+              {/* Dec 22 polish: the two shut folds took the step's 16pt gap each (32pt of empty page between "Not sure?" and
+                  the years). Held together with the gap taken back, each carries its own 16 inside: open, as before. */}
+              <View style={styles.folds}>
+                <Collapse open={proofShown}>
+                  <View style={styles.foldIn}>
+                    <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+                  </View>
+                </Collapse>
+                {/* The levels in plain words, easing open under the rating; one tap fills it in. */}
+                <Collapse open={levelsOpen}>
+                  <View style={styles.foldIn}>
+                    <View style={styles.list}>
+                      {levels.map((l, i) => (
+                        <Row key={l.label} label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
+                      ))}
+                    </View>
+                  </View>
+                </Collapse>
+              </View>
               {ratingOnly ? null : <>
               {/* How many years they have played: a number on the number pad, or one tap for less than a year. */}
               <Group label="How many years have you played?">
@@ -966,7 +989,10 @@ function OnboardingSteps() {
                         </>
                       ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.dropdownValue, styles.notSet]}>Not set</Text>}
                     </View>
-                    <Animated.Text style={[styles.chevron, { transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }]}>▾</Animated.Text>
+                    {/* Dec 22 polish: the redraw's own chevron icon (as on Your game in setup), in place of a "▾" text glyph. */}
+                    <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
+                      <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+                    </Animated.View>
                   </Pressable>
                   {/* The other styles ease open underneath rather than popping in. */}
                   <Collapse open={styleOpen}>
@@ -1091,6 +1117,7 @@ function OnboardingSteps() {
       {setupRun ? (
         // Setup's bottom, the same on every setup page: the main button full width, Back as a word under it.
         <SetupFooter
+          edge={foot.under}
           primary={{ label: last && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !canContinue && !ratingMissing, dim: ratingMissing, onPress: () => (ratingMissing ? askLevel() : last ? finish() : void next()) }}
           link={position > 0 ? { label: 'Back', onPress: back } : undefined}
         />
@@ -1198,6 +1225,9 @@ const styleDefinitions = StyleSheet.create({
   bodyBox: { flex: 1 },
   body: { flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing.lg, maxWidth: 560, width: '100%', alignSelf: 'center' },
   bodyTop: { justifyContent: 'flex-start', paddingTop: spacing.xl },
+  // The rating's two folds on the older steps (see where they are drawn): the step's 16 taken back once, given back inside each.
+  folds: { marginTop: -spacing.lg },
+  foldIn: { paddingTop: spacing.lg },
   group: { gap: spacing.sm },
   groupLabel: { ...typography.smallStrong, color: colors.textMuted },
   note: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
@@ -1224,7 +1254,6 @@ const styleDefinitions = StyleSheet.create({
   dropdownValue: { ...typography.bodyStrong, color: colors.text },
   // No style picked yet: "Not set" in the placeholder ink the boxes use (Field's placeholderTextColor), not as a value.
   notSet: { ...font('400'), color: colors.textFaint },
-  chevron: { fontSize: 16, color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // "How did you find CourtSide?": set apart from the questions above it by a hairline.
   found: { gap: spacing.sm, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -1281,6 +1310,9 @@ const styleDefinitions = StyleSheet.create({
   v2NoteRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md, marginTop: -2 },
   v2Note: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   v2Levels: { marginTop: spacing.xs },
+  // The rating's two folds (see where they are drawn): the section's gap taken back once, given back inside each fold.
+  v2Folds: { marginTop: -spacing.sm },
+  v2FoldIn: { paddingTop: spacing.sm },
   v2YearsRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.md },
   v2YearBox: { width: 96 },
   v2Chip: { ...setupLook.chip },

@@ -7,10 +7,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
+import { webHitArea } from '@/lib/webHitArea';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { appStoreUrl, noteAppTap } from './campaign';
 
 const KEY = 'courtside-app-bar-closed';
+/**
+ * Dec 22 polish: the × is a 16pt glyph on 2pt of padding, and the strip only ever shows in a phone's browser, which
+ * ignores hitSlop: 20px was all there was to hit. Padding grows its box to 40 × 36 on the website and an equal negative
+ * margin takes the room back (webHitArea), so nothing on the strip moves.
+ */
+const CLOSE_HIT = webHitArea(10, 8, { own: { top: 2, bottom: 2, left: 2, right: 2 } });
 const closedThisVisit = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
 
 /**
@@ -47,7 +54,7 @@ export function GetAppBar() {
   return (
     <Animated.View style={[styles.fold, fold]}>
       <Animated.View onLayout={measure} style={[styles.bar, slide]} accessibilityLabel="CourtSide for iPhone">
-        <Pressable accessibilityRole="button" accessibilityLabel="Close the app banner" hitSlop={10} onPress={close} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close the app banner" hitSlop={10} onPress={close} style={[styles.close, CLOSE_HIT]}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
         </Pressable>
         <View style={styles.mark}><BrandMark size={18} /></View>

@@ -214,7 +214,9 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
 }
 
 const styleDefinitions = StyleSheet.create({
-  block: { gap: 10 },
+  // Dec 22 polish: 8pt of air under the names, so they stop crowding the share buttons' discs below (the gaps above
+  // the row were already larger). The share page measures the row (its onLayout), so its pictures make the room.
+  block: { gap: 10, paddingBottom: spacing.sm },
   heading: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text, paddingHorizontal: spacing.lg },
   faces: { gap: 10, paddingHorizontal: spacing.lg },
   face: { width: FACE_W, alignItems: 'center', gap: 6 },

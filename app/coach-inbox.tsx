@@ -63,5 +63,6 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.brandDim },
-  pillText: { ...typography.caption, ...font('700'), letterSpacing: 0, color: colors.brand },
+  // Dec 22 polish: semibold, as the app's other stamps ("Answered", "In review"); 700 is outside the type scale.
+  pillText: { ...typography.caption, ...font('600'), letterSpacing: 0, color: colors.brand },
 });

@@ -22,6 +22,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 
 /** What goes with a step's pick whatever it is: ", plus the Ambassador badge + …" at the top step. */
 const extraFor = (tier: number) => {
@@ -444,7 +445,7 @@ const styleDefinitions = StyleSheet.create({
   hairPerson: { left: 36 + spacing.md },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   who: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.sm },
-  pressed: { opacity: 0.6 },
+  pressed: { opacity: PRESS_DIM },
   words: { flex: 1, gap: 1, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
@@ -458,7 +459,7 @@ const styleDefinitions = StyleSheet.create({
   numStrong: { color: colors.brand },
   numLabel: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   pay: { marginLeft: 'auto', height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  payBusy: { opacity: 0.6 },
+  payBusy: { opacity: PRESS_DIM },
   payText: { ...typography.smallStrong, color: colors.brandInk },
   settled: { marginLeft: 'auto', ...typography.small, color: colors.textFaint },
   linkBlock: { gap: 4, paddingLeft: AVATAR + spacing.md },

@@ -96,5 +96,6 @@ const styleDefinitions = StyleSheet.create({
   space: { height: TALL, width: '100%', justifyContent: 'flex-end', alignItems: 'center' },
   bar: { width: '100%', maxWidth: 30, borderRadius: 6 },
   letter: { ...font('500'), fontSize: 11, lineHeight: 14, color: colors.textMuted },
-  letterOn: { ...font('700'), color: colors.text },
+  // Dec 22 polish: 600, the top of the app's type (DESIGN: Inter at 400/500/600); today still reads by its darker ink.
+  letterOn: { ...font('600'), color: colors.text },
 });

@@ -26,42 +26,42 @@ colors:
   overlay: "rgba(24, 32, 27, 0.5)"
 typography:
   display:
-    fontFamily: "Inter_500Medium"
+    fontFamily: "system-ui"
     fontSize: "30px"
     fontWeight: 500
-    letterSpacing: "-1.05px"
+    letterSpacing: "-0.6px"
   title:
-    fontFamily: "Inter_500Medium"
+    fontFamily: "system-ui"
     fontSize: "22px"
     fontWeight: 500
-    letterSpacing: "-0.66px"
+    letterSpacing: "-0.4px"
   heading:
-    fontFamily: "Inter_600SemiBold"
+    fontFamily: "system-ui"
     fontSize: "17px"
     fontWeight: 600
-    letterSpacing: "-0.3px"
+    letterSpacing: "-0.2px"
   body:
-    fontFamily: "Inter_400Regular"
+    fontFamily: "system-ui"
     fontSize: "15px"
     fontWeight: 400
   body-strong:
-    fontFamily: "Inter_600SemiBold"
+    fontFamily: "system-ui"
     fontSize: "15px"
     fontWeight: 600
-    letterSpacing: "-0.15px"
+    letterSpacing: "-0.1px"
   small:
-    fontFamily: "Inter_400Regular"
+    fontFamily: "system-ui"
     fontSize: "13px"
     fontWeight: 400
   small-strong:
-    fontFamily: "Inter_600SemiBold"
+    fontFamily: "system-ui"
     fontSize: "13px"
     fontWeight: 600
   caption:
-    fontFamily: "Inter_600SemiBold"
+    fontFamily: "system-ui"
     fontSize: "11px"
     fontWeight: 600
-    letterSpacing: "0.4px"
+    letterSpacing: "0.1px"
 rounded:
   sm: "8px"
   md: "12px"
@@ -160,7 +160,8 @@ What stayed from the earlier world is the material: the six palettes and the rec
 the 4px spacing ladder, the 8/12/16/24/pill radius ladder, hairline tan borders, initials avatars
 and tinted court placeholders, pill-shaped actions. What changed is the voice on top of it. Type
 is now Inter, bundled with the app, and display and title dropped from 800 and 700 to 500 with
-tracking that tightens as size grows. Section breaks are dotted rules. Colour arrives as a wash,
+tracking that tightens as size grows (since Oct 22 the face is the phone's own, SF Pro; see
+Typography). Section breaks are dotted rules. Colour arrives as a wash,
 not a fill. One shadow exists on the page: the primary action lifting on a soft shadow of its own
 green. And the mark draws itself once, on the success and end cards.
 
@@ -169,10 +170,12 @@ opens with its title, one muted line, and air. Colour is rare enough that a sing
 the loudest thing on most screens.
 
 **Key Characteristics:**
-- Inter at 400/500/600, display and title at medium weight with tight tracking; no black weights
+- The phone's own font (SF Pro on an iPhone) at 400/500/600, display and title at medium weight with
+  tight tracking; no black weights. Inter survives only in the CourtSide wordmark (since Oct 22)
 - Warm paper neutrals; never pure white or pure black in the default palette
 - Hairlines separate; boxes are for the few things that are genuinely a card
-- One shadow on the page, in the brand's own colour, under the primary action only
+- One coloured shadow on the page, in the brand's own colour, under the primary action only; grouped
+  lists and cards sit on the faint neutral `lift`
 - The wash: clay low-left, brand high-right, feathered to nothing, at a screen's opening or inside a card
 - Dotted rules for section breaks, drawn in strong tan at 70%
 - Six complete palettes, one authored source, no literal hex in a component
@@ -240,36 +243,41 @@ action is a category error.
 
 ## Typography
 
-**Display / Body / Label Font:** Inter, bundled in the app via `@expo-google-fonts/inter`
-(`Inter_400Regular`, `Inter_500Medium`, `Inter_600SemiBold`, `Inter_700Bold`), loaded before the
-first frame so nothing renders in a fallback. The web build resolves the same names. The
-`font(weight)` helper in `src/theme/index.ts` returns both `fontFamily` and `fontWeight`, and is the
-only sanctioned way to set a weight.
+**Display / Body / Label Font:** the phone's own font (Oct 22, owner: "iPhone font plus
+Instagram"): SF Pro on an iPhone (`system-ui`), the phone's own sans on Android, and the system
+stack (`-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, …`) in a browser. A system font
+takes its weight from `fontWeight`, so one family name serves every weight; Android sets 600 as 500
+because Roboto has no semibold. Inter stays bundled for one thing only, the CourtSide wordmark
+(`wordmarkFont`, and `black` for the share overlays). The `font(weight)` helper in
+`src/theme/index.ts` returns both `fontFamily` and `fontWeight`, and is the only sanctioned way to
+set a weight.
 
 **Character:** lighter than it was. Hierarchy still comes from size and weight, but the top of the
-scale is medium, not black, and it tightens as it grows. A 30px title at 500 with -1.05px tracking
-reads as set, not shouted.
+scale is medium, not black, and it tightens as it grows. A 30px title at 500 with -0.6px tracking
+reads as set, not shouted. SF Pro already tightens itself as it grows (its optical sizes), so it
+takes about 60% of the tracking Inter needed; the values below are the code's.
 
 ### Hierarchy
-- **Display** (500, 30px, -1.05px): a screen's own title, once per screen, at the top of the
+- **Display** (500, 30px, -0.6px): a screen's own title, once per screen, at the top of the
   header with 24px above it.
-- **Title** (500, 22px, -0.66px): section heads ("Coaches"), the tip and end card titles, sheet
+- **Title** (500, 22px, -0.4px): section heads ("Coaches"), the tip and end card titles, sheet
   titles. The Coaching lead ("Ask a coach.") is this style at 24px.
-- **Heading** (600, 17px, -0.3px): the head of an empty state or a grouped list.
+- **Heading** (600, 17px, -0.2px): the head of a grouped list. (An empty state's headline is the
+  same size at 500; see Empty State.)
 - **Body** (400, 15px): posts, threads, bubbles at 21px line height. Names in rows are body at 500
   and 16px; a field's text is 16px so iOS does not zoom it.
-- **Body Strong** (600, 15px, -0.15px): pill labels, prices (tabular numerals), anything found while
+- **Body Strong** (600, 15px, -0.1px): pill labels, prices (tabular numerals), anything found while
   scrolling.
 - **Small** (400, 13px) and **Small Strong** (600, 13px): subtitles under titles, previews,
   timestamps, links inside cards. Subtitle and card body run at 19px line height.
-- **Caption** (600, 11px, +0.4px): stamps and tile labels; the only tracked-out style.
+- **Caption** (600, 11px, +0.1px): stamps and tile labels; the only tracked-out style.
 
 ### Named Rules
 **The Medium Top Rule.** Nothing above 17px is set heavier than 500. A screen title at 700 or 800
 is the previous world and reads as the category's chrome.
 
-**The Tight Top Rule.** Tracking tightens as size grows (-1.05 at 30, -0.66 at 22, -0.3 at 17,
--0.15 at strong body) and opens only at caption size.
+**The Tight Top Rule.** Tracking tightens as size grows (-0.6 at 30, -0.4 at 22, -0.2 at 17,
+-0.1 at strong body) and opens only at caption size.
 
 **The No-Kicker Rule.** No all-caps eyebrow sits above a heading. A screen opens with its display
 title and one muted line beneath it; a section opens with a title and one muted line beneath it.
@@ -307,6 +315,14 @@ and offset 0/5 on the round create button, the ask field's arrow and the thread'
 Because the shadow is the brand colour, it recolours with the palette and reads as a glow rather
 than a drop.
 
+Grouped lists and the few genuine cards are the second exception (`lift` in `src/theme/index.ts`,
+on about thirty screens): a soft, wide, warm-neutral shadow, `0px 2px 10px rgba(42, 36, 24, 0.045)`,
+so a box a shade lighter than the page reads as sitting on it rather than as a smudge. It is written
+as CSS `boxShadow`, not `shadowColor`/`shadowOpacity`, because on an iPhone the old props are cut
+off by the `overflow: 'hidden'` every grouped list needs for its rounded corners. It is faint by
+design (softened Oct 2: on the cream and city courts the cards stood out too much) and all but
+disappears on a dark court, which is right. It never makes a card look important; it only seats it.
+
 Things that float over the page rather than sit on it (a sheet, a toast, the upload bar, a
 long-press menu, a control over video) keep a neutral black shadow, as before; they are overlays,
 not page elements.
@@ -314,13 +330,16 @@ not page elements.
 ### Shadow Vocabulary
 - **Lift** (`0 6px 12px {brand} @ 0.28`, elevation 3): the primary pill. The one shadow on the page.
 - **Lift, small** (`0 5px 10px {brand} @ 0.28`): the round create button and round arrow buttons.
+- **Grouped-list lift** (`lift`: `0 2px 10px rgba(42, 36, 24, 0.045)`): grouped lists (the Settings
+  look) and genuine cards. Neutral and barely there; the page's only non-brand shadow.
 - **Overlay** (`0 6px 16px #000 @ 0.18` and kin): sheets, menus, toasts, the upload bar. Not page
   elements.
 
 ### Named Rules
-**The One Shadow Rule.** On the page, only the primary action casts a shadow, and it casts it in
-its own colour. Cards, rows, fields and secondary pills get a hairline. A shadow on a card to make
-it look important is a defect.
+**The One Shadow Rule.** On the page, only the primary action casts a coloured shadow, and it
+casts it in its own colour. A grouped list or a genuine card may sit on the shared `lift` and
+nothing heavier; rows, fields and secondary pills get a hairline. Any other shadow on a card to
+make it look important is a defect.
 
 ## Shapes
 
@@ -433,8 +452,13 @@ the same idiom as everyone else's name tag. Reduce Motion: the ring fades in who
 holds still.
 
 ### Empty State
-Icon at 24px in brand on a 56px brand-dim tile, Heading title, Small muted body at 19px line height
-capped at 300px, 48px of vertical air.
+The "no boxes" look (Nov 28, owner; `EmptyState` spot 3, `features/noBoxes`): no tile. A quiet mark,
+the Ionicon at 28px (32px when the note is the whole page) in Faint Ink, or the CourtSide mark at
+30px in Strong Tan when no icon is given; then a 17px/500 headline (28px when it is the page), one
+muted line at 14px/20px capped at 340px, all centred, and the way out as the compact ink button
+24px under it. 48px of vertical air unless a page around it places it. The 56px brand-dim tile
+described in earlier versions belongs to the feature card (tip, end, success), not to empty
+states.
 
 ### Court Placeholders
 Unchanged from the previous world: avatars are initials on one of six muted tints chosen from the

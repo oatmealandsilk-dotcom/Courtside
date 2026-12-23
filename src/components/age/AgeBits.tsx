@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -284,7 +284,9 @@ const styleDefinitions = StyleSheet.create({
   blockNoRule: { borderTopWidth: 0, paddingTop: 0 },
   blockLabel: { ...typography.smallStrong, color: colors.textMuted },
   blockLines: { gap: 6 },
-  blockLine: { ...typography.body, lineHeight: 21, color: colors.text },
+  // Dec 22 polish: a browser evens out a wrapped line (as JoinPlain does), so "…follow you back see / you" no longer
+  // leaves one word alone at 390pt. Phones ignore it.
+  blockLine: { ...typography.body, lineHeight: 21, color: colors.text, ...(Platform.OS === 'web' ? ({ textWrap: 'pretty' } as object) : null) },
   blockFoot: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   answerList: { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radius.lg, overflow: 'hidden' },
   answerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.lg },

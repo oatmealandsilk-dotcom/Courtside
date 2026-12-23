@@ -212,7 +212,7 @@ export default function CourtNowSheet() {
           })}
         </View>
         {asking ? (
-          <View style={styles.askCard}>
+          <View style={[styles.askCard, edged && styles.choiceEdge]}>
             <View style={styles.askHead}>
               <Ionicons name="location-outline" size={18} color={colors.text} />
               <Text style={styles.askText}>To light up this court, CourtSide checks you’re here. Your spot isn’t kept.</Text>
@@ -239,7 +239,8 @@ export default function CourtNowSheet() {
         ) : null}
         {checkInHere ? (
           <Section title="Playing here?">
-            <View style={styles.hereRow}>
+            {/* Dec 22 polish: on Clean the row's grey all but vanished on the white sheet too: the tiles' thin outline. */}
+            <View style={[styles.hereRow, edged && styles.choiceEdge]}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.hereTitle}>I’m playing here</Text>
                 <Text style={styles.hereNote}>{hereNote}</Text>

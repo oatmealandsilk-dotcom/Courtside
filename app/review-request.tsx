@@ -160,5 +160,6 @@ const styleDefinitions = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.brandDim },
   statusTitle: { ...typography.bodyStrong, color: colors.text },
   empty: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  rules: { ...typography.smallStrong, color: colors.text, textAlign: 'center', textDecorationLine: 'underline', paddingVertical: spacing.xs },
+  // Dec 22 polish: the link's line padded to a 44-point target (13 + its 18-point line + 13), as the app's other text links.
+  rules: { ...typography.smallStrong, lineHeight: 18, color: colors.text, textAlign: 'center', textDecorationLine: 'underline', paddingVertical: 13 },
 });

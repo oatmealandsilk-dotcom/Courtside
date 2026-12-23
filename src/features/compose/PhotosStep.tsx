@@ -23,6 +23,11 @@ let removedAt = 0;
 const SHARE = 0.84;
 /** The + at the end of the row: narrow, as tall as the photos. */
 const ADD_W = 76;
+/**
+ * Dec 22 polish: a 30-high word chip (Crop, Make cover) reaches 7 past its top and bottom, so its target is the full 44
+ * points; sideways it keeps 6, clear of the arrows beside it.
+ */
+const CHIP_REACH = { top: 7, bottom: 7, left: 6, right: 6 } as const;
 
 /**
  * Posting as steps, step 1 with several photos (features/compose/postFlow; owner, Dec 14 round 2: "if its a multi post
@@ -149,7 +154,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
               </Pressable>
               <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
                 {cropOk(i) ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Crop photo ${i + 1}`} hitSlop={6} onPress={() => onCrop(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Crop photo ${i + 1}`} hitSlop={CHIP_REACH} onPress={() => onCrop(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Ionicons name="crop" size={15} color={colors.onMedia} />
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Crop</Text>
                   </Pressable>
@@ -169,7 +174,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text>
                   </View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Make ${word(i).toLowerCase()} ${i + 1} the cover`} hitSlop={6} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Make ${word(i).toLowerCase()} ${i + 1} the cover`} hitSlop={CHIP_REACH} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Make cover</Text>
                   </Pressable>
                 )}

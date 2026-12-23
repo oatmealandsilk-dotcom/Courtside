@@ -10,7 +10,7 @@ import { settingsCard } from '@/components/plain/settingsCard';
 import { Lingering, SigningInAs } from '@/components/SigningInAs';
 import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
-import { colors, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { leaveGently } from '@/components/SignOutCurtain';
 import { leaveOnPurpose } from '@/features/guest/leaving';
 import { confirm } from '@/lib/confirm';
@@ -98,7 +98,8 @@ const styleDefinitions = StyleSheet.create({
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  name: { ...typography.bodyStrong, color: colors.text },
+  // Dec 22 polish: a name in a row is body at 500 and 16 (DESIGN; PersonRow's), not body-strong.
+  name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text },
   meta: { ...typography.small, color: colors.textFaint },
   remove: { padding: 6 },
   plus: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },

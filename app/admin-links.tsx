@@ -167,7 +167,7 @@ export default function AdminLinks() {
         <View style={styles.list}>
           <View style={[styles.statRow, styles.headRow]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Text style={[styles.headText, styles.labelCol]}>Link</Text>
-            {['Visitors', 'App', 'Web', 'Emails', 'Sign-ups'].map((h) => <Text key={h} numberOfLines={1} style={[styles.headText, styles.numCol]}>{h}</Text>)}
+            {['Visitors', 'App', 'Web', 'Emails', 'Sign-ups'].map((h) => <Text key={h} numberOfLines={1} style={[styles.headText, h === 'Sign-ups' ? styles.wideCol : styles.numCol]}>{h}</Text>)}
           </View>
           {rows.map((row) => {
             const n = numbersOf(row, range);
@@ -187,7 +187,7 @@ export default function AdminLinks() {
                 <Text style={[styles.num, styles.numCol]}>{n.app}</Text>
                 <Text style={[styles.num, styles.numCol]}>{n.web}</Text>
                 <Text style={[styles.num, styles.numCol]}>{n.emails}</Text>
-                <Text style={[styles.num, styles.numCol, n.signups > 0 && styles.numStrong]}>{n.signups}</Text>
+                <Text style={[styles.num, styles.wideCol, n.signups > 0 && styles.numStrong]}>{n.signups}</Text>
               </View>
             );
           })}
@@ -234,7 +234,8 @@ export default function AdminLinks() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
-  section: { ...typography.caption, letterSpacing: 0.3, color: colors.textFaint, textTransform: 'uppercase', paddingBottom: spacing.sm },
+  // Dec 22 polish: a section opens with a title, not an all-caps label (the No-Kicker rule); the same head as Invites.
+  section: { ...typography.heading, color: colors.text, paddingBottom: spacing.sm },
   error: { ...typography.small, color: colors.danger, paddingBottom: spacing.md },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
   list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
@@ -246,11 +247,13 @@ const styleDefinitions = StyleSheet.create({
   copy: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   range: { paddingTop: spacing.xl, paddingBottom: spacing.md },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
   headRow: { paddingVertical: spacing.sm, backgroundColor: colors.surfaceAlt },
   headText: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   labelCol: { flex: 1, minWidth: 0 },
   numCol: { width: 46, textAlign: 'right' },
+  // Dec 22 polish: "Sign-ups" was cut to "Sign-…" at 390pt; its column takes the room the gaps gave back, so the link name keeps its width.
+  wideCol: { width: 56, textAlign: 'right' },
   num: { ...typography.bodyStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   numStrong: { color: colors.text },
   sectionGap: { paddingTop: spacing.xxl },

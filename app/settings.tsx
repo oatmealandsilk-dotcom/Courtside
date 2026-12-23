@@ -387,8 +387,6 @@ const styleDefinitions = StyleSheet.create({
   meHandle: { ...typography.small, color: colors.textMuted },
   edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 42, paddingHorizontal: 14, marginBottom: spacing.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: `${colors.borderStrong}55` },
-  searchInput: { flex: 1, ...typography.body, color: colors.text, paddingVertical: 0 },
   section: { gap: spacing.sm, paddingBottom: spacing.xl },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
   sectionNote: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm },
@@ -407,6 +405,5 @@ const styleDefinitions = StyleSheet.create({
   rowValueOn: { color: colors.brand, ...font('600') },
   logout: { alignItems: 'center', justifyContent: 'center', minHeight: 50 },
   logoutText: { ...typography.body, color: colors.danger },
-  empty: { ...typography.small, color: colors.textFaint, paddingVertical: spacing.lg },
   version: { ...typography.caption, letterSpacing: 0.2, color: colors.textFaint, textAlign: 'center', paddingVertical: spacing.xl },
 });

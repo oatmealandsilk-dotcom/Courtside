@@ -11,7 +11,7 @@ import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, radius, spacing, typography, lift } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 const DAY = 86400000;
@@ -178,8 +178,9 @@ const styleDefinitions = StyleSheet.create({
   muted: { color: colors.textFaint },
   good: { color: colors.success },
   bad: { color: colors.danger },
-  // The rules as one quiet list, the way Settings reads.
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, paddingHorizontal: spacing.lg, marginTop: spacing.sm, marginBottom: spacing.md },
+  // The rules as one quiet list, the way Settings reads. Dec 22 polish: a hairline edge, not a shadow (DESIGN's One Shadow
+  // Rule: on the page only the primary action casts one; a card gets a hairline).
+  card: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: corner(20), backgroundColor: colors.surface, paddingHorizontal: spacing.lg, marginTop: spacing.sm, marginBottom: spacing.md },
   rule: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md },
   ruleLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   ruleIcon: { marginTop: 1 },
