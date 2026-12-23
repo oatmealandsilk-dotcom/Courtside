@@ -675,7 +675,15 @@ function OnboardingSteps() {
     profile: { ...currentUser.profile, skillSystem: skillSystem as SkillSystem, rating, startedYear, playStyle, handedness, backhand, preferredSurface: surface },
   } : null), [currentUser, name, cardTown, skillSystem, rating, startedYear, playStyle, handedness, backhand, surface]);
   const liveCard = (game: boolean) => (draft ? (
-    <PlayerCard variant="setup" user={draft} setup={{ rated: ratingValid, years: yearsOk ? typedYears : null, game, roomy: tall }} />
+    <>
+      <PlayerCard variant="setup" user={draft} setup={{ rated: ratingValid, years: yearsOk ? typedYears : null, game, roomy: tall }} />
+      {/* Dec 23 (owner: "Make it subtle that the bottom bars are where u fill it out not the top card"): one faint line
+          under the card says it is a preview, and points down to the boxes. */}
+      <View style={styles.v2CardNote} accessible accessibilityLabel="Your card fills in as you type below">
+        <Ionicons name="arrow-down" size={13} color={colors.textFaint} />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2CardNoteText}>Your card fills in as you type below</Text>
+      </View>
+    </>
   ) : null);
   const inviteShown = inviteOpen || !!prefilled || !!inviteCode || !!inviteNote;
 
@@ -1310,6 +1318,8 @@ const styleDefinitions = StyleSheet.create({
   v2System: { width: 140 },
   v2NoteRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md, marginTop: -2 },
   v2Note: { ...typography.small, lineHeight: 18, color: colors.textMuted },
+  v2CardNote: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: spacing.sm, paddingHorizontal: spacing.xs },
+  v2CardNoteText: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textFaint },
   v2Levels: { marginTop: spacing.xs },
   // The rating's two folds (see where they are drawn): the section's gap taken back once, given back inside each fold.
   v2Folds: { marginTop: -spacing.sm },
