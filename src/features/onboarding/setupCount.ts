@@ -15,7 +15,7 @@ import { useApp } from '@/store/AppContext';
  * only when its own rule says it will open (the same rules the pages use to
  * open or step past themselves).
  */
-export type SetupPage = 'birthday' | 'agree' | 'about' | 'game' | 'auto-log' | 'first-move';
+export type SetupPage = 'birthday' | 'agree' | 'about' | 'game' | 'photo' | 'auto-log' | 'first-move';
 
 /** The pages shown so far in this run of setup (cleared when the app restarts). */
 const passed = new Set<SetupPage>();
@@ -46,6 +46,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   if (here('birthday') || (!onboardingComplete && !!currentUser && !currentUser.ageGroup && !currentUser.birthdaySkipped && !passed.has('agree'))) pages.push('birthday');
   if (here('agree') || (!onboardingComplete && termsVersion !== undefined && termsVersion !== TERMS_VERSION)) pages.push('agree');
   pages.push('about', 'game');
+  // The photo page (Dec 22): opens only for someone with no photo yet, on the way to the pages after it.
+  if (here('photo') || (afterSetup && !currentUser?.avatarUrl && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('photo');
   if (here('auto-log') || (afterSetup && autoOffer && !passed.has('first-move') && page !== 'first-move')) pages.push('auto-log');
   if (here('first-move') || afterSetup) pages.push('first-move');
   const index = pages.indexOf(page);

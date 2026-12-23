@@ -14,7 +14,6 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
-import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -572,8 +571,9 @@ function OnboardingSteps() {
     // Joined from a shared link: straight on to what they opened (see useShareLanding), not the first-move page.
     if (params.from === 'profile') goBack('/(tabs)/profile');
     else if (hasPosted || peekShareTarget()) replaceWithStart();
-    // Setup's last card first (Log your tennis automatically), which steps on to the first-move page itself.
-    else router.replace('/auto-log');
+    // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
+    // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
+    else router.replace('/photo');
   };
 
   // Skip moves on along this page's own steps, the same as Continue. The
@@ -695,28 +695,6 @@ function OnboardingSteps() {
           <View style={styles.v2Hairline} />
           <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
         </View>
-        {/* Dec 22, owner: "push for pfp". A photo row right under name and town; it saves at once, as on Edit profile,
-            and shows on the card above. With a photo it says so quietly and stays there to change it. */}
-        {currentUser ? (
-          <View style={styles.v2Inset}>
-            <ProfilePhotoPicker inline name={name || currentUser.name} value={currentUser.avatarUrl}
-              accessibilityLabel={currentUser.avatarUrl ? 'Change profile photo' : 'Add a profile photo'}
-              onChange={(uri) => actions.updateIdentity({ avatarUrl: uri })}
-              preview={
-                <View style={styles.v2PrivRow}>
-                  <View style={[styles.v2PhotoDot, currentUser.avatarUrl ? styles.v2PhotoDotDone : null]}>
-                    <Ionicons name={currentUser.avatarUrl ? 'checkmark' : 'camera'} size={20} color={currentUser.avatarUrl ? colors.brand : colors.brandInk} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.privacyTitle}>{currentUser.avatarUrl ? 'Photo added' : 'Add a profile photo'}</Text>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{currentUser.avatarUrl ? 'Tap to change it.' : 'So players know it’s you.'}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                </View>
-              }
-            />
-          </View>
-        ) : null}
         {currentUser?.ageGroup === 'teen' ? (
           <View style={[styles.v2Inset, styles.v2PrivRow]}>
             <View style={{ flex: 1, gap: 2 }}>
@@ -1328,8 +1306,6 @@ const styleDefinitions = StyleSheet.create({
   v2SectionRow: { marginTop: setupLook.sectionGap },
   v2Inset: { ...setupLook.inset },
   v2PrivRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  v2PhotoDot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  v2PhotoDotDone: { backgroundColor: colors.brandDim },
   v2RatingRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
   v2System: { width: 140 },
   v2NoteRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md, marginTop: -2 },

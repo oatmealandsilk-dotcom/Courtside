@@ -11,7 +11,7 @@ import { afterMenu } from '@/lib/confirm';
  * uses it as it is; a group chat passes its own picture (`preview`) and
  * words (`label`), so the same picker serves both.
  */
-export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview', inline = false }: {
+export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview', inline = false, openRef }: {
   value?: string; name: string; onChange: (uri: string) => void;
   /** The link's words under the picture. */
   label?: string;
@@ -23,6 +23,8 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   seed?: string;
   /** Only `preview`, as a full-width row (sign-up's "Add a profile photo"): no 88px face, no link under it, no padding. */
   inline?: boolean;
+  /** Filled with the way to open the photos, for a button elsewhere on the page (sign-up's "Choose a photo"). */
+  openRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   useTheme();
   const [error,setError] = useState('');
@@ -36,6 +38,7 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
       if (!result.canceled) setCropping(result.assets[0].uri);
     } catch { setError('Unable to open your photos.'); }
   };
+  if (openRef) openRef.current = () => { void choose(); };
   return <View style={inline ? undefined : {alignItems:'center',gap:12,paddingVertical:16}}>
     {/* Back from the crop means the wrong photo: straight back into your photos to pick again, once the crop
         has gone. Asked for at once, the photos land on the closing crop and a phone shuts them instead,

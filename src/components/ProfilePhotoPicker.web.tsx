@@ -8,7 +8,7 @@ import { colors, font } from '@/theme';
  * profile uses it as it is; a group chat passes its own picture (`preview`)
  * and words (`label`), so the same picker serves both.
  */
-export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview', inline = false }: {
+export function ProfilePhotoPicker({ value, name, onChange, label = 'Change profile photo', accessibilityLabel, preview, seed = 'profile-photo-preview', inline = false, openRef }: {
   value?: string; name: string; onChange: (uri: string) => void;
   /** The link's words under the picture. */
   label?: string;
@@ -20,10 +20,13 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   seed?: string;
   /** Only `preview`, as a full-width row (sign-up's "Add a profile photo"): no 88px face, no link under it, no padding. */
   inline?: boolean;
+  /** Filled with the way to open the photos, for a button elsewhere on the page (sign-up's "Choose a photo"). */
+  openRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   useTheme();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  if (openRef) openRef.current = () => input.current?.click();
   return <View style={inline ? undefined : { alignItems: 'center', gap: 12, paddingVertical: 16 }}>
     <input ref={input} type="file" accept="image/*" style={{display:'none'}} onChange={event => {
       const file = event.target.files?.[0]; if (!file) return;
