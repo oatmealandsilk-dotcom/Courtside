@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
   FadeInDown,
   FadeOut,
-  ZoomIn,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -24,7 +23,8 @@ import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, font, spacing } from '@/theme';
+import { colors, font, radius, spacing } from '@/theme';
+import { setupLook } from '@/components/setup/SetupBits';
 
 type Found = InviteMatch;
 type Claimed = Extract<InviteCodeResult, { ok: true }>;
@@ -64,7 +64,6 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const still = useReducedMotion();
   const [text, setText] = useState(initial ?? '');
   // Who they picked from the list (only a tap picks), and the list itself.
@@ -153,11 +152,11 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.body, { paddingTop: insets.top + Math.max(spacing.xl, Math.round(height * 0.1)) }]}>
+        <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
           <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
-            <MarkDraw size={34} play={!still} />
+            <MarkDraw size={26} play={!still} />
           </View>
           {saved ? (
             <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))}>
@@ -185,7 +184,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
                 accessibilityLabel="Who invited you"
                 value={text}
                 onChangeText={(t) => setText(t.replace(/^@+/, ''))}
-                placeholder="their code"
+                placeholder="Code or @username"
                 placeholderTextColor={colors.textFaint}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -227,17 +226,17 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
             ) : found ? (
               <Animated.View
                 key={found.id}
-                entering={still ? FadeIn : ZoomIn.springify().damping(14).stiffness(190)}
+                entering={still ? FadeIn : FadeInDown.duration(320).easing(Easing.out(Easing.exp))}
                 style={styles.person}
                 accessible
                 accessibilityLabel={`${found.name ? `${found.name}, ` : ''}@${found.handle}${saved ? ', saved as who invited you' : ''}`}
               >
-                <Avatar uri={found.avatarUrl} name={found.name || found.handle} seed={found.id} size={44} quiet />
+                <Avatar uri={found.avatarUrl} name={found.name || found.handle} seed={found.id} size={40} quiet />
                 <View style={styles.personWords}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{found.name || `@${found.handle}`}</Text>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{found.handle}</Text>
                 </View>
-                <Animated.View entering={still ? undefined : ZoomIn.delay(240).springify().damping(12)} style={styles.tick}>
+                <Animated.View entering={still ? undefined : FadeIn.delay(200).duration(240)} style={styles.tick}>
                   <Ionicons name="checkmark" size={14} color={colors.brandInk} />
                 </Animated.View>
               </Animated.View>
@@ -261,24 +260,23 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 const styleDefinitions = StyleSheet.create({
   page: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 50 },
   fill: { flex: 1 },
-  // The question high in the middle of the screen (owner, Dec 22: "more in the middle"), started from the top so the
-  // list opening under the box never moves it.
-  body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
-  // Large, at the Medium Top weight (nothing this size heavier than 500).
-  mark: { marginBottom: spacing.xl, alignSelf: 'center' },
-  title: { ...font('500'), fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: colors.text, textAlign: 'center' },
-  lead: { ...font('400'), fontSize: 17, lineHeight: 23, color: colors.textMuted, marginTop: spacing.sm, maxWidth: 320, alignSelf: 'center', textAlign: 'center' },
-  field: { marginTop: spacing.xxl },
+  // Dec 23 (owner: "This screen still seems too childish"): the same frame as every other setup page, the question at
+  // the top left in setup's own title and lead, an ordinary-size box, the list and the pick as inset rows. Started
+  // from the top, so the list opening under the box never moves anything above it.
+  body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  mark: { marginBottom: spacing.xl, alignSelf: 'flex-start' },
+  title: { ...setupLook.title },
+  lead: { ...setupLook.lead, marginTop: spacing.sm },
+  field: { marginTop: setupLook.sectionGap },
   fieldDone: { opacity: 0.6 },
-  fieldBox: { flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingHorizontal: spacing.xl, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
-  fieldOn: { borderColor: colors.brand },
+  fieldBox: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  fieldOn: { borderColor: colors.borderStrong },
   fieldError: { borderColor: colors.danger },
-  // The browser's own focus box off: the green line under it is the focus.
-  input: { flex: 1, ...font('500'), fontSize: 26, letterSpacing: -0.5, color: colors.text, paddingVertical: spacing.sm, minHeight: 56, textAlign: 'center', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  dot: { position: 'absolute', right: spacing.lg, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, opacity: 0.6 },
-  reveal: { marginTop: spacing.md, alignItems: 'center' },
-  // Hard to miss without being big (owner, Dec 22): the list and the pick both carry the field's green edge.
-  list: { alignSelf: 'stretch', borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.brand, overflow: 'hidden' },
+  // The browser's own focus box off: the box's darker edge is the focus.
+  input: { flex: 1, ...font('400'), fontSize: 17, color: colors.text, paddingVertical: spacing.md, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand, opacity: 0.6, marginLeft: spacing.sm },
+  reveal: { marginTop: spacing.md, alignItems: 'stretch' },
+  list: { ...setupLook.inset },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, minHeight: 64 },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   // The hairline belongs to the words, so it starts at the name, not the picture (DESIGN.md).
@@ -286,15 +284,15 @@ const styleDefinitions = StyleSheet.create({
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // A row, not a box (DESIGN.md): the face and name large enough to be the screen's answer.
   // Who it is, as one pill under the field: their face, name and @username, and a tick.
-  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm, paddingRight: spacing.lg, paddingVertical: spacing.sm, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.brand, maxWidth: '100%' },
-  tick: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  personWords: { flexShrink: 1, minWidth: 0 },
-  foot: { paddingHorizontal: spacing.xl, gap: spacing.xs, alignItems: 'stretch' },
+  person: { ...setupLook.inset, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.lg, minHeight: 64 },
+  tick: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  personWords: { flex: 1, minWidth: 0 },
+  foot: { paddingHorizontal: spacing.xl, gap: spacing.xs, alignItems: 'stretch', maxWidth: 460, width: '100%', alignSelf: 'center' },
   footGone: { opacity: 0 },
   skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   skipPressed: { opacity: 0.6 },
   skipText: { ...font('500'), fontSize: 15, color: colors.textMuted },
-  personName: { ...font('500'), fontSize: 17, color: colors.text },
+  personName: { ...font('500'), fontSize: 16, color: colors.text },
   personHandle: { ...font('400'), fontSize: 14, color: colors.textMuted },
-  error: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.danger, textAlign: 'center' },
+  error: { ...font('400'), fontSize: 14, lineHeight: 20, color: colors.danger },
 });
