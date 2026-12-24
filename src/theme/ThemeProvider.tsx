@@ -9,7 +9,7 @@ import { beginPageFade } from './ThemeFade';
 import { DEEPER_GREEN } from './deeperGreen';
 import { ScreenFadeHost, fadeScreen, screenDrawn } from './screenFade';
 import { PHONE_APPEARANCE, onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
-import { keysAtOpen, keysAtOpenNow, usedBefore } from '@/lib/usedBefore';
+import { keysAtOpen, usedBefore } from '@/lib/usedBefore';
 import { storedLoginId, storedLoginNow } from '@/lib/supabase';
 import { claimedDepth } from '@/features/navigation/gestureClaim';
 import { isPageDragging, isPageScrolling, subscribePageDragging } from '@/features/navigation/swipeLock';
@@ -263,9 +263,22 @@ const AUTO_DARK_KEY = 'courtside-theme-auto-dark';
 const LEGACY_NIGHT_KEY = 'courtside-night-mode';
 
 /**
+ * The website has two looks, Clean and Night, and follows the device between them until someone
+ * picks one (Dec 24, owner: "On the website everything should be clean dark or whatever it default
+ * phone is. Like Instagram does"). The city courts and CourtSide's cream stay in the phone app; one
+ * saved in a browser is left saved, only not shown. Whatever a browser had for Match phone before
+ * that day was mostly decided for it, not picked, so it is set once more here (WEB_LOOK_KEY marks
+ * it done): on, unless Night was picked. public/look.js reads the same three for the plain pages.
+ */
+const WEB = Platform.OS === 'web';
+const WEB_LOOK_KEY = 'courtside-web-look';
+const webCourt = (name: ThemeName): ThemeName => (name === 'night' ? 'night' : DEFAULT_THEME);
+
+/**
  * Match phone, as saved; or, where it was never saved, decided now and saved, so it is decided once
  * and never changes by itself after (Oct 25, owner: "Match phone. On for new users"):
- *   - a new player (nothing of CourtSide's saved on this phone, or in this browser, as this open
+ * On a phone only: the website follows the device for everyone (WEB_LOOK_KEY, below).
+ *   - a new player (nothing of CourtSide's saved on this phone as this open
  *     began: a fresh install) starts with it on;
  *   - anyone who used the app here before (any of its saved things there: src/lib/usedBefore.ts)
  *     keeps what they had, off, until they switch it on.
@@ -286,14 +299,17 @@ function matchPhoneFrom(saved: string | null | undefined, keysBefore: readonly s
 
 function readStored(): { court: ThemeName; autoDark: boolean } {
   try {
-    if (Platform.OS !== 'web') return { court: DEFAULT_THEME, autoDark: false };
+    if (!WEB) return { court: DEFAULT_THEME, autoDark: false };
     const saved = localStorage.getItem(STORAGE_KEY);
-    const autoDark = matchPhoneFrom(localStorage.getItem(AUTO_DARK_KEY), keysAtOpenNow());
-    if (saved && saved in themes) return { court: saved as ThemeName, autoDark };
     // Anyone who had night mode on before keeps it.
-    return { court: localStorage.getItem(LEGACY_NIGHT_KEY) === 'true' ? 'night' : DEFAULT_THEME, autoDark };
+    const court = webCourt(saved && saved in themes ? saved as ThemeName : localStorage.getItem(LEGACY_NIGHT_KEY) === 'true' ? 'night' : DEFAULT_THEME);
+    if (localStorage.getItem(WEB_LOOK_KEY) === '1') return { court, autoDark: localStorage.getItem(AUTO_DARK_KEY) !== '0' };
+    const autoDark = court !== 'night';
+    save(AUTO_DARK_KEY, autoDark ? '1' : '0');
+    save(WEB_LOOK_KEY, '1');
+    return { court, autoDark };
   } catch {
-    return { court: DEFAULT_THEME, autoDark: false };
+    return { court: DEFAULT_THEME, autoDark: WEB };
   }
 }
 
@@ -430,7 +446,7 @@ export function useCourtUnderneath(): ThemeName {
   return useSyncExternalStore(subscribeLook, underneath, underneath);
 }
 /** What would show with Match phone switched to `on`, now (the Theme page starts its fade only when that differs). */
-export const shownWithAutoDark = (on: boolean): ThemeName => shownFor(chosen, on && PHONE_APPEARANCE, phoneIsDark);
+export const shownWithAutoDark = (on: boolean): ThemeName => shownFor(WEB && on ? DEFAULT_THEME : chosen, on && PHONE_APPEARANCE, phoneIsDark);
 
 /** The court picked, whatever any held-back tab is still showing. */
 export const liveTheme = (): ThemeName => live;
@@ -490,11 +506,13 @@ function show(name: ThemeName) {
 
 /**
  * Picks a court: saved at once and shown (see show). With Match phone on and the phone
- * dark, a light court picked turns it off, so what you picked is what you see.
+ * dark, a light court picked turns it off, so what you picked is what you see. On the website,
+ * Night picked turns it off too: the choice there is Clean, Night or the device's own.
  */
 function setTheme(name: ThemeName) {
   if (!(name in themes)) return;
-  const autoOff = autoDark && PHONE_APPEARANCE && phoneIsDark && !DARK_THEMES.has(name);
+  if (WEB) name = webCourt(name);
+  const autoOff = autoDark && PHONE_APPEARANCE && (DARK_THEMES.has(name) ? WEB : phoneIsDark);
   if (name === chosen && name === live && !autoOff) return;
   picked = true;
   if (autoOff) setAutoFlag(false);
@@ -534,6 +552,11 @@ export function setAutoDark(on: boolean) {
   if (!PHONE_APPEARANCE || on === autoDark) return;
   picked = true;
   phoneIsDark = phoneDark();
+  // On the website, following the device replaces a Night picked before.
+  if (WEB && on && chosen !== DEFAULT_THEME) {
+    chosen = DEFAULT_THEME;
+    save(STORAGE_KEY, chosen);
+  }
   setAutoFlag(on);
   show(shownNow());
 }

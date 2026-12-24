@@ -59,9 +59,6 @@ const atOpen: string[] | null | Promise<string[] | null> = Platform.OS === 'web'
 /** The names saved here as this open began (null: could not be read). */
 export const keysAtOpen = (): Promise<string[] | null> => Promise.resolve(atOpen);
 
-/** The same, at once, in a browser (its storage reads straight away); null on a phone. */
-export const keysAtOpenNow = (): string[] | null => (Array.isArray(atOpen) ? atOpen : null);
-
 /** Whether CourtSide was used here before this open, `except` (the setting being decided) left out; null when it cannot be told. */
 export function usedBefore(keys: readonly string[] | null, except?: string): boolean | null {
   if (!keys) return null;
