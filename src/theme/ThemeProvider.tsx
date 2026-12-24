@@ -507,12 +507,12 @@ function show(name: ThemeName) {
 /**
  * Picks a court: saved at once and shown (see show). With Match phone on and the phone
  * dark, a light court picked turns it off, so what you picked is what you see. On the website,
- * Night picked turns it off too: the choice there is Clean, Night or the device's own.
+ * any pick turns it off: the choice there is Clean, Night or the device's own.
  */
 function setTheme(name: ThemeName) {
   if (!(name in themes)) return;
   if (WEB) name = webCourt(name);
-  const autoOff = autoDark && PHONE_APPEARANCE && (DARK_THEMES.has(name) ? WEB : phoneIsDark);
+  const autoOff = autoDark && PHONE_APPEARANCE && (WEB || (phoneIsDark && !DARK_THEMES.has(name)));
   if (name === chosen && name === live && !autoOff) return;
   picked = true;
   if (autoOff) setAutoFlag(false);

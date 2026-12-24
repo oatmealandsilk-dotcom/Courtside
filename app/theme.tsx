@@ -71,7 +71,11 @@ export default function ThemePage() {
   useEffect(() => { opened.current = true; }, []);
   const onPick = useCallback((name: ThemeName) => {
     const leaving = liveTheme();
-    if (name === leaving) return;
+    if (name === leaving) {
+      // On the website, picking the look already on show keeps it, whatever the device does next.
+      if (Platform.OS === 'web') setTheme(name);
+      return;
+    }
     haptics.tap();
     // One go, one redraw: the old look's copies go on as the page turns to the new court.
     begin(leaving);
