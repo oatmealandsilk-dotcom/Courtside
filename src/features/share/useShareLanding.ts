@@ -9,6 +9,7 @@ import { openDiscussions } from '@/features/navigation/discussionsTab';
 import { popUp } from '@/features/notifications/whereTo';
 import { CLOCK_SKEW, peekShareTarget, takeShareTarget } from '@/features/invite/referral';
 import { ageUnknown } from '@/features/players/age';
+import { threeAsks } from '@/features/three/three';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -50,6 +51,15 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         else if (tab === '/' || tab === '/index') goHome();
         else if (['/discuss', '/coaches', '/profile'].includes(tab)) router.navigate(tab as never);
         else router.push(target.href as never);
+        // "Take my spot" on a friend's group link (Dec 25, features/three): a new account made from it joins that group, so
+        // the friend waiting on them is counted without another tap. Only an account made after the tap, as for a hit below.
+        const group = /^\/g\/([^/?#]+)/.exec(target.href)?.[1];
+        if (group && threeAsks(currentUser) && (!isSupabaseConfigured || Date.parse(currentUser?.joinedAt ?? '') >= target.at - CLOCK_SKEW)) {
+          // It didn't go through: the group's page is open, with Join on it.
+          const out = await actions.joinFeedGroup(decodeURIComponent(group)).catch(() => null);
+          if (out === 'joined') showToast({ title: 'You’re in', body: 'This is your hitting group.', icon: 'people-outline' });
+          return;
+        }
         if (!target.joinHit) return;
         // Carried in an address (the sign-up email's link, a sign-up page moved to another browser), the join is only
         // for the account made after that "I'm in": anyone can write such a link, and one opened by a player who already

@@ -29,6 +29,7 @@ import { perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWord
 import { useTrackerPerWeek } from '@/features/players/usePerWeek';
 import { experienceLabel } from '@/lib/format';
 import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
+import { noteTypedInviter } from '@/features/three/three';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { handleFromText, isWaitlistCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
 import { FOUND_VIA, guessFoundVia } from '@/features/onboarding/foundVia';
@@ -390,6 +391,7 @@ function OnboardingSteps() {
     setClaiming(false);
     if (r.ok) {
       haptics.commit();
+      if (r.handle !== prefilled) noteTypedInviter(currentUserId);
       setInviter({ id: r.id, handle: r.handle, canSet: false });
       setInviteNote(undefined);
       // Not followed automatically (an adult and a teen): stay a moment so the Follow button can be seen.
@@ -899,8 +901,9 @@ function OnboardingSteps() {
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
       claim={actions.claimInviteCode}
-      onDone={(claimed) => {
+      onDone={(claimed, typed) => {
         setWhoAnswered(true);
+        if (claimed && typed) noteTypedInviter(currentUserId);
         if (claimed) {
           setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
           setInviteNote(undefined);
