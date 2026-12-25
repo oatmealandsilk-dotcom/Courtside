@@ -209,7 +209,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const tapFast = useTapFast();
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
-  const { questions, users, currentUserId, currentUser, blockedIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
+  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
   // The iPhone's Community list under the map (HOME_FEED: the friends' activity with the page's parts as rows among it):
   // the iPhone's, or under the website's own top, signed in, with communityMapLook's WEB_COMMUNITY_ORDER 'iphone' (Dec
   // 17, owner: "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then
@@ -880,6 +880,15 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const far = homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
     const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
+    // "find a way to show the people in more"). Never you, nor anyone blocked either way.
+    const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
+    const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
+      .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
+      .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+    const firsts = inThem.slice(0, 2).map((u) => u.name.split(' ')[0]);
+    const more = inThem.length - firsts.length;
+    const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     return (
       <View>
@@ -889,7 +898,15 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
         {rest > 0 || homeHitsOpen ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, pressed && styles.playerPressed]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreText}>{label}</Text>
+            {inThem.length ? (
+              <View style={styles.homeMoreFaces}>
+                {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
+              </View>
+            ) : null}
+            <View style={styles.homeMoreWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreText}>{label}</Text>
+              {whoPlays ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreWho} numberOfLines={1}>{whoPlays}</Text> : null}
+            </View>
             <Ionicons name={homeHitsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
@@ -1457,8 +1474,12 @@ const styleDefinitions = StyleSheet.create({
   homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
-  homeMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, paddingHorizontal: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  homeMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, paddingHorizontal: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeMoreText: { ...typography.bodyStrong, color: colors.text },
+  homeMoreFaces: { flexDirection: 'row', alignItems: 'center' },
+  homeMoreFace: { borderWidth: 2, borderColor: colors.bg, borderRadius: 20 },
+  homeMoreWords: { flex: 1, minWidth: 0, paddingVertical: 10 },
+  homeMoreWho: { ...typography.small, color: colors.textMuted },
   // The page, as one view the check-in zoom can photograph (phone) or push in (browser).
   growHost: { flex: 1 },
   hits: { gap: spacing.md },
