@@ -26,7 +26,7 @@ import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -2022,7 +2022,7 @@ const toGroup = (row: GroupRow): FeedGroup => ({
 /** The server's word for why a group action said no (migration 67), or 'failed'. */
 const groupWord = (error: { code?: string; message: string }) =>
   missingFunction(error) ? 'not_ready'
-    : /adults_only|their_age|group_limit|their_limit|not_admin|not_found|name_needed|slow_down|bad_photo|bad_look|blocked_words|invite_limit|not_member|suspended/.exec(error.message)?.[0] ?? 'failed';
+    : /adults_only|their_age|group_limit|their_limit|not_admin|not_found|name_needed|slow_down|bad_photo|bad_look|blocked_words|invite_limit|not_member|suspended|bad_days|bad_week/.exec(error.message)?.[0] ?? 'failed';
 
 /**
  * Of these messages, the ones your Hidden words hid for you (migration 117).
@@ -4615,6 +4615,21 @@ export const remote = {
     const { data, error } = await need().rpc('join_feed_group', { g: id });
     if (error) throw new Error(groupWord(error));
     return data as 'joined' | 'requested' | 'already';
+  },
+  /**
+   * Your practice group's week (migration 268), null when you have none; 'off' on a database without practice groups.
+   * Throws when it could not be asked. `monday` is this week's on this phone's calendar.
+   */
+  async myPracticeGroup(monday: string): Promise<PracticeGroup | null | 'off'> {
+    const { data, error } = await need().rpc('my_practice_group', { monday });
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
+    return data ? { ...(data as Omit<PracticeGroup, 'week'>), week: monday } : null;
+  },
+  /** Your days a week, in the group that is your practice group: from this week, or from next Monday. Throws with the server's word. */
+  async setPracticeDays(id: ID, monday: string, days: number): Promise<'now' | 'next'> {
+    const { data, error } = await need().rpc('set_practice_days', { g: id, monday, n: days });
+    if (error) throw new Error(groupWord(error));
+    return data as 'now' | 'next';
   },
   async leaveFeedGroup(id: ID) {
     const { error } = await need().rpc('leave_feed_group', { g: id });

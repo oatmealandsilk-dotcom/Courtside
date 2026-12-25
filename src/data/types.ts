@@ -756,6 +756,38 @@ export interface FeedGroup {
   requests: ID[];
 }
 
+/** One person in your practice group, this week (migration 268). */
+export interface PracticeGroupRow {
+  id: ID;
+  /** Days with tennis on them since Monday. */
+  done: number;
+  /** Days they said they would play; null until they first say. */
+  goal: number | null;
+  /** Whether this week counts for them: false until the Monday after they first pick. */
+  counts: boolean;
+  /** They said a number for this very week, rather than carrying the last one over. */
+  picked: boolean;
+  /** A lower number waiting for next Monday (yours only). */
+  next: number | null;
+}
+
+/**
+ * Your practice group's week (migration 268, my_practice_group): one of your feed groups, where everyone says how many
+ * days they will play and the streak is the weeks in a row that everyone did.
+ */
+export interface PracticeGroup {
+  groupId: ID;
+  /** The Monday it was read for ("2026-12-21"). */
+  week: string;
+  /** Weeks in a row, this one included once everyone has done their days. */
+  streak: number;
+  thisWeekMade: boolean;
+  /** Last week isn't done, but can still be logged until tonight. */
+  lastWeekOpen: boolean;
+  /** You first. */
+  rows: PracticeGroupRow[];
+}
+
 /** What a group's invite link shows before you are in it. */
 export interface FeedGroupCard {
   id: ID;

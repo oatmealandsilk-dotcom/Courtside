@@ -15,7 +15,7 @@ import { useNearCourts } from '@/components/place/CourtsNear';
 import { Avatar, Button } from '@/components/ui';
 import { QuietButton, SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
-import { CREW_STEP } from '@/features/crew/crew';
+import { threeAsks } from '@/features/three/three';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
 import type { FirstMove } from '@/data/remote';
@@ -250,8 +250,8 @@ export default function FirstMove() {
     const move = chosen ?? moveWith(waiting);
     actions.noteFirstMove(move);
     if (overApp && move === 'later') { goBack('/(tabs)/profile'); return; }
-    // Setup's next page: Start your crew (Dec 23 experiment, features/crew), unless it is off or this was opened again later.
-    if (!overApp && CREW_STEP) { router.replace('/crew-start'); if (then) setTimeout(then, 380); return; }
+    // Three to get in (Dec 25, features/three): the last page, for a new account.
+    if (!overApp && threeAsks(currentUser)) { router.replace('/three'); if (then) setTimeout(then, 380); return; }
     leave(() => { if (overApp) goToStart(); else replaceWithStart(); if (then) setTimeout(then, 380); });
   };
   // Shared the link: the page stays (a share sheet closed without sending looks the same as

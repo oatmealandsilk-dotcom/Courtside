@@ -1,6 +1,9 @@
 import { useTheme } from '@/theme/ThemeProvider';
-import { useCrew } from '@/features/crew/useCrew';
-import { crewLockOn, openWhileLocked } from '@/features/crew/crew';
+import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
+import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
+import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
+import { NeedGroupNotice } from './NeedGroupNotice';
+import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
@@ -182,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setRootNavigation(rootNavigation); return () => setRootNavigation(null); }, [rootNavigation]);
   // The simulator's tap timing (tapTiming, demo builds with EXPO_PUBLIC_SIM_DRIVER only): the router's calls and page changes.
   useEffect(() => (TAP_TIMING ? listenToRouter(rootNavigation as unknown as Parameters<typeof listenToRouter>[0]) : undefined), [rootNavigation]);
-  const { currentUserId, currentUser, ready, authResolved, remoteLoaded, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
+  const { currentUserId, currentUser, feedGroups, ready, authResolved, remoteLoaded, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
   // The simulator harness keeps the message banner away until the Mac asks for one ("banner": features/topAlert/simBanner).
   const simBanners = useSimBanners();
   // Apple's bottom bar (A, admins first): its icons drawn from the first moment it is known this person has it (NavBar).
@@ -349,7 +352,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
   const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
-  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
+  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
   // The splash shares Home's address ('/'); only the route's segments tell
@@ -521,12 +524,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // with the app left mounted underneath. Swapping the whole app for a
   // redirect unmounted the navigator; when it came back on the page it had
   // left, the gate fired again, and the two bounced until React gave up.
-  // The crew lock (Dec 23 experiment, features/crew): set up, but no crew of CREW_MIN_OTHERS yet, only the crew's own
-  // pages open. Off in the iPhone app (CREW_LOCK 'web'); ?crewlock=1 turns it on in the demo.
-  const crew = useCrew();
-  const needsCrew = !!currentUserId && !isGuest && onboardingComplete && crewLockOn() && crew !== undefined && !crew?.full
-    && !needsBirthday && !needsTerms && !openWhileLocked(pathname) && pathname !== '/';
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsCrew ? (crew ? '/crew' : '/crew-start') : null;
+  // Three to get in (Dec 25, features/three): a new account waits for two friends on the website, never in the phone
+  // apps. A friend's group link they signed up from opens first, so they join that group rather than start their own.
+  const three = useThree();
+  // Asked on every draw, not only once the wait is known: the link is used up before then.
+  const linkFirst = groupLinkWaiting(pathname);
+  const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups);
+  // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
+  const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
@@ -623,6 +629,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <HitFollowUp enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "Show your tennis to friends?", once, for a player who never chose who sees the tennis that logs itself: on the same terms. */}
     <AutoLogAsk enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
+    {/* The week before the website asks everyone to be in a group: said once a day to anyone who isn't. */}
+    <NeedGroupNotice enabled={!SIM_DRIVER && !!currentUserId && !isGuest && three.waiting === false && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
+    {/* "How many days this week?", once a week, for your practice group: on the same terms. */}
+    <PracticeDaysAsk enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "Still playing?", when a live session's clock reaches three hours: the same note, on the same terms. */}
     <StillPlaying enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && !hideEverywhere && !onSplash && !detour} />
     {/* The splash curtain, from the splash's hand-over until the page the app opens on has drawn (see warmup). */}

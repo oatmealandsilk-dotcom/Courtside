@@ -3098,6 +3098,98 @@ const STEPS = [
     expect: [{ label: 'Profile' }, { label: 'Coaching' }],
   },
   {
+    // Three to get in (features/three; Dec 25, owner: "they can't … get past a certain thing if they don't invite three
+    // people"): off for everyone, so shown with ?three=1. Waiting, no other page opens; the demo has a friend join after
+    // each share, and with the second the glass clears and the app opens.
+    name: 'three-to-get-in',
+    title: 'Setup: two friends join and the app opens',
+    async run(page) {
+      await page.goto('/onboarding?as=you&three=1');
+      await page.waitFor({ text: 'About you' }, 45000);
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
+      await page.waitFor({ text: '0 of 2 joined' });
+      // What players did today (or this week, when today is quiet) lands over the glass.
+      await page.waitFor({ text: /^(Today|This week) on CourtSide$/ }, 15000);
+      // A stand-in for the share sheet, which nobody is here to close.
+      await page.eval("navigator.share = async () => undefined; true");
+      await page.tap({ label: 'Share my invite link' });
+      await page.waitFor({ text: '1 of 2 joined' }, 15000);
+      await page.tap({ label: 'Invite friend 2' });
+      await page.waitFor({ text: 'You’re all in' }, 15000);
+    },
+    expect: [{ text: 'You’re all in' }, { label: 'Enter CourtSide' }],
+    after: async (page) => {
+      await page.tap({ label: 'Enter CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+      await page.eval("sessionStorage.removeItem('courtside-three'); true");
+    },
+  },
+  {
+    // Invite only (Dec 25, owner: "make the app invite only or you have to invite two people to join"): a friend's group
+    // link names them and holds the spot; an account made from it is in that group, and in the app, with no wait.
+    name: 'invited-straight-in',
+    title: 'Setup: a friend’s link gets you straight in',
+    async run(page) {
+      await page.goto('/onboarding?as=you&three=1');
+      await page.waitFor({ text: 'About you' }, 45000);
+      await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
+      await page.goto('/discuss');
+      await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');
+      await page.waitFor({ text: 'This is your hitting group.' }, 15000);
+      await sleep(1500);
+      if (await page.call(() => location.pathname === '/three')) throw new Error('an invited player was made to wait');
+    },
+    expect: [{ text: 'Silver Lake sunrise' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); true"); },
+  },
+  {
+    // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.
+    name: 'practice-group',
+    title: 'Practice group: the streak and your days',
+    async run(page) {
+      await page.goto('/groups?as=you');
+      await page.waitFor({ text: '3 week group streak' }, 45000);
+      await page.tap({ label: 'Group streak, 3 weeks' });
+      await page.waitFor({ text: 'Your days this week' }, 15000);
+      await page.tap({ label: '6 days' });
+      // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
+      await page.hold({ label: 'Hold to promise 6 days' }, 2000);
+      await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
+      await page.gone({ label: 'Hold to promise 6 days' });
+    },
+    expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
+  },
+  {
+    // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.
+    name: 'need-group-soon',
+    title: 'A week before the lock: the notice, and Not now',
+    async run(page) {
+      await page.goto('/discuss?as=you&needgroup=soon');
+      await page.waitUntil(() => page.call(() => location.pathname === '/need-group'), 60000, 'the notice about practice groups');
+      await page.tap({ label: 'Not now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'Not now to go back');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
+    // The lock for anyone in no group of two or more (off for everyone, so shown with ?needgroup=1): no other page opens,
+    // one friend joins from the link, and picking days comes next.
+    name: 'need-group',
+    title: 'No practice group: the app waits, a friend joins, days come next',
+    async run(page) {
+      await page.goto('/coaches?as=you&needgroup=1');
+      await page.waitUntil(() => page.call(() => location.pathname === '/need-group'), 45000, 'the app to wait for a practice group');
+      await page.eval("navigator.share = async () => undefined; true");
+      await page.tap({ label: 'Start a practice group' });
+      await page.tap({ label: 'Share my invite link' });
+      await page.waitUntil(() => page.call(() => location.pathname !== '/need-group'), 20000, 'the app to open once a friend joins');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',
