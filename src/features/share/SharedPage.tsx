@@ -147,7 +147,8 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               )}
               <PlainActions align="start" style={styles.plainPageActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
-                <TextAction label="Log in" onPress={() => { void go(false); }} />
+                {/* The invite says one thing; Log in is in its top bar. */}
+                {kind === 'group' && sharer ? null : <TextAction label="Log in" onPress={() => { void go(false); }} />}
               </PlainActions>
             </PlainPage>
           ) : waiting ? (
