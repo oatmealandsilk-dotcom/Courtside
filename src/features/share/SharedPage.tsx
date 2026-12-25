@@ -91,7 +91,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const author = preview?.author;
   const city = cityOf(author?.location);
   const hitOpen = open && kind === 'hit-request' && !preview?.gone && (preview?.hit?.spotsLeft ?? 0) > 0;
-  const cta = !open ? 'Join CourtSide'
+  const cta = !open ? (kind === 'group' && sharer ? 'Take my spot' : 'Join CourtSide')
     : kind === 'hit-request' ? (hitOpen ? "I’m in" : 'Find a hit near you')
     : kind === 'profile' ? `Play with @${author?.handle ?? 'them'}`
     : kind === 'question' ? 'Join the conversation'
@@ -133,8 +133,18 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
 
           {lockedPage ? (
             <PlainPage>
-              {sharer ? <Text style={styles.plainBy} numberOfLines={1}>{shownName(sharer)} shared this with you</Text> : null}
-              <Locked group={kind === 'group'} />
+              {kind === 'group' && sharer ? (
+                // A friend's group link is their invite (features/three): their face, and the spot it holds.
+                <>
+                  <Avatar uri={sharer.avatarUrl} name={sharer.name} seed={sharer.id} size={72} style={styles.inviteFace} />
+                  <PlainWords size="xl" title={`${first(sharer)} saved you a spot`} body={`CourtSide is invite only. ${first(sharer)}’s link gets you straight in, and into their hitting group.`} />
+                </>
+              ) : (
+                <>
+                  {sharer ? <Text style={styles.plainBy} numberOfLines={1}>{shownName(sharer)} shared this with you</Text> : null}
+                  <Locked group={kind === 'group'} />
+                </>
+              )}
               <PlainActions align="start" style={styles.plainPageActions}>
                 <InkButton label={cta} onPress={() => { void go(true); }} />
                 <TextAction label="Log in" onPress={() => { void go(false); }} />
@@ -454,6 +464,7 @@ const styleDefinitions = StyleSheet.create({
   plainColumn: { flexGrow: 1 },
   // Who shared it: the first line of the locked page's group, small and muted, 8 above the headline.
   plainBy: { ...typography.small, color: colors.textMuted, marginBottom: spacing.sm },
+  inviteFace: { alignSelf: 'flex-start', marginBottom: spacing.lg },
   plainPageActions: { marginTop: spacing.xl },
   plainJoin: { paddingTop: spacing.xs },
   plainPitch: { ...typography.body, color: colors.textMuted, marginTop: spacing.lg },
