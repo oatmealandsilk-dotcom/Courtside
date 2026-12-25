@@ -16,6 +16,9 @@ import { AUTO_DARK_AVAILABLE, setAutoDark, themes, useAutoDark, useCourtUndernea
 import { colors, font, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 
@@ -66,6 +69,53 @@ export default function LookStep() {
     ...(AUTO_DARK_AVAILABLE ? [{ look: 'phone' as const, label: 'Match phone' }] : []),
   ];
 
+  const choices = (
+    <Animated.View entering={enter(1)} style={[styles.choices, !COURT_SETUP && styles.choicesMiddle]} accessibilityRole="radiogroup" aria-label="Look">
+      {options.map(({ look, label }) => {
+        const on = look === now;
+        return (
+          <Pressable
+            key={look}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={label}
+            onPress={() => choose(look)}
+            style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
+          >
+            <View style={[styles.ring, on && styles.ringOn]}>
+              {look === 'phone' ? (
+                <View style={styles.shotClip}>
+                  <Shot theme={lightCourt} />
+                  {/* The dark half, clipped to the right: the same little phone at night. */}
+                  <View style={styles.halfDark}><View style={styles.halfInner}><Shot theme="night" /></View></View>
+                </View>
+              ) : (
+                <View style={styles.shotClip}><Shot theme={look === 'dark' ? 'night' : lightCourt} /></View>
+              )}
+            </View>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </Animated.View>
+  );
+
+  if (COURT_SETUP) {
+    // Dark turns the floodlights on over their court.
+    return (
+      <CourtPage
+        scene={courtSoFar(currentUser)}
+        count={setupCount}
+        step="look"
+        title={now === 'dark' ? 'Night match' : now === 'light' ? 'Day match' : 'Day or night match?'}
+        lead="Light, dark, or the same as your phone. You can change it any time in Settings."
+        foot={(under) => <SetupFooter edge={under} primary={{ label: 'Continue', onPress: onward }} />}
+      >
+        {choices}
+      </CourtPage>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
@@ -75,34 +125,7 @@ export default function LookStep() {
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Pick your look</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Light, dark, or the same as your phone. You can change it any time in Settings.</Text>
         </Animated.View>
-        <Animated.View entering={enter(1)} style={styles.choices} accessibilityRole="radiogroup" aria-label="Look">
-          {options.map(({ look, label }) => {
-            const on = look === now;
-            return (
-              <Pressable
-                key={look}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={label}
-                onPress={() => choose(look)}
-                style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
-              >
-                <View style={[styles.ring, on && styles.ringOn]}>
-                  {look === 'phone' ? (
-                    <View style={styles.shotClip}>
-                      <Shot theme={lightCourt} />
-                      {/* The dark half, clipped to the right: the same little phone at night. */}
-                      <View style={styles.halfDark}><View style={styles.halfInner}><Shot theme="night" /></View></View>
-                    </View>
-                  ) : (
-                    <View style={styles.shotClip}><Shot theme={look === 'dark' ? 'night' : lightCourt} /></View>
-                  )}
-                </View>
-                <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </Animated.View>
+        {choices}
       </View>
       <Animated.View entering={enter(2)}>
         <SetupFooter edge={foot.under} primary={{ label: 'Continue', onPress: onward }} />
@@ -148,7 +171,8 @@ const styleDefinitions = StyleSheet.create({
   title: { ...setupLook.title },
   lead: { ...setupLook.lead },
   // The three phones in the page's middle, side by side.
-  choices: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.lg, paddingBottom: spacing.xxl },
+  choices: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.lg },
+  choicesMiddle: { flex: 1, paddingBottom: spacing.xxl },
   choice: { alignItems: 'center', gap: spacing.sm },
   pressed: { opacity: 0.7 },
   // The ring: a hairline round every phone, the green one round the look picked.

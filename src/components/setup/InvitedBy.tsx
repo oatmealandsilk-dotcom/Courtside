@@ -25,6 +25,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, radius, spacing } from '@/theme';
 import { setupLook } from '@/components/setup/SetupBits';
+import { CourtStage, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 type Found = InviteMatch;
 type Claimed = Extract<InviteCodeResult, { ok: true }>;
@@ -38,6 +40,7 @@ const ERRORS: Record<string, string> = {
   closed: 'Someone is already saved as your inviter.',
 };
 
+const standing = (f: Found) => ({ id: f.id, name: f.name || f.handle, avatarSeed: f.id, avatarUrl: f.avatarUrl ?? undefined });
 const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}`);
 
 /**
@@ -66,6 +69,10 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const [text, setText] = useState(initial ?? '');
+  // On the court (COURT_SETUP): whoever they pick walks on over the net. Shorter while they type, clear of the keys, and
+  // tall again once one is picked: not as the box is left, which moved the list out from under the tap on it.
+  const [typing, setTyping] = useState(false);
+  const stage = useStageHeight(typing ? 0.24 : 0.46);
   // Who they picked from the list (only a tap picks), and the list itself.
   const [found, setFound] = useState<Found | null>(null);
   const [matches, setMatches] = useState<InviteMatch[]>([]);
@@ -116,6 +123,8 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
     setFound(m);
     setMatches([]);
     setError(null);
+    setTyping(false);
+    input.current?.blur();
     if (felt) haptics.landed();
   };
 
@@ -135,6 +144,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
     if (r.ok) {
       haptics.reward();
       const name = found ? firstName(found) : `@${r.handle}`;
+      if (found) noteInviter(standing(found));
       setSaved({ name });
       input.current?.blur();
       const fromLink = !!initial && handleFromText(initial) === r.handle;
@@ -151,14 +161,15 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
-      <CourtGlowBand bleed={0} />
+      {COURT_SETUP ? <CourtStage height={stage} scene={{ ...courtSoFar(null), across: found ? [standing(found)] : [] }} /> : <CourtGlowBand bleed={0} />}
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
+        {COURT_SETUP ? <View style={{ height: stage - 26 }} pointerEvents="none" /> : null}
+        <View style={[styles.body, COURT_SETUP ? styles.sheet : { paddingTop: insets.top + spacing.xxl }]}>
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
-          <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
+          {COURT_SETUP ? null : <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
             <MarkDraw size={26} play={!still} />
-          </View>
+          </View>}
           {saved ? (
             <Animated.View key="saved" entering={still ? FadeIn.delay(160) : FadeInDown.delay(190).duration(520).easing(Easing.out(Easing.exp))}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -191,7 +202,9 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
                 autoCorrect={false}
                 autoComplete="off"
                 spellCheck={false}
-                autoFocus={!initial}
+                // On the court the scene is seen first; the keys come up on a tap.
+                autoFocus={!initial && !COURT_SETUP}
+                onFocus={() => setTyping(true)}
                 editable={!saved && !saving}
                 returnKeyType="done"
                 onSubmitEditing={() => { if (canSave) void confirm(); }}
@@ -265,6 +278,8 @@ const styleDefinitions = StyleSheet.create({
   // the top left in setup's own title and lead, an ordinary-size box, the list and the pick as inset rows. Started
   // from the top, so the list opening under the box never moves anything above it.
   body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  // On the court: the question on a sheet lapping up over it, as every page after this one.
+  sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 508 },
   mark: { marginBottom: spacing.xl, alignSelf: 'flex-start' },
   title: { ...setupLook.title },
   lead: { ...setupLook.lead, marginTop: spacing.sm },
