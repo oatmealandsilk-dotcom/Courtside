@@ -210,7 +210,7 @@ function Rally({ cam, from, to }: { cam: Camera; from: number; to: number }) {
  * How the court was left, so the next page of setup opens on it as it was: no surface painted in twice, nobody
  * landing again. Kept for this run of the app only.
  */
-const left: { surface?: SurfacePreference; seen: Set<string>; inviter?: Stander } = { seen: new Set() };
+const left: { surface?: SurfacePreference; seen: Set<string>; inviter?: Stander; spot?: { x: number; y: number; size: number }; lit?: boolean } = { seen: new Set() };
 
 /** Whoever they said invited them, standing over the net from then on. */
 export const noteInviter = (who: Stander) => { left.inviter = who; };
@@ -256,20 +256,27 @@ export function CourtStage({ height, scene }: { height: number; scene: CourtScen
   const everyone = [me?.id, ...across.map((p) => p.id)].join();
   useEffect(() => { everyone.split(',').forEach((id) => { if (id) left.seen.add(id); }); }, [everyone]);
 
+  // Lights already on when the page opened stay on: only turning them on here fades them in.
+  const wasLit = useRef(!!left.lit);
+  useEffect(() => { left.lit = dark; if (!dark) wasLit.current = false; }, [dark]);
+
   // The near player: glides across for the other hand, and to the middle, larger, for their photo.
   const mine = cam.at(scene.side === 'left' ? -2.3 : 2.3, 1.7);
   const mid = cam.at(0, 1.2);
+  const here = !!me;
   const spot = scene.big ? mid : mine;
   const size = scene.big ? Math.min(150, h * 0.44) : Math.min(76, h * 0.23);
-  const x = useSharedValue(spot.x);
-  const y = useSharedValue(spot.y);
-  const s = useSharedValue(size);
+  const x = useSharedValue(left.spot?.x ?? spot.x);
+  const y = useSharedValue(left.spot?.y ?? spot.y);
+  const s = useSharedValue(left.spot?.size ?? size);
   useEffect(() => {
     const go = { duration: still ? 0 : 560, easing: Easing.inOut(Easing.cubic) };
     x.value = withTiming(spot.x, go);
     y.value = withTiming(spot.y, go);
     s.value = withTiming(size, go);
-  }, [spot.x, spot.y, size, still, x, y, s]);
+    // The next page's player starts from here, and glides on.
+    if (here) left.spot = { x: spot.x, y: spot.y, size };
+  }, [here, spot.x, spot.y, size, still, x, y, s]);
   const walk = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
 
   // One stands back by the far baseline; more line up along the net, clear of each other. Beside a large face, off to its left.
@@ -304,7 +311,7 @@ export function CourtStage({ height, scene }: { height: number; scene: CourtScen
       </Svg>
       {under ? <View style={StyleSheet.absoluteFill}><Painted w={w} h={h} cam={cam} surface={under} /></View> : null}
       {over ? <PaintIn key={over} w={w} h={h} still={still} onDone={landed}><Painted w={w} h={h} cam={cam} surface={over} /></PaintIn> : null}
-      {dark ? <Animated.View entering={still ? undefined : FadeIn.duration(520)} exiting={still ? undefined : FadeOut.duration(320)} style={StyleSheet.absoluteFill}><Night w={w} h={h} cam={cam} /></Animated.View> : null}
+      {dark ? <Animated.View entering={still || wasLit.current ? undefined : FadeIn.duration(520)} exiting={still ? undefined : FadeOut.duration(320)} style={StyleSheet.absoluteFill}><Night w={w} h={h} cam={cam} /></Animated.View> : null}
 
       {across.length ? across.slice(0, 6).map((p, i, all) => {
         const at = far(i, all.length);
