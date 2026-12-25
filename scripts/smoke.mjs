@@ -3142,7 +3142,7 @@ const STEPS = [
     title: 'Setup: a friend’s link gets you straight in',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
-      await page.waitFor({ text: 'About you' }, 45000);
+      await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
       await page.goto('/discuss');
       await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');
