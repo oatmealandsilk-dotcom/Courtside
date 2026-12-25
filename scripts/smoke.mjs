@@ -3109,6 +3109,8 @@ const STEPS = [
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
       await page.waitFor({ text: '0 of 2 joined' });
+      // What players did today (or this week, when today is quiet) lands over the glass.
+      await page.waitFor({ text: /^(Today|This week) on CourtSide$/ }, 15000);
       // A stand-in for the share sheet, which nobody is here to close.
       await page.eval("navigator.share = async () => undefined; true");
       await page.tap({ label: 'Share my invite link' });
@@ -3122,6 +3124,24 @@ const STEPS = [
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
       await page.eval("sessionStorage.removeItem('courtside-three'); true");
     },
+  },
+  {
+    // Invite only (Dec 25, owner: "make the app invite only or you have to invite two people to join"): a friend's group
+    // link names them and holds the spot; an account made from it is in that group, and in the app, with no wait.
+    name: 'invited-straight-in',
+    title: 'Setup: a friend’s link gets you straight in',
+    async run(page) {
+      await page.goto('/onboarding?as=you&three=1');
+      await page.waitFor({ text: 'About you' }, 45000);
+      await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
+      await page.goto('/discuss');
+      await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');
+      await page.waitFor({ text: 'This is your hitting group.' }, 15000);
+      await sleep(1500);
+      if (await page.call(() => location.pathname === '/three')) throw new Error('an invited player was made to wait');
+    },
+    expect: [{ text: 'Silver Lake sunrise' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); true"); },
   },
   {
     // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.

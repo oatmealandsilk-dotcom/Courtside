@@ -11,6 +11,8 @@ import { hitWhen } from '@/features/hits/format';
 import { canSeeHitAt, openHits } from '@/features/hits/visible';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { FRIENDS_NEEDED, THREE_LOCKS, demoShared, useThree } from '@/features/three/three';
+import { HappeningStack } from '@/features/three/HappeningStack';
+import { useHappening } from '@/features/three/happening';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
@@ -26,10 +28,13 @@ import { TextScale } from '@/theme/textScale';
 
 /** How often the page looks for friends who have joined, while it is on screen. */
 const LOOK_EVERY_MS = 8000;
+/** How often it asks what is new in CourtSide, for the activity landing over the glass. */
+const NEWS_EVERY_MS = 60_000;
 
 /**
  * Three to get in (features/three): the open hits sit blurred behind the sheet, which has a seat for each of the two
- * friends and the one link that fills them. When the second joins, the glass clears and "You’re all in" takes its place.
+ * friends and the one link that fills them. Over the glass, what players are doing lands as it happens (features/three/
+ * happening). When the second joins, the glass clears and "You’re all in" takes its place.
  */
 export default function ThreePage() {
   const styles = useThemedStyles(styleDefinitions);
@@ -42,6 +47,8 @@ export default function ThreePage() {
   const [failed, setFailed] = useState(false);
   const [sharing, setSharing] = useState(false);
   const making = useRef(false);
+  const news = useHappening();
+  const [room, setRoom] = useState(0);
 
   // The group is made as the page opens, not on the tap: a browser only opens its share sheet straight from a tap.
   const make = async () => {
@@ -67,6 +74,13 @@ export default function ThreePage() {
     return () => { clearInterval(t); sub.remove(); };
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What players do meanwhile: asked for while the page is looked at.
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = setInterval(() => { if (AppState.currentState === 'active') void actions.refresh({ quiet: true }); }, NEWS_EVERY_MS);
+    return () => clearInterval(t);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const joined = Math.min(friends.length, FRIENDS_NEEDED);
   const before = useRef(joined);
   useEffect(() => {
@@ -88,11 +102,10 @@ export default function ThreePage() {
     } catch { showToast({ title: 'The link didn’t share', body: 'Try again.', icon: 'alert-circle-outline' }); } finally { setSharing(false); }
   };
 
-  const go = () => { replaceWithStart(); };
-  // Nothing to wait for (an account this never asked, or one already let in, back on this address): into the app.
-  const asked = useRef(false);
-  if (waiting || full) asked.current = true;
-  useEffect(() => { if (waiting === false && !full && !asked.current) go(); }, [waiting, full]);
+  const left = useRef(false);
+  const go = () => { if (left.current) return; left.current = true; replaceWithStart(); };
+  // Nothing to wait for (an account this never asked, or one already let in, or invited): into the app.
+  useEffect(() => { if (waiting === false && !full) go(); }, [waiting, full]);
 
   const byId = new Map(users.map((u) => [u.id, u]));
   if (currentUser) byId.set(currentUser.id, currentUser);
@@ -103,7 +116,7 @@ export default function ThreePage() {
   return (
     <View style={styles.root}>
       <View style={[styles.behind, { paddingTop: space.top }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden pointerEvents="none">
-        <Text style={styles.behindTitle}>Open hits</Text>
+        <Text style={[styles.behindTitle, !full && styles.unseen]}>Open hits</Text>
         {(hits.length ? hits : [null, null, null]).map((h, i) => <HitBehind key={h?.id ?? i} hit={h} index={i} people={byId} />)}
       </View>
       {/* With no real hits to show, the glass stays: what is behind it is only shapes. */}
@@ -113,7 +126,9 @@ export default function ThreePage() {
         </Animated.View>
       )}
 
-      <View style={styles.fill} />
+      <View style={[styles.fill, { paddingTop: space.top }]} onLayout={(e) => setRoom(e.nativeEvent.layout.height - space.top)} pointerEvents="none">
+        {full ? null : <HappeningStack items={news.items} span={news.span} room={room} />}
+      </View>
       <View style={[styles.sheet, { maxHeight: height - space.top }]}>
         <ScrollView bounces={false} contentContainerStyle={[styles.inside, { paddingBottom: space.footer + spacing.sm }]}>
           {full ? (
@@ -127,9 +142,9 @@ export default function ThreePage() {
             </Animated.View>
           ) : (
             <View style={styles.block}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{THREE_LOCKS ? 'Bring two friends to get in' : 'Bring two friends'}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{THREE_LOCKS ? 'CourtSide is invite only' : 'Bring two friends'}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                {THREE_LOCKS ? 'Once both join, all three of you get in, as one hitting group.' : 'Whoever joins from your link is in your hitting group.'}
+                {THREE_LOCKS ? 'Open a friend’s invite link to get straight in. Or bring two friends, and you’re all in as one hitting group.' : 'Whoever joins from your link is in your hitting group.'}
               </Text>
               <View style={styles.seats}>
                 {Array.from({ length: FRIENDS_NEEDED }, (_, i) => {
@@ -207,6 +222,8 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1 },
   behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, gap: spacing.lg, maxWidth: 508, width: '100%', marginHorizontal: 'auto' },
   behindTitle: { ...typography.display, color: colors.text },
+  // The activity's own heading sits here while the glass is up.
+  unseen: { opacity: 0 },
   card: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   court: { height: 116, padding: spacing.lg },
   lines: { flex: 1, flexDirection: 'row', borderWidth: 2, borderColor: line, justifyContent: 'space-between' },
