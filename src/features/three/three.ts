@@ -131,6 +131,18 @@ export function demoShared(groupId: ID) {
   }, 1500);
 }
 
+/** The demo's friends who joined a group from its link, for the other page that waits for people (app/need-group). */
+export function useDemoFriends(): (groupId: ID) => ID[] {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (isSupabaseConfigured) return undefined;
+    const l = () => bump((n) => n + 1);
+    listeners.add(l);
+    return () => { listeners.delete(l); };
+  }, []);
+  return (groupId) => demoFriends.get(groupId) ?? [];
+}
+
 /* ------------------------------ Where someone stands ------------------------------ */
 
 export interface ThreeView {

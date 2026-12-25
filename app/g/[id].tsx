@@ -30,8 +30,8 @@ import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, TextA
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
+import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { shownName } from '@/features/people/shownName';
-import { useCrew } from '@/features/crew/useCrew';
 
 /**
  * No boxes (features/noBoxes): the group's head as a profile's is (its picture at the left, the name
@@ -59,7 +59,8 @@ function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUserId, actions } = useApp();
-  const myCrew = useCrew();
+  // Its week and streak (features/practiceGroup), once the database has them.
+  const practice = usePracticeGroup();
   // While leaving, keep the member page as it was until we slide back
   // (the group drops out of feedGroups before the server answers).
   const [leaving, setLeaving] = useState<typeof feedGroups[number] | null>(null);
@@ -218,8 +219,7 @@ function GroupPage() {
             { icon: 'play-circle-outline', label: 'Feed', hint: `Open ${title}’s feed`, onPress: () => openGroupFeed(id, { onTop: true }) },
             { icon: 'add-circle-outline', label: 'Post', hint: `Post to ${title}`, onPress: () => router.push({ pathname: '/compose', params: { group: id } }) },
             { icon: 'person-add-outline', label: 'Invite', hint: `Invite people to ${title}`, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
-            // Your crew (Dec 23 experiment, features/crew): its week and streak.
-            ...(myCrew?.group.id === id ? [{ icon: 'flame-outline', label: 'Week', hint: `${title}’s week`, onPress: () => router.push('/crew') }] as const : []),
+            ...(practice !== 'off' && practice !== undefined ? [{ icon: 'flame-outline', label: 'Streak', hint: practice?.groupId === id ? `${title}’s week and streak` : `Make ${title} your practice group`, onPress: () => router.push({ pathname: '/practice-group', params: { group: id } }) }] as const : []),
           ] as const).map((a) => (
             <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.hint} onPress={a.onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
               <Ionicons name={a.icon} size={22} color={colors.brand} />

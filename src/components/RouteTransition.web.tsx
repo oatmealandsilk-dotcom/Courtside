@@ -8,7 +8,7 @@ import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
-const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/auto-log', '/first-move', '/three']);
+const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/auto-log', '/first-move', '/three', '/need-group']);
 // "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
 AUTH.add('/watch-nudge');
 /**
