@@ -285,6 +285,10 @@ section('Every kind of notification');
   row('your application', { kind: 'coach-application', targetId: 'ap-1', targetKind: 'coach-application', actorId: ME }, '/coach-apply');
   row('Reports', { kind: 'report', targetId: 'rep-1', targetKind: 'report', actorId: 'sam' }, '/admin-reports');
   row('Removed', { kind: 'review-request', targetId: 'p-sam', targetKind: 'post', actorId: ME }, '/admin-removed');
+  // Referral claims (migration 263).
+  row('who says they invited you', { kind: 'referral-claim', targetId: 'cl-1', targetKind: 'referral', actorId: 'sam' }, '/user/sam');
+  row('your Invites page', { kind: 'referral-accepted', targetId: 'sam', targetKind: 'user', actorId: 'sam' }, '/invite');
+  row('Referrals', { kind: 'referral-flag', targetId: 'sam', targetKind: 'user', actorId: 'sam' }, '/admin-referrals');
   // A kind a newer server files, unknown to this version: its thing, or Notifications.
   row('its post', { kind: 'from-the-future', targetId: 'p-mine', targetKind: 'post', actorId: 'sam' }, '/post/p-mine');
   row('nothing it knows', { kind: 'from-the-future', targetId: 'x', targetKind: 'something', actorId: 'sam' }, '/notifications');

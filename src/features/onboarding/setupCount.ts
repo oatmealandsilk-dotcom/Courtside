@@ -5,6 +5,7 @@ import { peekShareTarget } from '@/features/invite/referral';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { CREW_STEP } from '@/features/crew/crew';
+import { threeAsks } from '@/features/three/three';
 
 /*
  * One honest step count across all of setup (Oct 20 sweep: setup said
@@ -16,7 +17,7 @@ import { CREW_STEP } from '@/features/crew/crew';
  * only when its own rule says it will open (the same rules the pages use to
  * open or step past themselves).
  */
-export type SetupPage = 'birthday' | 'agree' | 'about' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'crew';
+export type SetupPage = 'birthday' | 'agree' | 'about' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'crew' | 'three';
 
 /** The pages shown so far in this run of setup (cleared when the app restarts). */
 const passed = new Set<SetupPage>();
@@ -55,6 +56,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   if (here('first-move') || afterSetup) pages.push('first-move');
   // Start your crew (Dec 23 experiment): the last page, after People you may know.
   if (here('crew') || (afterSetup && CREW_STEP)) pages.push('crew');
+  // Three to get in (Dec 25): after the rest, so People you may know is not called the last page. It draws no count itself.
+  if (afterSetup && threeAsks(currentUser)) pages.push('three');
   const index = pages.indexOf(page);
   return index < 0 ? null : { index, total: pages.length };
 }

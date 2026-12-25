@@ -380,7 +380,9 @@ function theThing(row: Row, f: Facts): string {
     case 'session-tag': return toTag(id);
     case 'recap': return toRecap(id);
     case 'group': return toGroup(id);
-    case 'profile': return toPerson(id);
+    case 'profile':
+    case 'user': return toPerson(id);
+    case 'referral': return '/invite';
     case 'coach-application': return '/coach-apply';
     case 'report': return '/admin-reports';
     default: return NOTIFICATIONS;
