@@ -28,8 +28,8 @@ import { TextScale } from '@/theme/textScale';
 const LOOK_EVERY_MS = 8000;
 
 /**
- * Three to get in (features/three): the open hits sit blurred behind the sheet, which has a seat for each of the three
- * friends and the one link that fills them. When the third joins, the glass clears and "You’re all in" takes its place.
+ * Three to get in (features/three): the open hits sit blurred behind the sheet, which has a seat for each of the two
+ * friends and the one link that fills them. When the second joins, the glass clears and "You’re all in" takes its place.
  */
 export default function ThreePage() {
   const styles = useThemedStyles(styleDefinitions);
@@ -118,8 +118,8 @@ export default function ThreePage() {
         <ScrollView bounces={false} contentContainerStyle={[styles.inside, { paddingBottom: space.footer + spacing.sm }]}>
           {full ? (
             <Animated.View key="in" entering={still ? undefined : FadeInDown.duration(420).easing(EASE_OUT)} style={styles.block}>
-              <View style={styles.faces} accessible accessibilityLabel="You and your three friends">
-                {[currentUser.id, ...friends].slice(0, 4).map((id, i) => <View key={id} style={[styles.face, i > 0 && styles.faceOver]}><Face id={id} people={byId} size={56} /></View>)}
+              <View style={styles.faces} accessible accessibilityLabel="You and your two friends">
+                {[currentUser.id, ...friends].slice(0, FRIENDS_NEEDED + 1).map((id, i) => <View key={id} style={[styles.face, i > 0 && styles.faceOver]}><Face id={id} people={byId} size={56} /></View>)}
               </View>
               <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>You’re all in</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Your hitting group is ready, and so is the rest of CourtSide.</Text>
@@ -127,9 +127,9 @@ export default function ThreePage() {
             </Animated.View>
           ) : (
             <View style={styles.block}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{THREE_LOCKS ? 'Bring three friends to get in' : 'Bring three friends'}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{THREE_LOCKS ? 'Bring two friends to get in' : 'Bring two friends'}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                {THREE_LOCKS ? 'Once three join, all four of you get in, as one hitting group.' : 'Whoever joins from your link is in your hitting group.'}
+                {THREE_LOCKS ? 'Once both join, all three of you get in, as one hitting group.' : 'Whoever joins from your link is in your hitting group.'}
               </Text>
               <View style={styles.seats}>
                 {Array.from({ length: FRIENDS_NEEDED }, (_, i) => {

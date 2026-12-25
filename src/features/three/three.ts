@@ -10,13 +10,14 @@ import { useApp } from '@/store/AppContext';
 /*
  * Three to get in (Dec 25, owner: "they can't … get past a certain thing if they don't invite three people and then
  * those people will be in their group so it'll be their hitting group so it's like CourtSide is exclusive"; the look
- * is "Locked behind glass", picked from three pictures). A new account waits on one page (app/(auth)/three) until its
- * hitting group has four people in it: them and three more. The group is an ordinary feed group, made for them, hidden
+ * is "Locked behind glass", picked from three pictures). Later that day: "I mean like two friends so you and two other
+ * people", so three is everyone in the group, not how many are invited. A new account waits on one page (app/(auth)/three) until its
+ * hitting group has three people in it: them and two more. The group is an ordinary feed group, made for them, hidden
  * from Find groups and open to its link, so it needs no database change.
  *
  * - A friend counts once they JOIN: an app is never told whether a text was really sent.
- * - All four get in together: whoever joins through the link waits on the same group, not on three of their own. Someone
- *   invited into a group that already has four or more is straight in.
+ * - All three get in together: whoever joins through the link waits on the same group, not on two of their own. Someone
+ *   invited into a group that already has three or more is straight in.
  * - Accounts made before THREE_SINCE are never asked.
  * - Only the website locks. In the phone apps the page has "Skip for now": Apple's rule 5.1.1(v) says inviting friends
  *   is not core app functionality, so a lock there risks the app being refused. Don't lock it there.
@@ -33,7 +34,7 @@ export const THREE_ON: boolean = true;
 export const THREE_SINCE = '2026-12-25T17:45:00Z';
 
 /** How many friends have to join. */
-export const FRIENDS_NEEDED = 3;
+export const FRIENDS_NEEDED = 2;
 
 const OPENED = Date.now();
 
@@ -50,7 +51,7 @@ const FORCED = forced();
 /** Whether the page has no way past it here. */
 export const THREE_LOCKS = Platform.OS === 'web';
 
-/** Whether this account is one that is asked for three friends. */
+/** Whether this account is one that is asked for two friends. */
 export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): boolean {
   if (!user) return false;
   if (FORCED) return true;
@@ -137,7 +138,7 @@ export interface ThreeView {
   group: FeedGroup | null;
   /** The ids of everyone else in it, oldest first. */
   friends: ID[];
-  /** All three have joined. */
+  /** Both have joined. */
   full: boolean;
   /** Still waiting. Undefined while it is not known, which never locks. */
   waiting: boolean | undefined;

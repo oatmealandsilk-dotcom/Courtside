@@ -3100,19 +3100,20 @@ const STEPS = [
   {
     // Three to get in (features/three; Dec 25, owner: "they can't … get past a certain thing if they don't invite three
     // people"): off for everyone, so shown with ?three=1. Waiting, no other page opens; the demo has a friend join after
-    // each share, and with the third the glass clears and the app opens.
+    // each share, and with the second the glass clears and the app opens.
     name: 'three-to-get-in',
-    title: 'Setup: three friends join and the app opens',
+    title: 'Setup: two friends join and the app opens',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
       await page.waitFor({ text: 'About you' }, 45000);
       await page.goto('/coaches');
-      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for three friends');
-      await page.waitFor({ text: '0 of 3 joined' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
+      await page.waitFor({ text: '0 of 2 joined' });
       // A stand-in for the share sheet, which nobody is here to close.
       await page.eval("navigator.share = async () => undefined; true");
-      for (const n of [1, 2]) { await page.tap({ label: 'Share my invite link' }); await page.waitFor({ text: `${n} of 3 joined` }, 15000); }
-      await page.tap({ label: 'Invite friend 3' });
+      await page.tap({ label: 'Share my invite link' });
+      await page.waitFor({ text: '1 of 2 joined' }, 15000);
+      await page.tap({ label: 'Invite friend 2' });
       await page.waitFor({ text: 'You’re all in' }, 15000);
     },
     expect: [{ text: 'You’re all in' }, { label: 'Enter CourtSide' }],
