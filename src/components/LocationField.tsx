@@ -68,6 +68,13 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
   const styles = useThemedStyles(styleDefinitions);
   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
   const [focused, setFocused] = useState(false);
+  // A finger on one of the places takes the focus from the box: the list stays until that tap is through, however slow
+  // the phone or the finger. Closed on a timer alone, it could go from under the tap, leaving half a town's name.
+  const pressing = useRef(false);
+  const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
+  const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
+  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } setFocused(false); onSettle?.(); }, 150); };
   const [remote, setRemote] = useState<CityHit[]>([]);
   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
   useEffect(() => {
@@ -129,7 +136,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
               value={value}
               onChangeText={(next) => { setFocused(true); onChange(next, null); }}
               onFocus={() => { setFocused(true); onOpen?.(); }}
-              onBlur={() => setTimeout(() => { setFocused(false); onSettle?.(); }, 150)}
+              onBlur={leave}
               autoCapitalize="words"
               autoCorrect={false}
               maxLength={80}
@@ -144,6 +151,8 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
                 accessibilityRole="button"
                 accessibilityLabel={`Use ${place.name}`}
                 onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                onPressIn={pressIn}
+                onPressOut={pressOut}
                 onLayout={measureRow(index)}
                 style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
@@ -174,7 +183,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
           value={value}
           onChangeText={(next) => { setFocused(true); onChange(next, null); }}
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 150)}
+          onBlur={leave}
           autoCapitalize="words"
           autoCorrect={false}
           maxLength={80}
@@ -190,6 +199,8 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${place.name}`}
                   onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                  onPressIn={pressIn}
+                  onPressOut={pressOut}
                   onLayout={measureRow(index)}
                   style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceAlt }]}
                 >
