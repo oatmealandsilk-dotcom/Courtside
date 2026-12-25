@@ -4,7 +4,6 @@ import { useAutoLog } from '@/features/activity/autoLog';
 import { peekShareTarget } from '@/features/invite/referral';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
-import { CREW_STEP } from '@/features/crew/crew';
 import { COURT_SETUP } from '@/features/onboarding/court/switch';
 import { threeAsks } from '@/features/three/three';
 
@@ -18,7 +17,7 @@ import { threeAsks } from '@/features/three/three';
  * only when its own rule says it will open (the same rules the pages use to
  * open or step past themselves).
  */
-export type SetupPage = 'birthday' | 'agree' | 'court' | 'about' | 'level' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'crew' | 'three';
+export type SetupPage = 'birthday' | 'agree' | 'court' | 'about' | 'level' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'three';
 
 /** The pages shown so far in this run of setup (cleared when the app restarts). */
 const passed = new Set<SetupPage>();
@@ -56,10 +55,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   if (here('photo') || (afterSetup && !currentUser?.avatarUrl && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('photo');
   // Pick your look (Dec 23): after the photo, for everyone on the way to the pages after it.
   if (here('look') || (afterSetup && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('look');
-  if (here('auto-log') || (afterSetup && autoOffer && !passed.has('first-move') && page !== 'first-move' && page !== 'crew')) pages.push('auto-log');
+  if (here('auto-log') || (afterSetup && autoOffer && !passed.has('first-move') && page !== 'first-move')) pages.push('auto-log');
   if (here('first-move') || afterSetup) pages.push('first-move');
-  // Start your crew (Dec 23 experiment): the last page, after People you may know.
-  if (here('crew') || (afterSetup && CREW_STEP)) pages.push('crew');
   // Three to get in (Dec 25): after the rest, so People you may know is not called the last page. It draws no count itself.
   if (afterSetup && threeAsks(currentUser)) pages.push('three');
   const index = pages.indexOf(page);

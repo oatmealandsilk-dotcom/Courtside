@@ -11,6 +11,7 @@ import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { goBack } from '@/lib/goBack';
+import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
@@ -31,6 +32,8 @@ export default function Groups() {
   const { feedGroups, feedGroupsAsked, feedGroupsOn, feedGroupInvites, currentUserId, actions } = useApp();
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The practice group's streak on its row, or a way to pick one (features/practiceGroup).
+  const practice = usePracticeGroup();
   const count = feedGroups.length;
   const full = count >= MAX_GROUPS;
   // They could not be read (no signal): said, with Try again, never "You're not in a group yet". Still on their way: the spinner.
@@ -93,6 +96,23 @@ export default function Groups() {
           }} />
         </View>
       )}
+      {count && practice !== undefined && practice !== 'off' ? (
+        <View style={[styles.card, styles.practice]}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={practice ? `Group streak, ${practice.streak} ${practice.streak === 1 ? 'week' : 'weeks'}` : 'Pick your practice group'}
+            onPress={() => router.push('/practice-group')}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Ionicons name="flame" size={24} color={practice?.streak ? colors.clay : colors.textFaint} />
+            <View style={styles.words}>
+              <Text style={styles.name} numberOfLines={1}>{practice ? `${practice.streak} week group streak` : 'Start a group streak'}</Text>
+              <Text style={styles.meta} numberOfLines={1}>{practice ? feedGroups.find((g) => g.id === practice.groupId)?.name ?? 'Your practice group' : 'Pick a group and how many days you’ll play'}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+          </Pressable>
+        </View>
+      ) : null}
       {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
 
       {/* A request called off folds away, the last one with the block (sweep Dec 15). */}
@@ -136,6 +156,7 @@ export default function Groups() {
 }
 
 const styleDefinitions = StyleSheet.create({
+  practice: { marginTop: spacing.md },
   intro: { ...typography.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
   invites: { paddingTop: spacing.xl },
   loading: { alignItems: 'center', paddingVertical: 60 },

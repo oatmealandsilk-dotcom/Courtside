@@ -3134,6 +3134,52 @@ const STEPS = [
     },
   },
   {
+    // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.
+    name: 'practice-group',
+    title: 'Practice group: the streak and your days',
+    async run(page) {
+      await page.goto('/groups?as=you');
+      await page.waitFor({ text: '3 week group streak' }, 45000);
+      await page.tap({ label: 'Group streak, 3 weeks' });
+      await page.waitFor({ text: 'Your days this week' }, 15000);
+      await page.tap({ label: '6 days' });
+      // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
+      await page.hold({ label: 'Hold to promise 6 days' }, 2000);
+      await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
+      await page.gone({ label: 'Hold to promise 6 days' });
+    },
+    expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
+  },
+  {
+    // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.
+    name: 'need-group-soon',
+    title: 'A week before the lock: the notice, and Not now',
+    async run(page) {
+      await page.goto('/discuss?as=you&needgroup=soon');
+      await page.waitUntil(() => page.call(() => location.pathname === '/need-group'), 60000, 'the notice about practice groups');
+      await page.tap({ label: 'Not now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'Not now to go back');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
+    // The lock for anyone in no group of two or more (off for everyone, so shown with ?needgroup=1): no other page opens,
+    // one friend joins from the link, and picking days comes next.
+    name: 'need-group',
+    title: 'No practice group: the app waits, a friend joins, days come next',
+    async run(page) {
+      await page.goto('/coaches?as=you&needgroup=1');
+      await page.waitUntil(() => page.call(() => location.pathname === '/need-group'), 45000, 'the app to wait for a practice group');
+      await page.eval("navigator.share = async () => undefined; true");
+      await page.tap({ label: 'Start a practice group' });
+      await page.tap({ label: 'Share my invite link' });
+      await page.waitUntil(() => page.call(() => location.pathname !== '/need-group'), 20000, 'the app to open once a friend joins');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',
