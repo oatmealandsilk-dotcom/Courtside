@@ -18,6 +18,9 @@ import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/pla
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useWelcomeLook } from '@/features/inspo/welcome';
 import { WelcomePost } from '@/features/inspo/WelcomePost';
+import { OPENING_PHOTO } from '@/features/onboarding/court/openingPhoto';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { WelcomePhoto } from './WelcomePhoto';
 
 /** No boxes (features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
 const PLAIN = noBoxes(18);
@@ -108,7 +111,12 @@ function Dot({ on }: { on: boolean }) {
  * `still`: back from the form, the welcome shows as it was, without replaying
  * its first-visit entrance (item 1); it fades in as a whole instead.
  */
-export function Welcome({ onCreate, onLogIn, still = false }: { onCreate: () => void; onLogIn: () => void; still?: boolean }) {
+export function Welcome(props: { onCreate: () => void; onLogIn: () => void; still?: boolean }) {
+  // Dec 25 (owner: "making this like an experience", then sent the photo): it opens on a real forehand.
+  return COURT_SETUP && OPENING_PHOTO ? <WelcomePhoto photo={OPENING_PHOTO} {...props} /> : <WelcomeMoments {...props} />;
+}
+
+function WelcomeMoments({ onCreate, onLogIn, still = false }: { onCreate: () => void; onLogIn: () => void; still?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   useTheme();
   const { width, height: windowHeight } = useWindowDimensions();
