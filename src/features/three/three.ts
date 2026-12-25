@@ -23,14 +23,14 @@ import { useApp } from '@/store/AppContext';
  * - Anything not known (no connection, groups not read, no joining date) lets people in, never keeps them out.
  */
 
-/** The whole thing. Off: only ?three=1 in the address shows it, in the demo, for that visit. */
-export const THREE_ON: boolean = false;
+/** The whole thing (on since Dec 25: owner, "Turn it on once tests pass"). Off: only ?three=1 shows it, in the demo. */
+export const THREE_ON: boolean = true;
 
 /**
- * Accounts made from this moment on are asked. Set it to the moment it goes live, in the same change that turns THREE_ON
- * on: an earlier one would lock out people who already use CourtSide.
+ * Accounts made from this moment on are asked. If it is turned off and on again, move this to the moment it goes live:
+ * an earlier one would lock out people who already use CourtSide.
  */
-export const THREE_SINCE = '2027-01-01T00:00:00Z';
+export const THREE_SINCE = '2026-12-25T17:45:00Z';
 
 /** How many friends have to join. */
 export const FRIENDS_NEEDED = 3;
