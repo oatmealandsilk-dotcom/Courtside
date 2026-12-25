@@ -1308,7 +1308,7 @@ const STEPS = [
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
       await page.tap({ text: 'Skip for now' });
     },
-    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday instead' }],
+    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
