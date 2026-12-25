@@ -15,7 +15,12 @@ import { TextScale } from '@/theme/textScale';
  * Tapping a link opens the page and nothing else — without stopping it there,
  * a browser would also count the tap as ticking the box.
  */
-export function TermsCheck({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
+export function TermsCheck({ checked, onChange, onGuidelines }: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  /** In place of the community guidelines' own page (setup's birthday page): they are in the sentence too, and this opens them. */
+  onGuidelines?: () => void;
+}) {
   const styles = useThemedStyles(styleDefinitions);
   const open = (page: 'terms' | 'privacy') => (e: GestureResponderEvent) => {
     e.stopPropagation?.();
@@ -26,7 +31,7 @@ export function TermsCheck({ checked, onChange }: { checked: boolean; onChange: 
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
-      accessibilityLabel="I agree to the Terms of Use and Privacy Policy"
+      accessibilityLabel={onGuidelines ? 'I agree to the Terms of Use, Privacy Policy and Community Guidelines' : 'I agree to the Terms of Use and Privacy Policy'}
       onPress={() => onChange(!checked)}
       hitSlop={6}
       style={styles.row}
@@ -36,11 +41,17 @@ export function TermsCheck({ checked, onChange }: { checked: boolean; onChange: 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>
           I agree to the{' '}
           <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={open('terms')} style={styles.link}>Terms of Use</Text>
-          {' '}and{' '}
+          {onGuidelines ? ', ' : ' and '}
           <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={open('privacy')} style={styles.link}>Privacy Policy</Text>
+          {onGuidelines ? (
+            <>
+              {' '}and{' '}
+              <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="link" onPress={(e) => { e.stopPropagation?.(); onGuidelines(); }} style={styles.link}>Community Guidelines</Text>
+            </>
+          ) : null}
           .
         </Text>
-        <Text style={styles.rule}>CourtSide has no tolerance for objectionable content or abusive users.</Text>
+        <Text style={styles.rule}>CourtSide has no tolerance for objectionable content or abusive users.{onGuidelines ? ' It may feature your posts on its Instagram; switch that off on any post.' : ''}</Text>
       </View>
     </Pressable>
   );

@@ -302,7 +302,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Asked once: a skip ("I'm 13 or older", Oct 17) is remembered on the server
   // (migration 162) and on this phone, and the app goes on without asking again.
   const needsBirthday = isSupabaseConfigured && !!currentUserId && remoteLoaded && !!currentUser && !currentUser.ageGroup
-    && !currentUser.birthdaySkipped && answered === null && !['/birthday', '/sign-in'].includes(pathname);
+    && !currentUser.birthdaySkipped && answered === null && !['/birthday', '/sign-in', '/guidelines'].includes(pathname);
   // The terms: an account that has not agreed to the current ones — a Google
   // sign-up, one made before sign-up asked, or anyone after the terms change —
   // agrees once before going further. It comes after the age check, so
