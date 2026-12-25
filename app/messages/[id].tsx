@@ -42,6 +42,7 @@ import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, lea
 import { HitGlyph } from '@/components/HitGlyph';
 import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -494,17 +495,27 @@ export default function Thread() {
   // (Dec 15 sweep loop, #3: after I'm in, the chat never said when or where the hit is).
   const chatHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
     && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
+  // Out of it from here: the chat goes with the spot, so back to the page it was opened from.
+  const cantMakeIt = useLeaveHit(chatHit, { close: () => goBack('/messages') });
   // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
   // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
   const hitLine = chatHit && canWrite ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }, pressed && styles.hitLinePressed]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
-        <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
-        <Text style={styles.hitLineDot}>{'  ·  '}</Text>
-        {placeLabel(chatHit.place)}
-      </Text>
-      <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
-    </Pressable>
+    <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
+          <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
+          <Text style={styles.hitLineDot}>{'  ·  '}</Text>
+          {placeLabel(chatHit.place)}
+        </Text>
+        <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+      </Pressable>
+      {/* You joined it: the way back out, here where "I'm in" brought you (Dec 25, owner: "Should be able to take yourself out of a hit"). */}
+      {canLeaveHit(chatHit, currentUserId) ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Can’t make it. Free your spot in this hit" hitSlop={6} onPress={cantMakeIt} style={({ pressed }) => [styles.hitLeave, pressed && styles.hitLinePressed]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLeaveText}>Can’t make it</Text>
+        </Pressable>
+      ) : null}
+    </View>
   ) : null;
   // Its poster also has Set court there (Oct 25): once it's agreed in the chat, the hit is at that court.
   const setCourtId = flexHit && flexHit.authorId === currentUserId ? flexHit.id : undefined;
@@ -3213,7 +3224,10 @@ const styleDefinitions = StyleSheet.create({
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },
   // The hit's when and where, a grey band the chat's full width under its header (#3): no fixed height, so larger text grows it.
-  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 10, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLineOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: 10 },
+  hitLeave: { minHeight: 44, justifyContent: 'center', paddingLeft: spacing.sm },
+  hitLeaveText: { ...typography.smallStrong, color: colors.danger },
   hitLinePressed: { opacity: PRESS_DIM },
   hitLineText: { ...typography.small, fontSize: 15, color: colors.textMuted, flex: 1, minWidth: 0 },
   hitLineWhen: { ...font('600'), color: colors.text },

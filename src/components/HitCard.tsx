@@ -14,6 +14,7 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
@@ -23,7 +24,7 @@ import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { confirm, confirmReport } from '@/lib/confirm';
-import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -111,7 +112,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
   // the same window in which the server tells the poster. A hit already played, opened on its
   // own page, keeps just its chat.
-  const canLeave = inIt && !mine && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+  const canLeave = canLeaveHit(hit, currentUserId);
   // Everyone in takes a spot, those this account is not shown included (joinedCount).
   const total = joinedCount(hit);
   const left = Math.max(0, hit.spots - total);
@@ -180,23 +181,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     // (On the hit's own page there is nowhere else to go.)
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: linked ? popUp.inHit(hit.id) : undefined });
   };
-  // "Can't make it": your spot back, out of the chat, and a note to the poster (see leaveHit).
-  const cantMakeIt = () => confirm({
-    title: 'Free your spot?',
-    message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
-    confirmLabel: 'Can’t make it',
-    destructive: true,
-    onConfirm: async () => {
-      const chat = hit.conversationId;
-      const ok = await actions.leaveHit(hit.id);
-      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
-      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
-      showToast(ok
-        ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
-        : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
-    },
-  });
+  // "Can't make it": your spot back, out of the chat, and a note to the poster (see useLeaveHit).
+  const cantMakeIt = useLeaveHit(hit);
   return (
     <SwipePressable ref={cardRef} accessible={linked} accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={linked ? () => router.push(`/hit-request/${hit.id}`) : undefined} style={({ pressed }) => [styles.card, fill && styles.cardFill, flat && styles.cardFlat, pressed && { opacity: PRESS_DIM }]}>
       {/* Who, with the paper plane and the flag beside the name; when, under it, across the

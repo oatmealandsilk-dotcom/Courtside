@@ -9,6 +9,7 @@ import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -22,7 +23,7 @@ import { learned } from '@/features/tips/tips';
 import { levelLabel } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
@@ -60,7 +61,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canLeave = inIt && !mine && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+  const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
   const left = Math.max(0, hit.spots - total);
   const full = left === 0;
@@ -120,22 +121,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
   };
-  const cantMakeIt = () => confirm({
-    title: 'Free your spot?',
-    message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
-    confirmLabel: 'Can’t make it',
-    destructive: true,
-    onConfirm: async () => {
-      const chat = hit.conversationId;
-      const ok = await actions.leaveHit(hit.id);
-      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
-      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
-      showToast(ok
-        ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
-        : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
-    },
-  });
+  const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
 
   const seats: { user: User; sub: string | null }[] = [

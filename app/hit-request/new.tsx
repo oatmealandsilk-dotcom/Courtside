@@ -24,6 +24,7 @@ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, WhoPanel, whoTitle, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { WheelItem } from '@/components/hits/WhenWheel';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
@@ -126,9 +127,10 @@ export default function NewHit() {
     const d = new Date(params.at);
     if (!Number.isFinite(d.getTime()) || d.getTime() < Date.now() + LEAD_MS) return null;
     const ahead = daysAhead(d, new Date());
+    if (isAnytime(d) && ahead < WHEEL_DAYS) return { day: ahead, mins: 18 * 60, anytime: true };
     const m = d.getHours() * 60 + d.getMinutes();
     if (ahead < 0 || ahead >= WHEEL_DAYS || m < FIRST_MIN || m > LAST_MIN || m % STEP_MIN) return null;
-    return { day: ahead, mins: m };
+    return { day: ahead, mins: m, anytime: false };
   });
   // Look 1: today is on the day wheel while one of its times is still ahead.
   const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt);
@@ -136,6 +138,8 @@ export default function NewHit() {
   const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
+  // Look 1: the day alone, with no start time (features/hits/anytime).
+  const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayHas && day === 0) setDay(1); }, [todayHas, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
@@ -243,7 +247,7 @@ export default function NewHit() {
   // The sheet goes once: a hand closing it while "Scheduled" shows, or a second close, never runs what follows twice.
   const finished = useRef(false);
 
-  const start = look === '1' ? atMinutes(days[day], mins) : new Date(days[day]); if (look !== '1') start.setHours(hour, half ? 30 : 0, 0, 0);
+  const start = look === '1' ? (anytime ? anytimeOn(days[day]) : atMinutes(days[day], mins)) : new Date(days[day]); if (look !== '1') start.setHours(hour, half ? 30 : 0, 0, 0);
   const past = start.getTime() < Date.now() - 30 * 60_000;
   // Only a chosen court, or a place you chose to use as typed: half a word in the box is not a place yet.
   const where = place;
@@ -466,7 +470,7 @@ export default function NewHit() {
     if (!mine.length) return null;
     const h = mine.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
     const at = new Date(h.startsAt);
-    return { place: h.place, minutes: at.getHours() * 60 + at.getMinutes(), format: h.format, spots: h.spots };
+    return { place: h.place, minutes: isAnytime(h.startsAt) ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), format: h.format, spots: h.spots };
   }, [look, meId, hitRequests]);
   const last1 = memory ?? mineLast;
   const returning = !!last1;
@@ -606,7 +610,8 @@ export default function NewHit() {
     const onTime = (i: number) => { setGuessWhen(false); setMins(WHEEL_TIMES[Math.max(timeMin, i)]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-    const whenTitle = `${dayWord1} at ${clockWords(start)}`;
+    const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
+    const onAnytime = (on: boolean) => { haptics.untap(); setGuessWhen(false); setAnytime(on); };
     const whenSub = guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
     // Where: your court and the nearest ones, each with how far, how many courts and lights, then Flexible.
@@ -659,10 +664,12 @@ export default function NewHit() {
       if (v === 'everyone') fold();
     };
 
-    // Someone's hit already up at this court within an hour of the time picked, the same game and a spot free: join it instead.
+    // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
+    // same game and a spot free: join it instead.
+    const near1 = (x: HitRequest) => (anytime || isAnytime(x.startsAt) ? daysAhead(dayMoment(x.startsAt), now) === day : Math.abs(Date.parse(x.startsAt) - startMs) <= 3_600_000);
     const startMs = start.getTime();
     const twin1 = spotE ? hereHits
-      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && x.spots - joinedCount(x) > 0 && x.format === format && Math.abs(Date.parse(x.startsAt) - startMs) <= 3_600_000)
+      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && x.spots - joinedCount(x) > 0 && x.format === format && near1(x))
       .sort((a, b) => Math.abs(Date.parse(a.startsAt) - startMs) - Math.abs(Date.parse(b.startsAt) - startMs))[0] : undefined;
     // Not while the wheel turns (it would come and go under your thumb): once the time is set.
     const showJoin = !!twin1 && openLine !== 'when' && !scheduled;
@@ -686,7 +693,7 @@ export default function NewHit() {
             <>
               <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
-                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} />
+                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
               </Line>
               <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>
