@@ -21,23 +21,30 @@ export const clampDays = (n: number) => Math.max(DAYS_MIN, Math.min(DAYS_MAX, Ma
 /* ------------------------------ The lock ------------------------------ */
 
 /**
- * From when anyone in no group of two or more waits on app/need-group. Null: never (the owner has not said when yet).
- * This one is for everyone, people already here included: before it is set, they need telling.
+ * From when anyone in no group of two or more waits on app/need-group, people already here included. Null: never, and
+ * no notice. The owner's choice (Dec 25): "Give them a week first". So set it, in the change that publishes this, to a
+ * week after that day: the notice (needGroupSoon) shows for the NOTICE_DAYS before it.
  */
 export const NEED_GROUP_FROM: string | null = null;
+
+/** How long people are told before the lock. */
+const NOTICE_DAYS = 7;
+const DAY_MS = 86_400_000;
 
 /** How many people a group needs, you included. */
 export const GROUP_MIN = 2;
 
 const OPENED = Date.now();
 
-/** ?needgroup=1 in the demo: the lock on for that visit, with the demo's own groups not counted. */
-function forced(): boolean {
-  if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return false;
+/** ?needgroup=1 in the demo: the lock on for that visit, with the demo's own groups not counted; ?needgroup=soon: the week's notice before it. */
+function forced(): 'on' | 'soon' | null {
+  if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return null;
   try {
-    if (new URLSearchParams(window.location.search).get('needgroup') === '1') sessionStorage.setItem('courtside-needgroup', '1');
-    return sessionStorage.getItem('courtside-needgroup') === '1';
-  } catch { return false; }
+    const said = new URLSearchParams(window.location.search).get('needgroup');
+    if (said === '1' || said === 'soon') sessionStorage.setItem('courtside-needgroup', said);
+    const kept = sessionStorage.getItem('courtside-needgroup');
+    return kept === '1' ? 'on' : kept === 'soon' ? 'soon' : null;
+  } catch { return null; }
 }
 /** Read once as the app's code loads, while the address still has it. */
 export const NEED_GROUP_FORCED = forced();
@@ -48,7 +55,14 @@ export const NEED_GROUP_FORCED = forced();
  */
 export function needGroupOn(now: number = Date.now()): boolean {
   if (Platform.OS !== 'web') return false;
-  return NEED_GROUP_FORCED || (NEED_GROUP_FROM !== null && now >= Date.parse(NEED_GROUP_FROM));
+  return NEED_GROUP_FORCED === 'on' || (NEED_GROUP_FROM !== null && now >= Date.parse(NEED_GROUP_FROM));
+}
+
+/** The day the lock starts, during the week people are told about it; null before that week, and once it is on. */
+export function needGroupSoon(now: number = Date.now()): Date | null {
+  if (Platform.OS !== 'web') return null;
+  const from = NEED_GROUP_FORCED === 'soon' ? OPENED + NOTICE_DAYS * DAY_MS : NEED_GROUP_FROM === null ? NaN : Date.parse(NEED_GROUP_FROM);
+  return now < from && now >= from - NOTICE_DAYS * DAY_MS ? new Date(from) : null;
 }
 
 /** The groups that can count for the lock (in the demo's ?needgroup=1, only ones joined or made in this visit). */

@@ -1,7 +1,8 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
-import { openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
+import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
+import { NeedGroupNotice } from './NeedGroupNotice';
 import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -530,7 +531,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups);
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
-  const lacksGroup = useNeedsGroup() === true && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
+  const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
@@ -628,6 +629,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <HitFollowUp enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "Show your tennis to friends?", once, for a player who never chose who sees the tennis that logs itself: on the same terms. */}
     <AutoLogAsk enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
+    {/* The week before the website asks everyone to be in a group: said once a day to anyone who isn't. */}
+    <NeedGroupNotice enabled={!SIM_DRIVER && !!currentUserId && !isGuest && three.waiting === false && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "How many days this week?", once a week, for your practice group: on the same terms. */}
     <PracticeDaysAsk enabled={!SIM_DRIVER && !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* "Still playing?", when a live session's clock reaches three hours: the same note, on the same terms. */}

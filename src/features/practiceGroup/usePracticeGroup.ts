@@ -6,7 +6,7 @@ import { weekKey } from '@/features/commit/week';
 import { useDemoFriends } from '@/features/three/three';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
-import { GROUP_MIN, countable, needGroupOn } from './practiceGroup';
+import { GROUP_MIN, countable, needGroupOn, needGroupSoon } from './practiceGroup';
 
 /**
  * Your practice group's week, read as the page that shows it opens, again when you log or take back tennis, and as the
@@ -26,12 +26,12 @@ export function usePracticeGroup(on = true): PracticeGroup | null | 'off' | unde
 }
 
 /**
- * Whether you are in no group of two or more while the lock is on. Undefined while it is not known (no connection,
- * groups not read), which never locks. The groups are only read for this while the lock is on.
+ * Whether you are in no group of two or more while the lock is on, or in the week's notice before it. Undefined while it is not known (no connection,
+ * groups not read), which never locks. The groups are only read for this at those times.
  */
 export function useNeedsGroup(): boolean | undefined {
   const { currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, actions } = useApp();
-  const on = needGroupOn() && !!currentUserId && onboardingComplete;
+  const on = (needGroupOn() || !!needGroupSoon()) && !!currentUserId && onboardingComplete;
   const asked = useRef<string | null>(null);
   useEffect(() => {
     if (!on || feedGroupsOn !== null || asked.current === currentUserId) return;

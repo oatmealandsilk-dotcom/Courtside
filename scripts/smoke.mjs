@@ -3139,6 +3139,19 @@ const STEPS = [
     expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
   },
   {
+    // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.
+    name: 'need-group-soon',
+    title: 'A week before the lock: the notice, and Not now',
+    async run(page) {
+      await page.goto('/discuss?as=you&needgroup=soon');
+      await page.waitUntil(() => page.call(() => location.pathname === '/need-group'), 60000, 'the notice about practice groups');
+      await page.tap({ label: 'Not now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'Not now to go back');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
     // The lock for anyone in no group of two or more (off for everyone, so shown with ?needgroup=1): no other page opens,
     // one friend joins from the link, and picking days comes next.
     name: 'need-group',

@@ -7,9 +7,10 @@ import { Avatar, Button, Screen } from '@/components/ui';
 import { TextAction } from '@/components/plain/Plain';
 import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { replaceWithStart } from '@/features/navigation/startTab';
-import { countable } from '@/features/practiceGroup/practiceGroup';
+import { countable, needGroupSoon } from '@/features/practiceGroup/practiceGroup';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { demoShared } from '@/features/three/three';
+import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
@@ -27,12 +28,15 @@ let letInAt = 0;
 
 /**
  * Where someone in no group of two or more waits while the lock is on (features/practiceGroup): join a group they are
- * invited to, find one, or start one and send its link. The moment there are two in it, their days are next.
+ * invited to, find one, or start one and send its link. In the week before, it comes up once a day with Not now. The moment there are two in it, their days are next.
  */
 export default function NeedGroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, feedGroups, feedGroupsAsked, feedGroupInvites, practiceGroup, actions } = useApp();
   const needs = useNeedsGroup();
+  // In the week's notice before the lock: the day it starts, and a way past.
+  const soon = needGroupSoon();
+  const day = soon?.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const [busy, setBusy] = useState(false);
   // A group of one: theirs, still waiting for its second person.
   const solo = countable(feedGroups).find((g) => g.members.length === 1 && g.members[0].id === currentUserId);
@@ -81,8 +85,8 @@ export default function NeedGroupPage() {
           <Avatar uri={currentUser?.avatarUrl} name={currentUser?.name ?? 'You'} seed={currentUser?.avatarSeed ?? 'you'} size={72} />
           <View style={styles.empty}><Ionicons name="add" size={28} color={colors.textMuted} /></View>
         </View>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Join a practice group to keep playing</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Everyone on CourtSide plays with a group now. You need at least one other person in yours.</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{day ? `Join a practice group by ${day}` : 'Join a practice group to keep playing'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{day ? 'From then on, CourtSide only opens for people in a group. You need at least one other person in yours.' : 'Everyone on CourtSide plays with a group now. You need at least one other person in yours.'}</Text>
         {feedGroupInvites.length ? <GroupInvitesSection /> : null}
         {solo
           ? <Button label="Share my invite link" onPress={() => { void share(); }} full />
@@ -91,10 +95,10 @@ export default function NeedGroupPage() {
         <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>
           {solo ? 'You’re in as soon as one person joins from your link.' : feedGroupsAsked.length ? `You asked to join ${feedGroupsAsked[0].name}. You’re in once they say yes.` : ''}
         </Text>
-        <View style={styles.links}>
+        {soon ? <View style={styles.links}><TextAction label="Not now" tone="muted" onPress={() => goBack('/discuss')} /></View> : <View style={styles.links}>
           <TextAction label="Messages" tone="muted" onPress={() => router.push('/messages')} />
           <TextAction label="Settings" tone="muted" onPress={() => router.push('/settings')} />
-        </View>
+        </View>}
       </View>
     </Screen>
   );
