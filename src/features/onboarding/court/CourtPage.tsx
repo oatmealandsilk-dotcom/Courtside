@@ -1,25 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import { useKeyboardReveal, KeyboardScrollContext } from '@/lib/keyboardScroll';
 import { useGateSpace } from '@/lib/useGateSpace';
-import { colors, radius, spacing } from '@/theme';
+import { colors, pageIsDark, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { CourtStage, useStageHeight, type CourtScene } from './CourtStage';
-
-/** How far the sheet laps up over the court. */
-const LAP = 26;
+import { CourtStage, LAP, useStageHeight, type CourtScene } from './CourtStage';
 
 /**
  * One page of setup on the court (COURT_SETUP): the court on top, the question on a sheet under it, the answer's
  * button at the foot. `step` names the question: a new one fades up in the sheet while the court stays where it is.
  */
-export function CourtPage({ scene, count, step, title, lead, share, children, foot }: {
+export function CourtPage({ scene, count, step, title, lead, share, over, overUp = false, raise = false, children, foot }: {
   scene: CourtScene;
   count: SetupCount | null;
   step: string;
@@ -27,6 +24,12 @@ export function CourtPage({ scene, count, step, title, lead, share, children, fo
   lead?: string;
   /** How much of the screen the court takes (useStageHeight). */
   share?: number;
+  /** Laid over the court for this page (the map, on the page that asks where you play); told how tall. */
+  over?: (height: number) => React.ReactNode;
+  /** It has covered the court: the progress bar then takes the page's own colours. */
+  overUp?: boolean;
+  /** The sheet comes up over most of the picture: a box on it is being typed in, and the keyboard needs the room. */
+  raise?: boolean;
   children?: React.ReactNode;
   /** The page's SetupFooter; told whether words run on under it, for its hairline. */
   foot: (under: boolean) => React.ReactNode;
@@ -34,6 +37,12 @@ export function CourtPage({ scene, count, step, title, lead, share, children, fo
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
   const stage = useStageHeight(share);
+  // The strip left over a raised sheet: the progress bar and a little of the picture.
+  const strip = Math.min(stage, space.header + 84);
+  const clear = useSharedValue(stage - LAP);
+  useEffect(() => { clear.value = raise ? withTiming(strip - LAP, { duration: 240, easing: EASE_OUT }) : clear.value < stage - LAP && raised.current ? withTiming(stage - LAP, { duration: 280, easing: EASE_OUT }) : stage - LAP; raised.current = raise; }, [raise, strip, stage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clearStyle = useAnimatedStyle(() => ({ height: clear.value }));
+  const raised = useRef(false);
   const edge = useFootEdge();
   const keyboard = useKeyboardReveal();
   const { scroller } = keyboard;
@@ -43,9 +52,10 @@ export function CourtPage({ scene, count, step, title, lead, share, children, fo
     <KeyboardScrollContext.Provider value={Platform.OS === 'web' ? null : keyboard.reveal}>
       <View style={styles.root}>
         <CourtStage height={stage} scene={scene} />
-        {count ? <View style={[styles.bar, { top: space.header }]}><SetupProgress count={count} /></View> : null}
+        {over?.(stage)}
+        {count ? <View style={[styles.bar, { top: space.header }]}><SetupProgress count={count} onCourt={over && overUp ? pageIsDark() : !!scene.surface || pageIsDark()} /></View> : null}
         <KeyboardAvoidingView style={styles.root0} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={{ height: stage - LAP }} pointerEvents="none" />
+          <Animated.View style={clearStyle} pointerEvents="none" />
           <View style={styles.sheet}>
             <ScrollView
               ref={keyboard.scroller}
@@ -55,7 +65,7 @@ export function CourtPage({ scene, count, step, title, lead, share, children, fo
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Animated.View key={step} entering={FadeInDown.duration(380).easing(EASE_OUT)} exiting={FadeOut.duration(120)} style={styles.words}>
+              <Animated.View key={step} entering={FadeInDown.duration(380).easing(EASE_OUT)} style={styles.words}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
                 {lead ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text> : null}
                 {children ? <Animated.View entering={FadeIn.delay(90).duration(300)} style={styles.body}>{children}</Animated.View> : null}

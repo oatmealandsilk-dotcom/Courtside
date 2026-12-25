@@ -24,7 +24,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, radius, spacing } from '@/theme';
-import { setupLook } from '@/components/setup/SetupBits';
+import { SetupFooter, setupLook } from '@/components/setup/SetupBits';
 import { CourtStage, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
 import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
@@ -183,7 +183,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
                 Who invited you?
               </Animated.Text>
               <Animated.Text entering={still ? undefined : FadeInDown.delay(110).duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                Type their code. They get the credit.
+                Add their code or @username.
               </Animated.Text>
             </Animated.View>
           )}
@@ -260,12 +260,21 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
           </View>
         </View>
 
+        {COURT_SETUP ? (
+          <View style={saved && styles.footGone} pointerEvents={saved ? 'none' : 'auto'}>
+            <SetupFooter
+              primary={{ label, disabled: !canSave, loading: saving, onPress: () => void confirm() }}
+              link={{ label: 'No one invited me', onPress: () => { haptics.tap(); onDone(null); } }}
+            />
+          </View>
+        ) : (
         <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }, saved && styles.footGone]} pointerEvents={saved ? 'none' : 'auto'}>
           <Button label={label} onPress={() => void confirm()} disabled={!canSave} loading={saving} full />
           <Pressable accessibilityRole="button" accessibilityLabel="No one invited me" hitSlop={8} onPress={() => { haptics.tap(); onDone(null); }} style={({ pressed }) => [styles.skip, pressed && styles.skipPressed]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>No one invited me</Text>
           </Pressable>
         </View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
@@ -281,7 +290,7 @@ const styleDefinitions = StyleSheet.create({
   // On the court: the question on a sheet lapping up over it, as every page after this one.
   sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 508 },
   mark: { marginBottom: spacing.xl, alignSelf: 'flex-start' },
-  title: { ...setupLook.title },
+  title: { ...setupLook.title, ...(COURT_SETUP ? { fontSize: 26, lineHeight: 31 } : null) },
   lead: { ...setupLook.lead, marginTop: spacing.sm },
   field: { marginTop: setupLook.sectionGap },
   fieldDone: { opacity: 0.6 },

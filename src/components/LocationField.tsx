@@ -52,11 +52,13 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
     </ScrollView>
   );
 }
-export function LocationField({ value, onChange, onSettle, row = false }: {
+export function LocationField({ value, onChange, onSettle, onOpen, row = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
   onSettle?: () => void;
+  /** The box was tapped: the keyboard is on its way up. */
+  onOpen?: () => void;
   /**
    * Drawn as one row of an inset list (sign-up's Name and Town, ONBOARDING_V2): "Town" beside the box, the places
    * and "Use my location" as further rows of the same list under it, each on a hairline.
@@ -126,7 +128,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
               placeholder="Search your town"
               value={value}
               onChangeText={(next) => { setFocused(true); onChange(next, null); }}
-              onFocus={() => setFocused(true)}
+              onFocus={() => { setFocused(true); onOpen?.(); }}
               onBlur={() => setTimeout(() => { setFocused(false); onSettle?.(); }, 150)}
               autoCapitalize="words"
               autoCorrect={false}

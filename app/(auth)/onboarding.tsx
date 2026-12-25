@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -16,7 +16,10 @@ import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { TownMap, useTownCourts } from '@/features/onboarding/court/TownMap';
+import { useMyCity } from '@/features/players/useMyCity';
 import { courtSoFar } from '@/features/onboarding/court/CourtStage';
 import { LevelSteps, SurfacePicks } from '@/features/onboarding/court/Picks';
 import { COURT_SETUP } from '@/features/onboarding/court/switch';
@@ -147,7 +150,7 @@ const COACH_STEPS = [3, 4];
 const FOUND_VIA_STEP: number = 1;
 
 /** Setup's questions on the court, in order. */
-const BEATS = ['court', 'about', 'level', 'game'] as const;
+const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
@@ -267,7 +270,12 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) setCardTown(next); };
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownOpen(false); if (onCourt) Keyboard.dismiss(); } };
+  // The town's own page of setup on the court: the map lies over the court, and gives way to the keyboard while a town is typed.
+  const [townOpen, setTownOpen] = useState(false);
+  const [mapUp, setMapUp] = useState(false);
+  const { city: mapTown } = useMyCity(onCourt && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  const townCourts = useTownCourts(onCourt ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
   // beginners kept it and were matched at the wrong level. "Not sure?" under
@@ -622,13 +630,13 @@ function OnboardingSteps() {
   /** Setup on the court: on to the next question, saving as the old steps did once each is left. */
   const beatOn = async () => {
     if (settling() || askToJoin()) return;
-    if (beat === 3) { finish(); return; }
+    if (beat === BEATS.length - 1) { finish(); return; }
     moving.current = true;
     try {
       if (beat === 1 && asksInviter && !(await claimCode())) return;
       haptics.tap();
       setBeat(beat + 1);
-      moveTo(beat === 2 ? 1 : 0);
+      moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
     } finally {
       moving.current = false;
     }
@@ -723,6 +731,11 @@ function OnboardingSteps() {
 
   // About you, redrawn: who you are, your rating on one row, years playing, and "Invited by" only when wanted.
   // In parts, since setup on the court (COURT_SETUP) asks them a page at a time.
+  const townBlock = (
+    <View style={[styles.v2You, styles.v2Inset]}>
+      <LocationField row value={location} onChange={changeTown} onOpen={() => setTownOpen(true)} onSettle={() => { setCardTown(typedTown.current); setTownOpen(false); }} />
+    </View>
+  );
   const youBlock = (
     <View style={styles.v2You}>
       {/* Name and town as one inset list, each label beside its box (round 2: two boxes with labels over them took about 40pt more). */}
@@ -733,8 +746,12 @@ function OnboardingSteps() {
             <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
           </View>
         </View>
-        <View style={styles.v2Hairline} />
-        <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
+        {onCourt ? null : (
+          <>
+            <View style={styles.v2Hairline} />
+            <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
+          </>
+        )}
       </View>
       {currentUser?.ageGroup === 'teen' ? (
         <View style={[styles.v2Inset, styles.v2PrivRow]}>
@@ -920,42 +937,54 @@ function OnboardingSteps() {
   if (onCourt) {
     const teen = !!currentUser && notKnownAdult(currentUser);
     const words = [
-      { title: 'Pick your court', lead: 'The one you play on most. This one’s yours.' },
-      { title: 'Put your name on it', lead: teen ? 'Your friends find you by name.' : 'Your town finds you players nearby.' },
-      { title: 'How good are you?', lead: teen ? 'Your level tells your friends how hard to hit.' : 'Nobody wants a 6–0, 6–0. Your level finds you a real match.' },
-      { title: 'How do you hit it?', lead: v2Leads[1] },
+      { title: 'Pick your court', lead: 'The surface you play on most.' },
+      { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
+      // The town on a map, with its courts, before it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
+      { title: 'Where do you play?', lead: !cardTown.trim() ? 'Your map opens on your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${cardTown.split(',')[0].trim()}.` : `Your map opens on ${cardTown.split(',')[0].trim()}.` },
+      { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
+      { title: 'How do you play?', lead: 'It shows on your profile.' },
     ][beat];
     const soFar = courtSoFar(currentUser);
     const firstName = name.trim().split(/\s+/)[0];
-    const ready = beat === 1 ? name.trim().length > 0 && !claiming : beat === 2 ? ratingValid && proofHolds && yearValid : true;
+    const page = BEATS[beat];
+    const noTown = page === 'town' && !location.trim();
+    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds && yearValid : true;
     return (
       <View style={styles.root}>
+        {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
+        {page === 'town' ? <CourtMapSnapshots /> : null}
         <CourtPage
           scene={{
             ...soFar,
             surface: surface ?? soFar.surface,
             // They walk on once they put their name to it.
             me: draft && beat > 0 ? { ...draft, name: name.trim() || draft.name } : null,
-            plate: firstName ? { name: firstName, line: [ratingValid && beat > 1 ? `${skillSystem} ${rating.toFixed(1)}` : '', cardTown.split(',')[0].trim()].filter(Boolean).join(' · ') || undefined } : null,
+            plate: firstName ? { name: firstName, line: (ratingValid && beat > 2 ? `${skillSystem} ${rating.toFixed(1)}` : cardTown.split(',')[0].trim()) || undefined } : null,
             side: handedness === 'left' ? 'left' : 'right',
-            rally: beat === 3,
+            rally: page === 'game',
           }}
           count={setupCount}
-          step={BEATS[beat]}
-          share={beat === 0 ? 0.5 : beat === 1 ? 0.44 : 0.34}
+          over={page === 'town' ? (tall) => <TownMap height={tall} at={mapTown} courts={townCourts} onUp={setMapUp} /> : undefined}
+          overUp={mapUp}
+          raise={page === 'town' && townOpen}
+          step={page}
+          share={page === 'town' ? 0.64 : page === 'court' ? 0.56 : page === 'about' ? 0.44 : 0.34}
           title={words.title}
           lead={words.lead}
           foot={(under) => (
             <SetupFooter
               edge={under}
-              primary={{ label: beat === 3 && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+              primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+              // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
+              secondary={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
               link={beat > 0 ? { label: 'Back', onPress: beatBack } : undefined}
             />
           )}
         >
-          {beat === 0 ? <SurfacePicks value={surface} onChange={pick(setSurface)} />
-            : beat === 1 ? <View style={styles.courtFirst}>{youBlock}{invitedBlock}</View>
-            : beat === 2 ? (
+          {page === 'court' ? <SurfacePicks value={surface} onChange={pick(setSurface)} />
+            : page === 'about' ? <View style={styles.courtFirst}>{youBlock}{invitedBlock}</View>
+            : page === 'town' ? <View style={styles.courtFirst}>{townBlock}</View>
+            : page === 'level' ? (
               <>
                 <LevelSteps levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
                 {ratingBlock}
