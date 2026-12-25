@@ -8,6 +8,7 @@ import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow } from '@/data/types';
 import { dayOfWeek, daysLeftWords } from '@/features/commit/week';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { HoldToPromise } from '@/features/practiceGroup/HoldToPromise';
 import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, weekLine } from '@/features/practiceGroup/practiceGroup';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import * as haptics from '@/lib/haptics';
@@ -29,6 +30,8 @@ export default function PracticeGroupPage() {
   const { feedGroups, feedGroupsOn, currentUserId, actions } = useApp();
   const practice = usePracticeGroup();
   const [failed, setFailed] = useState(false);
+  // The picking page stays up through its own "Promise made", though the group is already picked by then.
+  const [choosing, setChoosing] = useState(false);
   const read = async () => {
     setFailed(false);
     const [, ok] = await Promise.all([actions.loadFeedGroups(), actions.loadPracticeGroup()]);
@@ -45,26 +48,19 @@ export default function PracticeGroupPage() {
   if (practice === undefined || feedGroupsOn === null) return page(<View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>);
 
   const group = practice ? feedGroups.find((g) => g.id === practice.groupId) : undefined;
-  if (practice && group && (!wanted || wanted === group.id)) return page(<Week key={group.id} practice={practice} group={group} />, group.name);
-  return page(<Choose groups={feedGroups} first={wanted} leaving={group} />);
+  if (practice && group && !choosing && (!wanted || wanted === group.id)) return page(<Week key={group.id} practice={practice} group={group} />, group.name);
+  return page(<Choose groups={feedGroups} first={wanted} leaving={group} onPromising={setChoosing} onStarted={(id) => { setChoosing(false); router.setParams({ group: id }); }} />);
 }
 
-/** Sets the number, and says so when it only starts on Monday. */
+/** Saves the number; false, having said why, when it didn't. */
 function useSetDays() {
   const { actions } = useApp();
-  const [busy, setBusy] = useState(false);
-  const save = async (id: ID, days: number, quiet = false): Promise<boolean> => {
-    setBusy(true);
-    try {
-      const when = await actions.setPracticeDays(id, days);
-      if (when === 'next' && !quiet) showToast({ title: `${daysWords(days)} from Monday`, body: 'This week stays as it is.', icon: 'calendar-outline' });
-      return true;
-    } catch (e) {
+  return async (id: ID, days: number): Promise<boolean> => {
+    try { await actions.setPracticeDays(id, days); return true; } catch (e) {
       showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' });
       return false;
-    } finally { setBusy(false); }
+    }
   };
-  return { busy, save };
 }
 
 /* ------------------------------ The week ------------------------------ */
@@ -73,17 +69,19 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   const { currentUserId, users, currentUser } = useApp();
-  const { busy, save } = useSetDays();
+  const save = useSetDays();
   const mine = practice.rows.find((r) => r.id === currentUserId);
   const goal = mine?.goal ?? 3;
   const person = (id: ID) => (id === currentUserId ? currentUser : users.find((u) => u.id === id));
   const first = (id: ID) => person(id)?.name.split(' ')[0] ?? 'someone';
   const flame = practice.streak ? themes[theme].clay : colors.textFaint;
 
-  // The number as it is being picked: sent on Save, so a tap too many never counts.
+  // The number as it is being picked: it counts once it is promised (held), so a tap too many never does.
   const [draft, setDraft] = useState<number | null>(null);
   const days = draft ?? mine?.next ?? goal;
   const changed = draft !== null && draft !== (mine?.next ?? goal);
+  // Kept up through "Promise made", after the number has already changed underneath.
+  const [promising, setPromising] = useState(false);
   const lower = dayOfWeek() > 0 && !!mine?.counts && days < goal;
 
   return (
@@ -106,7 +104,15 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
             : mine && !mine.counts ? 'You start counting on Monday, so this week can’t break the streak.'
               : 'You can go up any time. A lower number starts next Monday.'}
         </Text>
-        {changed ? <Button label={lower ? `${daysWords(days)} from Monday` : `Play ${daysWords(days)}`} loading={busy} disabled={busy} onPress={() => { void save(group.id, days).then((ok) => { if (ok) setDraft(null); }); }} full /> : null}
+        {changed || promising || (mine && !mine.picked) ? (
+          <HoldToPromise
+            words={lower || (mine && !mine.counts) ? `I’ll play ${daysWords(days)} a week from Monday` : `I’ll play ${daysWords(days)} this week`}
+            label={`Hold to promise ${daysWords(days)}`}
+            kept={`Promise made. ${group.name} can see it.`}
+            onPromise={() => { setPromising(true); return save(group.id, days).then((ok) => { if (!ok) setPromising(false); return ok; }); }}
+            onFinished={() => { setPromising(false); setDraft((d) => (d === days ? null : d)); }}
+          />
+        ) : null}
       </View>
 
       <View style={styles.block}>
@@ -161,20 +167,16 @@ function DayPicker({ value, onChange }: { value: number; onChange: (n: number) =
 
 /* ------------------------------ Picking one ------------------------------ */
 
-function Choose({ groups, first, leaving }: { groups: FeedGroup[]; first?: string; leaving?: FeedGroup }) {
+function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: FeedGroup[]; first?: string; leaving?: FeedGroup; onPromising: (on: boolean) => void; onStarted: (id: ID) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser } = useApp();
-  const { busy, save } = useSetDays();
+  const save = useSetDays();
   const [picked, setPicked] = useState<ID | undefined>(() => (groups.find((g) => g.id === first) ?? groups[0])?.id);
   const [days, setDays] = useState(() => clampDays(currentUser?.profile?.sessionsPerWeek ?? 3));
   const group = groups.find((g) => g.id === picked);
   if (!groups.length) {
     return <EmptyState icon="people-outline" title="You’re not in a group yet" body="Start one with the people you play with, or find one near you." action={{ label: 'Go to Groups', onPress: () => router.push('/groups') }} />;
   }
-  const start = async () => {
-    if (!group || !(await save(group.id, days, true))) return;
-    router.replace({ pathname: '/practice-group', params: { group: group.id } });
-  };
   return (
     <View style={styles.page}>
       <View style={styles.block}>
@@ -196,10 +198,18 @@ function Choose({ groups, first, leaving }: { groups: FeedGroup[]; first?: strin
       <View style={styles.block}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Days you’ll play each week</Text>
         <DayPicker value={days} onChange={setDays} />
-        {dayOfWeek() > 0 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>You start counting on Monday.</Text> : null}
       </View>
       {leaving && group && leaving.id !== group.id ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>This takes you out of {leaving.name}’s streak. You stay in the group.</Text> : null}
-      <Button label="Start" onPress={() => { void start(); }} loading={busy} disabled={busy || !group} full />
+      {group ? (
+        <HoldToPromise
+          key={group.id}
+          words={dayOfWeek() > 0 ? `I’ll play ${daysWords(days)} a week from Monday` : `I’ll play ${daysWords(days)} this week`}
+          label={`Hold to promise ${daysWords(days)}`}
+          kept={`Promise made. ${group.name} can see it.`}
+          onPromise={() => { onPromising(true); return save(group.id, days).then((ok) => { if (!ok) onPromising(false); return ok; }); }}
+          onFinished={() => onStarted(group.id)}
+        />
+      ) : null}
     </View>
   );
 }

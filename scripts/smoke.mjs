@@ -3129,12 +3129,14 @@ const STEPS = [
     title: 'Practice group: the streak and your days',
     async run(page) {
       await page.goto('/groups?as=you');
-      await page.waitFor({ text: 'week group streak' }, 45000);
+      await page.waitFor({ text: '3 week group streak' }, 45000);
       await page.tap({ label: 'Group streak, 3 weeks' });
       await page.waitFor({ text: 'Your days this week' }, 15000);
       await page.tap({ label: '6 days' });
-      await page.tap({ text: 'Play 6 days' });
-      await page.gone({ text: 'Play 6 days' });
+      // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
+      await page.hold({ label: 'Hold to promise 6 days' }, 2000);
+      await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
+      await page.gone({ label: 'Hold to promise 6 days' });
     },
     expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
   },

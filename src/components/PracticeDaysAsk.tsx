@@ -22,7 +22,7 @@ const HOLD_MS = 9000;
 const key = (me: string) => `courtside-practice-asked-${me}`;
 
 /**
- * "New week with Wakefield crew. Playing 3 days again? · Same · Change": once a week on this phone or browser, the first
+ * "New week with Wakefield crew. Playing 3 days again? · Promise": once a week on this phone or browser, the first
  * time the app is open on one of its tabs, for someone in a practice group who has not said a number for this week (the
  * last one carries over if they never answer). Someone in a group of two or more with no practice group yet is asked to
  * pick their days instead. The app's own note at the top, never a phone alert, and never in the demo unless asked for
@@ -73,10 +73,8 @@ export function PracticeDaysAsk({ enabled }: { enabled: boolean }) {
         body: goal ? `Playing ${daysWords(goal)} again?` : 'How many days will you play this week?',
         icon: 'flame-outline',
         href: `/practice-group?group=${group.id}`,
-        ...(goal ? { secondary: { label: 'Change', onPress: page } } : {}),
-        action: goal
-          ? { label: 'Same', onPress: () => { void actions.setPracticeDays(group.id, goal).catch((e: unknown) => showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' })); } }
-          : { label: 'Pick', onPress: page },
+        // The promise itself is held on the page (HoldToPromise), never a tap here.
+        action: { label: goal ? 'Promise' : 'Pick', onPress: page },
         holdMs: HOLD_MS,
         onClosed: (how) => {
           up.current = false;
