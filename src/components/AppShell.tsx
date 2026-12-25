@@ -527,7 +527,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const crew = useCrew();
   const needsCrew = !!currentUserId && !isGuest && onboardingComplete && crewLockOn() && crew !== undefined && !crew?.full
     && !needsBirthday && !needsTerms && !openWhileLocked(pathname) && pathname !== '/';
-  // Three to get in (Dec 25, features/three): a new account waits for three friends on the website, never in the phone
+  // Three to get in (Dec 25, features/three): a new account waits for two friends on the website, never in the phone
   // apps. A friend's group link they signed up from opens first, so they join that group rather than start their own.
   const three = useThree();
   // Asked on every draw, not only once the wait is known: the link is used up before then.
