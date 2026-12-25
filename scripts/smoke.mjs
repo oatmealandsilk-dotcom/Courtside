@@ -3098,6 +3098,31 @@ const STEPS = [
     expect: [{ label: 'Profile' }, { label: 'Coaching' }],
   },
   {
+    // Three to get in (features/three; Dec 25, owner: "they can't … get past a certain thing if they don't invite three
+    // people"): off for everyone, so shown with ?three=1. Waiting, no other page opens; the demo has a friend join after
+    // each share, and with the third the glass clears and the app opens.
+    name: 'three-to-get-in',
+    title: 'Setup: three friends join and the app opens',
+    async run(page) {
+      await page.goto('/onboarding?as=you&three=1');
+      await page.waitFor({ text: 'About you' }, 45000);
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for three friends');
+      await page.waitFor({ text: '0 of 3 joined' });
+      // A stand-in for the share sheet, which nobody is here to close.
+      await page.eval("navigator.share = async () => undefined; true");
+      for (const n of [1, 2]) { await page.tap({ label: 'Share my invite link' }); await page.waitFor({ text: `${n} of 3 joined` }, 15000); }
+      await page.tap({ label: 'Invite friend 3' });
+      await page.waitFor({ text: 'You’re all in' }, 15000);
+    },
+    expect: [{ text: 'You’re all in' }, { label: 'Enter CourtSide' }],
+    after: async (page) => {
+      await page.tap({ label: 'Enter CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+      await page.eval("sessionStorage.removeItem('courtside-three'); true");
+    },
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',
