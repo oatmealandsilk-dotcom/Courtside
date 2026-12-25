@@ -15,7 +15,7 @@ import { InkButton, TextAction } from '@/components/plain/Plain';
 import { AccessTag, CourtFactsLine, FollowHeart, NowTags } from '@/components/place/CourtLife';
 import { useUpToday } from '@/components/UpToday';
 import type { HitRequest } from '@/data/types';
-import { joinedCount } from '@/features/hits/audience';
+import { savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { countLabel } from '@/features/places/court';
@@ -261,11 +261,11 @@ function FreeLine({ count }: { count: number }) {
 /** What a hit is, after its time: "Singles · 3.5–4.5 · 1 spot left" (and whose, only with people on the map on). */
 function useHitWords(hit: HitRequest) {
   const { currentUserId, users } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
+  const left = spotsFor(hit, currentUserId);
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   const who = mine ? undefined : mapPeopleOn ? users.find((u) => u.id === hit.authorId)?.name.split(' ')[0] : undefined;
-  const what = [FORMAT_LABEL[hit.format], levelText(hit), left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
+  const what = [FORMAT_LABEL[hit.format], levelText(hit), spotsWords(hit, currentUserId), who].filter(Boolean).join(' · ');
   return { left, mine, inIt, what };
 }
 
@@ -273,6 +273,7 @@ function useHitWords(hit: HitRequest) {
 function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit);
+  const { currentUserId } = useApp();
   const { left, mine, inIt } = useHitWords(hit);
   if (mine) return wide ? <InkButton label="See your hit" onPress={() => router.push(`/hit-request/${hit.id}`)} style={styles.heroButton} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>Yours</Text>;
   if (inIt) {
@@ -285,7 +286,7 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
       </Pressable>
     );
   }
-  if (!left) return wide ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, styles.heroFull]}>This one is full</Text> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>Full</Text>;
+  if (!left) return wide ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, styles.heroFull]}>{savedSpots(hit) ? 'This spot is saved for now' : 'This one is full'}</Text> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>{spotsWords(hit, currentUserId)}</Text>;
   return <InkButton small={!wide} label="I’m in" loading={busy} accessibilityLabel={`I’m in: ${hitShort(hit.startsAt)}`} onPress={() => { void join(); }} style={wide ? styles.heroButton : undefined} />;
 }
 

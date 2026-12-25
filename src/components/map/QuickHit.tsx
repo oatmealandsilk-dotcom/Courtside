@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { ChipStrip, Chips } from '@/components/sheet/SheetForm';
 import type { HitRequest } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, joinedCount } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { anytimeOn } from '@/features/hits/anytime';
 import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
@@ -67,7 +67,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const when = hitShort(start.toISOString());
   // Someone else's hit here at the same hour and game with a spot free: joining it beats posting a twin.
   const twin = here.find((h) => new Date(h.startsAt).getTime() === start.getTime() && h.format === format
-    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && joinedCount(h) < h.spots);
+    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0);
   const dayLabel = (i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : days[i].toLocaleDateString([], { weekday: 'short' }));
   const pickDay = (v: string | undefined) => {
     const i = Number(v);

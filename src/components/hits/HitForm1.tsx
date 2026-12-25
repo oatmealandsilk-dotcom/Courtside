@@ -11,7 +11,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { InkButton } from '@/components/plain/Plain';
 import type { HitAudience, HitRequest, User } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE, joinedCount } from '@/features/hits/audience';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
@@ -269,8 +269,8 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
 export const whoTitle = (v: HitAudience, forFriends: boolean) => (v === 'everyone' ? (forFriends ? 'Followers can join' : 'Everyone can join') : AUDIENCES.find((o) => o.value === v)!.title);
 
 /**
- * Who can join, open: the code's three answers, one plain line each, the chosen one ticked. Invite first and Only people
- * I invite show the people to tick under them (`children`).
+ * Who can join, open: the code's four answers, one plain line each, the chosen one ticked. All but Everyone
+ * show the people to tick under them (`children`).
  */
 export function WhoPanel({ value, onChange, forFriends, children }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; children?: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -319,7 +319,7 @@ export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const first = poster?.name.split(' ')[0] ?? 'Someone';
-  const left = hit.spots - joinedCount(hit);
+  const left = spotsFor(hit, null);
   const line = [`${FORMAT_LABEL[hit.format]} here, ${inSentence(hit.startsAt)}`, levelText(hit, poster?.profile.skillSystem), `${left} ${left === 1 ? 'spot' : 'spots'} left`].join(' · ');
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.join} accessibilityLiveRegion="polite">

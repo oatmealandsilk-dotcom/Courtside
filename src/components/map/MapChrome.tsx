@@ -27,7 +27,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
@@ -1710,10 +1710,9 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // The ones the card has no room for (always said beside the plain rows; COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
-    const left = Math.max(0, h.spots - joinedCount(h));
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
     const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
-    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
+    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
@@ -1938,8 +1937,7 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (
@@ -2039,8 +2037,8 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
 function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId, users } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
+  const left = spotsFor(hit, currentUserId);
+  const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;

@@ -12,7 +12,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
+import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -115,7 +115,9 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const canLeave = canLeaveHit(hit, currentUserId);
   // Everyone in takes a spot, those this account is not shown included (joinedCount).
   const total = joinedCount(hit);
-  const left = Math.max(0, hit.spots - total);
+  const left = spotsFor(hit, currentUserId);
+  // Kept for invited players a while ("Save a spot").
+  const saved = savedSpots(hit);
   const full = left === 0;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
@@ -226,7 +228,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <Text style={styles.detailsFormat}>{FORMAT_LABEL[hit.format]}</Text>{` · ${levelText(hit, author?.profile.skillSystem)}`}
           </Text>
           <View style={[styles.tag, full && styles.tagFull]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} left`}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{spotsWords(hit, currentUserId)}</Text>
           </View>
         </View>
       </View>
@@ -234,7 +236,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
       {line ? (
         <View style={styles.audience}>
           <View style={styles.audienceRow}>
-            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : 'time-outline'} size={15} color={colors.brand} />
+            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : saved ? 'bookmark-outline' : 'time-outline'} size={15} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{line}</Text>
           </View>
           {invitedText ? (
@@ -245,10 +247,10 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
             </View>
           ) : null}
-          {mine && hit.audience === 'invite_first' && left > 0 ? (
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Open to everyone now" onPress={(e) => { e.stopPropagation?.(); confirm({ title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it', onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={({ pressed }) => [styles.openNow, pressed && { opacity: PRESS_DIM }]}>
+          {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
+            <SwipePressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={({ pressed }) => [styles.openNow, pressed && { opacity: PRESS_DIM }]}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>Open to everyone now</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
             </SwipePressable>
           ) : null}
         </View>

@@ -2085,10 +2085,16 @@ export interface HitRequest {
    * before. 'invite_first': only the players invited (and, with
    * includeGroups, the people in the poster's groups) until opensAt, then
    * everyone, unless it is full by then. 'invite_only': never anyone else.
+   * 'save_spot' (migration 267): everyone sees it, as 'everyone' (which is what the database calls it), with a spot kept for
+   * each player invited until savedUntil.
    */
   audience?: HitAudience;
   /** When an invite-first hit opens to everyone: the earlier of an hour after posting and three hours before it starts. The server's. */
   opensAt?: string;
+  /** 'save_spot': until when the invited players' spots are kept. The server's. */
+  savedUntil?: string;
+  /** 'save_spot': how many invited players have not joined yet. Each keeps a spot while one is free (savedSpots). */
+  savedFor?: number;
   /** The people in the poster's groups (Groups, migration 67) see it too. */
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
@@ -2096,7 +2102,7 @@ export interface HitRequest {
 }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */
-export type HitAudience = 'everyone' | 'invite_first' | 'invite_only';
+export type HitAudience = 'everyone' | 'save_spot' | 'invite_first' | 'invite_only';
 
 /* ------------------------------ Shared links ----------------------------- */
 

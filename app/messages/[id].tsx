@@ -40,7 +40,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
 import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsWords } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -1956,7 +1956,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     // many spots are left; it opens the hit. Once it is gone (called
     // off, or over), the card says so.
     const hit = ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled);
-    const left = hit ? Math.max(0, hit.spots - joinedCount(hit)) : 0;
     // Held, the menu draws a copy lifted and bright above the dimmed chat, so this one steps out of sight.
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
@@ -1974,7 +1973,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         {hit ? (
           <>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full'}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
           // Gone (played or called off): a quiet card that says so, not a live-looking one.
