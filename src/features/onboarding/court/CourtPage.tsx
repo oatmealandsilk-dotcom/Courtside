@@ -10,6 +10,7 @@ import { colors, pageIsDark, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { SHEET_MOST, SheetGlow } from './SheetGlow';
 import { CourtStage, LAP, useStageHeight, type CourtScene } from './CourtStage';
 
 /**
@@ -51,12 +52,14 @@ export function CourtPage({ scene, count, step, title, lead, share, over, overUp
   return (
     <KeyboardScrollContext.Provider value={Platform.OS === 'web' ? null : keyboard.reveal}>
       <View style={styles.root}>
+        <SheetGlow top={stage - LAP} />
         <CourtStage height={stage} scene={scene} />
         {over?.(stage)}
         {count ? <View style={[styles.bar, { top: space.header }]}><SetupProgress count={count} onCourt={over && overUp ? pageIsDark() : !!scene.surface || pageIsDark()} /></View> : null}
         <KeyboardAvoidingView style={styles.root0} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Animated.View style={clearStyle} pointerEvents="none" />
           <View style={styles.sheet}>
+            <SheetGlow top={stage - LAP} inside />
             <ScrollView
               ref={keyboard.scroller}
               {...edge.scroll}
@@ -83,7 +86,7 @@ const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
   root0: { flex: 1 },
   bar: { position: 'absolute', left: spacing.xl, right: spacing.xl, maxWidth: 412, marginHorizontal: 'auto' },
-  sheet: { flex: 1, width: '100%', maxWidth: 508, alignSelf: 'center', backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: 'hidden' },
+  sheet: { flex: 1, width: '100%', maxWidth: SHEET_MOST, alignSelf: 'center', backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: 'hidden' },
   scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.lg, maxWidth: 460, width: '100%', alignSelf: 'center' },
   words: { flexGrow: 1 },
   title: { ...setupLook.title, fontSize: 26, lineHeight: 31 },

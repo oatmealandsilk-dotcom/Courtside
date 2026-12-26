@@ -2,6 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { BirthDateField } from '@/components/BirthDateField';
 import { OldEnoughCheck } from '@/components/OldEnoughCheck';
+import { SheetGlow } from '@/features/onboarding/court/SheetGlow';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { readableInk } from '@/lib/badges';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -588,6 +589,7 @@ export default function SignIn() {
       {welcome ? null : (
     <Animated.View key="form" entering={formWithPage.current ? undefined : PAGE_IN} exiting={PAGE_OUT} style={StyleSheet.absoluteFill}>
     <KeyboardScrollContext.Provider value={keyboard.reveal}>
+      <SheetGlow top={0} />
       <ScrollView
         ref={keyboard.scroller}
         onScroll={keyboard.onScroll}

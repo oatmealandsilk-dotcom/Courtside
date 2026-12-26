@@ -25,7 +25,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, radius, spacing } from '@/theme';
 import { SetupFooter, setupLook } from '@/components/setup/SetupBits';
-import { CourtStage, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
+import { SHEET_MOST, SheetGlow } from '@/features/onboarding/court/SheetGlow';
+import { CourtStage, LAP, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
 import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 type Found = InviteMatch;
@@ -161,10 +162,12 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
+      {COURT_SETUP ? <SheetGlow top={stage - LAP} /> : null}
       {COURT_SETUP ? <CourtStage height={stage} scene={{ ...courtSoFar(null), across: found ? [standing(found)] : [] }} /> : <CourtGlowBand bleed={0} />}
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {COURT_SETUP ? <View style={{ height: stage - 26 }} pointerEvents="none" /> : null}
         <View style={[styles.body, COURT_SETUP ? styles.sheet : { paddingTop: insets.top + spacing.xxl }]}>
+          {COURT_SETUP ? <SheetGlow top={stage - LAP} inside /> : null}
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
           {COURT_SETUP ? null : <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -288,7 +291,7 @@ const styleDefinitions = StyleSheet.create({
   // from the top, so the list opening under the box never moves anything above it.
   body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   // On the court: the question on a sheet lapping up over it, as every page after this one.
-  sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 508 },
+  sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: SHEET_MOST },
   mark: { marginBottom: spacing.xl, alignSelf: 'flex-start' },
   title: { ...setupLook.title, ...(COURT_SETUP ? { fontSize: 26, lineHeight: 31 } : null) },
   lead: { ...setupLook.lead, marginTop: spacing.sm },
