@@ -616,7 +616,7 @@ export function CourtsZoomNote() {
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.zoomNote}>
       <CourtGlyph size={12} color={colors.textMuted} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see courts</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see all courts</Text>
     </Animated.View>
   );
 }
@@ -2397,7 +2397,7 @@ const styleDefinitions = StyleSheet.create({
   chipPill: { position: 'absolute', left: 0, top: 6, height: 32, borderRadius: radius.pill, backgroundColor: colors.brand },
   chipText: { ...typography.smallStrong, color: colors.text },
   chipTextOn: { color: colors.brandInk },
-  // "Zoom in to see courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
+  // "Zoom in to see all courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
   zoomNote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 28, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   zoomNoteText: { ...typography.small, color: colors.textMuted },
   weather: { marginLeft: 6, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
@@ -2445,7 +2445,7 @@ const styleDefinitions = StyleSheet.create({
   searchWeather: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
   searchWeatherRule: { width: StyleSheet.hairlineWidth, height: 18, marginRight: 4, backgroundColor: colors.borderStrong },
   searchWeatherText: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Zoomed out, the line under the chips that holds "Zoom in to see courts".
+  // Zoomed out, the line under the chips that holds "Zoom in to see all courts".
   noteLine: { flexDirection: 'row', paddingHorizontal: spacing.md },
   credit: { padding: 2, opacity: 0.7 },
   // The map's buttons riding on the players list (ListCrown): taps pass through around them, in a browser too (a compiled style).

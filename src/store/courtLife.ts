@@ -1,8 +1,8 @@
 import { startTransition, useCallback, useMemo } from 'react';
 
 import { remote } from '@/data/remote';
-import { DEMO_FOLLOWED_AT, demoFactsFor, demoFollowsFor, demoMyCourts, demoNowFor, demoRegulars, demoRings, demoToday, withReview, type Seeing } from '@/data/mock/courtLife';
-import type { CourtAccess, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtReview, CourtRightNow, CourtRing, CourtToday, FollowedCourt, HitRequest, ID, MapVisibility, Post, TaggedCourt, User } from '@/data/types';
+import { DEMO_FOLLOWED_AT, demoFactsFor, demoFollowsFor, demoLit, demoMyCourts, demoNowFor, demoRegulars, demoRings, demoToday, withReview, type Seeing } from '@/data/mock/courtLife';
+import type { CourtAccess, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtReview, CourtRightNow, CourtRing, CourtToday, FollowedCourt, HitRequest, ID, LitCourt, MapVisibility, Post, TaggedCourt, User } from '@/data/types';
 import { isMapCourtId } from '@/features/places/courtName';
 import { tapFastOn } from '@/features/navigation/pressV2';
 import { MAP, popUp } from '@/features/notifications/whereTo';
@@ -105,6 +105,8 @@ export interface CourtLifeActions {
   checkOutOfCourt: () => Promise<void>;
   /** Court rings in a box of the map. */
   loadCourtRings: (box: MapBox) => Promise<void>;
+  /** The courts lit in a box of the map, wherever it looks (played on lately, or someone there now); null when it could not be asked. */
+  fetchLitCourts: (box: MapBox) => Promise<LitCourt[] | null>;
   /** Only how up to 50 courts are right now (the map's lit courts, features/places/lightUp). */
   loadCourtsNow: (courtIds: string[]) => Promise<void>;
   /** Played here today or yesterday, for up to 50 courts (features/places/playedToday; only while it is switched on). */
@@ -411,6 +413,14 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     setState((prev) => ({ ...prev, courtRings: next(prev.courtRings) }));
   }, [stateRef, setState, live]);
 
+  const fetchLitCourts = useCallback(async (box: MapBox) => {
+    const s = stateRef.current;
+    const me = s.currentUserId;
+    if (!me) return null;
+    const since = playedSince(new Date(), litDaysFor(s.users.find((u) => u.id === me)));
+    return live(me) ? remote.fetchLitCourts(box, since).catch(() => null) : demoLit(s.posts, s.hitRequests, seeing(s), box);
+  }, [stateRef, live]);
+
   const loadCourtsToday = useCallback(async (courtIds: string[]) => {
     const ids = [...new Set(courtIds.filter(isMapCourtId))].slice(0, 50);
     const me = stateRef.current.currentUserId;
@@ -456,6 +466,6 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   }, [stateRef, setState, live]);
 
   return useMemo(() => ({
-    loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, loadCourtsNow, loadCourtsToday,
-  }), [loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, loadCourtsNow, loadCourtsToday]);
+    loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday,
+  }), [loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday]);
 }

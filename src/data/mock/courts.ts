@@ -57,6 +57,9 @@ export const DEMO_COURT_ROWS: DemoCourtRow[] = [
   // Named the way the map's own data often misspells a place (OpenStreetMap's "The Raleigh Raquet Club"), so the
   // map's search can be seen finding it when "Raleigh Racquet" is typed (Dec 17, its forgiving matching: fuzzy.ts).
   ...park(9, 'The Raleigh Raquet Club', 34.068, -118.272, 4, true, 'hard'),
+  // Far from the demo's town (San Diego, Fresno), each with something on (DEMO_NOW): lit courts show from far out.
+  ...park(10, 'Harborview Park', 32.7502, -117.1301, 4, true, 'hard'),
+  ...park(11, 'Orchard Tennis Center', 36.7801, -119.7899, 6, true, 'hard'),
 ];
 
 /** The first court of each demo park, the one its pin and page stand for: parks 1 and 3 hold the demo hits and posts. */
