@@ -10,7 +10,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, ID, MatchSet, Post, PracticeSession, SessionTag, User } from '@/data/types';
-import { resultWord, scoreLine, sessionEyebrow, sessionHeading, sourceLabel } from '@/features/activity/format';
+import { headSource, resultWord, scoreLine, sessionEyebrow, sessionHeading, sourceLabel } from '@/features/activity/format';
 import { loggedNumbers } from '@/features/activity/healthShare';
 import { flipSets } from '@/features/activity/score';
 import { postCutShort } from '@/features/activity/sessionLength';
@@ -223,6 +223,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
           </Pop>
         ) : null}
       </View>
+      {/* Garmin's name straight under the heading, where its brand rules want it (headSource). */}
+      {headSource(s) ? <Text style={styles.named} maxFontSizeMultiplier={1.2}>{headSource(s)}</Text> : null}
       {score ? (
         // A long score (tiebreak points, Oct 10) a little smaller, so it all fits on its line.
         // The ScoreBoard (T1, Oct 22): on the court's soft wash, no card of its own; the pill above says the result.
@@ -338,7 +340,7 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         <FormRow icon="repeat-outline" label="Rematch?" value={rivalName} chevron onPress={() => onRematch(rival.id, rival.sets)} accessibilityLabel={`Rematch${rivalName ? ` with ${rivalName}` : ''}: invite them to hit`} />
       ) : null}
 
-      {tracker ? <Text style={styles.source} maxFontSizeMultiplier={1.2}>{sourceLabel(s.source ?? 'apple-health')}</Text> : null}
+      {tracker && !headSource(s) ? <Text style={styles.source} maxFontSizeMultiplier={1.2}>{sourceLabel(s.source ?? 'apple-health')}</Text> : null}
     </View>
   );
 }
@@ -422,5 +424,6 @@ const styleDefinitions = StyleSheet.create({
   clockMark: { ...font('500'), fontSize: 11, color: colors.textMuted, marginLeft: 3, marginBottom: 3 },
   // Inside the time's own line, so it shares its baseline; a browser would let its inherited line push the row taller.
   clockMarkIn: { ...font('500'), fontSize: 11, letterSpacing: 0, color: colors.textMuted, ...(Platform.OS === 'web' ? { lineHeight: 14 } : {}) },
+  named: { ...font('600'), fontSize: 14, color: colors.text },
   source: { ...font('600'), fontSize: 11, color: colors.textFaint, marginTop: 2 },
 });
