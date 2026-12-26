@@ -27,7 +27,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useBarInset } from '@/features/navigation/barInset';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
-import { hasSessionStats, resultWord, scoreLine, whatWord } from '@/features/activity/format';
+import { hasSessionStats, headSource, resultWord, scoreLine, whatWord } from '@/features/activity/format';
 import { postHeadline, postWords } from '@/features/activity/postTitle';
 import { localDay } from '@/features/practice/stats';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -301,8 +301,13 @@ function threeStats(s: SessionDetail): { label: string; value: string; unit?: st
 /**
  * The same two numbers as one line, Hevy's way: figures, and the words around them quieter.
  * "Won 6–3 7–5 · 1h 28m", "55m on court · 128 bpm". Each piece says whether it is a figure.
+ * A Garmin session's line starts with its name (headSource): it sits right under the title and is never the part cut off.
  */
 function inlineStats(s: SessionDetail): { text: string; figure: boolean }[] {
+  const named = headSource(s);
+  return [...(named ? [{ text: `${named} · `, figure: false }] : []), ...inlineNumbers(s)];
+}
+function inlineNumbers(s: SessionDetail): { text: string; figure: boolean }[] {
   const score = scoreLine(s);
   const time = duration(s.minutes);
   if (score) {
@@ -565,9 +570,11 @@ function GalleryStats({ post, inline = false, three = false }: { post: Post; inl
   const stats = three ? threeStats(s) : twoStats(s);
   const open = openStats(post);
   const title = titleOf(post, s);
+  const named = headSource(s);
   return (
-    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={[styles.block, three && styles.blockScore]}>
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : `${named ? `${named}, ` : ''}${stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={[styles.block, three && styles.blockScore]}>
       <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
+      {named && !inline ? <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>{named}</Text> : null}
       {inline ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
           {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
