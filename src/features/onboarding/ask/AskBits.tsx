@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputP
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
-import { colors, font, radius, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -48,7 +48,7 @@ export function AskRow({ label, first = false, children }: { label: string; firs
   );
 }
 
-/** A few answers as words, side by side: the one picked in ink on a soft ground, the rest quiet. */
+/** A few answers as words, side by side: the one picked in ink with a line under it, the rest quiet. */
 export function AskWords<T extends string>({ label, value, options, onChange }: { label: string; value: T | undefined; options: { value: T; label: string }[]; onChange: (next: T) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
@@ -87,6 +87,27 @@ export function LevelList({ levels, value, system, onChange }: { levels: { label
   );
 }
 
+/** A short list where one is picked: a line each, a tick on the one that is on. */
+export function AskPick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (next: T) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View accessibilityRole="radiogroup" aria-label={label}>
+      {options.map((o, i) => {
+        const on = o.value === value;
+        return (
+          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.level, styles.pick, i > 0 && styles.rowLine, pressed && { opacity: PRESS_DIM }]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.levelName, on && styles.levelOn]}>{o.label}</Text>
+            {on ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The space each side of a word in AskWords, inside its tap area. */
+const OPTION_PAD = 9;
+
 const styleDefinitions = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.borderStrong },
   lineOn: { borderBottomColor: colors.text },
@@ -98,14 +119,15 @@ const styleDefinitions = StyleSheet.create({
   rowLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
   // Wrapped under its label (a narrow phone, large words), it still ends at the right.
   rowEnd: { flexGrow: 1, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.sm },
-  // The last word ends on the page's own edge; the ground behind it, when it is picked, reaches past it.
-  options: { flexDirection: 'row', alignItems: 'center', marginRight: -11 },
-  option: { height: 48, justifyContent: 'center' },
-  optionIn: { height: 34, paddingHorizontal: 11, borderRadius: radius.sm, justifyContent: 'center' },
-  optionOn: { backgroundColor: colors.surfaceAlt },
+  // The last word ends on the page's own edge; only its tap area reaches past it.
+  options: { flexDirection: 'row', alignItems: 'center', marginRight: -OPTION_PAD },
+  option: { height: 48, justifyContent: 'center', paddingHorizontal: OPTION_PAD },
+  optionIn: { paddingVertical: 3, borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
+  optionOn: { borderBottomColor: colors.text },
   optionText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   optionTextOn: { ...font('600'), color: colors.text },
   level: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
+  pick: { minHeight: 56 },
   levelName: { ...typography.body, fontSize: 16, lineHeight: 22, flex: 1, color: colors.text },
   levelNumber: { ...typography.body, minWidth: 34, textAlign: 'right', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   levelOn: { ...font('600'), color: colors.text },

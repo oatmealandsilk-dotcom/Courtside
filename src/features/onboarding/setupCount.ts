@@ -17,7 +17,7 @@ import { threeAsks } from '@/features/three/three';
  * only when its own rule says it will open (the same rules the pages use to
  * open or step past themselves).
  */
-export type SetupPage = 'birthday' | 'agree' | 'about' | 'town' | 'level' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'three';
+export type SetupPage = 'birthday' | 'agree' | 'court' | 'about' | 'town' | 'level' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'three';
 
 /** The pages shown so far in this run of setup (cleared when the app restarts). */
 const passed = new Set<SetupPage>();
@@ -36,7 +36,7 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   // About you and Your game are setup whenever they open as it; the pages around them
   // count only on the way into the app (the gates while About you is still ahead, the
   // last two once it has been passed).
-  const throughSetup = page === 'about' || page === 'town' || page === 'level' || page === 'game' || !onboardingComplete || passed.has('about');
+  const throughSetup = page === 'court' || page === 'about' || page === 'town' || page === 'level' || page === 'game' || !onboardingComplete || passed.has('about');
   if (!inSetup || !throughSetup) return null;
   const here = (p: SetupPage) => p === page || passed.has(p);
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
@@ -48,8 +48,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   if (here('birthday') || (!onboardingComplete && !!currentUser && !currentUser.ageGroup && !currentUser.birthdaySkipped && !passed.has('agree'))) pages.push('birthday');
   // One question a page (ASK_PAGES) the birthday page has the terms' tick, so the rules' own page is not met after it.
   if (here('agree') || (!(ASK_PAGES && pages.length) && !onboardingComplete && termsVersion !== undefined && termsVersion !== TERMS_VERSION)) pages.push('agree');
-  // One question a page: your name, your town on the map, your level, how you hit it.
-  if (ASK_PAGES) pages.push('about', 'town', 'level', 'game');
+  // One question a page: your court, your name, your town on the map, your level, how you hit it.
+  if (ASK_PAGES) pages.push('court', 'about', 'town', 'level', 'game');
   else pages.push('about', 'game');
   // The photo page (Dec 22): opens only for someone with no photo yet, on the way to the pages after it.
   if (here('photo') || (afterSetup && !currentUser?.avatarUrl && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('photo');

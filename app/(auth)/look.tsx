@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -17,6 +17,7 @@ import { colors, font, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { AskPick } from '@/features/onboarding/ask/AskBits';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
@@ -43,7 +44,6 @@ export default function LookStep() {
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();
-  const { width } = useWindowDimensions();
 
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
   const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
@@ -70,7 +70,7 @@ export default function LookStep() {
   ];
 
   const choices = (
-    <Animated.View entering={enter(1)} style={[styles.choices, !ASK_PAGES && styles.choicesMiddle, width < 350 && styles.choicesNarrow]} accessibilityRole="radiogroup" aria-label="Look">
+    <Animated.View entering={enter(1)} style={[styles.choices, !ASK_PAGES && styles.choicesMiddle]} accessibilityRole="radiogroup" aria-label="Look">
       {options.map(({ look, label }) => {
         const on = look === now;
         return (
@@ -109,7 +109,7 @@ export default function LookStep() {
         lead="You can change it any time in Settings."
         foot={(under) => <SetupFooter edge={under} primary={{ label: 'Continue', onPress: onward }} />}
       >
-        {choices}
+        <AskPick label="Look" value={now} options={options.map((o) => ({ value: o.look, label: o.label }))} onChange={choose} />
       </AskPage>
     );
   }
@@ -170,8 +170,6 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...setupLook.lead },
   // The three phones in the page's middle, side by side.
   choices: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.lg },
-  // The narrowest phones (320): the three a size smaller, so none is cut at the edges.
-  choicesNarrow: { marginHorizontal: -36, transform: [{ scale: 0.8 }], transformOrigin: 'top' },
   choicesMiddle: { flex: 1, paddingBottom: spacing.xxl },
   choice: { alignItems: 'center', gap: spacing.sm },
   pressed: { opacity: 0.7 },

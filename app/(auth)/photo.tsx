@@ -26,7 +26,7 @@ import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 /** The face, big enough to be the page: on an SE it still leaves the words and the buttons room. */
 const FACE = 176;
-const ASK_FACE = 216;
+const ASK_FACE = 160;
 
 /**
  * Setup's photo page (Dec 22, owner: "push for pfp", then "make the pfp thing like a screen", "Full screen"):
@@ -89,7 +89,7 @@ export default function PhotoStep() {
             // An empty place for the photo, not their initials: it is what the page asks for.
             preview={has
               ? <Avatar name={currentUser.name} seed={seed ?? currentUser.avatarSeed} uri={currentUser.avatarUrl} size={ASK_FACE} quiet />
-              : <View style={styles.empty}><Ionicons name="camera-outline" size={34} color={colors.textMuted} /></View>}
+              : <View style={styles.empty}><Ionicons name="camera-outline" size={28} color={colors.textMuted} /></View>}
           />
           <View style={styles.who}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.name}>{currentUser.name}</Text>

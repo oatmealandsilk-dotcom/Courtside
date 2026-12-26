@@ -18,6 +18,7 @@ import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
@@ -150,7 +151,7 @@ const COACH_STEPS = [3, 4];
 const FOUND_VIA_STEP: number = 1;
 
 /** Sign-up's questions, one a page (ASK_PAGES), in order. */
-const BEATS = ['about', 'town', 'level', 'game'] as const;
+const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
 /** Drawn this much taller than its room, so the room growing a little (Skip for now going) never has the map drawn again. */
 const MAP_SPARE = 72;
@@ -930,6 +931,7 @@ function OnboardingSteps() {
     const teen = !!currentUser && notKnownAdult(currentUser);
     const near = cardTown.split(',')[0].trim();
     const words = [
+      { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
       { title: 'Where do you play?', lead: !near ? 'Your map opens on your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
@@ -976,7 +978,6 @@ function OnboardingSteps() {
       <View>
         <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
         <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
-        <AskRow label="Surface"><AskWords<SurfacePreference> label="Surface" value={surface} onChange={pick(setSurface)} options={SURFACES} /></AskRow>
         <AskRow label="Years playing">
           <AskWords<'0'> label="Years playing" value={underOne ? '0' : undefined} onChange={pickUnderOne} options={[{ value: '0', label: 'Under 1' }]} />
           <TextInput accessibilityLabel="How many years have you played?" value={underOne ? '' : yearsText} onChangeText={typeYears} placeholder="Add" placeholderTextColor={colors.textMuted} keyboardType="number-pad" selectTextOnFocus maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, styles.askYears, !yearValid && styles.askWrong]} />
@@ -1021,6 +1022,15 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
+    if (page === 'court') {
+      return (
+        <View style={styles.root}>
+          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)}
+            foot={<SetupFooter primary={{ label: 'Continue', onPress: () => void beatOn() }} />} />
+          {invitedBy}
+        </View>
+      );
+    }
     return (
       <View style={styles.root}>
         {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
@@ -1503,7 +1513,7 @@ const styleDefinitions = StyleSheet.create({
   askChip: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
   askChipOn: { borderColor: colors.text },
   askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
-  askMap: { flex: 1, overflow: 'hidden', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

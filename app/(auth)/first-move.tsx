@@ -362,7 +362,7 @@ export default function FirstMove() {
             {canFollowAll ? (
               <View style={styles.v2AllRow}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Follow all ${notYet.length}`} hitSlop={8} onPress={followAll} style={({ pressed }) => [styles.v2All, pressed && { opacity: PRESS_DIM }]}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2AllText}>Follow all</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2AllText, ASK_PAGES && { color: colors.text }]}>Follow all</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -373,13 +373,13 @@ export default function FirstMove() {
               <React.Fragment key={user.id}>
               {label ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Section}>{label}</Text> : null}
               <View style={styles.v2Person}>
-                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
+                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} quiet={ASK_PAGES} />
                 <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
                   </View>
-                  <FollowPill small soft following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
+                  <FollowPill small soft ink={ASK_PAGES} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
                 </View>
               </View>
               </React.Fragment>

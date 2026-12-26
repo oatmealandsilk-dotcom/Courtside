@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { wideOn, type LatLng } from '@/features/players/positions';
-import { colors, spacing } from '@/theme';
+import { colors, spacing, withAlpha } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -16,6 +17,8 @@ const TOWN_ZOOM = 11;
 const REACH = 9000;
 /** How far the wide map moves in before the town's own map takes over. */
 const CLOSER = 3;
+/** A court on the map. */
+const DOT = 15;
 /** The most courts dotted on the map: past this they only cover the town. */
 const MOST = 40;
 
@@ -46,7 +49,7 @@ export function useTownCourts(at: LatLng | null): Court[] | null {
  * The map on the page that asks where you play, under the box: your part of the world until a town is picked, then
  * that town, with its courts coming up one after another. Its pictures are drawn by the page's own CourtMapSnapshots, under everything. Pictures of the app's own map (CourtMapThumb), the same on a phone and in a browser.
  */
-export function TownMap({ height, at, courts,  }: { height: number; at: LatLng | null; courts: Court[] | null }) {
+export function TownMap({ height, at, courts }: { height: number; at: LatLng | null; courts: Court[] | null }) {
   const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
   const { width } = useWindowDimensions();
@@ -60,9 +63,11 @@ export function TownMap({ height, at, courts,  }: { height: number; at: LatLng |
   const [wideUp, setWideUp] = useState(false);
   const [townUp, setTownUp] = useState('');
   const up = wideUp || (!!at && townUp === key);
-  // The town picked: the wide map moves in on it until the town's own takes over, and pulls back out if it is cleared.
+  // The town's own map drawn: the wide one moves in on it as it takes over, and pulls back out if it is cleared. Never
+  // before then: on a slow signal the wide map would sit there blown up and soft.
   const fly = useSharedValue(0);
-  useEffect(() => { fly.value = still ? 0 : withTiming(at ? 1 : 0, { duration: at ? 900 : 420, easing: EASE_OUT }); }, [key, still]); // eslint-disable-line react-hooks/exhaustive-deps
+  const landing = !!at && townUp === key;
+  useEffect(() => { fly.value = still ? 0 : withTiming(landing ? 1 : 0, { duration: landing ? 900 : 420, easing: EASE_OUT }); }, [landing, still, fly]);
   const to = useMemo(() => {
     if (!at) return null;
     const spot = spotOn(at, wide.center, wide.zoom, width, h);
@@ -86,20 +91,22 @@ export function TownMap({ height, at, courts,  }: { height: number; at: LatLng |
     <Animated.View entering={FadeIn.duration(320)} exiting={FadeOut.duration(220)} style={[styles.stage, { height: h }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Animated.View style={[StyleSheet.absoluteFill, flyStyle]}>
         <Shown on={wideUp}>
-          <CourtMapThumb lat={wide.center.lat} lng={wide.center.lng} width={width} height={h} zoom={wide.zoom} names onShown={setWideUp} />
+          <CourtMapThumb lat={wide.center.lat} lng={wide.center.lng} width={width} height={h} zoom={wide.zoom} names="town" onShown={setWideUp} />
         </Shown>
       </Animated.View>
       {at ? (
         <Animated.View key={key} exiting={FadeOut.duration(260)} style={StyleSheet.absoluteFill}>
           <Shown on={townUp === key}>
-            <CourtMapThumb lat={at.lat} lng={at.lng} width={width} height={h} zoom={TOWN_ZOOM} names onShown={(up) => { if (up) setTownUp(key); }} />
+            <CourtMapThumb lat={at.lat} lng={at.lng} width={width} height={h} zoom={TOWN_ZOOM} names="town" onShown={(up) => { if (up) setTownUp(key); }} />
           </Shown>
           {townUp === key ? dots.map((d, i) => (
-            <Animated.View key={d.id} entering={still ? undefined : ZoomIn.delay(260 + i * 28).duration(240).easing(EASE_OUT)} style={[styles.dot, { left: d.x - 6, top: d.y - 6 }]} />
+            <Animated.View key={d.id} entering={still ? undefined : ZoomIn.delay(260 + i * 28).duration(240).easing(EASE_OUT)} style={[styles.dot, { left: d.x - DOT / 2, top: d.y - DOT / 2 }]} />
           )) : null}
         </Animated.View>
       ) : null}
-      {up ? <MapCreditDot style={{ position: 'absolute', right: spacing.md, top: spacing.sm }} /> : null}
+      {/* The page runs into the map with no edge between them. */}
+      <LinearGradient pointerEvents="none" colors={[colors.bg, withAlpha(colors.bg, 0)]} style={styles.melt} />
+      {up ? <MapCreditDot style={{ position: 'absolute', right: spacing.md, top: 60 }} /> : null}
     </Animated.View>
   );
 }
@@ -114,5 +121,6 @@ function Shown({ on, children }: { on: boolean; children: React.ReactNode }) {
 
 const styleDefinitions = StyleSheet.create({
   stage: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' },
-  dot: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.surface },
+  dot: { position: 'absolute', width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.brand, borderWidth: 2.5, borderColor: '#FFFFFF', boxShadow: '0 1px 4px rgba(0,0,0,0.28)' },
+  melt: { position: 'absolute', left: 0, right: 0, top: 0, height: 56 },
 });

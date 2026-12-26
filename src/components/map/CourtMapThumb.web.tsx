@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react
 import { Image, StyleSheet, View } from 'react-native';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { lookFor, thumbLook } from '@/components/map/look';
+import { lookFor, thumbLook, townLook } from '@/components/map/look';
 import { THUMB_ZOOM, ThumbStandIn, keyName, makeQueue, thumbKey } from '@/components/map/thumbShared';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 
@@ -82,14 +82,14 @@ export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw
   lat: number; lng: number; width: number; height: number; zoom?: number;
   /** False: only a picture kept from before shows (else the stand-in); nothing new is drawn until it turns true. */
   draw?: boolean;
-  /** With the towns' names on it (the still card has none): sign-up's map, which stands in for a whole map. */
-  names?: boolean;
+  /** With the towns' names on it (the still card has none): sign-up's map, which stands in for a whole map. 'town': in the richer look that page has to itself (townLook). */
+  names?: boolean | 'town';
   /** Told whether the real picture is showing (true once it has loaded), or the stand-in (false): a card shows the map's credit only over a real map. */
   onShown?: (shown: boolean) => void;
 }) {
   const { theme } = useTheme();
   const key = thumbKey(theme, lat, lng, width, height, zoom, names);
-  const look = useMemo(() => (names ? lookFor(themes[theme]) : thumbLook(lookFor(themes[theme]))), [theme, names]);
+  const look = useMemo(() => (names === 'town' ? townLook(themes[theme]) : names ? lookFor(themes[theme]) : thumbLook(lookFor(themes[theme]))), [theme, names]);
   const shot = useSyncExternalStore(queue.subscribe, () => shots.get(key) ?? null, () => null);
   const turn = useSyncExternalStore(queue.subscribe, () => queue.first() === key && !drawing, () => false);
   useEffect(() => {

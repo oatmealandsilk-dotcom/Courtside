@@ -175,7 +175,7 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
           ) : null}
           {quietPrimary
             ? <TextAction label={primary.label} onPress={primary.onPress} disabled={primary.disabled || primary.loading} style={styles.fullQuiet} />
-            : <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} style={[styles.fullInk, primary.dim && styles.plainDim]} />}
+            : <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} quietOff style={[styles.fullInk, primary.dim && styles.plainDim]} />}
         </View>
       </View>
     );
