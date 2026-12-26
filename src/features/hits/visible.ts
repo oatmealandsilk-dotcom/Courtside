@@ -1,6 +1,7 @@
 import type { HitRequest, User } from '@/data/types';
 import { sameCourt } from '@/features/places/court';
 import { isMapCourtId } from '@/features/places/courtName';
+import { isAnytime } from './anytime';
 import { hitReaches } from './audience';
 
 /**
@@ -11,14 +12,14 @@ import { hitReaches } from './audience';
 export const NEAR_HIT_MILES = 15.5;
 
 /**
- * Hits still ahead (or started within the hour), not called off, and not
+ * Hits still ahead (or started within the hour; one set for Anytime until its day ends), not called off, and not
  * from anyone you blocked or muted, soonest first. The one list every hit
  * surface starts from: Find Players, the map, a court's page and its card.
  */
 export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.now() }: { blockedIds: string[]; mutedIds: string[]; now?: number }): HitRequest[] {
   const hidden = new Set([...blockedIds, ...mutedIds]);
   return hits
-    .filter((h) => !h.cancelled && Date.parse(h.startsAt) > now - 3_600_000 && !hidden.has(h.authorId))
+    .filter((h) => !h.cancelled && Date.parse(h.startsAt) > now - (isAnytime(h.startsAt) ? 0 : 3_600_000) && !hidden.has(h.authorId))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 

@@ -1015,8 +1015,7 @@ const showFirstSession = (page) => page.waitUntil(() => page.call(() => {
   return true;
 }), 15000, 'a session in Your sessions');
 
-/** The page colours of the Paris court and the default court (Clean since Oct 24), as the browser writes them (src/theme). */
-const PARIS_BG = 'rgb(248, 240, 233)';
+/** The page colour of the default court (Clean since Oct 24), as the browser writes it (src/theme). */
 // Clean's page is #FFFFFE (one step off pure white, so it never reads as "white over a picture": ThemeProvider cleanColors).
 const DEFAULT_BG = 'rgb(255, 255, 254)';
 /** The Night court's page colour (src/theme/ThemeProvider.tsx darkColors.bg). */
@@ -2189,28 +2188,29 @@ const STEPS = [
   },
   {
     // Oct 16, owner: "changing themes in settings has a slight delay in animation, lets make it instant".
-    // Profile → ☰ → Theme (Theme left Settings on Oct 24), tap Paris: its check moves and the page turns
-    // Paris's clay-dust colour. How long each took is written down (--verbose), not judged: a busy test
+    // Profile → ☰ → Theme (Theme left Settings on Oct 24), tap Night: its check moves and the page turns
+    // Night's colour. The website offers Clean and Night only (Dec 24). How long each took is written down (--verbose), not judged: a busy test
     // machine is slow, the app is not.
     name: 'theme-pick',
-    title: 'Theme: pick Paris',
+    title: 'Theme: pick Night',
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
       await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: /^Theme, / });
-      await page.waitForStill({ label: 'Paris theme' });
-      await page.call(watchThemeChange, 'Paris theme', PARIS_BG);
-      await page.tap({ label: 'Paris theme' });
+      await page.waitForStill({ label: 'Night theme' });
+      if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
+      await page.call(watchThemeChange, 'Night theme', NIGHT_BG);
+      await page.tap({ label: 'Night theme' });
       const took = await page.waitUntil(() => page.call(() => {
         const t = window.__themeTiming;
         return t && t.ring != null && t.page != null ? t : null;
-      }), 10000, 'the Paris check and the Paris page colour');
+      }), 10000, 'the Night check and the Night page colour');
       log(`theme: check moved ${took.ring} ms after the tap, page colour ${took.page} ms`);
       await themeFadeDone(page);
     },
-    // This browser started fresh, a new player: Match phone is on (Oct 25, owner: "Match phone. On for new users").
-    expect: [{ css: '[aria-label="Paris theme"][aria-checked="true"]' }, { css: '[aria-label="Clean theme"][aria-checked="false"]' }, { css: '[aria-label="Match phone"][aria-checked="true"]' }],
+    // Match phone was on (the website's default); picking Night turns it off, so Night stays whatever the device does.
+    expect: [{ css: '[aria-label="Night theme"][aria-checked="true"]' }, { css: '[aria-label="Clean theme"][aria-checked="false"]' }, { css: '[aria-label="Match phone"][aria-checked="false"]' }],
     // Back to the default court, so every later step sees the app as it always was.
     after: async (page) => {
       await page.call(watchThemeChange, 'Clean theme', DEFAULT_BG);
@@ -2229,12 +2229,12 @@ const STEPS = [
     // storage), each with the screen dark: a fresh one (a new player: Match phone on, so the app
     // opens on Night, still on after a reload, and back on Clean when the screen turns light), one
     // that came through a link (the landing page's marks only: still new, on Night), and one that
-    // has used the app before (an old saved thing there and Melbourne picked: Match phone off, saved
-    // "0", and Melbourne kept, but signed out the app shows Night in a dark browser: Oct 29, owner:
-    // "Clean or night for people who open link without based off of if their phone is dark or light mode").
+    // has used the app before (an old saved thing there, Melbourne picked and Match phone off): the
+    // website follows the device for them too (Dec 24, owner: "clean dark or whatever it default phone
+    // is"), Melbourne left saved but not shown.
     // The run's own page is not touched.
     name: 'match-phone',
-    title: 'Match phone: on for a new player, off for one who used the app before',
+    title: 'Match phone: on for a new player, and for one who used the website before',
     async run(page) {
       const number = String(STEPS.findIndex((s) => s.name === 'match-phone') + 1).padStart(2, '0');
       const fresh = await matchPhoneCheck(page, null, path.join(OPTS.out, `${number}-match-phone-new.png`));
@@ -2248,8 +2248,8 @@ const STEPS = [
       const linked = await matchPhoneCheck(page, { 'courtside-visitor': '00000000-0000-4000-8000-000000000000', 'courtside-seen-fb': new Date().toDateString() }, path.join(OPTS.out, `${number}-match-phone-link.png`));
       if (linked.saved !== '1' || linked.theme !== 'night' || linked.page !== NIGHT_BG) throw new Error(`a new player who came through a link (the landing page's marks saved), in a dark browser: Match phone saved "${linked.saved}", app on ${linked.theme}, page ${linked.page} (want "1", night, ${NIGHT_BG}: keep src/lib/usedBefore.ts LINK_MARKS in step with public/waitlist.html)`);
       if (linked.afterReload !== 'night') throw new Error(`a new player who came through a link, opened again: the app is on ${linked.afterReload} (want night)`);
-      const used = await matchPhoneCheck(page, { 'courtside.tips.done.v2': '["theme"]', 'courtside-theme': 'ao' }, path.join(OPTS.out, `${number}-match-phone-used.png`));
-      if (used.saved !== '0' || used.savedCourt !== 'ao' || used.theme !== 'night' || used.page !== NIGHT_BG) throw new Error(`someone who used the app before with Melbourne picked, signed out in a dark browser: Match phone saved "${used.saved}", court saved ${used.savedCourt}, app on ${used.theme}, page ${used.page} (want "0", ao kept, night, ${NIGHT_BG}: signed out is Clean or Night by the screen)`);
+      const used = await matchPhoneCheck(page, { 'courtside.tips.done.v2': '["theme"]', 'courtside-theme': 'ao', 'courtside-theme-auto-dark': '0' }, path.join(OPTS.out, `${number}-match-phone-used.png`));
+      if (used.saved !== '1' || used.savedCourt !== 'ao' || used.theme !== 'night' || used.page !== NIGHT_BG) throw new Error(`someone who used the app before with Melbourne picked, signed out in a dark browser: Match phone saved "${used.saved}", court saved ${used.savedCourt}, app on ${used.theme}, page ${used.page} (want "1", ao kept, night, ${NIGHT_BG}: signed out is Clean or Night by the screen)`);
       if (used.afterReload !== 'night') throw new Error(`someone who used the app before, signed out, opened again: the app is on ${used.afterReload} (want night)`);
     },
     expect: [{ text: 'Edit profile' }],
