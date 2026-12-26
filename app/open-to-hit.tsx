@@ -134,7 +134,7 @@ export default function OpenToHitSheet() {
       const leads = !(await appleWouldAsk());
       showToast({
         title: 'You’re up to hit',
-        body: `${openToHitNote(currentUser)} Your spot stays private.`,
+        body: openToHitNote(currentUser),
         icon: 'navigate-outline',
         ...(leads ? { action: { label: 'Show my pin', onPress: checkIn.press } } : {}),
       });
@@ -186,7 +186,7 @@ export default function OpenToHitSheet() {
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
       header={<SheetTitle title="Up to hit" line={summary} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
-        <Section title="Until">
+        <Section title="Until" hint={currentUser ? openToHitNote(currentUser) : undefined}>
           <Chips value={lit} onChange={pick} options={quick} />
           {/* Any other time: one strip of half hours, from the next one on through the night. It stays open
               on a time that is a chip (9pm, midnight): that chip lights above it, the same moment. */}

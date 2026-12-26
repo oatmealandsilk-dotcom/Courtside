@@ -75,7 +75,7 @@ const WAVE_MOST = 6;
  */
 export function openToHitNote(me: Pick<User, 'ageGroup' | 'location'>): string {
   const town = notKnownAdult(me) ? '' : (me.location ?? '').split(',')[0].trim();
-  return town ? `Players in ${town} can see it.` : 'Friends who follow you back can see it.';
+  return town ? `Players in ${town} see you’re up, never where you are.` : 'Friends who follow you back can see it.';
 }
 
 /** Someone open to hit, near you: who, how far (not for a friend who only tapped Up to hit), when they were last there, and until when they are open. */
@@ -277,7 +277,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         if (turn.current !== tap) return;
         upNote.current = showToast({
           title: 'You’re up to hit',
-          body: `${openToHitNote(me)} Your spot stays private.`,
+          body: openToHitNote(me),
           icon: 'navigate-outline',
           ...(leads && onCheckIn ? { action: { label: 'Show my pin', onPress: onCheckIn } } : {}),
         });
