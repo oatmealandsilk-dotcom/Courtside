@@ -1,8 +1,8 @@
 import type { Conversation, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
-import { isOnlyLink } from '@/lib/links';
 import { knownLinkTitle } from './linkPreview';
+import { cardOnlyLink, profileInLink } from './profileLink';
 import { shownName } from '@/features/people/shownName';
 
 /**
@@ -74,7 +74,8 @@ export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl
   const invite = m.kind === 'text' ? readGroupInvite(m.body) : null;
   if (invite) return `Group invite: ${invite.name}`;
   // A message that is only a link reads as what it links to ("Sliding on clay…"), never as its address.
-  const link = m.kind === 'text' ? isOnlyLink(m.body) : null;
+  const link = m.kind === 'text' ? cardOnlyLink(m.body) : null;
+  if (link && profileInLink(link.url)) return 'Shared a profile';
   if (link) return knownLinkTitle(link.url) ?? 'Sent a link';
   return m.body || 'Say hello';
 }

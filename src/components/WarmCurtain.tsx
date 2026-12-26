@@ -6,7 +6,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { StatusBar } from 'expo-status-bar';
 
 import { BrandMark } from '@/components/BrandMark';
-import { LaunchMark, launchGround, launchStatusStyle, useLaunchDark } from '@/components/LaunchMark';
+import { LaunchFade, LaunchMark, launchGround, launchStatusStyle, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_SPLASH } from '@/lib/splashLook';
 import { MAP_WAIT_MS, curtainLiftBy, curtainReadyAnyway, launchSettle, setCurtainDown, setMapWaitOver, useCurtainReady, useStartDrawn } from '@/features/feed/warmup';
 import { colors, spacing, font, wordmarkFont } from '@/theme';
@@ -91,6 +91,7 @@ export function WarmCurtain() {
   if (!shown) return null;
   return (
     <Animated.View pointerEvents={warm || lifting ? 'none' : 'auto'} style={[styles.curtain, style, launchGround(launchIsDark)]}>
+      <LaunchFade dark={launchIsDark} />
       {/* Splash C is white or dark as the phone is, whatever the theme: icons to suit it while it is up (a
           Night theme would turn them white on the white one); dropped as it lifts, so the theme's own
           style fades across with the lift. */}

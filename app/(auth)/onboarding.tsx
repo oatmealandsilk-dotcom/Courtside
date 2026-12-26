@@ -270,7 +270,7 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownOpen(false); if (onCourt) Keyboard.dismiss(); } };
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownOpen(false); if (onCourt && townOpen) Keyboard.dismiss(); } };
   // The town's own page of setup on the court: the map lies over the court, and gives way to the keyboard while a town is typed.
   const [townOpen, setTownOpen] = useState(false);
   const [mapUp, setMapUp] = useState(false);

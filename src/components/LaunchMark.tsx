@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, PixelRatio, Platform, StyleSheet, Text, View, useWindowDimensions, type TextLayoutEvent } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 
 import { font, wordmarkFont } from '@/theme';
 import { LAUNCH_FADE_MS, launchHiddenAt, launchShowing, whenLaunchHidden } from '@/lib/launchSplash';
 import { BRAND, LINE as LINE_SHAPE, PICTURE } from '@/components/launchPicture';
 import { ANDROID_C, LINE_C, MARK_C, PICTURE_C, SPLASH_C_COLORS, SPLASH_C_DARK_COLORS } from '@/components/launchPictureC';
-import { NEW_LAUNCH_LIGHT, NEW_SPLASH, OLD_LIGHT_LOOK } from '@/lib/splashLook';
+import { BEIGE_LAUNCH, GREEN_LIGHT_LOOK, NEW_LAUNCH_LIGHT, NEW_SPLASH, OLD_LIGHT_LOOK, type LaunchColors } from '@/lib/splashLook';
 import { onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
 import { launchLookNow, type LaunchLook } from '@/lib/launchLook';
 
@@ -270,12 +271,12 @@ export function useLaunchDark(on = true): boolean {
 }
 
 /**
- * The launch look's colours: light or dark. The light look is the icon's reversed since Nov 27 (cream
- * mark on dark green), but only where the phone's own picture has it too (NEW_LAUNCH_LIGHT,
- * src/lib/splashLook.ts); older builds keep their picture's white look, so the hand-over does not
- * change colour. Ground, mark, line and status-bar icons all follow LIGHT_C.
+ * The launch look's colours: light or dark. Beige since Dec 26, but only where the phone's own picture
+ * has it too (BEIGE_LAUNCH, src/lib/splashLook.ts); older builds keep their picture's look (the green
+ * one of Nov 27, or white before it), so the hand-over does not change colour. Ground, mark, line and
+ * status-bar icons all follow LIGHT_C.
  */
-const LIGHT_C: { ground: string; green: string; line: string } = NEW_LAUNCH_LIGHT ? SPLASH_C_COLORS : OLD_LIGHT_LOOK;
+const LIGHT_C: LaunchColors = BEIGE_LAUNCH ? SPLASH_C_COLORS : NEW_LAUNCH_LIGHT ? GREEN_LIGHT_LOOK : OLD_LIGHT_LOOK;
 const lookC = (dark: boolean) => (dark ? SPLASH_C_DARK_COLORS : LIGHT_C);
 const LINE_C_TEXT = { size: LINE_C.size, tracking: LINE_C.tracking, baseline: LINE_C.baseline, centre: PICTURE_C.width / 2 };
 
@@ -291,7 +292,7 @@ function PictureLaunchMarkC({ line = PICTURE_LINE, dark }: { line?: string; dark
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <PictureBox view={MARK_C.view} s={s} ox={ox} oy={oy} label="CourtSide">
-        <Path d={MARK_C.d} fill={C.green} fillRule="evenodd" />
+        <Path d={MARK_C.d} fill={C.mark} fillRule="evenodd" />
       </PictureBox>
       {line === PICTURE_LINE ? (
         <PictureBox view={LINE_C.view} s={s} ox={ox} oy={oy} label={line}>
@@ -332,7 +333,7 @@ function CentredLaunchMarkC({ markWidth, line = PICTURE_LINE, fadeLine, dark }: 
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.centre]}>
       <View accessible accessibilityRole="image" accessibilityLabel="CourtSide" style={{ width: mw * s, height: mh * s }}>
         <Svg width={mw * s} height={mh * s} viewBox={`${mx} ${my} ${mw} ${mh}`}>
-          <Path d={MARK_C.d} fill={C.green} fillRule="evenodd" />
+          <Path d={MARK_C.d} fill={C.mark} fillRule="evenodd" />
         </Svg>
       </View>
       {line === PICTURE_LINE ? (
@@ -378,7 +379,7 @@ export const LaunchMark: (props: { ink: string; faint: string; line?: string; da
 const GROUND_LIGHT = { backgroundColor: LIGHT_C.ground };
 const GROUND_DARK = { backgroundColor: SPLASH_C_DARK_COLORS.ground };
 /**
- * Splash C is drawn on its own ground, light (dark green since Nov 27; white on older builds) or dark (`dark`: the screen's own useLaunchDark; a reading
+ * Splash C is drawn on its own ground, light (beige since Dec 26; green or white on older builds) or dark (`dark`: the screen's own useLaunchDark; a reading
  * now when not given), whatever the theme; today's look keeps the screen's own colour.
  */
 export function launchGround(dark: boolean = launchDark()) {
@@ -386,11 +387,28 @@ export function launchGround(dark: boolean = launchDark()) {
 }
 
 /**
- * The status bar's icons over the launch look: light on the dark one and on the green light one (Nov 27),
- * dark on the white light one of older builds (and on today's cream).
+ * The ground's fade from top to bottom (Dec 26), over the flat colour launchGround gives: goes straight
+ * inside the screen that wears launchGround, before its LaunchMark. Nothing where the look is one flat
+ * colour. On the iPhone it is laid where the launch picture (drawn to cover the screen) has it, so the
+ * hand-over changes nothing; elsewhere it fills the screen, as the website's loader does.
+ */
+export function LaunchFade({ dark }: { dark: boolean }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const C = lookC(dark);
+  if (!NEW_SPLASH || C.ground === C.groundBottom) return null;
+  const pictureH = PICTURE_C.height * Math.max(W / PICTURE_C.width, H / PICTURE_C.height);
+  const place = Platform.OS === 'ios'
+    ? { position: 'absolute' as const, left: 0, right: 0, top: (H - pictureH) / 2, height: pictureH }
+    : StyleSheet.absoluteFill;
+  return <LinearGradient pointerEvents="none" colors={[C.ground, C.groundBottom]} style={place} />;
+}
+
+/**
+ * The status bar's icons over the launch look: light on the dark one and on the green one (Nov 27 builds),
+ * dark on the beige one, on the white one of older builds (and on today's cream).
  */
 export function launchStatusStyle(dark: boolean = launchDark()): 'light' | 'dark' {
-  return dark || (NEW_SPLASH && NEW_LAUNCH_LIGHT) ? 'light' : 'dark';
+  return dark || (NEW_SPLASH && NEW_LAUNCH_LIGHT && !BEIGE_LAUNCH) ? 'light' : 'dark';
 }
 
 const styles = StyleSheet.create({

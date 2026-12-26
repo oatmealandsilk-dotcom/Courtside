@@ -21,6 +21,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { isOnlyLink } from '@/lib/links';
+import { profileInLink } from '@/features/messages/profileLink';
 import { AppStateLater, useApp, useMyId } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -458,7 +459,7 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
   const { conversation, other, last, at, group, muted, unread, name, people } = thread;
   const link = last?.kind === 'text' ? isOnlyLink(last.body) : null;
   // Read so the line changes from "Sent a link" to the page's title as soon as it is known.
-  useLinkPreview(link ? link.url : null);
+  useLinkPreview(link && !profileInLink(link.url) ? link.url : null);
   const said = messageSummary(last, thread.sharedPost);
   const pinned = !!conversation.pinnedAt;
   // A muted chat's news is still news, but quiet: no bold, no brand colour.

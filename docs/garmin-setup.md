@@ -104,20 +104,20 @@ Garmin's form asks for all of these on one page, so gather them first.
    says the application must come from the organisation that owns or operates
    the app. Its FAQ says individual developers and startups may apply.
 2. **Website:** `https://courtsidebase.com`
-3. **Privacy policy link:** the same page the App Store listing uses. **Before
-   you apply, ask Claude to check it mentions Garmin.** It should say which
-   Garmin data CourtSide reads (tennis activities: time, length, heart rate,
-   calories, device name), that only the player sees it unless they post it,
-   that it's deleted after 30 days, and that Disconnect removes it.
+3. **Privacy policy link:** `https://app.courtsidebase.com/privacy.html`.
+   Claude added Garmin to it on Dec 25. **Apply only once that change is live**
+   (open the link and search the page for "Garmin").
 4. **A business address and a job title** for you as the contact.
-5. **Every company that will store or process Garmin data.** Garmin asks for
-   this specifically, "including analytics or AI providers". For CourtSide:
-   - **Supabase**, which stores the sessions.
-   - **Anthropic**, the AI coach, since logged sessions can reach the coach.
-   - Any analytics tool the app uses.
-
-   **Ask Claude to confirm this list before you submit.** Leaving one out could
-   breach Garmin's terms later.
+5. **Every company that will store or process Garmin data**, "including
+   analytics or AI providers". Checked in the code on Dec 25:
+   - **Supabase**: the only one that stores or processes it (database and server).
+   - **Expo, Apple and Google**: they deliver the "Tennis detected" alert. It
+     carries no heart rate, time or length, but name them to be open about it.
+   - **Not Anthropic.** The AI coach is sent your profile, plan, questions, and
+     sleep and heart rate variability from Apple Health. Nothing from the Garmin
+     connection reaches it. **If that ever changes, the privacy policy and
+     Garmin need to be told first**: Garmin's agreement has rules for AI.
+   - **No analytics tool.** The app has none.
 
 ## 2. Fill in Garmin's form
 
@@ -140,11 +140,14 @@ nothing else in this guide can happen.
      > a training log entry they can review and optionally share with friends.
      > We would use the Activity API only, to receive finished activities by
      > push for players who connect their Garmin account. We keep only tennis
-     > activities (start time, duration, average and maximum heart rate,
-     > calories, device name), visible only to that player unless they choose
-     > to post it. We delete the data after 30 days, or straight away when the
-     > player disconnects. We already connect WHOOP, Fitbit, Oura and Polar the
-     > same way.
+     > activities (start and end time, average and maximum heart rate, calories,
+     > device name). Before connecting, the app says who will see logged
+     > sessions (friends who follow each other with the player, unless they chose
+     > otherwise). They can change it to only them at any time. We delete the Garmin record after 30 days; numbers a player
+     > shares on a post stay until they delete the post or disconnect. When a
+     > player disconnects we delete the Garmin sessions and heart rate, and tell
+     > Garmin to stop sending. Garmin data is not sent to any AI or analytics
+     > provider, sold, or used for ads.
 
    - **Business model:** pick whichever is true for CourtSide today, such as
      "Freemium" or "Free".
