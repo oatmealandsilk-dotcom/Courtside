@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Field } from '@/components/ui';
 import { PLACES, searchPlaces } from '@/data/locations';
-import { searchCitiesRemote, type CityHit } from '@/features/places/search';
+import { finishTown, searchCitiesRemote, type CityHit } from '@/features/places/search';
 import { useApp } from '@/store/AppContext';
 import { currentKeyboardHeight, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, radius, spacing, typography, font } from '@/theme';
@@ -74,7 +74,16 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
   const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
   const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
-  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } setFocused(false); onSettle?.(); }, 150); };
+  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); onSettle?.(); if (row) finish(); }, 150); };
+  // Sign-up: left with half a town's name (the tap on a place missed, or nobody tapped one), the name is finished for
+  // them. Also when the page has moved on by then: the answer still goes to the page's own state.
+  const inBox = useRef(false);
+  const now = useRef({ value, onChange });
+  now.current = { value, onChange };
+  const finish = () => {
+    const typed = now.current.value;
+    void finishTown(typed, detectedCoords).then((hit) => { if (hit && !inBox.current && now.current.value === typed) now.current.onChange(hit.name, { lat: hit.lat, lng: hit.lng }); });
+  };
   const [remote, setRemote] = useState<CityHit[]>([]);
   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
   useEffect(() => {
@@ -135,7 +144,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
               placeholder="Search your town"
               value={value}
               onChangeText={(next) => { setFocused(true); onChange(next, null); }}
-              onFocus={() => { setFocused(true); onOpen?.(); }}
+              onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
               onBlur={leave}
               autoCapitalize="words"
               autoCorrect={false}
