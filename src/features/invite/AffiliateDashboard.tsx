@@ -9,7 +9,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee, LinkDownloads, ReferralCandidate } from '@/data/types';
+import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -77,7 +77,7 @@ const seenKey = (userId: string) => `courtside-reward-seen:${userId}`;
  * The page's ScrollView, the sheet and the actions belong to the page
  * (app/invite.tsx); this draws what is inside.
  */
-export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, onClaim, claimable, tools }: {
+export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, onClaim, tools }: {
   stats: AffiliateStats;
   /** Counted first, newest first; null while unknown. */
   people: Invitee[] | null;
@@ -100,8 +100,6 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   tools?: React.ReactNode;
   /** "Who did you bring?" (migration 263): someone who joined without the code, claimed and confirmed by them. */
   onClaim?: () => void;
-  /** Who they could claim now (joined in the last 3 days with no code); null while unknown. */
-  claimable?: ReferralCandidate[] | null;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const counted = stats.qualified;
@@ -150,9 +148,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
 
       <FromYourLink link={stats.link} />
 
-      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
-
-      {onClaim ? <ClaimRow people={claimable ?? null} onPress={onClaim} /> : null}
+      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} onClaim={onClaim} />
 
       <View style={styles.foot}>
         <Text style={styles.footTitle}>What counts</Text>
@@ -516,43 +512,8 @@ function LinkRow({ label, value, note, line }: { label: string; value: number; n
   );
 }
 
-/** The server's list stops here (referral_candidates, migration 263): this many may be more. */
-const CLAIM_LIST_MAX = 80;
-
-/**
- * Someone who joined without their code (migration 263), claimed here and confirmed by them. A row of its own under the
- * players (Dec 25, owner: "more apparent more visable", then of a card near the top "original sceen was good maybe
- * still put it under"): a few faces, how many there are, and Claim in green. With nobody new, or the list unknown, it
- * asks the question instead, never a zero.
- */
-function ClaimRow({ people, onPress }: { people: ReferralCandidate[] | null; onPress: () => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const open = (people ?? []).filter((p) => !p.status);
-  const n = (people?.length ?? 0) >= CLAIM_LIST_MAX ? `${open.length}+` : String(open.length);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Claim someone who joined without your code" onPress={onPress} style={({ pressed }) => [styles.list, styles.claimRow, pressed && styles.personPressed]}>
-      {open.length ? (
-        <View style={styles.claimFaces} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {open.slice(0, 2).map((p, i) => (
-            <View key={p.id} style={[styles.claimFace, i > 0 && styles.claimFaceOver]}>
-              <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
-            </View>
-          ))}
-        </View>
-      ) : (
-        <View style={styles.rewardIcon}><Ionicons name="person-add-outline" size={17} color={colors.textMuted} /></View>
-      )}
-      <View style={styles.claimWords}>
-        <Text style={styles.claimTitle}>{open.length ? `${n} joined without a code` : 'Joined without your code?'}</Text>
-        <Text style={styles.personNote}>{open.length ? 'Did you bring one of them?' : 'Claim someone you brought'}</Text>
-      </View>
-      <Text style={styles.claimAction}>Claim</Text>
-    </Pressable>
-  );
-}
-
 /** Their players, counted first: a row each, the status at the end of the name's line. */
-function People({ people, asked, invited, counted, onOpen }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void }) {
+function People({ people, asked, invited, counted, onOpen, onClaim }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void; onClaim?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const list = forced('affiliate-empty') ? [] : people ?? [];
   // Still on its way (the earnings can come first): no "No one yet" for a moment before the list.
@@ -623,6 +584,16 @@ function People({ people, asked, invited, counted, onOpen }: { people: Invitee[]
         </View>
         )
       )}
+      {/* Someone who joined without your code: claim them; they confirm it (migration 263). */}
+      {onClaim ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Claim someone who joined without your code" onPress={onClaim} style={({ pressed }) => [styles.claimRow, pressed && styles.personPressed]}>
+          <View style={styles.claimWords}>
+            <Text style={styles.claimTitle}>Someone joined without your code?</Text>
+            <Text style={styles.personNote}>Claim them. They get asked to confirm.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -719,11 +690,7 @@ const styleDefinitions = StyleSheet.create({
   capLine: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
 
   section: { gap: spacing.sm },
-  claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 68, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  claimFaces: { flexDirection: 'row' },
-  claimFace: { borderRadius: radius.pill, borderWidth: 2, borderColor: colors.surface },
-  claimFaceOver: { marginLeft: -10 },
-  claimAction: { ...typography.bodyStrong, color: colors.brand },
+  claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md },
   claimWords: { flex: 1, minWidth: 0, gap: 1 },
   claimTitle: { ...typography.bodyStrong, color: colors.text },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xs },
