@@ -9,17 +9,16 @@
 export const PICTURE_C = { width: 1284, height: 2778 };
 
 /**
- * The light look's colours (Nov 27, the icon's colours reversed): the ground (dark green), the mark (`green`:
- * the mark's colour, here the icon's cream) and the quiet line (the cream with 15% of the ground in it).
- * Drawn only on builds whose own launch picture has them (src/lib/splashLook.ts, NEW_LAUNCH_LIGHT).
+ * The light look's colours (Dec 26, soft cream): the ground's top and bottom, the mark (the icon's green)
+ * and the quiet line. Drawn only on builds whose own launch picture has them (src/lib/splashLook.ts, BEIGE_LAUNCH).
  */
-export const SPLASH_C_COLORS = { ground: '#1C5835', green: '#F6EFE4', line: '#D5D8CA' };
+export const SPLASH_C_COLORS = { ground: '#FCF9F3', groundBottom: '#EADCC3', mark: '#1C5835', line: '#5E4D38' };
 
 /**
  * The dark look (Oct 25, assets/splash-c-dark.png), shown when the phone is in dark mode: the Night
  * theme's ground, its green and its muted grey.
  */
-export const SPLASH_C_DARK_COLORS = { ground: '#0F1412', green: '#6FB483', line: '#A6B1AB' };
+export const SPLASH_C_DARK_COLORS = { ground: '#0F1412', groundBottom: '#0F1412', mark: '#6FB483', line: '#A6B1AB' };
 
 /** The mark: its box (x, y, width, height), its own width, the middle it is centred on, and its outline (even-odd: the windows are holes). */
 export const MARK_C = {

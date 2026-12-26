@@ -2439,6 +2439,11 @@ const STEPS = [
       await page.tap({ label: 'Send message' });
       // Sent: it shows in the chat (a tip may lie over it, which is fine).
       await page.waitFor({ text: 'Smoke test: hello from the auto-tester', any: true });
+      // A player's profile link is that player's card in a chat, never a bare link.
+      await page.tap({ label: 'Message text' });
+      await page.type('https://app.courtsidebase.com/user/u-dev');
+      await page.tap({ label: 'Send message' });
+      await page.waitFor({ label: /^Profile: Dev Sharma, @/, any: true });
       // In a browser the emoji button opens the app's own emoji keyboard (a phone uses its own), and closes it again.
       await page.tap({ label: 'Add an emoji' });
       await page.waitFor({ label: /^Add \p{Extended_Pictographic}/u });
