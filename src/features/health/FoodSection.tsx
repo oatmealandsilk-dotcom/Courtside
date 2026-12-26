@@ -11,7 +11,7 @@ import { appleHealthAvailable, connectAppleFood, inExpoGo, readAppleNutritionFro
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
+import { TextScale, buttonShape, colors, font, spacing, typography } from '@/theme';
 
 /*
  * Food, from Cronometer or MyFitnessPal, by way of Apple Health: neither app
@@ -93,7 +93,7 @@ function useFood(userId: string | null) {
 
 const kcal = (n: number) => `${Math.round(n).toLocaleString()}`;
 
-export function FoodSection({ userId }: { userId: string | null }) {
+export function FoodSection({ userId, rowsBelow = false }: { userId: string | null; /** The page lists the food apps' own import rows under this. */ rowsBelow?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { asked, phase, days, connect, read } = useFood(userId);
   const healthHere = appleHealthAvailable();
@@ -101,8 +101,7 @@ export function FoodSection({ userId }: { userId: string | null }) {
   const header = (
     <View style={styles.head}>
       <Text style={styles.title}>Food</Text>
-      {/* Privacy is said once, in the Health page's footer, under the hand-made look (Oct 24). */}
-      {LESS_AI ? null : <Text style={styles.private}>Only you see this</Text>}
+      {/* Privacy is said once, in the Health page's footer. */}
     </View>
   );
 
@@ -125,17 +124,14 @@ export function FoodSection({ userId }: { userId: string | null }) {
   if (!healthHere) {
     // Expo Go can never have HealthKit; an App Store build without it needs the next app update, not a different app.
     const line = Platform.OS !== 'ios'
-      ? 'Available in the iPhone app: it reads the daily food totals Cronometer and MyFitnessPal save to Apple Health.'
+      ? rowsBelow ? 'In the iPhone app, your daily totals come in by themselves.' : 'Available in the iPhone app: it reads the daily food totals Cronometer and MyFitnessPal save to Apple Health.'
       : inExpoGo()
         ? 'Calories, protein, carbs and fat from Cronometer or MyFitnessPal show here in the App Store version of CourtSide.'
         : 'Calories, protein, carbs and fat from Cronometer or MyFitnessPal are coming in the next app update.';
     return (
       <View style={styles.section}>
         {header}
-        <View style={[styles.card, styles.noteCard]}>
-          <Ionicons name="phone-portrait-outline" size={18} color={colors.textMuted} />
-          <Text style={styles.note}>{line}</Text>
-        </View>
+        <Text style={styles.note}>{line}</Text>
       </View>
     );
   }
@@ -151,7 +147,7 @@ export function FoodSection({ userId }: { userId: string | null }) {
         {header}
         <View style={styles.card}>
           <View style={styles.connectRow}>
-            <View style={styles.disc}><Ionicons name="nutrition-outline" size={20} color={colors.text} /></View>
+            <Ionicons name="nutrition-outline" size={22} color={colors.text} />
             <View style={styles.words}>
               <Text style={styles.name}>Connect Cronometer or MyFitnessPal</Text>
               <Text style={styles.line}>Reads the daily food totals they save to Apple Health.</Text>
@@ -194,8 +190,8 @@ export function FoodSection({ userId }: { userId: string | null }) {
 
   const macro = (label: string, grams: number | undefined) => (
     <View style={styles.macro}>
-      <Text style={styles.macroValue} numberOfLines={1}>{grams ? `${grams}g` : '—'}</Text>
       <Text style={styles.macroLabel} numberOfLines={1}>{label}</Text>
+      <Text style={styles.macroValue} numberOfLines={1}>{grams ? `${grams}g` : '—'}</Text>
     </View>
   );
 
@@ -240,7 +236,6 @@ export function FoodSection({ userId }: { userId: string | null }) {
         )}
 
         <View style={styles.tip}>
-          <Ionicons name="tennisball-outline" size={15} color={colors.brand} />
           <Text style={styles.tipText}>On a training or match day, a carb-based meal a few hours before you play and some protein afterwards helps most players feel fresher. General training information, not medical advice.</Text>
         </View>
       </View>
@@ -252,16 +247,13 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: no space of its own under the card: the Health page's food rows follow at the section's 8pt step,
   // and its footnote keeps its own 16pt above it, as under every other list on that page.
   section: { gap: spacing.sm },
-  // Dec 22 polish: the Health page's section head ("Injuries and limits", "Your trackers"), not a 17pt heading.
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: spacing.sm },
-  title: { ...typography.smallStrong, color: colors.textMuted },
-  private: { ...typography.small, color: colors.textFaint },
-  card: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  noteCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  // The Health page's own section head ("Injuries and limits", "Trackers").
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  title: { ...typography.heading, color: colors.text },
+  card: { gap: spacing.md, paddingVertical: spacing.sm },
   plainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md },
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 19, flex: 1 },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   connectRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  disc: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, gap: 3 },
   name: { ...typography.bodyStrong, color: colors.text },
   line: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
@@ -278,13 +270,13 @@ const styleDefinitions = StyleSheet.create({
   unit: { ...typography.small, color: colors.textMuted, letterSpacing: 0 },
   source: { ...typography.small, color: colors.textFaint, paddingBottom: 6, maxWidth: '45%' },
   macros: { flexDirection: 'row', gap: spacing.sm },
-  macro: { flex: 1, gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated },
-  macroValue: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
-  macroLabel: { ...typography.caption, color: colors.textMuted, letterSpacing: 0.2 },
+  macro: { flex: 1, gap: 2 },
+  macroValue: { ...font('500'), fontSize: 20, letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
+  macroLabel: { ...typography.small, color: colors.textMuted },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, height: 84, paddingTop: spacing.sm },
   barCol: { flex: 1, alignItems: 'center', gap: 6, height: '100%' },
   barTrack: { flex: 1, width: '100%', justifyContent: 'flex-end' },
-  bar: { width: '100%', borderRadius: 4, backgroundColor: colors.brandDim },
+  bar: { width: '100%', borderRadius: 4, backgroundColor: colors.border },
   barToday: { backgroundColor: colors.brand },
   barEmpty: { backgroundColor: colors.surfaceAlt },
   barLabel: { ...typography.caption, color: colors.textFaint },
