@@ -583,7 +583,7 @@ return function(map,ml,o){
         // Off a player's face or name first, as any court, where that is clear of players.
         var a=aside({x:x,y:y},cw);if(a.shift&&!onPlayer(x+a.shift,y,cw))dx=a.shift;
         // Seen from far out (below OUT), never left under a player's face or name either: it steps out beside them (Dec 26, owner).
-        if(hid(dx,0)||zoomOf(lvl)<OUT&&onPlayer(x+dx,y,cw)){var F=here(dx,0),sp,pick=null,i;
+        if(hid(dx,0)||zoomOf(lvl)<OUT&&meets(here(dx,0),pb,0)){var F=here(dx,0),sp,pick=null,i;
           L1=within(lb,F);L2=within(lb2,there(dx,0));P=within(pb,F);T=within(tb,F);sp=besides(F,L1.concat(P,T),LIT_GAP);
           for(i=0;i<sp.length&&!pick;i++){var F1=here(dx+sp[i][0],sp[i][1]);if(!hid(dx+sp[i][0],sp[i][1])&&!meets(F1,P,0)&&!meets(F1,T,0))pick=sp[i]}
           for(i=0;i<sp.length&&!pick;i++)if(!hid(dx+sp[i][0],sp[i][1]))pick=sp[i];
