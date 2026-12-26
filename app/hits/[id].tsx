@@ -6,6 +6,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { ClipPlayback } from '@/components/ClipPlayback';
@@ -71,7 +72,7 @@ function HitThread() {
   if (!story || !author) {
     return (
       <Screen title="Instant" compactTitle onBack={() => goBack()}>
-        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." />}
+        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
       </Screen>
     );
   }

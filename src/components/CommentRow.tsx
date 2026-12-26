@@ -243,7 +243,7 @@ function LikeHeart({ liked, count, onPress, plain = false }: { liked: boolean; c
   const pop = useSharedValue(1);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const press = () => {
-    if (!liked && !isGuest) pop.value = withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 14, stiffness: 300 }));
+    if (!liked && !isGuest) pop.value = withSequence(withTiming(1.1, { duration: 110 }), withTiming(1, { duration: 160 }));
     onPress();
   };
   return (

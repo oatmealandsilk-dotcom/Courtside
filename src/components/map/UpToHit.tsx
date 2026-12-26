@@ -57,7 +57,7 @@ const PLAIN = { sweep: SWEEP_IN_MS, tickDelay: TICK_DELAY, tick: TICK_MS };
 const TICK = 'M4.5 12.75l4.75 4.75L19.5 7';
 const TICK_LEN = 22;
 /** The pill's width: springs open just past its words and back (about 4%), shuts with a plain ease. */
-export const WIDEN = { damping: 20, stiffness: 230, mass: 0.9 };
+export const WIDEN = { damping: 29, stiffness: 230, mass: 0.9 };
 export const NARROW_MS = 240;
 /** The swell as its tip shows waits for the bubble to ease in (TipBubble's 260 ms), so the two arrive as one. */
 const TIP_SWELL_DELAY = 180;
@@ -68,7 +68,7 @@ const TIP_SWELL_DELAY = 180;
 const PRESSED = { transform: [{ scale: 0.95 }] };
 /** The round arrow's one bounce once it has filled. */
 const BOUNCE_TO = 1.08;
-const BOUNCE_SETTLE = { damping: 12, stiffness: 320, mass: 0.7 };
+const BOUNCE_SETTLE = { damping: 30, stiffness: 320, mass: 0.7 };
 /** The band of light while it finds you: how wide, and one pass across. */
 const BAND = 44;
 const BAND_MS = 1000;
@@ -209,7 +209,7 @@ export function UpToHitPill({ control, onWidths }: { control: CheckInControl; on
   const swell = useSharedValue(1);
   useEffect(() => {
     if (!tipUp || m.reduce) return;
-    swell.value = withDelay(TIP_SWELL_DELAY, withSequence(withTiming(1.07, { duration: 220, easing: Easing.out(Easing.cubic) }), withSpring(1, { damping: 12, stiffness: 180 })));
+    swell.value = withDelay(TIP_SWELL_DELAY, withSequence(withTiming(1.07, { duration: 220, easing: Easing.out(Easing.cubic) }), withSpring(1, { damping: 27, stiffness: 180 })));
   }, [tipUp]); // eslint-disable-line react-hooks/exhaustive-deps
   const swelled = useAnimatedStyle(() => ({ transform: [{ scale: swell.value }] }));
   return (

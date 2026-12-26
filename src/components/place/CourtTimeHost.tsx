@@ -191,7 +191,7 @@ export function CourtTimeHost() {
     setProblem('');
     // The number gives a small nudge the way it went: up for more, down for less.
     bump.value = by > 0 ? -1 : 1;
-    bump.value = withSpring(0, { damping: 14, stiffness: 420, mass: 0.5, reduceMotion: NEVER });
+    bump.value = withSpring(0, { damping: 29, stiffness: 420, mass: 0.5, reduceMotion: NEVER });
   };
 
   const lightUp = async () => {
@@ -213,7 +213,7 @@ export function CourtTimeHost() {
     on.value = withTiming(1, ease);
     glow.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.quad), reduceMotion: NEVER });
     if (!reduce) {
-      pop.value = withSequence(withTiming(1.1, { duration: 170, easing: Easing.out(Easing.quad), reduceMotion: NEVER }), withSpring(1, { damping: 11, stiffness: 260, mass: 0.7, reduceMotion: NEVER }));
+      pop.value = withSequence(withTiming(1.1, { duration: 170, easing: Easing.out(Easing.quad), reduceMotion: NEVER }), withSpring(1, { damping: 27, stiffness: 260, mass: 0.7, reduceMotion: NEVER }));
       sweep.value = withDelay(180, withTiming(1, { duration: 700, easing: Easing.inOut(Easing.quad), reduceMotion: NEVER }));
     }
     AccessibilityInfo.announceForAccessibility?.(`You’re here, ${tillWords(ends) ?? ''}`);

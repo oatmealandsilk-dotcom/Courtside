@@ -11,15 +11,28 @@ import { colors, inkOn, radius, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /**
+ * An accent as a face's fill: a shade deeper where white letters fall just short on it (Clean's clay), so a row of
+ * faces keeps one ink. A colour too bright for that (New York's yellow) stays as it is, with dark letters.
+ */
+function faceTint(accent: string): string {
+  if (inkOn(accent) === '#FFFFFF' || !/^#[0-9a-f]{6}$/i.test(accent)) return accent;
+  for (const k of [0.95, 0.9, 0.85, 0.8]) {
+    const deeper = `#${[1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+    if (inkOn(deeper) === '#FFFFFF') return deeper;
+  }
+  return accent;
+}
+
+/**
  * A default picture takes one of the theme's own accents, chosen by the
- * person's seed so it never changes between visits — but it does change
- * with the court, so Roland Garros avatars are clay and Wimbledon's are grass.
+ * person's seed so it never changes between visits. The loud version: a face
+ * wears quietTintFor below unless it asks for this one (`quiet={false}`).
  */
 export function tintFor(seed: string): string {
   const palette = [colors.brand, colors.court, colors.hard, colors.clay, colors.grass, colors.borderStrong];
   let hash = 0;
   for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 100000;
-  return palette[hash % palette.length];
+  return faceTint(palette[hash % palette.length]);
 }
 
 /**
@@ -34,10 +47,10 @@ export function selfTint(seed: string): string {
 }
 
 /**
- * The Send to sheet's face colour: one of the court's six quiet tones
+ * A face's colour with no photo: one of the court's six quiet tones
  * (avatarTint1-6), by the same seed, so a grid of initials reads as different
- * people without any loud accent. Only that sheet and the faces on the first
- * "Let friends see you're up to hit?" card use it (Avatar `quiet`).
+ * people without any loud accent. Every face but your own wears it (Dec 26, owner:
+ * "Don't make our app look like kid like. Make it clean and aesthetic").
  */
 export function quietTintFor(seed: string): string {
   const palette = quietTints();
@@ -63,8 +76,8 @@ interface Props {
   plain?: boolean;
   /**
    * A face with no photo takes a quiet tone (quietTintFor) with its initials
-   * in the page's ink at a regular weight, the way Instagram's are. Opt-in:
-   * only the Send to sheet asks for it; every other face keeps its accent.
+   * in the page's ink at a regular weight, the way Instagram's are. Left out:
+   * everyone but you (your own face keeps its one colour, SELF_AVATAR_COLOR).
    */
   quiet?: boolean;
 }
@@ -76,7 +89,7 @@ interface Props {
  */
 const COACH_GREEN = '#4C9A5A';
 
-export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet = false }: Props) {
+export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet: quietAsked }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the people list, not the whole app: a like or a message elsewhere does not redraw every face on screen.
   const users = useUsers();
@@ -86,6 +99,7 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   const mySeed = myId ? users.find((user) => user.id === myId)?.avatarSeed : undefined;
   // 'today' leaves every other picture of you as it was: the colour of whatever seed the page passed.
   const mine = (SELF_AVATAR_COLOR as string) !== 'today' && !!myId && (seed === myId || seed === mySeed);
+  const quiet = quietAsked ?? !mine;
   // Always by your avatarSeed, whichever of your id or seed the caller passed, so you are one colour.
   const tint = quiet ? quietTintFor(seed) : mine ? selfTint(mySeed ?? seed) : tintFor(seed);
   // The fill the initials actually sit on: a caller's own background (the profile's brand disc,

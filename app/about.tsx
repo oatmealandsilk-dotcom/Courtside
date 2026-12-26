@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { MAP_CREDITS } from '@/components/map/credits';
-import { settingsCard } from '@/components/plain/settingsCard';
+import { plainList } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { openLegal } from '@/lib/legal';
@@ -98,8 +98,8 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center', paddingBottom: spacing.xl },
   // Dec 22 polish: Settings' section heads, on their edge (8 in from the card's), and Settings' rows: icons in its
   // muted ink and a fixed lead, the hairline running from the words rather than across the icons.
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  card: settingsCard,
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingVertical: spacing.md, paddingRight: spacing.lg },

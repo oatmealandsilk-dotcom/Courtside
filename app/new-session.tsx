@@ -15,7 +15,7 @@ import { ByHandRow, PartHead, StartHero, WaitingRow, WeekStrip } from '@/feature
 import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { goLogByHand, goLogTracker, goStart, useSessionChoices } from '@/features/sessionChooser/useSessionChoices';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, lift, spacing, withAlpha } from '@/theme';
+import { colors, spacing, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -150,5 +150,5 @@ const styleDefinitions = StyleSheet.create({
   part: { gap: 10 },
   // Short, so it never washes a Log it into looking switched off.
   moreFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 24 },
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg },
+  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg },
 });

@@ -7,7 +7,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Tappable } from '@/components/Tappable';
-import { BrandWash } from '@/components/ui/BrandWash';
 import { appleHealthAvailable, connectAppleFood, inExpoGo, readAppleNutritionFrom, type FoodDayFrom } from '@/features/health/appleHealth';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -159,8 +158,7 @@ export function FoodSection({ userId }: { userId: string | null }) {
             </View>
           </View>
           <Tappable accessibilityRole="button" accessibilityLabel={Platform.OS === 'ios' ? 'Continue' : 'Connect food through Apple Health'} disabled={busy} scaleTo={0.97} onPress={() => { haptics.tap(); void connect(); }} style={styles.primary}>
-            <BrandWash radius={buttonShape.radius} curve />
-            {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Ionicons name="heart-outline" size={16} color={colors.brandInk} />}
+            {busy ? <ActivityIndicator size="small" color={colors.bg} /> : <Ionicons name="heart-outline" size={16} color={colors.bg} />}
             <Text style={styles.primaryText}>{/* "Continue" on iPhone and iPad (Apple 5.1.1(iv), Nov 12): the button before Apple's Health sheet never says Allow. */}
             {busy ? 'Opening Apple Health…' : Platform.OS === 'ios' ? 'Continue' : 'Allow in Apple Health'}</Text>
           </Tappable>
@@ -268,8 +266,8 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.bodyStrong, color: colors.text },
   line: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   how: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
-  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, overflow: 'hidden' },
-  primaryText: { ...typography.smallStrong, color: colors.brandInk },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, overflow: 'hidden' },
+  primaryText: { ...typography.smallStrong, color: colors.bg },
   small: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong },
   smallText: { ...typography.smallStrong, color: colors.text },
   pressedDim: { opacity: PRESS_DIM },

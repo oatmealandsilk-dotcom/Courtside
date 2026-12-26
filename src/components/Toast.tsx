@@ -645,9 +645,9 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: a touch smaller and further out on the corner (was 18 at -3), so it no longer sits over the
   // second initial of a 32px initials face ("MO" read as "M" and a badge).
   hitBadge: { position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
-  fill: { minHeight: 34, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  fill: { minHeight: 34, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   fillPressed: { opacity: 0.75 },
-  fillLabel: { ...typography.smallStrong, color: colors.brandInk, letterSpacing: -0.1 },
+  fillLabel: { ...typography.smallStrong, color: colors.bg, letterSpacing: -0.1 },
   holdTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 2, borderRadius: 1, overflow: 'hidden' },
   holdRun: { flex: 1, backgroundColor: colors.brand, opacity: 0.55 },
   // Look A, the iPhone banner: as wide as the phone's own (8 from each edge), its corner not a capsule's.

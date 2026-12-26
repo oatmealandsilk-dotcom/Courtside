@@ -216,7 +216,7 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
 
   const press = () => {
     // A small, quick press: a slight dip and a settle with no wobble (a deeper dip and a loose spring read as a bounce).
-    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 20, stiffness: 320 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };
@@ -316,7 +316,7 @@ export function FollowShrink({ following, onPress, name, userId, followsYou = fa
     const now = Date.now();
     if (now - lastPress.current < 450) return;
     lastPress.current = now;
-    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 20, stiffness: 320 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };

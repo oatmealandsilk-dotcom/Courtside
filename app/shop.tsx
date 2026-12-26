@@ -79,7 +79,7 @@ function Piece({ item, width }: { item: MerchItem; width: number }) {
       accessibilityHint="Opens its page"
       onPress={() => router.push({ pathname: '/shop-item', params: { id: item.id } })}
       style={({ pressed }) => [{ width }, pressed && { opacity: PRESS_DIM }]}>
-      <View style={[styles.picture, { width }]}>
+      <View style={[styles.picture, { width }, (!item.imageUrl || broken) && styles.waiting]}>
         {item.imageUrl && !broken
           ? <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} accessibilityIgnoresInvertColors onError={() => setBroken(true)} />
           : <MediaPlaceholder label={item.name} seed={item.id} fill />}

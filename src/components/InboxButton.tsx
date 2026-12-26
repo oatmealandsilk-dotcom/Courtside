@@ -28,7 +28,7 @@ export function UnreadBadge({ count, style }: { count: number; style?: StyleProp
     if (count > last.current && count > 0) {
       scale.value = withSequence(
         withTiming(1.12, { duration: 120, easing: Easing.out(Easing.quad) }),
-        withSpring(1, { damping: 20, stiffness: 320 }),
+        withSpring(1, { damping: 36, stiffness: 320 }),
       );
     }
     last.current = count;

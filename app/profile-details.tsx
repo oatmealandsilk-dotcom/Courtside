@@ -22,7 +22,7 @@ import { PIN_GAP, ProfileTabs } from '@/components/tennis/ProfileTabs';
 import { SectionPager } from '@/components/SectionPager';
 import { WeekBars } from '@/components/tennis/WeekBars';
 import { Tappable } from '@/components/Tappable';
-import { Avatar, BrandWash, EmptyState, Screen } from '@/components/ui';
+import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { PracticeSession, TournamentEntry, User } from '@/data/types';
 import { KIND_LABEL, activityDay, loggedLabel, spokenDuration } from '@/features/activity/format';
@@ -49,6 +49,7 @@ import { evaluateAchievements, surfaceLabel } from '@/lib/badges';
 import { confirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import * as haptics from '@/lib/haptics';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
@@ -115,7 +116,7 @@ export default function TennisProfile() {
   const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
-    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" />);
+    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
   }
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.
@@ -166,9 +167,8 @@ function Mine({ user, offsetY, scrollRef }: { user: User; offsetY: SharedValue<n
       <View style={styles.buttons}>
         <View style={styles.primarySpot}>
           <Tappable accessibilityRole="button" accessibilityLabel="Log a session" onPress={() => router.push('/log-session')} scaleTo={0.97} hoverTo={1.02} style={[styles.primary, pageIsDark() ? styles.liftDark : styles.lift]}>
-            <BrandWash radius={buttonShape.radius} curve />
             <View style={styles.pillInner}>
-              <Ionicons name="add" size={20} color={colors.brandInk} />
+              <Ionicons name="add" size={20} color={colors.bg} />
               <Text style={styles.primaryText}>Log a session</Text>
             </View>
           </Tappable>
@@ -806,11 +806,11 @@ const styleDefinitions = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 10, marginTop: spacing.lg },
   pillInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   primarySpot: { flex: 1 },
-  primary: { height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, justifyContent: 'center', overflow: 'visible' },
+  primary: { height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, justifyContent: 'center', overflow: 'visible' },
   // The one shadow on the page: the primary action's, in its own colour (plain dark on a dark page).
   lift: { ...brandShadow },
   liftDark: { ...brandShadow },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
   secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong, justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   // A tab's sections, each in its box, with room between them.
@@ -848,7 +848,7 @@ const styleDefinitions = StyleSheet.create({
   // The next tournament: an eyebrow and its chip, the days to go as the tab's one big figure, then the name and when.
   hero: { paddingTop: 14, paddingBottom: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 24 },
-  eyebrow: { ...typography.caption, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.textMuted },
+  eyebrow: { ...typography.smallStrong, color: colors.textMuted },
   heroCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },
   heroFigure: { ...font('600'), fontSize: 44, lineHeight: 50, letterSpacing: -1.1, fontVariant: ['tabular-nums'] },
   heroUnit: { ...typography.body, ...font('500'), color: colors.textMuted },

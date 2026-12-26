@@ -1268,7 +1268,7 @@ function useDragToClose(onClose: () => void, sideways = false) {
     .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
     .onEnd((e) => {
       if (e.translationY > 60 || e.velocityY > 600) { sheetFling.value = 1; runOnJS(onClose)(); }
-      else y.value = withSpring(0, { damping: 18, stiffness: 240 });
+      else y.value = withSpring(0, { damping: 31, stiffness: 240 });
     });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return { gesture, style };

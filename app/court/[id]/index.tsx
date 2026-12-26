@@ -22,6 +22,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { pressV2On } from '@/features/navigation/pressV2';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -135,7 +136,7 @@ function CourtPage() {
       <Screen title="Court" compactTitle onBack={() => goBack()}>
         {stillLoading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
-          : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." />}
+          : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." action={wayOn.openMap} />}
       </Screen>
     );
   }

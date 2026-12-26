@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -247,7 +247,7 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { opacity: PRESS_DIM }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { transform: [{ scale: PRESS_SHRINK }] }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
         {busy ? (
           <View style={styles.submitRow}>
             <ActivityIndicator size="small" color={colors.bg} />
@@ -359,7 +359,7 @@ const styleDefinitions = StyleSheet.create({
   // from their heading, and from the next part, as every other choice on the sheet.
   shadowRoom: { marginVertical: -6 },
   tileRow: { flexDirection: 'row', gap: spacing.sm },
-  tile: { ...lift, minHeight: 64, borderRadius: corner(18), backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  tile: { minHeight: 64, borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 1 },
   // A day's tile: 58 wide, a little wider only for a longer word on top ("Yesterday").
   tileFixed: { minWidth: 58, paddingHorizontal: 8 },
   tileFlex: { flex: 1 },

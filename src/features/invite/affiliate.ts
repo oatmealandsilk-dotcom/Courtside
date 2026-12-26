@@ -72,7 +72,7 @@ export interface Reward {
   extra?: string;
   /** Its name on its row: "Pick one: CourtSide tee, performance tee or cap", "Hoodie". */
   name: string;
-  /** Under the name, before they pick: "pick the colour and size". */
+  /** Under the name, before they pick: "pick the color and size". */
   note?: string;
   /** Its name after "N more to your …". */
   next: string;
@@ -97,9 +97,9 @@ export const choiceWords = (choices: readonly RewardItemId[]) =>
  */
 export const REWARDS: readonly Reward[] = [
   { at: 25, cashCents: 1500, choices: ['tee', 'performance-tee', 'cap'], name: choiceWords(['tee', 'performance-tee', 'cap']), next: 'first pick', icon: 'shirt-outline' },
-  { at: 50, cashCents: 3000, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the colour and size', next: 'hoodie', icon: 'gift-outline' },
+  { at: 50, cashCents: 3000, choices: ['hoodie'], name: choiceWords(['hoodie']), note: 'pick the color and size', next: 'hoodie', icon: 'gift-outline' },
   // The top step: sweatpants, and the Ambassador badge with them.
-  { at: 75, cashCents: 4500, choices: ['sweatpants'], extra: 'Ambassador badge', name: 'Sweatpants + Ambassador badge', note: 'pick the colour and size', next: 'sweatpants and Ambassador badge', icon: 'ribbon-outline' },
+  { at: 75, cashCents: 4500, choices: ['sweatpants'], extra: 'Ambassador badge', name: 'Sweatpants + Ambassador badge', note: 'pick the color and size', next: 'sweatpants and Ambassador badge', icon: 'ribbon-outline' },
 ];
 
 /** A size as said: "M", or "one size". */
@@ -122,7 +122,7 @@ export function pickWords(p: { tier: number; item: string; colour: string | null
   const item = REWARD_ITEMS[p.item as RewardItemId]?.name ?? p.item;
   const colour = REWARD_COLOURS.find((c) => c.id === p.colour)?.name ?? p.colour;
   const size = !p.size || (p.size === ONE_SIZE && !everything) ? '' : sizeWord(p.size);
-  return [item, colour, size].filter(Boolean).join(' · ');
+  return [item, colour, size].filter(Boolean).join('\u00a0· ');
 }
 
 /** The first reward not reached yet, or null once every one is. */

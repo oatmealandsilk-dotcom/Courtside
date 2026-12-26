@@ -3,7 +3,8 @@ import { hitShort } from '@/features/hits/format';
 import { isClosedCourt, type Court } from '@/features/players/courts';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { initials } from '@/lib/format';
-import { colors, surfaceColorFor, withAlpha } from '@/theme';
+import { quietTintFor } from '@/components/ui/Avatar';
+import { colors, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
 import { surfaceKind } from '@/features/places/courtSurface';
 import { PLAYED_TODAY_GLOW, playedDot, playedFade, playedLight, playedLook, playedShort, playedTodayTone, type PlayedDay, type PlayedLook } from '@/features/places/playedToday';
@@ -41,8 +42,8 @@ const safePicture = (url?: string): string => {
 
 const face = (user: User, size: number) => {
   const picture = safePicture(user.avatarUrl);
-  const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${surfaceColorFor(user.avatarSeed)};`;
-  return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:#fff;${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
+  const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${quietTintFor(user.avatarSeed)};`;
+  return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:${colors.text};${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
 };
 
 /** How long ago someone last shared where they are, as short as a map label wants: "now", "12m", "3h", "2d", "5w". */
@@ -228,7 +229,7 @@ export const MAP_PIN_CSS = `
 .cs-still .cs-just-open .cs-disc{animation:none}
 .cs-still .cs-ring circle,.cs-still .cs-open .cs-ring circle{stroke-dashoffset:0;transition:opacity .3s ease}
 .cs-move{transition:translate .4s cubic-bezier(.2,.8,.2,1),transform .15s ease-out}
-.cs-pop{animation:cs-pop-in .34s cubic-bezier(.22,.9,.32,1.18) both}
+.cs-pop{animation:cs-pop-in .34s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-pop-in{0%{opacity:0;scale:.6}100%{opacity:1;scale:1}}
 .cs-in{animation:cs-fade-in .22s ease-out both}
 @keyframes cs-fade-in{from{opacity:0}to{opacity:1}}
@@ -248,9 +249,9 @@ export const MAP_PIN_CSS = `
 .cs-spot{pointer-events:none}
 .cs-anchor .cs-court-name,.cs-anchor .cs-court-tag{display:none}
 .cs-notag .cs-court-tag{display:none}
-.cs-pf{position:absolute;translate:calc(var(--cs-pv,17px) * var(--cs-sx,1)) calc(var(--cs-pv,17px) * var(--cs-sy,0));transition:translate .42s cubic-bezier(.3,1.45,.5,1);animation:cs-pf-in .3s cubic-bezier(.3,1.45,.5,1) both}
+.cs-pf{position:absolute;translate:calc(var(--cs-pv,17px) * var(--cs-sx,1)) calc(var(--cs-pv,17px) * var(--cs-sy,0));transition:translate .42s cubic-bezier(.2,.8,.2,1);animation:cs-pf-in .3s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-pf-in{0%{opacity:0;scale:.6}100%{opacity:1;scale:1}}
-.cs-move.cs-spring{transition:translate .5s cubic-bezier(.3,1.42,.5,1),transform .15s ease-out;animation:cs-grow .42s cubic-bezier(.3,1.42,.5,1) both}
+.cs-move.cs-spring{transition:translate .5s cubic-bezier(.2,.8,.2,1),transform .15s ease-out;animation:cs-grow .42s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-grow{0%{opacity:.4;scale:.74}100%{opacity:1;scale:1}}
 .cs-still .cs-pf{transition:none;animation-name:cs-fade-in}
 .cs-still .cs-spring{animation:none}
@@ -690,8 +691,8 @@ const SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif';
 /** A friend's face at a court: their picture, or their initials on their colour, in a rim of the page. */
 function friendDisc(user: User, px: number): string {
   const picture = safePicture(user.avatarUrl);
-  const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${surfaceColorFor(user.avatarSeed)};`;
-  return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:#fff;font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
+  const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${quietTintFor(user.avatarSeed)};`;
+  return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:${colors.text};font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
 }
 
 /**

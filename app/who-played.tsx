@@ -30,7 +30,7 @@ export default function WhoPlayedSheet() {
   useEffect(() => () => { if (request) clearWhoPlayed(request); }, [request]);
   const done = () => { request?.onDone(players, text); close(); };
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.62} header={<SheetTitle title="Who was there" onClose={close} />}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.62} header={<SheetTitle title="Who was there" line={request ? undefined : 'Open this from the post you’re writing'} onClose={close} />}>
       <KeyboardScrollContext.Provider value={reveal}>
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
           {request ? (

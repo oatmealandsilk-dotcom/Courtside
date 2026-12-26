@@ -247,6 +247,6 @@ const styleDefinitions = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   heading: { ...typography.title, color: colors.text },
   form: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: spacing.xxl },
-  note: { ...typography.small, color: colors.textFaint, textAlign: 'center' },
+  note: { ...typography.body, color: colors.textMuted },
   wait: { paddingVertical: spacing.xl, alignItems: 'center' },
 });

@@ -719,7 +719,7 @@ const landTap = () => haptics.landed();
  * ms) while a finger drags it, page or bar, whose speeds are slower than a tap's spring, so a quick swipe
  * still shows it. The lens's is stiffer: it swells rather than stretches.
  */
-const chase = (k: number) => ({ stiffness: k, damping: 2 * Math.sqrt(k), mass: 1, overshootClamping: true } as const);
+const chase = (k: number) => ({ stiffness: k, damping: 20 * Math.sqrt(k), mass: 1, overshootClamping: true } as const);
 const TRAIL_SPRINGS = [chase(6000), chase(6000), chase(9000)] as const;
 const TRAIL_RIDE = chase(1600);
 /**
@@ -969,7 +969,7 @@ const FollowWord = React.memo(function FollowWord({ place, fallback, idle, lit, 
 });
 
 /** The new bar's icon pop as a tab lights (1, a touch bigger, 1 again): only on the live bar, never with Reduce Motion. */
-const POP = 1.12;
+const POP = 1.05;
 const POP_UP = { duration: 110, easing: Easing.out(Easing.quad) };
 const POP_DOWN = { dampingRatio: 1, duration: 260 } as const;
 
@@ -1108,8 +1108,8 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
                   <TabGlyph name={active ? item.activeIcon : item.icon} size={m.icon} color={active ? litOf(item.route) : idleIcon} active={active} pop={fresh && live && !calm} />
                 )}
                 {item.route === 'profile' && profileAlerts > 0 ? (
-                  <View style={[st.badge, { backgroundColor: c.danger }]}>
-                    <Text maxFontSizeMultiplier={TextScale.CHROME} style={[st.badgeText, { color: c.onDanger }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
+                  <View style={[st.badge, { backgroundColor: c.brand }]}>
+                    <Text maxFontSizeMultiplier={TextScale.CHROME} style={[st.badgeText, { color: c.brandInk }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
                   </View>
                 ) : null}
               </View>
