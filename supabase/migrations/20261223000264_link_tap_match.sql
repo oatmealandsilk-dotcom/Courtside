@@ -1,3 +1,8 @@
+-- DO NOT RUN (Dec 26, Apple review of 1.0.1). Never run on the live database (checked Dec 26), and the website no longer
+-- calls it. Matching a link's visitor to a new account by their internet address is what Apple calls fingerprinting:
+-- "you may not derive data from a device for the purpose of uniquely identifying it … or the user's network connection"
+-- (developer.apple.com/app-store/user-privacy-and-data-use). Typing the code and an affiliate's own claim still work.
+--
 -- 264: an affiliate's or a player's link, credited on an iPhone without typing the code (Dec 22, owner:
 -- "the link does not track in general right … on phone", then "Yes" to the fix).
 --
