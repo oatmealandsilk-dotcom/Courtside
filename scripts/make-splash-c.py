@@ -13,9 +13,9 @@ Nov 27: the light look reversed, to match the icon (owner: "Make this screen mat
 app logo", "maybe make one green and then beige so reverse", "can we do like hte darkest green", then of
 four greens, "between 2 and 3"): the icon's cream mark on a dark green ground (#1C5835, between
 #1F5F39 and #1A5232), the line in the cream with 15% of the ground in it. The dark look is unchanged.
-Dec 26: beige (owner: "Make a new loading screen I don't like green", "Do a beige and then a gradient
-beige"): a dark brown mark on beige, no green anywhere. LOOK below picks the gradient or the plain one.
-The dark look keeps its ground, with the mark in beige instead of Night's green.
+Dec 26: soft cream (owner: "Make a new loading screen I don't like green", "Do a beige and then a gradient
+beige", then of four gradients "Soft cream is best"): the icon's green mark on a cream that warms to beige
+at the foot, the line in a soft brown. The dark look is unchanged.
 The phone's own picture only changes with a store build, so the app draws this look only on builds
 made with it (src/lib/splashLook.ts: BEIGE_LAUNCH); older builds keep the look they were built with.
 
@@ -24,7 +24,7 @@ are the same pixels:
   assets/splash-c.png                 the iPhone launch picture, 1284 x 2778, drawn to cover the screen
   assets/splash-c-dark.png            the same, dark (shown when the phone is in dark mode)
   assets/splash-c-android.png         Android 12+ launch icon: the mark alone on a clear 1024 square
-  assets/splash-c-android-dark.png    the same in beige, for the dark launch screen
+  assets/splash-c-android-dark.png    the same in Night's green, for the dark launch screen
   src/components/launchPictureC.ts    the same mark and line as outlines, in the picture's pixels
   public/index.html                   the website's loader: both looks, picked by the browser's own light or dark mode
 
@@ -50,20 +50,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = os.environ.get('INTER_SEMIBOLD') or os.path.join(ROOT, 'node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf')
 
 ICON_CREAM = (0xF6, 0xEF, 0xE4)  # the icon's cream (assets/icon-thin.png): only to measure the mark against the icon
-# The light look (Dec 26): beige, top to bottom. After changing LOOK, run this script, then put the top
-# colour it prints in app.config.js (every backgroundColor but the dark ones) and public/index.html (outside its launch block).
-LOOK = 'gradient'            # 'gradient' or 'plain'
-GROUND_TOP, GROUND_BOTTOM = {
-    'gradient': ((0xF7, 0xF0, 0xE4), (0xDC, 0xC7, 0xA6)),
-    'plain': ((0xE9, 0xDD, 0xC8), (0xE9, 0xDD, 0xC8)),
-}[LOOK]
-MARK_INK = (0x33, 0x27, 0x1B)  # the mark: dark brown
+# The light look (Dec 26, owner, of four gradients: "Soft cream is best"): top to bottom. After changing
+# it, run this script, then put the top colour it prints in app.config.js (every backgroundColor but the
+# dark ones) and both colours in public/index.html (outside its launch block).
+GROUND_TOP, GROUND_BOTTOM = (0xFC, 0xF9, 0xF3), (0xEA, 0xDC, 0xC3)
+MARK_INK = (0x1C, 0x58, 0x35)  # the mark: the icon's green
 THIN_ICON_GREEN = (0x2E, 0x7E, 0x4B)  # assets/icon-thin.png's green: only to measure the mark against that picture
 LINE_INK = (0x5E, 0x4D, 0x38)  # the quiet line: a softer brown (5:1 or better on either ground)
-# The dark look (Oct 25): the Night theme's ground and its muted ink (textMuted), src/theme/ThemeProvider.tsx
-# darkColors; the mark in beige since Dec 26 (Night's green until then).
+# The dark look (Oct 25): the Night theme's ground, its green (brand) and its muted ink (textMuted),
+# src/theme/ThemeProvider.tsx darkColors.
 DARK_GROUND = (0x0F, 0x14, 0x12)
-DARK_MARK_INK = (0xE9, 0xDD, 0xC8)
+DARK_MARK_INK = (0x6F, 0xB4, 0x83)
 DARK_LINE_INK = (0xA6, 0xB1, 0xAB)
 PIC_W, PIC_H = 1284, 2778
 MARK_FRAC = 0.22             # the mark's width, as a share of the screen's
@@ -357,14 +354,14 @@ TS = '''/*
 export const PICTURE_C = {{ width: {W}, height: {H} }};
 
 /**
- * The light look's colours (Dec 26, beige): the ground's top and bottom (the same when plain), the mark
+ * The light look's colours (Dec 26, soft cream): the ground's top and bottom, the mark (the icon's green)
  * and the quiet line. Drawn only on builds whose own launch picture has them (src/lib/splashLook.ts, BEIGE_LAUNCH).
  */
 export const SPLASH_C_COLORS = {{ ground: '{top}', groundBottom: '{bottom}', mark: '{mark}', line: '{line}' }};
 
 /**
  * The dark look (Oct 25, assets/splash-c-dark.png), shown when the phone is in dark mode: the Night
- * theme's ground and its muted grey, the mark in beige (Dec 26).
+ * theme's ground, its green and its muted grey.
  */
 export const SPLASH_C_DARK_COLORS = {{ ground: '{dground}', groundBottom: '{dground}', mark: '{dmark}', line: '{dline}' }};
 

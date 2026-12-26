@@ -87,17 +87,16 @@ export const NEW_LAUNCH_LIGHT: boolean =
   (Platform.OS === 'android' && androidBuild() > LAST_OLD_LIGHT_ANDROID_BUILD);
 
 /*
- * Beige (Dec 26, owner: "Make a new loading screen I don't like green", "Do a beige and then a gradient
- * beige"): a dark brown mark on beige, and on a dark phone the same dark ground with the mark in beige
- * instead of green (SPLASH_C_COLORS, SPLASH_C_DARK_COLORS, scripts/make-splash-c.py). Like the looks before
+ * Beige (Dec 26, owner: "Make a new loading screen I don't like green", then of four beiges "Soft cream
+ * is best"): the icon's green mark on a cream that warms to beige at the foot (SPLASH_C_COLORS,
+ * scripts/make-splash-c.py). The dark look is the same on every build. Like the looks before
  * it, the app draws it only on builds whose own launch picture has it, so no launch goes from one colour to
  * another: builds up to the two numbers below keep the green look they were built with. Should another
  * build be made before this look is in it, raise its number here. The website has switched already.
  */
 
-/** The green look (Nov 27) and its dark one (Oct 25), for the builds that carry them. */
+/** The green light look (Nov 27), for the builds that carry it. */
 export const GREEN_LIGHT_LOOK: LaunchColors = { ground: '#1C5835', groundBottom: '#1C5835', mark: '#F6EFE4', line: '#D5D8CA' };
-export const GREEN_DARK_LOOK: LaunchColors = { ground: '#0F1412', groundBottom: '#0F1412', mark: '#6FB483', line: '#A6B1AB' };
 /** The last iPhone store build whose launch picture is the green one. */
 export const LAST_GREEN_IOS_BUILD = 32;
 /** The last Android build made before the beige look (none was made with the green one; versionCode 1 is white). */

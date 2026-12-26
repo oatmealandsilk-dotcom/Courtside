@@ -7,7 +7,7 @@ import { font, wordmarkFont } from '@/theme';
 import { LAUNCH_FADE_MS, launchHiddenAt, launchShowing, whenLaunchHidden } from '@/lib/launchSplash';
 import { BRAND, LINE as LINE_SHAPE, PICTURE } from '@/components/launchPicture';
 import { ANDROID_C, LINE_C, MARK_C, PICTURE_C, SPLASH_C_COLORS, SPLASH_C_DARK_COLORS } from '@/components/launchPictureC';
-import { BEIGE_LAUNCH, GREEN_DARK_LOOK, GREEN_LIGHT_LOOK, NEW_LAUNCH_LIGHT, NEW_SPLASH, OLD_LIGHT_LOOK, type LaunchColors } from '@/lib/splashLook';
+import { BEIGE_LAUNCH, GREEN_LIGHT_LOOK, NEW_LAUNCH_LIGHT, NEW_SPLASH, OLD_LIGHT_LOOK, type LaunchColors } from '@/lib/splashLook';
 import { onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
 import { launchLookNow, type LaunchLook } from '@/lib/launchLook';
 
@@ -274,11 +274,10 @@ export function useLaunchDark(on = true): boolean {
  * The launch look's colours: light or dark. Beige since Dec 26, but only where the phone's own picture
  * has it too (BEIGE_LAUNCH, src/lib/splashLook.ts); older builds keep their picture's look (the green
  * one of Nov 27, or white before it), so the hand-over does not change colour. Ground, mark, line and
- * status-bar icons all follow LIGHT_C and DARK_C.
+ * status-bar icons all follow LIGHT_C.
  */
 const LIGHT_C: LaunchColors = BEIGE_LAUNCH ? SPLASH_C_COLORS : NEW_LAUNCH_LIGHT ? GREEN_LIGHT_LOOK : OLD_LIGHT_LOOK;
-const DARK_C: LaunchColors = BEIGE_LAUNCH ? SPLASH_C_DARK_COLORS : GREEN_DARK_LOOK;
-const lookC = (dark: boolean) => (dark ? DARK_C : LIGHT_C);
+const lookC = (dark: boolean) => (dark ? SPLASH_C_DARK_COLORS : LIGHT_C);
 const LINE_C_TEXT = { size: LINE_C.size, tracking: LINE_C.tracking, baseline: LINE_C.baseline, centre: PICTURE_C.width / 2 };
 
 /** iPhone: the picture's mark and line, where the picture (drawn to cover the screen) has them. */
@@ -378,7 +377,7 @@ export const LaunchMark: (props: { ink: string; faint: string; line?: string; da
   : (Platform.OS === 'android' ? AndroidLaunchMark : PictureLaunchMark);
 
 const GROUND_LIGHT = { backgroundColor: LIGHT_C.ground };
-const GROUND_DARK = { backgroundColor: DARK_C.ground };
+const GROUND_DARK = { backgroundColor: SPLASH_C_DARK_COLORS.ground };
 /**
  * Splash C is drawn on its own ground, light (beige since Dec 26; green or white on older builds) or dark (`dark`: the screen's own useLaunchDark; a reading
  * now when not given), whatever the theme; today's look keeps the screen's own colour.

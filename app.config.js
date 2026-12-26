@@ -43,7 +43,7 @@ module.exports = {
     // draw is never a third colour. Native: the next store build. Once
     // running, the app sets it back: the theme's own on Android, white (as before) on the iPhone
     // (ThemedStatusBar in app/_layout.tsx).
-    backgroundColor: '#F7F0E4',
+    backgroundColor: '#FCF9F3',
     // Android only reads this (its "primary" colour: the app's card in the recent-apps
     // view, and the edge glow on older phones), which was Expo's default navy. The
     // brand's green, as on the icon (Oct 5). The iPhone app and the website ignore it.
@@ -60,7 +60,7 @@ module.exports = {
     // Nov 29 (owner: "make it deeper green"): the mark in the loading screen's #1C5835 (icon-a.png, the
     // Android foreground and CourtSideIcon.icon); only the green changed. Next store build.
     icon: green ? './assets/icon.png' : './assets/icon-a.png',
-    splash: { image: './assets/splash-c.png', resizeMode: 'cover', backgroundColor: '#F7F0E4' },
+    splash: { image: './assets/splash-c.png', resizeMode: 'cover', backgroundColor: '#FCF9F3' },
     newArchEnabled: true,
     ios: {
       supportsTablet: false,
@@ -170,13 +170,13 @@ module.exports = {
       // then of four dark greens "between 2 and 3"): the icon's cream mark on #1C5835, the line in the cream
       // with 15% of the ground in it. Next store build (iPhone after 29, Android after versionCode 1); the
       // app draws it only on those (src/lib/splashLook.ts, NEW_LAUNCH_LIGHT). The dark look is unchanged.
-      // Dec 26: beige (owner: "I don't like green"): a dark brown mark on beige, and the dark look's mark in beige.
+      // Dec 26: beige (owner: "I don't like green"): the icon's green mark on a soft cream; the dark look is unchanged.
       // backgroundColor is the beige's top colour (the launch-look module checks the picture's corner against it).
       // Next store build (iPhone after 32); the app draws it only on those (BEIGE_LAUNCH).
       ['expo-splash-screen', {
-        image: './assets/splash-c.png', backgroundColor: '#F7F0E4', resizeMode: 'cover', enableFullScreenImage_legacy: true,
+        image: './assets/splash-c.png', backgroundColor: '#FCF9F3', resizeMode: 'cover', enableFullScreenImage_legacy: true,
         dark: { image: './assets/splash-c-dark.png', backgroundColor: '#0F1412' },
-        android: { image: './assets/splash-c-android.png', imageWidth: 288, resizeMode: 'contain', backgroundColor: '#F7F0E4', dark: { image: './assets/splash-c-android-dark.png', backgroundColor: '#0F1412' } },
+        android: { image: './assets/splash-c-android.png', imageWidth: 288, resizeMode: 'contain', backgroundColor: '#FCF9F3', dark: { image: './assets/splash-c-android-dark.png', backgroundColor: '#0F1412' } },
       }],
       // iOS 27 needs the scene start-up or the app stops at launch (Xcode 27 builds, Oct 29):
       // Expo's own ExpoAppSceneDelegate makes the window (plugins/withSceneLifecycle.js).
