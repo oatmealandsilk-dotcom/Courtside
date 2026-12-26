@@ -26,8 +26,12 @@ import { useApp } from '@/store/AppContext';
  * - Anything not known (no connection, groups not read, no joining date) lets people in, never keeps them out.
  */
 
-/** The whole thing (on since Dec 25: owner, "Turn it on once tests pass"). Off: only ?three=1 shows it, in the demo. */
-export const THREE_ON: boolean = true;
+/**
+ * The whole thing. On for a few hours on Dec 25, then off (owner, that evening: "Turn off the screen for the invite only",
+ * after a new player got stuck on it). Off: nobody is asked, anyone waiting is let in as the page next loads, and only
+ * ?three=1 shows it, in the demo. Move THREE_SINCE below before turning it on again.
+ */
+export const THREE_ON: boolean = false;
 
 /**
  * Accounts made from this moment on are asked. If it is turned off and on again, move this to the moment it goes live:
