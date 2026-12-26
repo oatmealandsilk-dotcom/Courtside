@@ -58,6 +58,8 @@ const C_ITEM = 68;
 /** The small row under the map (belowMap, HOME_LOOK 'map-feed'): a touch smaller, so your face and five more sit in one row on the screen, none cut at its edge. */
 const B_FACE = 40;
 const B_ITEM = 64;
+/** Your own slot there: wide enough for "Free today" under your ring, and wider still with larger text, so it never meets the next name. */
+const B_MINE = 82;
 
 /**
  * The note after I'm free (here and the Open to hit sheet): who can see it. Players who share your profile's town see an
@@ -285,7 +287,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
       <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
         {/* Your own: the ring is the switch; once on, the "Free today" under it opens the sheet. Two presses one above the other, never one inside the other. */}
-        <View style={[styles.item, styles.mine, itemW, mineH]}>
+        <View style={[styles.item, styles.mine, itemW, belowMap && compact && styles.mineBelow, mineH]}>
           <Pressable ref={ringRef} collapsable={false} accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re open to hit${till ? ` ${till}` : ''}. Turn off` : 'I’m free. Turn on open to hit'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
             <View>
               <OpenRing open={up} size={face} hairline halo="small"><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={face} /></OpenRing>
@@ -298,7 +300,8 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
           {up ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Free today${till ? `, ${till}` : ''}. Change your time and distance`} hitSlop={{ left: 8, right: 8 }} onPress={edit} style={({ pressed }) => [styles.freeLink, pressed && styles.pressed]}>
               <View style={[styles.freeLine, calm && compact && styles.freeLineCalm]}>
-                <Animated.View entering={FadeIn.duration(160)} style={styles.dot} />
+                {/* Under the map, no dot: your ring is already green, and the words sit right under it. */}
+                {belowMap ? null : <Animated.View entering={FadeIn.duration(160)} style={styles.dot} />}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.nameIn]} numberOfLines={1}>Free today</Text>
               </View>
             </Pressable>
@@ -335,7 +338,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         ) : null}
       </ScrollView>
       {/* Over the row, pointing down at your own face (the hand that tapped it is below). */}
-      <TipBubble tip="hold-to-edit" shown={holdTip.shown} onClose={holdTip.close} pointer="down" pointerInset={(compact ? ROW_PAD + item / 2 - spacing.lg : MINE_CENTER) - 6} on="page" style={styles.tip} />
+      <TipBubble tip="hold-to-edit" shown={holdTip.shown} onClose={holdTip.close} pointer="down" pointerInset={(compact ? ROW_PAD + (belowMap ? B_MINE : item) / 2 - spacing.lg : MINE_CENTER) - 6} on="page" style={styles.tip} />
       </View>
     </View>
   );
@@ -389,14 +392,15 @@ const styleDefinitions = StyleSheet.create({
   face: { alignItems: 'center', gap: 3 },
   pressed: { opacity: PRESS_DIM },
   plus: { position: 'absolute', right: 2, bottom: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.text, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  mineBelow: { width: 'auto', minWidth: B_MINE, paddingHorizontal: 4 },
   // Your item, held at a player's height (MINE_H).
   mine: { minHeight: MINE_H },
   // "Free today": one centred line where a player's name sits; its 44pt runs on down inside your item.
   freeLink: { marginTop: 5, height: 44, marginBottom: NAME_LINE - 44, alignItems: 'center' },
   freeLine: { flexDirection: 'row', alignItems: 'center', gap: 4, height: NAME_LINE, maxWidth: ITEM },
-  // OPEN_TO_HIT_POLISH (calm), the small row: "Free today" whole, centred under your ring and running a little past your
-  // narrow slot on each side (into the room round the names beside it), never cut to "Free t…".
-  freeLineCalm: { width: ITEM, justifyContent: 'center' },
+  // OPEN_TO_HIT_POLISH (calm), the small row: "Free today" whole, never cut to "Free t…": your slot takes its width
+  // (mineBelow), so it never runs into the name beside it.
+  freeLineCalm: { maxWidth: undefined, justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.open },
   name: { ...typography.smallStrong, color: colors.text, marginTop: 2, flexShrink: 1 },
   nameIn: { marginTop: 0 },
