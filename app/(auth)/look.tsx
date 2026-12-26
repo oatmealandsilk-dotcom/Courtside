@@ -16,9 +16,9 @@ import { AUTO_DARK_AVAILABLE, setAutoDark, themes, useAutoDark, useCourtUndernea
 import { colors, font, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { AskPick } from '@/features/onboarding/ask/AskBits';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 
@@ -70,7 +70,7 @@ export default function LookStep() {
   ];
 
   const choices = (
-    <Animated.View entering={enter(1)} style={[styles.choices, !COURT_SETUP && styles.choicesMiddle]} accessibilityRole="radiogroup" aria-label="Look">
+    <Animated.View entering={enter(1)} style={[styles.choices, !ASK_PAGES && styles.choicesMiddle]} accessibilityRole="radiogroup" aria-label="Look">
       {options.map(({ look, label }) => {
         const on = look === now;
         return (
@@ -100,20 +100,17 @@ export default function LookStep() {
     </Animated.View>
   );
 
-  if (COURT_SETUP) {
-    // Dark turns the floodlights on over their court.
+  if (ASK_PAGES) {
     return (
-      <CourtPage
-        scene={courtSoFar(currentUser)}
+      <AskPage
         count={setupCount}
         step="look"
-        share={0.5}
         title="Light or dark?"
         lead="You can change it any time in Settings."
         foot={(under) => <SetupFooter edge={under} primary={{ label: 'Continue', onPress: onward }} />}
       >
-        {choices}
-      </CourtPage>
+        <AskPick label="Look" value={now} options={options.map((o) => ({ value: o.look, label: o.label }))} onChange={choose} />
+      </AskPage>
     );
   }
 

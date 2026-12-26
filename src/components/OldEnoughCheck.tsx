@@ -9,7 +9,7 @@ import { TextScale } from '@/theme/textScale';
 /**
  * "I'm 13 or older", on the sign-up form when no birthday is typed (Oct 17:
  * Apple asks that the birthday be optional, guideline 5.1.1(v)). A yes, not
- * personal information: the same round check as the terms, starting empty.
+ * personal information: the same square tick box as the terms, starting empty.
  * With a birthday typed it is not shown, as the date already says it.
  */
 export function OldEnoughCheck({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
@@ -24,7 +24,7 @@ export function OldEnoughCheck({ checked, onChange }: { checked: boolean; onChan
       hitSlop={6}
       style={styles.row}
     >
-      <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
+      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>I’m 13 or older</Text>
         <Text style={styles.rule}>Without a birthday your account gets the under-18 protections. Add it anytime in Settings.</Text>

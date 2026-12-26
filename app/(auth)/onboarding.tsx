@@ -17,12 +17,12 @@ import { InvitedBy } from '@/components/setup/InvitedBy';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { TownMap, useTownCourts } from '@/features/onboarding/court/TownMap';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { CourtPick } from '@/features/onboarding/ask/CourtPick';
+import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { LevelSteps, SurfacePicks } from '@/features/onboarding/court/Picks';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
 import { linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
@@ -57,7 +57,8 @@ import type {
   SkillSystem,
   SurfacePreference,
 } from '@/data/types';
-import { colors, font, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 const PLAY_STYLES: { value: PlayStyle; label: string; detail: string }[] = [
@@ -149,8 +150,11 @@ const COACH_STEPS = [3, 4];
  */
 const FOUND_VIA_STEP: number = 1;
 
-/** Setup's questions on the court, in order. */
+/** Sign-up's questions, one a page (ASK_PAGES), in order. */
 const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
+
+/** Drawn this much taller than its room, so the room growing a little (Skip for now going) never has the map drawn again. */
+const MAP_SPARE = 72;
 
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
@@ -230,11 +234,11 @@ function OnboardingSteps() {
   const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
-  // On the court (COURT_SETUP), joining is four questions, one a page, over the same two steps: the first three are
+  // With one question a page (ASK_PAGES), joining is four questions, one a page, over the same two steps: the first three are
   // About you's, the last is Your game's.
-  const onCourt = COURT_SETUP && ONBOARDING_V2 && setupRun;
+  const onePage = ASK_PAGES && ONBOARDING_V2 && setupRun;
   const [beat, setBeat] = useState(0);
-  const setupCount = useSetupCount(onCourt ? BEATS[beat] : step === 0 ? 'about' : 'game', setupRun);
+  const setupCount = useSetupCount(onePage ? BEATS[beat] : step === 0 ? 'about' : 'game', setupRun);
   // The sign-up redraw (ONBOARDING_V2): only while joining. Game details, Edit rating, the coach's
   // setup and the profile's "finish setting up" stay exactly as they are.
   const v2 = ONBOARDING_V2 && setupRun;
@@ -270,12 +274,11 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownOpen(false); if (onCourt && townOpen) Keyboard.dismiss(); } };
-  // The town's own page of setup on the court: the map lies over the court, and gives way to the keyboard while a town is typed.
-  const [townOpen, setTownOpen] = useState(false);
-  const [mapUp, setMapUp] = useState(false);
-  const { city: mapTown } = useMyCity(onCourt && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
-  const townCourts = useTownCourts(onCourt ? mapTown : null);
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); if (onePage) Keyboard.dismiss(); } };
+  // The town's own page has a map under the box, as tall as the page leaves it.
+  const [mapTall, setMapTall] = useState(0);
+  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
   // beginners kept it and were matched at the wrong level. "Not sure?" under
@@ -633,7 +636,7 @@ function OnboardingSteps() {
     if (beat === BEATS.length - 1) { finish(); return; }
     moving.current = true;
     try {
-      if (beat === 1 && asksInviter && !(await claimCode())) return;
+      if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
       haptics.tap();
       setBeat(beat + 1);
       moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
@@ -645,7 +648,7 @@ function OnboardingSteps() {
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  useAndroidBack(() => { if (onCourt) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; });
+  useAndroidBack(() => { if (onePage) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; });
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -730,12 +733,7 @@ function OnboardingSteps() {
   const inviteShown = inviteOpen || !!prefilled || !!inviteCode || !!inviteNote;
 
   // About you, redrawn: who you are, your rating on one row, years playing, and "Invited by" only when wanted.
-  // In parts, since setup on the court (COURT_SETUP) asks them a page at a time.
-  const townBlock = (
-    <View style={[styles.v2You, styles.v2Inset]}>
-      <LocationField row value={location} onChange={changeTown} onOpen={() => setTownOpen(true)} onSettle={() => { setCardTown(typedTown.current); setTownOpen(false); }} />
-    </View>
-  );
+  // In parts, since sign-up's own pages (ASK_PAGES) use the last of them.
   const youBlock = (
     <View style={styles.v2You}>
       {/* Name and town as one inset list, each label beside its box (round 2: two boxes with labels over them took about 40pt more). */}
@@ -746,12 +744,8 @@ function OnboardingSteps() {
             <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
           </View>
         </View>
-        {onCourt ? null : (
-          <>
-            <View style={styles.v2Hairline} />
-            <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
-          </>
-        )}
+        <View style={styles.v2Hairline} />
+        <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
       </View>
       {currentUser?.ageGroup === 'teen' ? (
         <View style={[styles.v2Inset, styles.v2PrivRow]}>
@@ -776,8 +770,7 @@ function OnboardingSteps() {
         </View>
       </View>
       <View style={styles.v2NoteRow}>
-        {/* On the court the steps over the box say the level in words already. */}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? (onCourt ? '' : band.label) : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
         </Pressable>
@@ -824,7 +817,11 @@ function OnboardingSteps() {
         <View style={[styles.v2Section, styles.v2InvitedRow]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLabel={`Invited by @${inviter.handle}`}>Invited by @{inviter.handle}</Text>
           {followOffer ? (
-            <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
+            onePage ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Follow @${followOffer.handle}`} hitSlop={6} onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} style={({ pressed }) => [styles.askFollow, pressed && { opacity: PRESS_DIM }]}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askFollowText}>Follow</Text>
+              </Pressable>
+            ) : <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
           ) : null}
         </View>
       ) : asksInviter && inviter?.canSet ? (
@@ -934,64 +931,141 @@ function OnboardingSteps() {
       }}
     />
   ) : null;
-  if (onCourt) {
+  if (onePage) {
     const teen = !!currentUser && notKnownAdult(currentUser);
+    const near = cardTown.split(',')[0].trim();
+    // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
+    const first = name.trim().split(/\s+/)[0] ?? '';
+    const hi = first && first.length <= 14 && windowWidth >= 350 ? `Hi ${first}.\n` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
-      // The town on a map, with its courts, before it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: !cardTown.trim() ? 'Your map opens on your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${cardTown.split(',')[0].trim()}.` : `Your map opens on ${cardTown.split(',')[0].trim()}.` },
+      // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
+      { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
       { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
-      { title: 'How do you play?', lead: 'It shows on your profile.' },
+      { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
-    const soFar = courtSoFar(currentUser);
-    const firstName = name.trim().split(/\s+/)[0];
     const page = BEATS[beat];
     const noTown = page === 'town' && !location.trim();
-    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds && yearValid : true;
+    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds : yearValid;
+    const nameAnswer = (
+      <View style={styles.askGroups}>
+        <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
+        {currentUser?.ageGroup === 'teen' ? (
+          <View style={styles.askSwitch}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askLabel}>Private account</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{currentUser.isPrivate ? 'Only people you approve see your posts.' : 'Anyone can see your posts.'}</Text>
+            </View>
+            <Toggle value={!!currentUser.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
+          </View>
+        ) : null}
+        {invitedBlock}
+      </View>
+    );
+    const levelAnswer = (
+      <View>
+        <View style={styles.askScale}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>Pick the one that sounds like you</Text>
+          <AskWords<'NTRP' | 'UTR'> label="Rating system" value={skillSystem} onChange={changeSystem} options={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
+        </View>
+        <LevelList levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
+        <AskRow label={`Your exact ${skillSystem}`}>
+          <TextInput accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder="Type it" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" selectTextOnFocus maxLength={5} maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, ratingText.trim() !== '' && !ratingValid && styles.askWrong]} />
+        </AskRow>
+        {ratingText.trim() && !ratingValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{`Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}</Text> : null}
+        <Collapse open={proofShown}>
+          <View style={styles.askProof}>
+            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+          </View>
+        </Collapse>
+      </View>
+    );
+    const gameAnswer = (
+      <View>
+        <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
+        <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
+        <AskRow label="Years playing">
+          <AskWords<'0'> label="Years playing" value={underOne ? '0' : undefined} onChange={pickUnderOne} options={[{ value: '0', label: 'Under 1' }]} />
+          <TextInput accessibilityLabel="How many years have you played?" value={underOne ? '' : yearsText} onChangeText={typeYears} placeholder="Add" placeholderTextColor={colors.textMuted} keyboardType="number-pad" selectTextOnFocus maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, styles.askYears, !yearValid && styles.askWrong]} />
+        </AskRow>
+        {!yearValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{yearNote}</Text> : null}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel={`Style of play, ${styleNow ? styleNow.label : 'not set'}`} onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+          <AskRow label="Style">
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askLabel, styleNow ? styles.askPicked : styles.askQuiet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Choose'}</Text>
+            <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+            </Animated.View>
+          </AskRow>
+        </Pressable>
+        <Collapse open={styleOpen}>
+          {PLAY_STYLES.map((p) => (
+            <Pressable key={p.value} accessibilityRole="radio" accessibilityState={{ selected: p.value === playStyle, checked: p.value === playStyle }} accessibilityLabel={`${p.label}, ${p.detail}`} onPress={() => { pick(setPlayStyle)(p.value); setStyleOpen(false); }} style={({ pressed }) => [styles.askStyle, pressed && { opacity: PRESS_DIM }]}>
+              <View style={{ flex: 1 }}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askLabel, p.value === playStyle && styles.askPicked]}>{p.label}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{p.detail}</Text>
+              </View>
+              {p.value === playStyle ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
+            </Pressable>
+          ))}
+        </Collapse>
+        {asksFoundVia ? (
+          <View style={styles.askFound} accessibilityRole="radiogroup" accessibilityLabel="How did you find CourtSide? Optional">
+            <View style={styles.foundHead}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askLabel}>How did you find CourtSide?</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.optional}>Optional</Text>
+            </View>
+            <View style={styles.askChips}>
+              {FOUND_VIA.map((o) => {
+                const on = foundVia === o.value;
+                return (
+                  <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={({ pressed }) => [styles.askChip, on && styles.askChipOn, pressed && { opacity: PRESS_DIM }]}>
+                    <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.askChipText, on && styles.askPicked]}>{o.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+      </View>
+    );
+    if (page === 'court') {
+      return (
+        <View style={styles.root}>
+          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
+          {invitedBy}
+        </View>
+      );
+    }
     return (
       <View style={styles.root}>
         {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
         {page === 'town' ? <CourtMapSnapshots /> : null}
-        <CourtPage
-          scene={{
-            ...soFar,
-            surface: surface ?? soFar.surface,
-            // They walk on once they put their name to it.
-            me: draft && beat > 0 ? { ...draft, name: name.trim() || draft.name } : null,
-            plate: firstName ? { name: firstName, line: (ratingValid && beat > 2 ? `${skillSystem} ${rating.toFixed(1)}` : cardTown.split(',')[0].trim()) || undefined } : null,
-            side: handedness === 'left' ? 'left' : 'right',
-            rally: page === 'game',
-          }}
+        <AskPage
           count={setupCount}
-          over={page === 'town' ? (tall) => <TownMap height={tall} at={mapTown} courts={townCourts} onUp={setMapUp} /> : undefined}
-          overUp={mapUp}
-          raise={page === 'town' && townOpen}
           step={page}
-          share={page === 'town' ? 0.64 : page === 'court' ? 0.56 : page === 'about' ? 0.44 : 0.34}
           title={words.title}
           lead={words.lead}
+          onBack={beat > 0 ? beatBack : undefined}
+          bleed={page === 'town' ? (
+            <View style={styles.askMap} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setMapTall((was) => (h > was ? h + MAP_SPARE : was)); }}>
+              {mapTall > 0 ? <TownMap height={mapTall} at={mapTown} courts={townCourts} /> : null}
+            </View>
+          ) : undefined}
           foot={(under) => (
             <SetupFooter
-              edge={under}
+              edge={under || page === 'town'}
               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
               // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
-              secondary={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
-              link={beat > 0 ? { label: 'Back', onPress: beatBack } : undefined}
+              link={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
             />
           )}
         >
-          {page === 'court' ? <SurfacePicks value={surface} onChange={pick(setSurface)} />
-            : page === 'about' ? <View style={styles.courtFirst}>{youBlock}{invitedBlock}</View>
-            : page === 'town' ? <View style={styles.courtFirst}>{townBlock}</View>
-            : page === 'level' ? (
-              <>
-                <LevelSteps levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
-                {ratingBlock}
-                {yearsBlock}
-              </>
-            ) : <View style={styles.courtFirst}>{handBlock}{styleBlock}{asksFoundVia ? foundViaBlockV2 : null}</View>}
-        </CourtPage>
+          {page === 'about' ? nameAnswer
+            : page === 'town' ? <LocationField big value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
+            : page === 'level' ? levelAnswer
+            : gameAnswer}
+        </AskPage>
         {invitedBy}
       </View>
     );
@@ -1427,8 +1501,27 @@ const styleDefinitions = StyleSheet.create({
   skip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
 
-  // On the court: the page's own gap is over the first block already.
-  courtFirst: { marginTop: -spacing.md },
+  // One question a page (ASK_PAGES).
+  askGroups: { gap: spacing.lg },
+  askSwitch: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+  askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
+  askPicked: { ...font('600'), color: colors.text },
+  askQuiet: { color: colors.textMuted },
+  askScale: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: -spacing.md },
+  askNumber: { ...font('500'), fontSize: 16, width: 72, height: 44, padding: 0, textAlign: 'right', color: colors.text, fontVariant: ['tabular-nums'], ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  askYears: { width: 36, marginLeft: spacing.md },
+  askWrong: { color: colors.danger },
+  askProblem: { ...typography.small, color: colors.danger, textAlign: 'right', paddingBottom: spacing.sm },
+  askProof: { paddingTop: spacing.sm },
+  askStyle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
+  askFound: { gap: spacing.md, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  askChip: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
+  askChipOn: { borderColor: colors.text },
+  askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
+  askFollow: { minHeight: 36, minWidth: 92, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, borderWidth: 1, borderColor: colors.borderStrong },
+  askFollowText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
+  askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

@@ -18,7 +18,7 @@ export interface LookMap {
  */
 export const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
-export type Look = Record<string, { fill?: string; line?: string; text?: string; halo?: string; hide?: boolean; /** Only from this zoom in — small roads appear once you are close. */ minZoom?: number; /** A line's opacity, as a MapLibre expression: how each kind of road fades in as you come closer. */ opacity?: unknown }>;
+export type Look = Record<string, { fill?: string; line?: string; text?: string; halo?: string; hide?: boolean; /** Only from this zoom in — small roads appear once you are close. */ minZoom?: number; /** A line's opacity, as a MapLibre expression: how each kind of road fades in as you come closer. */ opacity?: unknown; /** A line's width in points, or a name's size: a number, or a MapLibre expression. */ width?: unknown; size?: unknown }>;
 
 /** How long a kind of road takes to fade in, in zoom levels. */
 const FADE = 0.8;
@@ -124,6 +124,62 @@ export function lookFor(p: MapPalette): Look {
   };
 }
 
+/** A width that grows as you come closer, by zoom: [zoom, points] pairs. */
+const grows = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
+/** A road's width by its kind, at each zoom: [zoom, trunk and primary, secondary, tertiary]. */
+const byKind = (...rows: [number, number, number, number][]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...rows.flatMap(([z, first, second, third]) => [z, ['match', ['get', 'class'], ['trunk', 'primary'], first, 'secondary', second, third]])];
+
+/**
+ * A whole town as the thing to look at (sign-up's "Where do you play?"), rather than quiet ground under pins: the
+ * same colours turned up. Clear blue water, green parks, soft gold freeways, and every main street drawn in fine
+ * white lines, so the town's own shape shows from far out.
+ */
+export function townLook(p: MapPalette): Look {
+  const base = lookFor(p);
+  const dark = isDark(p.bg);
+  const ground = dark ? mix(p.bg, '#1B2A33', 0.55) : '#EFEDE6';
+  const built = dark ? mix(ground, p.text, 0.035) : '#EAE7DE';
+  const water = dark ? '#16384A' : '#A3CBE0';
+  const park = dark ? '#1E3D2B' : '#C6E0B8';
+  const road = dark ? mix(ground, p.text, 0.17) : '#FFFFFF';
+  const edge = dark ? mix(ground, '#000000', 0.3) : '#D8D3C6';
+  const big = dark ? '#6B6047' : '#F7E2B4';
+  const bigEdge = dark ? mix(ground, '#000000', 0.45) : '#DDBF7E';
+  const ink = dark ? p.text : '#22302A';
+  const quiet = dark ? mix(p.textMuted, p.text, 0.2) : '#5B6660';
+  const main = fadeIn({ trunk: 8, primary: 9.4, secondary: 10.4, tertiary: 11.2 });
+  const way = { inner: grows(6, 0.8, 9, 1.3, 11, 2.2, 13, 4.6, 15, 10), casing: grows(6, 1.2, 9, 2.1, 11, 3.4, 13, 6.2, 15, 12) };
+  return {
+    ...base,
+    background: { fill: ground },
+    landuse_residential: { fill: built, minZoom: 9 },
+    park: { fill: park },
+    landcover_wood: { fill: dark ? mix(park, ground, 0.35) : '#D3E5C6', minZoom: 8 },
+    landcover_grass: { fill: dark ? mix(park, ground, 0.5) : '#DDEACF' },
+    water: { fill: water },
+    waterway: { line: water },
+    highway_minor: { line: road, minZoom: 12, opacity: fadeIn({ minor: 13, service: 15.8, track: 15.8 }) },
+    highway_major_casing: { line: edge, minZoom: 9, opacity: main, width: byKind([9, 1.2, 0.8, 0.5], [11, 2.4, 1.7, 1.1], [13, 5, 4, 3], [15, 10, 8.5, 7]) },
+    highway_major_inner: { line: road, minZoom: 9, opacity: main, width: byKind([9, 0.7, 0.4, 0.3], [11, 1.6, 1.1, 0.7], [13, 3.8, 2.9, 2.1], [15, 8.4, 7, 5.6]) },
+    highway_motorway_casing: { line: bigEdge, width: way.casing },
+    highway_motorway_bridge_casing: { line: bigEdge, width: way.casing },
+    highway_motorway_inner: { line: big, width: way.inner },
+    highway_motorway_bridge_inner: { line: big, width: way.inner },
+    // One line per freeway: the style's far-out stand-in would draw over the edge.
+    highway_motorway_subtle: { hide: true },
+    label_country_1: { text: quiet, halo: ground, size: 12 },
+    label_country_2: { text: quiet, halo: ground, size: 12 },
+    label_country_3: { text: quiet, halo: ground, size: 11 },
+    // The biggest cities named from as far out as the whole country.
+    label_city: { text: ink, halo: ground, minZoom: 2, size: grows(3, 11, 7, 13, 11, 19) },
+    label_city_capital: { text: ink, halo: ground, size: grows(3, 11, 7, 13, 11, 19) },
+    label_town: { text: quiet, halo: ground, minZoom: 9, size: 12.5 },
+    label_village: { text: quiet, halo: ground, minZoom: 11, size: 12 },
+    label_other: { text: quiet, halo: ground, minZoom: 11.5, size: 11.5 },
+    water_name_point_label: { text: dark ? '#8DB9D0' : '#3F7D9E', halo: water },
+  };
+}
+
 /**
  * The still card's look: the same map with the place names taken off, since
  * the card sets your city's name in the middle itself (and a second, smaller
@@ -169,6 +225,8 @@ export function applyLook(map: LookMap, look: Look) {
       if (rule.fill && id !== 'background') paint('fill-outline-color', rule.fill);
       if (rule.line) paint('line-color', rule.line);
       if (rule.opacity !== undefined) paint('line-opacity', rule.opacity);
+      if (rule.width !== undefined) paint('line-width', rule.width);
+      if (rule.size !== undefined) map.setLayoutProperty(id, 'text-size', rule.size);
       if (rule.text) paint('text-color', rule.text);
       if (rule.halo) paint('text-halo-color', rule.halo);
     } catch {
