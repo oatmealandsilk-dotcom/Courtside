@@ -47,7 +47,7 @@ import { V7, V7_WARM_MID, coverU, metresApart, useV7ChromeControl, v7Arrival, v7
 import { zoomGo, zoomHanded, zoomMark, zoomNote as zoomWord, zoomPath, zoomTap, type ZoomReason } from '@/features/players/zoomTiming';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { askToHit } from '@/features/players/courtLink';
-import { liveCheckIn } from '@/features/players/checkIn';
+import { checkInMinute } from '@/features/players/checkIn';
 import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { useWeather } from '@/features/players/useWeather';
@@ -1562,7 +1562,7 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (
-            <YouSheet me={me} open={openToHit || checkIn.on} until={laterUntil(openToHit ? me.openToHitUntil : undefined, liveCheckIn(lastSeen, me.id))} teen={teen} onToggle={(on) => { if (!on && checkIn.on) checkIn.press(); if (on || openToHit) void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
+            <YouSheet me={me} open={openToHit || checkIn.on} until={laterUntil(openToHit ? me.openToHitUntil : undefined, checkInMinute(lastSeen, me.id))} teen={teen} onToggle={(on) => { if (!on && checkIn.on) checkIn.press(); if (on || openToHit) void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
           ) : model.selected ? (
             <PlayerSheet placed={model.selected} following={followingIds.includes(model.selected.user.id)} onClose={() => model.select(null)} onProfile={() => onOpen(model.selected!.user.id)} onMessage={() => message(model.selected!.user.id)} onAskToHit={actions.canMessage(model.selected.user.id) ? () => askToHit([model.selected!.user.id]) : undefined} onAddToGroup={() => addToGroup(model.selected!.user.id)} onFollow={() => { const who = model.selected!.user; if (followingIds.includes(who.id)) confirmUnfollow(who, () => actions.toggleFollow(who.id)); else actions.toggleFollow(who.id); }} />
           ) : model.selectedCourt ? (

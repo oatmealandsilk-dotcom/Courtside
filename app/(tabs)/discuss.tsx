@@ -68,7 +68,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
 import { isTourOpen, useTourOpen, useTourTarget } from '@/features/tour/tourStore';
 import { setMapLead, type MapLead } from '@/features/tour/mapLead';
-import { liveCheckIn } from '@/features/players/checkIn';
+import { checkInMinute } from '@/features/players/checkIn';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
@@ -520,7 +520,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const teen = onTeenMap(currentUser, teenMap);
   const showUpToday = !!currentUser && (!notKnownAdult(currentUser) || teen);
   const toggleOpen = useOpenToHitToggle();
-  const upUntil = liveCheckIn(lastSeen, currentUserId);
+  const upUntil = checkInMinute(lastSeen, currentUserId);
   // Nobody sharing a spot within 30 miles (once the spots have come down): the map fills up with the people you already play with.
   // Only somewhere we know: with no spot and no city, "early here" would be a guess.
   // Only for a known adult: a teen sees only friends who follow each other
