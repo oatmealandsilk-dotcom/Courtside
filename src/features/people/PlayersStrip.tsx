@@ -73,7 +73,7 @@ export function PlayersStrip({ list, onFollowed, edge = 20, onNotNow, onHide }: 
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripName} numberOfLines={1}>{user.name}</Text>
                 <Text style={styles.stripReason} numberOfLines={1}>{reason}</Text>
               </View>
-              <LevelPill profile={user.profile} userId={user.id} small />
+              <LevelPill profile={user.profile} userId={user.id} small stacked />
             </Pressable>
             <FollowPill following={followingIds.includes(user.id)} userId={user.id} onPress={() => { onFollowed(user.id); if (followingIds.includes(user.id)) confirmUnfollow(user, () => actions.toggleFollow(user.id)); else actions.toggleFollow(user.id); }} small name={user.name} />
             {/* After the face, so a screen reader meets the person first. */}
@@ -105,6 +105,8 @@ const styleDefinitions = StyleSheet.create({
     width: 136,
     padding: 12,
     gap: 10,
+    // A card with one line more (a rating's "Not verified") makes the row taller: Follow stays level across it.
+    justifyContent: 'space-between',
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
