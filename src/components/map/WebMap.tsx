@@ -28,7 +28,8 @@ import { CHECKIN_ZOOM, swoopShape, swoopTo, useCheckInZoom, useMapSwoop } from '
 import type { LatLng } from '@/features/players/positions';
 import { SWOOP_JS, WARM_JS, type SwoopFn } from '@/components/map/swoop';
 import { askToHit } from '@/features/players/courtLink';
-import { isOpenToHit } from '@/features/players/openToHit';
+import { liveCheckIn } from '@/features/players/checkIn';
+import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
@@ -747,9 +748,9 @@ export function NearbyMap(props: NearbyMapProps) {
   const todayNow = playedTodayKey(today);
   const markers = useMemo(
     () => {
-      if (!fullCard) return mapMarkers({ model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: swoop.meHold, land: swoop.land });
+      if (!fullCard) return mapMarkers({ checkedIn: checkIn.on, model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: swoop.meHold, land: swoop.land });
       // The card drawing the full map's pins: the full map's own list, nothing picked; your pin out once the push-in starts.
-      return onTheCard(mapMarkers({ model, expanded: true, me, shown, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: meOut ? 'out' : null }));
+      return onTheCard(mapMarkers({ checkedIn: checkIn.on, model, expanded: true, me, shown, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: meOut ? 'out' : null }));
     },
     [model.courts, model.ringed, model.cardCourts, model.cardRinged, model.hits, shown, selectedId, selectedCourtId, selectedHitId, expanded, me, night, theme, openToHit, model.mePos, hiddenMe, checkIn.on, playing?.courtId, playing?.courtName, pinClock, glowNow, todayNow, swoop.meHold, swoop.land, fullCard, meOut], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -1008,7 +1009,7 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (
-            <YouSheet me={me} open={openToHit} teen={teen} onToggle={(on) => { void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
+            <YouSheet me={me} open={openToHit || checkIn.on} until={laterUntil(openToHit ? me.openToHitUntil : undefined, liveCheckIn(lastSeen, me.id))} teen={teen} onToggle={(on) => { if (!on && checkIn.on) checkIn.press(); if (on || openToHit) void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
           ) : model.selected ? (
             <PlayerSheet placed={model.selected} following={followingIds.includes(model.selected.user.id)} onClose={() => model.select(null)} onProfile={() => onOpen(model.selected!.user.id)} onMessage={() => message(model.selected!.user.id)} onAskToHit={actions.canMessage(model.selected.user.id) ? () => askToHit([model.selected!.user.id]) : undefined} onAddToGroup={() => addToGroup(model.selected!.user.id)} onFollow={() => { const who = model.selected!.user; if (followingIds.includes(who.id)) confirmUnfollow(who, () => actions.toggleFollow(who.id)); else actions.toggleFollow(who.id); }} />
           ) : model.selectedCourt ? (

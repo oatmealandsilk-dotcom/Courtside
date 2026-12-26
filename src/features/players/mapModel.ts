@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { nearestPlace } from '@/data/locations';
-import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
+import type { CourtRing, HitRequest, ID, LastSeen, TaggedCourt, User } from '@/data/types';
 import { useLitCourts } from '@/features/places/litCourts';
 import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther, type ListedHit } from '@/features/hits/listed';
@@ -23,7 +23,8 @@ import { townLabel, useTownPlayers, type TownPlayer } from '@/features/players/n
 import { useApp } from '@/store/AppContext';
 import { levelsClose } from '@/lib/badges';
 import { useFindable } from '@/features/people/findable';
-import { isOpenToHit } from '@/features/players/openToHit';
+import { friendUp, friendUpEnds } from '@/features/players/friendUp';
+import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import { show as showToast } from '@/lib/toast';
 
@@ -37,13 +38,22 @@ export type MapFilter = 'all' | 'hits' | 'following' | 'open' | 'near' | 'level'
  * friend who follows each other with you (migration 98), on the map at
  * any distance.
  */
-export interface Placed { user: User; at: LatLng; miles: number; seenAt?: string; seenCity?: string; rough: boolean; court?: { id: string; name: string }; mutual?: boolean; /** Playing at `court` until then, as they chose ("here till 6:30pm", migration 204). */ hereUntil?: string }
+export interface Placed { user: User; at: LatLng; miles: number; seenAt?: string; seenCity?: string; rough: boolean; court?: { id: string; name: string }; mutual?: boolean; /** Up to hit now: their ring is on, or a friend who tapped Up to hit. Their pin wears the green ring. */ up?: boolean; /** Until when, when known. */ upUntil?: string; /** Playing at `court` until then, as they chose ("here till 6:30pm", migration 204). */ hereUntil?: string }
 /**
  * A row in the full map's players list: a friend checked in (Placed: on the
  * map, with how far), or, under Near me, a player whose own profile town is
  * yours (TownPlayer: by the town only, never on the map, never a distance).
  */
 export type Listed = Placed | TownPlayer;
+/** Whether a player in the list, or on the map, is up to hit: the one test for the green ring, the words and the filter. */
+export const listedUp = (p: Listed): boolean => !!p.up || isOpenToHit(p.user);
+/** A player's `up` and until when: their own ring, or a friend's Up to hit, whichever lasts longer. */
+function upOf(user: User, seen: LastSeen | undefined, followingIds: ID[]): { up?: boolean; upUntil?: string } {
+  const ring = isOpenToHit(user) ? user.openToHitUntil : undefined;
+  const friend = friendUp(seen, followingIds);
+  if (!ring && !friend) return {};
+  return { up: true, upUntil: laterUntil(ring, friend && seen ? friendUpEnds(seen) : undefined) };
+}
 /** An open hit with a spot, for a flag on the map. */
 export interface PlacedHit { hit: HitRequest; at: { id?: string; name: string; lat: number; lng: number } }
 
@@ -438,11 +448,11 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
         // Miles to the spot they shared, not to the nudged pin, so a player
         // reads the same distance here as under Near you on Community.
         const miles = seen ? milesBetween(home, { lat: seen.lat, lng: seen.lng }) : milesBetween(home, at);
-        return [{ user, at, miles, seenAt: seen?.seenAt, seenCity: seen?.city, rough: isRoughSpot(seen), court, mutual: !!seen?.mutual, ...(court && seen?.hereUntil ? { hereUntil: seen.hereUntil } : {}) }];
+        return [{ user, at, miles, seenAt: seen?.seenAt, seenCity: seen?.city, rough: isRoughSpot(seen), court, mutual: !!seen?.mutual, ...upOf(user, seen, followingIds), ...(court && seen?.hereUntil ? { hereUntil: seen.hereUntil } : {}) }];
       })
       // In the order the distances read: a rough "~1 mi" never after "1.1 mi".
       .sort((a, b) => spotMilesKey(a.miles, a.rough) - spotMilesKey(b.miles, b.rough) || a.miles - b.miles)),
-    [players, home, lastSeen],
+    [players, home, lastSeen, followingIds],
   );
   const inTown = useMemo(() => ranked.filter((p) => p.miles <= IN_TOWN_MILES), [ranked]);
 
@@ -453,7 +463,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     const following = new Set(followingIds);
     return ranked.filter((p) => {
       if (filter === 'following' && !following.has(p.user.id)) return false;
-      if (filter === 'open' && !isOpenToHit(p.user)) return false;
+      if (filter === 'open' && !listedUp(p)) return false;
       if (filter === 'near' && p.miles > IN_TOWN_MILES) return false;
       if (filter === 'coaches' && !p.user.isCoach) return false;
       if (filter === 'level' && !levelsClose(me.profile, p.user.profile)) return false;
@@ -642,6 +652,16 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       .sort((a, b) => Number(b.mutual) - Number(a.mutual) || Number(isOpenToHit(b.user)) - Number(isOpenToHit(a.user)) || a.user.name.localeCompare(b.user.name))
       .map(({ user, town }) => ({ user, town }));
   }, [card, filter, users, followEdges, currentUserId, followingIds, findable]);
+  // Up to hit: friends near you who tapped it, as Community's own row lists them (useUpToday). By their town only, so they
+  // are here too where the app draws nobody on the map (mapPeople); where it does, their pin's own row comes first.
+  const friendsUp = useMemo<TownPlayer[]>(() => {
+    if (card || filter !== 'open') return [];
+    return players.flatMap((user) => {
+      const seen = lastSeen[user.id];
+      if (!seen || user.id === me.id || !findable(user) || !friendUp(seen, followingIds) || milesBetween(home, seen) > IN_TOWN_MILES) return [];
+      return [{ user, town: townLabel(user.location), up: true }];
+    });
+  }, [card, filter, players, lastSeen, me.id, findable, followingIds, home]);
   const tray = useMemo<Listed[]>(() => {
     const around = query.trim() || filter === 'following' ? shown : shown.filter((p) => p.miles <= TRAY_MILES);
     // Coaches and Open to hit too (Oct 28, owner: "The near me my level coaches etc. should be the same sideways icons
@@ -650,13 +670,18 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       : filter === 'level' ? townList.filter((t) => levelsClose(me.profile, t.user.profile))
         : filter === 'following' ? followRows
           : filter === 'coaches' ? townList.filter((t) => t.user.isCoach)
-            : filter === 'open' ? townList.filter((t) => isOpenToHit(t.user)) : null;
+            : filter === 'open' ? [...friendsUp, ...townList.filter((t) => isOpenToHit(t.user))] : null;
     if (!people) return around;
     const q = query.trim();
     const listed = new Set(around.map((p) => p.user.id));
-    const rest = people.filter((t) => !listed.has(t.user.id) && (!q || personAnswers(query, t.user)));
+    // (Someone in two of the lists, a friend up who is also in your town, is one row.)
+    const rest = people.filter((t) => {
+      if (listed.has(t.user.id) || (q && !personAnswers(query, t.user))) return false;
+      listed.add(t.user.id);
+      return true;
+    });
     return [...around, ...rest];
-  }, [shown, query, filter, townList, followRows, me.profile]);
+  }, [shown, query, filter, townList, followRows, friendsUp, me.profile]);
   // The players the search's list names (Dec 17): those the search keeps whose name or handle answers it (a town alone
   // only narrows the pins and the players list), a few at most, so typing a friend's name finds them under the bar.
   const searchPeople = useMemo<Listed[]>(() => {

@@ -107,7 +107,7 @@ export const TOUR_STEPS: TourStep[] = [
       // Never "Tap I'm free" now: a tap during the tutorial only moves it on, so the ring stayed
       // off while a new player thought they had turned it on (Oct 5). The words say what the ring
       // is for, for whenever they are free.
-      free: { title: 'Up for a hit?', body: seenWords('Tap your ring any time you’re free. Friends see it on the map.', 'Tap your ring any time you’re free. Friends see it in Open to hit.') },
+      free: { title: 'Up for a hit?', body: seenWords('Tap your ring any time you’re free. Friends see it on the map.', 'Tap your ring any time you’re free. Friends see you’re up to hit.') },
       'free-friends': { title: 'Up for a hit?', body: 'Tap your ring any time you’re free. Friends who follow you back see it.' },
     },
   },

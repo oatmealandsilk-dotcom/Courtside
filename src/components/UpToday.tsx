@@ -23,14 +23,15 @@ import { learned, useTip } from '@/features/tips/tips';
 import { show as showToast, withdraw as withdrawToast } from '@/lib/toast';
 import { eatClickAfterHold } from '@/lib/eatClick';
 import * as haptics from '@/lib/haptics';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { mapPeopleOn, mapWords, seenWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
 
 const FACE = 52;
-/** Every face's slot, yours included, so the faces sit on one even rhythm (yours used to be wider). Wide enough for "Free today" and its dot. */
+/** Every face's slot, yours included, so the faces sit on one even rhythm (yours used to be wider). Wide enough for "You · till midnight" and its dot. */
 const ITEM = 86;
 /** The row's own padding: it runs out to the screen's edges, the faces starting a little in from the page's margin. */
 const ROW_PAD = spacing.lg - 6;
@@ -51,13 +52,22 @@ const META_LINE = 14;
 /** A player's item (ring, name, how far, until when): yours is held at the same height, so the row never jumps as you turn on or off. */
 const MINE_H = 2 + RING_BOX + 3 + 2 + NAME_LINE + 2 * (3 + META_LINE) + 2;
 
+/** The small row under the map: its padding, so your ring starts on the title's own edge. */
+const B_PAD = spacing.lg - (76 - (40 + 13)) / 2;
 const NO_FILL: FillFace[] = [];
 /** The small row over the map (compact: the iPhone's Community map, COMMUNITY_MAP_LOOK 'overlay'): smaller faces, narrower slots. */
 const C_FACE = 42;
 const C_ITEM = 68;
-/** The small row under the map (belowMap, HOME_LOOK 'map-feed'): a touch smaller, so your face and five more sit in one row on the screen, none cut at its edge. */
+/** The small row under the map (belowMap, HOME_LOOK 'map-feed'): a touch smaller. Wide enough for "till midnight" under a face, so no words ever meet the next one's. */
 const B_FACE = 40;
-const B_ITEM = 64;
+const B_ITEM = 76;
+/** A regular's slot there: only a first name under it, so narrower. */
+const B_REGULAR = 64;
+/** The rings drawing one after the other (UpFace): the first wait, the wait while they unwind to draw again, each step, and how many steps at most. */
+const WAVE_FIRST_MS = 180;
+const WAVE_AGAIN_MS = 460;
+const WAVE_STEP_MS = 120;
+const WAVE_MOST = 6;
 
 /**
  * The note after I'm free (here and the Open to hit sheet): who can see it. Players who share your profile's town see an
@@ -100,8 +110,8 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
       if (!up && !friendUp(row, followingIds)) continue;
       const miles = milesBetween(from, row);
       if (miles > IN_TOWN_MILES) continue;
-      // Only tapped Up to hit: up, as the button tells them friends will see, and no more than that (no distance).
-      if (!up) { list.push({ user, rough: true, seenAt: row.seenAt }); continue; }
+      // Only tapped Up to hit: up, till it ends, as the button tells them friends will see, and never how far.
+      if (!up) { list.push({ user, rough: true, seenAt: row.seenAt, until: friendUpEnds(row) ?? undefined }); continue; }
       list.push({ user, miles, rough: isRoughSpot(row), seenAt: row.seenAt, until: laterUntil(isOpenToHit(user) ? user.openToHitUntil : undefined, mapUntil) });
     }
     // Free today in your town (Oct 26, owner: "free to hit in this city"): a player who turned on
@@ -133,7 +143,7 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
  * on), then a face for each player near you who is open, with how far and
  * until when ("till 8pm"). A face opens the map on them, their card up.
  *
- * Once on, one line under your ring: "Free today" (Oct 24, owner: "Instead
+ * Once on, one line under your ring: "You · till midnight" (Oct 24, owner: "Instead
  * of your open just one line that says free today"). Your time and
  * distance: hold your ring, or tap that line. Either opens the sheet. The first tap on your ring shows
  * the tip about holding, but never alongside the "Turn on Location" note:
@@ -158,13 +168,13 @@ export function upFreeLine(people: Up[], town: string | undefined, saysPlayers =
   const n = saysPlayers ? `${people.length} ${people.length === 1 ? 'player' : 'players'}` : people.length;
   const towns = [...new Set(people.flatMap((p) => (p.town ? [p.town] : [])))];
   const mine = town?.trim();
-  if (towns.length === 1) return townIsMap && mine && towns[0].trim().toLowerCase() !== mine.toLowerCase() ? `${n} free near ${mine}` : `${n} free in ${towns[0]}`;
-  if (!towns.length && mine) return `${n} free in ${mine}`;
-  if (towns.length > 1 && mine) return `${n} free near ${mine}`;
+  if (towns.length === 1) return townIsMap && mine && towns[0].trim().toLowerCase() !== mine.toLowerCase() ? `${n} up near ${mine}` : `${n} up in ${towns[0]}`;
+  if (!towns.length && mine) return `${n} up in ${mine}`;
+  if (towns.length > 1 && mine) return `${n} up near ${mine}`;
   return '';
 }
 
-export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false, ringRef }: { me: User; people: Up[];
+export const UpToday = memo(function UpToday({ me, people, teen = false, locationOn, checkedIn = false, checkedInUntil, onCheckOut, finding = false, onLocation, onCheckIn, onToggle, fill = NO_FILL, fillTitle, compact = false, belowMap = false, town, saysPlayers = false, townIsMap = false, cap, calm = false, ringRef }: { me: User; people: Up[];
   /**
    * Put on your own ring and its "I'm free": the tutorial's first tip lights only that and points at it (Dec 15, fix 4,
    * owner: "Do what u think is best"), never the whole row (useTourTarget('map-lead') in discuss.tsx).
@@ -188,10 +198,10 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
    * With `belowMap` (headingTweaks OPEN_TO_HIT_POLISH, Nov 30, owner: "This part looks a little bit rough"): nobody up, the
    * line beside your face at regular weight (it was nearly as strong as "I'm free", the one thing to tap; "Turn
    * on Location" keeps its strong green), and its room grows with larger text rather than spilling over the title above;
-   * once you're on, "Free today" under your ring is whole (the small row's slot cut it to "Free t…").
+   * once you're on, "You · till midnight" under your ring is whole (the small row's slot cut it to "Free t…").
    */ calm?: boolean;
   /** City boards (migration 196; round 3 of the approved design): your home city's regulars after the ringed faces, so the row never looks empty. Empty while city boards are off for you. */ fill?: FillFace[];
-  /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
+  /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Until when Up to hit is on. */ checkedInUntil?: string | null; /** Up to hit is on: turns it off, with your ring. */ onCheckOut?: () => void; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   // headingTweaks 2B (`cap`): the first few faces, then "+N more" until it is tapped.
   const [allShown, setAllShown] = useState(false);
@@ -205,15 +215,24 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   const itemW = compact ? { width: item } : null;
   // (calm) The empty line's room: out to the page's right margin, so larger text wraps less (never under today's 210).
   const { width: winW } = useWindowDimensions();
-  const calmWidth = Math.max(210, winW - spacing.lg - ROW_PAD - item - 2);
+  const calmWidth = Math.max(210, winW - spacing.lg - (belowMap ? B_PAD : ROW_PAD) - item - 2);
   // Your own held at a player's height: a ring and a name in the small row.
-  const mineH = compact ? { minHeight: 2 + face + 13 + 3 + NAME_LINE + 2 } : null;
+  const mineH = compact ? { minHeight: 2 + face + 13 + 3 + 2 + NAME_LINE + 3 + META_LINE + 2 } : null;
   // Under the map (belowMap): the line beside the title (upFreeLine); with no town of yours, "near you".
   const freeLine = useMemo(() => (belowMap ? upFreeLine(people, town, saysPlayers, townIsMap) : ''), [belowMap, people, town, saysPlayers, townIsMap]);
   // Your ring goes out by itself at the time you picked.
-  useOpenClock([me.openToHitUntil]);
-  const up = isOpenToHit(me);
-  const till = up ? tillLabel(me.openToHitUntil) : null;
+  useOpenClock([me.openToHitUntil, checkedInUntil]);
+  // Lit by your ring, or by Up to hit on the map: one face, so it never asks you to turn on what the map says is on.
+  const ringOn = isOpenToHit(me);
+  const up = ringOn || checkedIn;
+  const till = up ? tillLabel(laterUntil(ringOn ? me.openToHitUntil : undefined, checkedIn ? checkedInUntil : undefined)) : null;
+  // Each time you turn on, the rings of everyone else who is up draw themselves again, one after the other.
+  const [wave, setWave] = useState(0);
+  const upWas = useRef(up);
+  useEffect(() => {
+    if (up && !upWas.current) setWave((n) => n + 1);
+    upWas.current = up;
+  }, [up]);
   // A tap on your own ring brings the tip (holding it is how you edit), unless the Location note is up then.
   const [tapped, setTapped] = useState(false);
   const holdTip = useTip('hold-to-edit', tapped);
@@ -247,6 +266,9 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
     // Up, but not on the map (not checked in, migration 189): say so, with the one tap that fixes it. Only once the ring is really on.
     const noting = next && !checkedIn;
     if (!noting) setTapped(true);
+    // Off is off: your pin on friends' maps goes with it.
+    if (!next && checkedIn) onCheckOut?.();
+    if (!next && !ringOn) return;
     void onToggle(next).then(async (on) => {
       if (on && noting) {
         // Its Up to hit button only when that tap would not bring Apple's location question (Apple 5.1.1(iv), Nov 12):
@@ -254,15 +276,15 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         const leads = !!onCheckIn && !(await appleWouldAsk());
         if (turn.current !== tap) return;
         upNote.current = showToast({
-          title: 'You’re open to hit',
-          body: seenWords('Friends see it on the map once you tap Up to hit.', openToHitNote(me)),
+          title: 'You’re up to hit',
+          body: `${openToHitNote(me)} Your spot stays private.`,
           icon: 'navigate-outline',
-          ...(leads && onCheckIn ? { action: { label: 'Up to hit', onPress: onCheckIn } } : {}),
+          ...(leads && onCheckIn ? { action: { label: 'Show my pin', onPress: onCheckIn } } : {}),
         });
       }
     });
   };
-  // Holding it, or its "Free today": until when, and how far.
+  // Holding it, or its "You · till midnight": until when, and how far.
   const edit = () => {
     haptics.tap();
     learned('hold-to-edit');
@@ -279,35 +301,33 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         {/* City boards (round 3): "Most active in Los Angeles" while the regulars fill an empty row; otherwise exactly as before. */}
         {!people.length && fill.length && fillTitle
           ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.title, compact && styles.titleCompact, styles.titleFit]}>{fillTitle}</Text>
-          : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, compact && styles.titleCompact]}>Open to hit</Text>}
+          : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, compact && styles.titleCompact]}>Up to hit</Text>}
         {people.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={belowMap ? 1 : undefined} style={[styles.count, belowMap && styles.countFit]}>{freeLine || `${people.length} near you`}</Text> : null}
       </View>
       <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
-        {/* Your own: the ring is the switch; once on, the "Free today" under it opens the sheet. Two presses one above the other, never one inside the other. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact, compact && belowMap && styles.rowBelow]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
+        {/* Your own: the ring is the switch; once on, the "You · till midnight" under it opens the sheet. Two presses one above the other, never one inside the other. */}
         <View style={[styles.item, styles.mine, itemW, mineH]}>
-          <Pressable ref={ringRef} collapsable={false} accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re open to hit${till ? ` ${till}` : ''}. Turn off` : 'I’m free. Turn on open to hit'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
+          <Pressable ref={ringRef} collapsable={false} accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re up to hit${till ? ` ${till}` : ''}. Turn off` : 'Up to hit. Turn on'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
             <View>
               <OpenRing open={up} size={face} hairline halo="small"><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={face} /></OpenRing>
               {up ? null : <Animated.View entering={FadeIn.duration(160)} style={styles.plus}><Ionicons name="add" size={14} color={colors.bg} /></Animated.View>}
             </View>
-            {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>I’m free</Text>}
+            {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>Up to hit</Text>}
           </Pressable>
           {/* On: one line where a player's name sits, ink words after a small green dot (green words were too faint on the court palettes).
               44pt to tap, all of it below the switch, so a near miss never turns your ring off. */}
           {up ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Free today${till ? `, ${till}` : ''}. Change your time and distance`} hitSlop={{ left: 8, right: 8 }} onPress={edit} style={({ pressed }) => [styles.freeLink, pressed && styles.pressed]}>
-              <View style={[styles.freeLine, calm && compact && styles.freeLineCalm]}>
-                <Animated.View entering={FadeIn.duration(160)} style={styles.dot} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.nameIn]} numberOfLines={1}>Free today</Text>
-              </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`You, up to hit${till ? ` ${till}` : ''}. Change your time and distance`} hitSlop={{ left: 8, right: 8 }} onPress={edit} style={({ pressed }) => [styles.freeLink, pressed && styles.pressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.nameIn]} numberOfLines={1}>You</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, styles.metaUp]} numberOfLines={1}>{till ?? 'Up now'}</Text>
             </Pressable>
           ) : null}
         </View>
-        {shownPeople.map((p) => <UpFace key={p.user.id} p={p} face={face} item={compact ? item : undefined} compact={compact} styles={styles} />)}
+        {shownPeople.map((p, i) => <UpFace key={p.user.id} p={p} order={i} wave={wave} face={face} item={compact ? item : undefined} compact={compact} styles={styles} />)}
         {/* City boards (round 3): then your city's regulars, plain (the ring only ever means up today), each with when they usually play. A tap opens their profile. */}
         {shownFill.length ? <FillDivider size={face} /> : null}
-        {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
+        {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={compact ? (belowMap ? B_REGULAR : C_ITEM) : item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
         {/* headingTweaks 2B: the rest behind one quiet pill (a word, not another face), level with the faces' middles. */}
         {capped && moreCount > 0 ? (
           <View style={[styles.moreSlot, { height: face + 13 + 4 }]}>
@@ -328,14 +348,14 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
               : (
                 <>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends open near you yet' : 'No one’s open near you yet'}</Text>
-                  {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyHint}>Tap I’m free when you want a hit</Text>}
+                  {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyHint}>Tap your face when you want a hit</Text>}
                 </>
               )}
           </View>
         ) : null}
       </ScrollView>
       {/* Over the row, pointing down at your own face (the hand that tapped it is below). */}
-      <TipBubble tip="hold-to-edit" shown={holdTip.shown} onClose={holdTip.close} pointer="down" pointerInset={(compact ? ROW_PAD + item / 2 - spacing.lg : MINE_CENTER) - 6} on="page" style={styles.tip} />
+      <TipBubble tip="hold-to-edit" shown={holdTip.shown} onClose={holdTip.close} pointer="down" pointerInset={(compact ? (belowMap ? B_PAD : ROW_PAD) + item / 2 - spacing.lg : MINE_CENTER) - 6} on="page" style={styles.tip} />
       </View>
     </View>
   );
@@ -346,19 +366,28 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
  * leaves the faces alone, so they measure themselves for their slide only when they really move (on the website each
  * measure lays the page out again, and the row stalled a scroll for a tenth of a second when a tip came up).
  */
-const UpFace = memo(function UpFace({ p, face, item, compact, styles }: { p: Up; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions }) {
+const UpFace = memo(function UpFace({ p, face, item, compact, order, wave, styles }: { p: Up; /** Its place in the row: the rings draw one after the other. */ order: number; /** Goes up each time you turn on. */ wave: number; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions }) {
   const itemW = item !== undefined ? { width: item } : null;
   const theirs = tillLabel(p.until);
+  // The ring draws itself in turn as the row appears, and again when you turn on (not for Reduce Motion: simply there).
+  const reduce = useReducedMotion();
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (reduce) { setDrawn(true); return undefined; }
+    setDrawn(false);
+    const t = setTimeout(() => setDrawn(true), (wave ? WAVE_AGAIN_MS : WAVE_FIRST_MS) + Math.min(order, WAVE_MOST) * WAVE_STEP_MS);
+    return () => clearTimeout(t);
+  }, [wave, reduce]); // eslint-disable-line react-hooks/exhaustive-deps
   // A friend's check-in: how far. Anyone else: only the town they chose ("Raleigh"), never a distance.
   const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
   return (
     <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)}>
-      <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, free today in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, open to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
-        <OpenRing open size={face} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
+      <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
+        <OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
         {/* How far, then until when ("till 8pm"): two short lines, so neither is cut off. */}
         {far && !compact ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{far}</Text> : null}
-        {theirs && !compact ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{theirs}</Text> : null}
+        {theirs || compact ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, styles.metaUp]} numberOfLines={1}>{theirs ?? 'Up now'}</Text> : null}
       </Pressable>
     </Animated.View>
   );
@@ -377,7 +406,7 @@ const styleDefinitions = StyleSheet.create({
   countFit: { flexShrink: 1, marginLeft: spacing.md, textAlign: 'right' },
   count: { ...typography.small, color: colors.textMuted },
   // Runs to the screen's edges, the way the stories rail does, and a little above and below the
-  // faces' line (into the gaps around it), so the halos and your "Free today" are never cut off.
+  // faces' line (into the gaps around it), so the halos and your "You · till midnight" are never cut off.
   scroll: { marginHorizontal: -spacing.lg, marginTop: -HALO, marginBottom: -BELOW },
   row: { paddingHorizontal: ROW_PAD, paddingTop: HALO, paddingBottom: BELOW, gap: 2, alignItems: 'flex-start' },
   // The small row over the map (compact) sits in a panel 8 in from the screen's edges, with 8 of its own each side: the
@@ -385,22 +414,20 @@ const styleDefinitions = StyleSheet.create({
   // the first slot 10 in from the screen's edge, as in the page's row.
   scrollCompact: { marginHorizontal: -spacing.sm },
   rowCompact: { paddingHorizontal: ROW_PAD - (spacing.lg - spacing.sm) },
+  rowBelow: { paddingHorizontal: B_PAD },
   item: { width: ITEM, alignItems: 'center', paddingVertical: 2 },
   face: { alignItems: 'center', gap: 3 },
   pressed: { opacity: PRESS_DIM },
   plus: { position: 'absolute', right: 2, bottom: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.text, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   // Your item, held at a player's height (MINE_H).
   mine: { minHeight: MINE_H },
-  // "Free today": one centred line where a player's name sits; its 44pt runs on down inside your item.
-  freeLink: { marginTop: 5, height: 44, marginBottom: NAME_LINE - 44, alignItems: 'center' },
-  freeLine: { flexDirection: 'row', alignItems: 'center', gap: 4, height: NAME_LINE, maxWidth: ITEM },
-  // OPEN_TO_HIT_POLISH (calm), the small row: "Free today" whole, centred under your ring and running a little past your
-  // narrow slot on each side (into the room round the names beside it), never cut to "Free t…".
-  freeLineCalm: { width: ITEM, justifyContent: 'center' },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.open },
+  // "You" and until when, where a player's name and time sit; its 44pt runs on down inside your item.
+  freeLink: { marginTop: 5, height: 44, marginBottom: NAME_LINE + 3 + META_LINE - 44, alignItems: 'center', gap: 3 },
   name: { ...typography.smallStrong, color: colors.text, marginTop: 2, flexShrink: 1 },
   nameIn: { marginTop: 0 },
   meta: { ...typography.caption, letterSpacing: 0, color: colors.textMuted, ...font('500') },
+  // Until when: in ink, so who is up reads stronger than the regulars beside them.
+  metaUp: { color: colors.text },
   empty: { justifyContent: 'center', height: FACE + 18, paddingLeft: spacing.sm, maxWidth: 210 },
   emptyText: { ...typography.small, ...font('500'), color: colors.text },
   // OPEN_TO_HIT_POLISH (calm): regular weight, so "I'm free" under your face is the one strong word in the row.

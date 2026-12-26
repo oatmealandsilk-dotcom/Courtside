@@ -10601,7 +10601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (stateRef.current.users.find((u) => u.id === me)?.openToHitUntil !== until) return;
       patchCurrentUser((u) => (u.openToHitUntil === until ? { ...u, openToHitUntil: was } : u));
       haptics.untap();
-      showToast({ title: on ? 'Couldn’t turn on Open to hit today' : 'Couldn’t turn off Open to hit today', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: on ? 'Couldn’t turn on Up to hit today' : 'Couldn’t turn off Up to hit today', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     });
   }, [requireUser, patchCurrentUser]);
 
@@ -10627,7 +10627,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...(okMiles === false && now?.openToHitMiles === nextMiles ? { openToHitMiles: wasMiles } : {}),
       }));
       haptics.untap();
-      showToast({ title: 'Couldn’t save Open to hit', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: 'Couldn’t save Up to hit', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     });
   }, [requireUser, patchCurrentUser]);
 

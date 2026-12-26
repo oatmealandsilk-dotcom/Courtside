@@ -50,6 +50,7 @@ import { countLabel } from '@/features/places/court';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
 import { openCourt, openCourtReel, playHere, postFromCourt, sendCourtToChat } from '@/features/players/courtLink';
 import { Toggle } from '@/components/ui';
+import { listedUp } from '@/features/players/mapModel';
 import type { Listed, MapFilter, Placed } from '@/features/players/mapModel';
 import type { Weather } from '@/lib/weather';
 import { buttonShape, TextScale, colors, oneLine, font, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
@@ -309,7 +310,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
               );
             }),
             ...peopleRows.map((p) => {
-              const meta = [townOf(p) ?? placedFar(p), isOpenToHit(p.user) ? 'open to hit' : null].filter(Boolean).join(' · ');
+              const meta = [townOf(p) ?? placedFar(p), listedUp(p) ? 'up to hit' : null].filter(Boolean).join(' · ');
               return (
                 <Pressable key={`u:${p.user.id}`} accessibilityRole="button" accessibilityLabel={`${p.user.name}${meta ? `, ${meta}` : ''}. ${townOf(p) !== null ? 'Open profile' : 'Show on the map'}`} onPress={() => { haptics.tap(); done(); pickPlayer(p); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
                   <Avatar name={p.user.name} seed={p.user.avatarSeed} size={30} ring={p.user.isCoach} />
@@ -440,7 +441,7 @@ const FILTERS: { key: MapFilter; label: string }[] = [
   ...(MAP_HITS_TAB ? [{ key: 'hits' as const, label: 'Open hits' }] : []),
   // Only the people you follow, named on their pins.
   { key: 'following', label: 'Following' },
-  { key: 'open', label: 'Open to hit' },
+  { key: 'open', label: 'Up to hit' },
   { key: 'near', label: 'Near me' },
   { key: 'level', label: 'My level' },
   { key: 'coaches', label: 'Coaches' },
@@ -754,7 +755,7 @@ function listTitle(items: Listed[], query: string, filter: MapFilter, courts: Co
   if (filter === 'following') return `${who} you follow`;
   if (filter === 'level') return nearTown ? `${who} at your level in ${nearTown}` : `${who} at your level`;
   if (filter === 'coaches') return `${n === 1 ? '1 coach' : `${n} coaches`} near ${place}`;
-  if (filter === 'open') return `${who} open to hit near ${place}`;
+  if (filter === 'open') return `${who} up to hit near ${place}`;
   return `${who} near ${place}`;
 }
 
@@ -767,7 +768,7 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
   if (filter === 'level') return nearTown ? `No one at your level in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'near') return nearTown ? `No players in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'coaches') return nearTown ? `No coaches in ${nearTown} yet` : 'Add your city to see coaches';
-  if (filter === 'open') return nearTown ? `No one open to hit in ${nearTown} yet` : 'Add your city to see players';
+  if (filter === 'open') return nearTown ? `No one up to hit in ${nearTown} yet` : 'Add your city to see players';
   if (filter !== 'all') return 'Nobody matches that';
   // The map's people are friends who are up to hit, at any age (migration 189; Oct 27 audit wording; Oct 28 "Up to hit").
   // People on the map off (mapPeople): nobody is ever on it, so nothing says "no friends" as if they could be.
@@ -966,14 +967,14 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
         <Pressable key={p.user.id} accessibilityRole="button" accessibilityLabel={townOf(p) !== null ? `${[p.user.name, townOf(p)].filter(Boolean).join(', ')}. Open profile` : `${p.user.name}, ${placedFar(p)}${upTag ? ', up to hit' : ''}`} onPress={() => open(p)} style={({ pressed }) => [styles.listRow, pressed && styles.listPressed]}>
           {/* A hairline between rows, from the names across, the way a contacts list draws it. */}
           {i > 0 ? <View pointerEvents="none" style={styles.listRowRule} /> : null}
-          <View style={[styles.listRing, isOpenToHit(p.user) && styles.listRingOn]}><Avatar name={p.user.name} seed={p.user.avatarSeed} size={40} ring={p.user.isCoach} /></View>
+          <View style={[styles.listRing, listedUp(p) && styles.listRingOn]}><Avatar name={p.user.name} seed={p.user.avatarSeed} size={40} ring={p.user.isCoach} /></View>
           <View style={styles.listWords}>
             <View style={styles.personTop}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{p.user.name}</Text>
               <LevelPill profile={p.user.profile} userId={p.user.id} small />
             </View>
             {/* A friend's check-in: how far and how long ago (on Following, My level and Near me, "Up to hit" first, as those lists hold people who are not). A town row: only the town on their profile. */}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[upTag && townOf(p) === null ? 'Up to hit' : null, townOf(p) ?? placedFar(p), 'seenAt' in p && p.seenAt ? agoLabel(p.seenAt) : null, isOpenToHit(p.user) ? 'open to hit' : null].filter(Boolean).join(' · ')}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[(upTag && townOf(p) === null) || listedUp(p) ? 'Up to hit' : null, townOf(p) ?? placedFar(p), 'seenAt' in p && p.seenAt ? agoLabel(p.seenAt) : null].filter(Boolean).join(' · ')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
         </Pressable>
@@ -1048,7 +1049,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
                   : filter === 'level' ? (nearTown ? `No players at your level in ${nearTown} yet.` : 'Add your city to your profile to see the players at your level.')
                   : filter === 'near' ? (nearTown ? `No players in ${nearTown} yet.` : 'Add your city to your profile to see the players in your town.')
                   : filter === 'coaches' ? (nearTown ? `No coaches in ${nearTown} yet.` : 'Add your city to your profile to see the coaches in your town.')
-                  : filter === 'open' ? (nearTown ? `No one open to hit in ${nearTown} yet.` : 'Add your city to your profile to see who is open to hit in your town.')
+                  : filter === 'open' ? (nearTown ? `No one up to hit in ${nearTown} yet.` : 'Add your city to your profile to see who is up to hit in your town.')
                   : filter !== 'all' ? 'Nobody matches that.'
                     // The map's people are friends who are up to hit, at any age (migration 189; the pill's own words, emptyLine).
                     : mapWords('No friends up to hit yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
@@ -1168,13 +1169,13 @@ function EmptyBox({ from, onHeight, children }: { from: number; onHeight: (h: nu
  */
 function TrayFace({ placed: p, onPress }: { placed: Listed; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const open = isOpenToHit(p.user);
+  const open = listedUp(p);
   // A Near me row says only the town on their profile: never how far, never when (they have no pin).
   const town = townOf(p);
   const seenAt = 'seenAt' in p ? p.seenAt : undefined;
   const far = town ?? placedFar(p);
   const ago = seenAt ? agoShort(seenAt) : '';
-  const said = [p.user.name, isOfficial(p.user.id) ? null : levelLabel(p.user.profile, ', '), far, seenAt ? agoLabel(seenAt) : null, open ? 'open to hit' : null].filter(Boolean).join(', ');
+  const said = [p.user.name, isOfficial(p.user.id) ? null : levelLabel(p.user.profile, ', '), far, seenAt ? agoLabel(seenAt) : null, open ? 'up to hit' : null].filter(Boolean).join(', ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${said}. ${town !== null ? 'Open profile' : 'Show on the map'}`} onPress={onPress} style={({ pressed }) => [styles.trayFace, pressed && styles.listPressed]}>
       <OpenRing open={open} size={TRAY_FACE} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} size={TRAY_FACE} ring={p.user.isCoach} /></OpenRing>
@@ -1340,14 +1341,15 @@ export function WhereCard({ locating, onLocation }: { locating?: boolean; onLoca
 export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, onFollow, onAddToGroup, onAskToHit }: { placed: Placed; following: boolean; onClose: () => void; onProfile: () => void; onMessage: () => void; onFollow: () => void; onAddToGroup?: () => void; /** Only for someone you may message: an adult, or a teen who follows you. */ onAskToHit?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const pull = useDragToClose(onClose);
-  const { user, miles, seenAt, seenCity, rough, court, hereUntil } = placed;
+  const { user, miles, seenAt, seenCity, rough, court, hereUntil, upUntil } = placed;
+  const up = listedUp(placed);
   // Their "till 7pm" (and the line below) go by themselves at 7pm, the card still open.
-  useOpenClock([user.openToHitUntil, hereUntil]);
+  useOpenClock([user.openToHitUntil, upUntil, hereUntil]);
   // At a court: until when they're playing there, as they chose ("here till 6:30pm", migration 204); else how long ago.
   const hereTill = court ? tillWords(hereUntil) : null;
   // Farther than they'd like to go for a hit (migration 120): one friendly line, never a warning, and Ask to hit stays as it is.
   const farLine = hitsWithinLine(user, miles, seenCity || user.location);
-  const till = isOpenToHit(user) ? tillLabel(user.openToHitUntil) : null;
+  const till = up ? tillLabel(upUntil ?? user.openToHitUntil) : null;
   const first = user.name.split(' ')[0];
   // ⋯ holds what used to hang under the buttons (Add to a group), the profile, and Follow in words,
   // the same choices a profile's own ⋯ offers. Each runs once the menu has gone. Opening it sends a Follow tapped a
@@ -1388,7 +1390,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
       <View style={styles.personRow}>
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.faceSlot}>
           {/* Open to hit, they wear the same green ring here as on their pin. */}
-          <OpenRing open={isOpenToHit(user)} size={50}><Avatar name={user.name} seed={user.avatarSeed} size={50} ring={user.isCoach} /></OpenRing>
+          <OpenRing open={up} size={50}><Avatar name={user.name} seed={user.avatarSeed} size={50} ring={user.isCoach} /></OpenRing>
         </Pressable>
         {/* The name opens the profile too, so a card with Ask to hit still reaches it in one tap. */}
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
@@ -1403,7 +1405,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
           {personWhere ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{personWhere}</Text> : null}
           {court ? <View style={styles.openRow}><CourtGlyph size={13} color={colors.court} /><Text style={styles.atCourt} numberOfLines={1}>At {court.name}{hereTill ? ` · here ${hereTill}` : seenAt ? ` · ${agoLabel(seenAt)}` : ''}</Text></View>
             : seenAt || followsYou ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[seenAt ? activeLabel(seenAt) : null, followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text> : null}
-          {isOpenToHit(user) ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Open to hit ${till}` : 'Open to hit today'}</Text></View> : null}
+          {up ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Up to hit ${till}` : 'Up to hit today'}</Text></View> : null}
         </Pressable>
         {/* Up by the name, where a card's close sits on a phone, rather than floating halfway down the words. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, styles.closeTop, pressed && styles.closePressed]}>
@@ -1464,7 +1466,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
  * face here draws on its green ring, the box around the switch warms to
  * green, and your pin on the map behind does the same.
  */
-export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose, seenBy, onSeenBy }: { me: User; open: boolean; /** Not known to be an adult, with the map's teen rule on (migration 78): only friends who follow you back see you. */ teen?: boolean; onToggle: (on: boolean) => void; onProfile: () => void; onClose: () => void; /** Who can see you on the map (migration 63), with a way to change it; absent before it. */ seenBy?: MapVisibility | null; onSeenBy?: () => void }) {
+export function YouSheet({ me, open, until, teen = false, onToggle, onProfile, onClose, seenBy, onSeenBy }: { me: User; /** Your ring, or Up to hit itself. */ open: boolean; /** The later of the two ends. */ until?: string; /** Not known to be an adult, with the map's teen rule on (migration 78): only friends who follow you back see you. */ teen?: boolean; onToggle: (on: boolean) => void; onProfile: () => void; onClose: () => void; /** Who can see you on the map (migration 63), with a way to change it; absent before it. */ seenBy?: MapVisibility | null; onSeenBy?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const pull = useDragToClose(onClose);
   const reduce = useReducedMotion();
@@ -1483,14 +1485,14 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
   // The words under it hand over as it flips, one fading out as the other fades in, rather than cutting.
   const noteOff = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - lit.value * 2) }));
   // Until the time you picked (holding your ring in the Open to hit row), or midnight.
-  const till = (open ? tillLabel(me.openToHitUntil) : null) ?? 'until midnight';
+  const till = (open ? tillLabel(until) : null) ?? 'until midnight';
   const noteOn = useAnimatedStyle(() => ({ opacity: Math.max(0, lit.value * 2 - 1) }));
   // Who sees the ring follows Who can see you, the row under it: on Only me nobody else does, and
   // on Only people you follow back (always, for a teen) only those friends (map_players).
   // The map is friends only, at any age, and only on a check-in (migration 189; Oct 27 audit #8): no yes, no one.
   const ringNote = !saidYes(seenBy)
     ? 'Only you see your ring on the map.'
-    : seenWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
+    : seenWords(`Friends who follow you back see your green ring ${till} while you’re on the map.`, `Friends who follow you back see you’re up to hit ${till}.`);
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1514,7 +1516,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
       </View>
       <Animated.View style={[styles.openCard, box]}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openTitle}>Open to hit today</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openTitle}>Up to hit today</Text>
           {/* Both sentences hold the same place (the longer one keeps the room), so the card never changes height as they hand over. */}
           <View>
             <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, noteOn]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>{ringNote}</Animated.Text>
@@ -1522,7 +1524,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
           </View>
         </View>
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
-        <Toggle value={open} onChange={onToggle} haptic tint={colors.open} accessibilityLabel="Open to hit today" />
+        <Toggle value={open} onChange={onToggle} haptic tint={colors.open} accessibilityLabel="Up to hit today" />
       </Animated.View>
       {onSeenBy ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Who can see you: ${visibilityLabel(seenBy, teen)}. Change`} onPress={onSeenBy} style={({ pressed }) => [styles.seenRow, pressed && styles.listPressed]}>
@@ -2108,7 +2110,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
   // players here, never "Be the first player on the map".
   const hint = lock === 'location' ? 'Turn on Location to see players' : lock === 'hidden' ? 'On Only me, players nearby are hidden' : null;
   // Friends first (the only people on the map, migration 189); with none checked in, the courts still say the map is worth opening.
-  const line = count === 1 ? '1 friend around' : count ? `${count} friends around`
+  const line = count === 1 ? '1 friend up to hit' : count ? `${count} friends up to hit`
     : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play nearby`
       : hint ?? 'No one here yet';
   // The card that draws the full map's pins (fullCard): its middle is all courts, faces and "4 here" labels, so the
@@ -2126,7 +2128,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
   const labelPlace = cityName === 'you' ? 'Near you' : cityName;
   const pillWide = !!checkIn?.on;
   const countWords = hitCount ? `${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}`
-    : count ? `${count} ${count === 1 ? 'friend' : 'friends'} around`
+    : count ? `${count} ${count === 1 ? 'friend' : 'friends'} up to hit`
       : placeCount ? `${placeCount}${placeCount >= 30 ? '+' : ''} ${placeCount === 1 ? 'place' : 'places'} to play` : '';
   const labelWords = pillWide ? '' : countWords;
   // headingTweaks 1C (Nov 30, owner: "it should've looked like how the old map looked with a display of a city on the
@@ -2222,7 +2224,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.
             : !count && placeCount && hint ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hint}</Text>
               // Not with the "You're early" card under the map: that card is the one ask for this moment.
-              : !count && placeCount && adult && !inviting ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>Tap Up to hit so friends see you</Text> : null}
+              : !count && placeCount && adult && !inviting ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{checkIn?.on ? 'Friends can see you’re up to hit' : 'Tap Up to hit so friends see you'}</Text> : null}
         </View>
       </Animated.View>
       </>}
@@ -2289,7 +2291,7 @@ function UpToHitTip({ ready, span }: { ready: boolean; span: string }) {
     // Shown once: gone off the card meanwhile (the map opened, another tab) still counts as seen.
     return () => { clearTimeout(t); close.current(); };
   }, [tip.shown]);
-  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${seenWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
+  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · ${seenWords('friends see you on the map', 'friends see you’re up')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
 }
 /**
  * The No one re-ask (noOneReask), in the same place and bubble as Up to hit's tip: "Friends can see you when you tap

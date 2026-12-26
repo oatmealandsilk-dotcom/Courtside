@@ -122,7 +122,7 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
 
 const ROWS: Record<Step, { title: (adult: boolean) => string; icon: React.ComponentProps<typeof Ionicons>['name']; go: () => void }> = {
   follow: { title: (adult) => (adult ? 'Follow 3 players' : 'Follow 3 friends'), icon: 'person-add-outline', go: () => router.push({ pathname: '/first-move', params: { from: 'profile' } }) },
-  open: { title: () => 'Turn on Open to hit', icon: 'radio-button-on-outline', go: () => router.push('/open-to-hit') },
+  open: { title: () => 'Say you’re up to hit', icon: 'radio-button-on-outline', go: () => router.push('/open-to-hit') },
   session: { title: () => 'Log your first session', icon: 'tennisball-outline', go: () => router.push('/log-session') },
   post: { title: () => 'Post a clip or ask a question', icon: 'videocam-outline', go: () => router.push('/compose') },
 };

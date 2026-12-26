@@ -18,10 +18,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { appleWouldAsk } from '@/lib/geo';
-import { seenWords } from '@/features/players/mapPeople';
 import { goBack } from '@/lib/goBack';
 
-/** The quick picks for "Open until", "Pick a time" for any other, and "keep": the time your ring has now, when it is none of the others. */
+/** The quick picks for "Until", "Pick a time" for any other, and "keep": the time your ring has now, when it is none of the others. */
 type Until = 'keep' | 'two-hours' | 'six' | 'nine' | 'midnight' | 'time';
 type Distance = 'any' | `${(typeof HIT_MILES)[number]}`;
 
@@ -134,10 +133,10 @@ export default function OpenToHitSheet() {
       // Its Up to hit button only when that tap would not bring Apple's location question (Apple 5.1.1(iv), Nov 12).
       const leads = !(await appleWouldAsk());
       showToast({
-        title: 'You’re open to hit',
-        body: seenWords('Friends see it on the map once you tap Up to hit.', openToHitNote(currentUser)),
+        title: 'You’re up to hit',
+        body: `${openToHitNote(currentUser)} Your spot stays private.`,
         icon: 'navigate-outline',
-        ...(leads ? { action: { label: 'Up to hit', onPress: checkIn.press } } : {}),
+        ...(leads ? { action: { label: 'Show my pin', onPress: checkIn.press } } : {}),
       });
     }
     close();
@@ -185,9 +184,9 @@ export default function OpenToHitSheet() {
 
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
-      header={<SheetTitle title="Open to hit" line={summary} onClose={close} />}>
+      header={<SheetTitle title="Up to hit" line={summary} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
-        <Section title="Open until">
+        <Section title="Until">
           <Chips value={lit} onChange={pick} options={quick} />
           {/* Any other time: one strip of half hours, from the next one on through the night. It stays open
               on a time that is a chip (9pm, midnight): that chip lights above it, the same moment. */}
@@ -205,9 +204,9 @@ export default function OpenToHitSheet() {
           <Chips value={distance} onChange={(v) => { if (v) setDistance(v); }} options={[...HIT_MILES.map((m) => ({ value: String(m) as Distance, label: `${m} mi` })), { value: 'any' as const, label: 'Any' }]} />
         </Section>
 
-        <Submit label={wasOn ? 'Save' : `I’m free ${tillWords}`} onPress={() => { void save(); }} disabled={past || !currentUser} waiting="Pick a later time" busy={saving} busyLabel="Saving…" />
+        <Submit label={wasOn ? 'Save' : `Up to hit ${tillWords}`} onPress={() => { void save(); }} disabled={past || !currentUser} waiting="Pick a later time" busy={saving} busyLabel="Saving…" />
         {wasOn ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Turn off open to hit" hitSlop={8} onPress={() => { void turnOff(); }} style={({ pressed }) => [styles.off, pressed && { opacity: PRESS_DIM }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Turn off up to hit" hitSlop={8} onPress={() => { void turnOff(); }} style={({ pressed }) => [styles.off, pressed && { opacity: PRESS_DIM }]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.offText}>Turn off</Text>
           </Pressable>
         ) : null}

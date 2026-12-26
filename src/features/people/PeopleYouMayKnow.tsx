@@ -226,13 +226,13 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" numberOfLines={1} style={[styles.title, styles.flex]}>People you may know</Text>
             {notNow}
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sub}>{mapWords('Follow each other to see each other on the map', 'Follow each other to see each other in Open to hit')}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.sub}>{mapWords('Follow each other to see each other on the map', 'Follow each other to see when you’re both up to hit')}</Text>
         </View>
       ) : (
         <View style={styles.head}>
           <View style={styles.headWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.title}>People you may know</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub}>{mapWords('Follow each other to see each other on the map and the leaderboard', 'Follow each other to see each other in Open to hit and the leaderboard')}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sub}>{mapWords('Follow each other to see each other on the map and the leaderboard', 'Follow each other to see each other up to hit and on the leaderboard')}</Text>
           </View>
           {notNow}
         </View>

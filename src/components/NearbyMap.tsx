@@ -47,7 +47,8 @@ import { V7, V7_WARM_MID, coverU, metresApart, useV7ChromeControl, v7Arrival, v7
 import { zoomGo, zoomHanded, zoomMark, zoomNote as zoomWord, zoomPath, zoomTap, type ZoomReason } from '@/features/players/zoomTiming';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { askToHit } from '@/features/players/courtLink';
-import { isOpenToHit } from '@/features/players/openToHit';
+import { liveCheckIn } from '@/features/players/checkIn';
+import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { useWeather } from '@/features/players/useWeather';
 import { show as showToast } from '@/lib/toast';
@@ -477,7 +478,7 @@ export function NearbyMap(props: NearbyMapProps) {
     if (hiddenMe) return null;
     // Only the courts round you count for it (the one you stand on): the rest of the list is never made.
     const near = model.courts.filter((c) => milesBetween(c, spotAt) < 0.2);
-    const list = mapMarkers({ model: { ...model, mePos: spotAt, courts: near, hits: [] }, expanded: true, me, shown: [], selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: false, playing, glow: null });
+    const list = mapMarkers({ checkedIn: checkIn.on, model: { ...model, mePos: spotAt, courts: near, hits: [] }, expanded: true, me, shown: [], selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: false, playing, glow: null });
     return list.find((m) => m.id === 'me') ?? null;
   };
   /** v8: where the phone already is (a reading under 2 minutes old): the move starts from there, now. */
@@ -952,9 +953,9 @@ export function NearbyMap(props: NearbyMapProps) {
     () => {
       if (aliveHeld) return aliveHeld.markers;
       // v7: your pin has landed in the zoom layer already, so here it is simply there (never held, never landed again).
-      if (!fullCard) return mapMarkers({ model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: growFrom?.v7 ? null : swoop.meHold, land: growFrom?.v7 ? 0 : swoop.land });
+      if (!fullCard) return mapMarkers({ checkedIn: checkIn.on, model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: growFrom?.v7 ? null : swoop.meHold, land: growFrom?.v7 ? 0 : swoop.land });
       // The card drawing the full map's pins: the full map's own list, nothing picked; your pin out once the push-in starts.
-      return onTheCard(mapMarkers({ model, expanded: true, me, shown, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: meOut ? 'out' : null }));
+      return onTheCard(mapMarkers({ checkedIn: checkIn.on, model, expanded: true, me, shown, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow, today, meHold: meOut ? 'out' : null }));
     },
     [model.courts, model.ringed, model.cardCourts, model.cardRinged, model.hits, shown, selectedId, selectedCourtId, selectedHitId, expanded, me, theme, openToHit, model.mePos, hiddenMe, checkIn.on, playing?.courtId, playing?.courtName, pinClock, glowNow, todayNow, swoop.meHold, swoop.land, fullCard, meOut, aliveHeld], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -997,7 +998,7 @@ export function NearbyMap(props: NearbyMapProps) {
   const todayFull = usePlayedToday(model, false, v7On ? { full: true, seen: inViewNow, ask: aliveLook !== 'C' } : undefined);
   const todayFullNow = playedTodayKey(todayFull);
   const fullMarkers = useMemo<CanvasMarker[]>(
-    () => (v7On ? onTheCard(mapMarkers({ model, expanded: true, me, shown: model.ranked, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow: glowFull, today: todayFull, meHold: 'out' })) : NO_MARKERS),
+    () => (v7On ? onTheCard(mapMarkers({ checkedIn: checkIn.on, model, expanded: true, me, shown: model.ranked, selectedId: null, selectedCourtId: null, selectedHitId: null, hidden: hiddenMe || !checkIn.on, playing, glow: glowFull, today: todayFull, meHold: 'out' })) : NO_MARKERS),
     [v7On, model.courts, model.ringed, model.hits, model.ranked, me, theme, model.mePos, hiddenMe, checkIn.on, playing?.courtId, playing?.courtName, pinClock, glowFullNow, todayFullNow], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // v7: the zoom layer (ZoomLayer) is drawn ahead from this card while it is drawn and on show: its pins and the full map's,
@@ -1561,7 +1562,7 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : stageKey === 'list' ? (
             <PlayersSheet items={model.tray} cityName={cityName} onSelect={model.select} onProfile={onOpen} nearTown={model.nearTown} query={model.query} filter={model.filter} courts={model.nearestCourts} onPickCourt={model.selectCourt} lock={lock} onUnlock={unlock} onClose={() => setListOpen(false)} openTall={listTall} onTall={setListTall} room={{ height: mapH, top: chipsEnd, foot: barInset }} stripAt={trayAt} />
           ) : meOpen ? (
-            <YouSheet me={me} open={openToHit} teen={teen} onToggle={(on) => { void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
+            <YouSheet me={me} open={openToHit || checkIn.on} until={laterUntil(openToHit ? me.openToHitUntil : undefined, liveCheckIn(lastSeen, me.id))} teen={teen} onToggle={(on) => { if (!on && checkIn.on) checkIn.press(); if (on || openToHit) void toggleOpen(on); }} onProfile={() => { setMeOpen(false); goToTab('/profile'); }} onClose={() => setMeOpen(false)} seenBy={mapVisibility} onSeenBy={choosing ? () => { void askWhoSeesYou('manage'); } : undefined} />
           ) : model.selected ? (
             <PlayerSheet placed={model.selected} following={followingIds.includes(model.selected.user.id)} onClose={() => model.select(null)} onProfile={() => onOpen(model.selected!.user.id)} onMessage={() => message(model.selected!.user.id)} onAskToHit={actions.canMessage(model.selected.user.id) ? () => askToHit([model.selected!.user.id]) : undefined} onAddToGroup={() => addToGroup(model.selected!.user.id)} onFollow={() => { const who = model.selected!.user; if (followingIds.includes(who.id)) confirmUnfollow(who, () => actions.toggleFollow(who.id)); else actions.toggleFollow(who.id); }} />
           ) : model.selectedCourt ? (
