@@ -11,7 +11,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Highlighted, score } from '@/components/CourtSearch';
 import type { TaggedCourt } from '@/data/types';
 import { takePlacePicker } from '@/features/places/picker';
-import { recentPlaces, rememberPlace, warmRecentPlaces, type RecentPlace } from '@/features/places/recents';
+import { recentPlaces, rememberPlace, sameCourtPlace, warmRecentPlaces, type RecentPlace } from '@/features/places/recents';
 import { courtRows, fetchCourts, peekCourts, searchCourtsByName, type Court, type CourtRow } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { searchPlacesLocal, searchPlacesRemote, townAt, type PlaceHit } from '@/features/places/search';
@@ -237,8 +237,8 @@ export default function PickLocation() {
   );
   // Before typing: the nearest courts, less any already offered as recent.
   const nearCourts = useMemo(() => {
-    const recentIds = new Set(shownRecents.flatMap((r) => (r.court ? [r.court.id] : [])));
-    return rows.filter((r) => !recentIds.has(r.c.id)).slice(0, NEAR_ROWS);
+    const recentCourts = shownRecents.flatMap((r) => (r.court ? [r.court] : []));
+    return rows.filter((r) => !recentCourts.some((c) => sameCourtPlace(c, r.c))).slice(0, NEAR_ROWS);
   }, [rows, shownRecents]);
 
   const choose = (value: string, court?: TaggedCourt) => {
