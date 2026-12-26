@@ -2835,9 +2835,8 @@ const STEPS = [
     after: async (page) => {
       await page.tap({ text: 'That’s Sam' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
-      // On the court (COURT_SETUP) the surface is asked first, then the name's page says who invited them.
-      await page.waitFor({ text: 'Pick your court' }, 15000);
-      await page.tap({ text: 'Continue' });
+      // Then the first question (ASK_PAGES), your name, says who invited them.
+      await page.waitFor({ text: 'What’s your name?' }, 15000);
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
       // Every step after this one plays an account that has already said.
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
@@ -2899,12 +2898,9 @@ const STEPS = [
     title: 'Setup: "How did you find CourtSide?" is optional',
     async run(page) {
       await page.goto('/onboarding?as=you');
-      // Setup on the court (Dec 25, features/onboarding/court): one question a page. A surface paints the court, then the
-      // name, the level (a step, or the number typed), and how they hit it, with this question under it.
-      await page.waitFor({ text: 'Pick your court' }, 45000);
-      await page.tap({ label: 'Clay' });
-      await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'What’s your name?' });
+      // One question a page (Dec 25, features/onboarding/ask): the name, the town on a map, the level (one of the list, or
+      // the number typed), and how they hit it, with this question under it.
+      await page.waitFor({ text: 'What’s your name?' }, 45000);
       await sleep(600);
       // The name box is filled from the account once it loads; typed only if it is still empty.
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
@@ -2921,6 +2917,7 @@ const STEPS = [
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'How do you play?' });
+      await page.tap({ label: 'Clay' });
     },
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
     // Finish with whatever is picked (or nothing): setup closes and the app opens.
@@ -3127,7 +3124,7 @@ const STEPS = [
     title: 'Setup: two friends join and the app opens',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
-      await page.waitFor({ text: 'Pick your court' }, 45000);
+      await page.waitFor({ text: 'What’s your name?' }, 45000);
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
       await page.waitFor({ text: '0 of 2 joined' });
@@ -3154,7 +3151,7 @@ const STEPS = [
     title: 'Setup: a friend’s link gets you straight in',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
-      await page.waitFor({ text: 'Pick your court' }, 45000);
+      await page.waitFor({ text: 'What’s your name?' }, 45000);
       await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
       await page.goto('/discuss');
       await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');

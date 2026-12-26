@@ -9,7 +9,6 @@ import { wideOn, type LatLng } from '@/features/players/positions';
 import { colors, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { LAP } from './CourtStage';
 
 /** A town and its edges: about 7 miles across on a phone. */
 const TOWN_ZOOM = 11;
@@ -44,17 +43,16 @@ export function useTownCourts(at: LatLng | null): Court[] | null {
 }
 
 /**
- * The map over setup's sheet, on the page that asks where you play: your part of the world until a town is picked, then
- * that town, with its courts coming up one after another. It lies over the court (CourtStage), so the next page has the
- * court back where it was. Its pictures are drawn by the page's own CourtMapSnapshots, under everything. Pictures of the app's own map (CourtMapThumb), the same on a phone and in a browser.
+ * The map on the page that asks where you play, under the box: your part of the world until a town is picked, then
+ * that town, with its courts coming up one after another. Its pictures are drawn by the page's own CourtMapSnapshots, under everything. Pictures of the app's own map (CourtMapThumb), the same on a phone and in a browser.
  */
-export function TownMap({ height, at, courts, onUp }: { height: number; at: LatLng | null; courts: Court[] | null; /** Told once a map is really showing: until then (a slow signal, no signal) the court stays in view. */ onUp: (up: boolean) => void }) {
+export function TownMap({ height, at, courts,  }: { height: number; at: LatLng | null; courts: Court[] | null }) {
   const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
   const { width } = useWindowDimensions();
-  // The keyboard makes a browser's window shorter: the map keeps the size it opened with, so it is not drawn again.
+  // The keyboard, or the list of towns, makes its room shorter: the map keeps the tallest it has been, so it is not drawn again.
   const [tall, setTall] = useState({ width, height });
-  if (tall.width !== width) setTall({ width, height });
+  if (tall.width !== width || height > tall.height) setTall({ width, height });
   const h = tall.height;
   const wide = useMemo(() => wideOn(width), [width]);
   // Nothing made up while a picture is on its way (the thumb's stand-in streets): each map fades in once it is really there.
@@ -62,7 +60,6 @@ export function TownMap({ height, at, courts, onUp }: { height: number; at: LatL
   const [wideUp, setWideUp] = useState(false);
   const [townUp, setTownUp] = useState('');
   const up = wideUp || (!!at && townUp === key);
-  useEffect(() => { onUp(up); }, [up]); // eslint-disable-line react-hooks/exhaustive-deps
   // The town picked: the wide map moves in on it until the town's own takes over, and pulls back out if it is cleared.
   const fly = useSharedValue(0);
   useEffect(() => { fly.value = still ? 0 : withTiming(at ? 1 : 0, { duration: at ? 900 : 420, easing: EASE_OUT }); }, [key, still]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,7 +79,7 @@ export function TownMap({ height, at, courts, onUp }: { height: number; at: LatL
     if (!at || !courts) return [];
     return courts
       .map((c) => ({ id: c.id, ...spotOn(c, at, TOWN_ZOOM, width, h) }))
-      .filter((d) => d.x > 12 && d.x < width - 12 && d.y > 12 && d.y < h - LAP - 12)
+      .filter((d) => d.x > 12 && d.x < width - 12 && d.y > 12 && d.y < h - 12)
       .slice(0, MOST);
   }, [at, courts, width, h]);
   return (
@@ -102,7 +99,7 @@ export function TownMap({ height, at, courts, onUp }: { height: number; at: LatL
           )) : null}
         </Animated.View>
       ) : null}
-      {up ? <MapCreditDot style={{ position: 'absolute', right: spacing.md, bottom: LAP + spacing.sm }} /> : null}
+      {up ? <MapCreditDot style={{ position: 'absolute', right: spacing.md, top: spacing.sm }} /> : null}
     </Animated.View>
   );
 }

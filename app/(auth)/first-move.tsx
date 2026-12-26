@@ -55,9 +55,8 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapWords } from '@/features/players/mapPeople';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 /** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
 const PLAIN = noBoxes(22);
@@ -393,24 +392,18 @@ export default function FirstMove() {
         )}
       </>
     );
-    if (COURT_SETUP) {
-      // Whoever they follow walks on over the net, beside whoever invited them.
-      const soFar = courtSoFar(currentUser);
-      const followed = (picks ?? []).filter((p) => followingIds.includes(p.user.id)).map((p) => p.user);
-      const across = [...(soFar.across ?? []), ...followed.filter((u) => !soFar.across?.some((a) => a.id === u.id))];
+    if (ASK_PAGES) {
       return (
         <>
-          <CourtPage
-            scene={{ ...soFar, across, rally: across.length > 0 }}
+          <AskPage
             count={setupCount}
             step={picks === null ? 'people' : empty ? 'empty' : 'people'}
-            share={0.34}
             title={empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : adult ? 'Players near you' : 'People you may know'}
             lead={empty ? emptyLine : adult ? 'Follow the ones you’d hit with.' : 'Follow your friends to see their tennis.'}
             foot={(under) => <SetupFooter edge={under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />}
           >
             {people}
-          </CourtPage>
+          </AskPage>
           {curtain}
         </>
       );

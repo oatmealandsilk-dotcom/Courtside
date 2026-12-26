@@ -20,13 +20,13 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 /** The face, big enough to be the page: on an SE it still leaves the words and the buttons room. */
 const FACE = 176;
+const ASK_FACE = 216;
 
 /**
  * Setup's photo page (Dec 22, owner: "push for pfp", then "make the pfp thing like a screen", "Full screen"):
@@ -67,34 +67,36 @@ export default function PhotoStep() {
     </View>
   );
 
-  if (COURT_SETUP) {
-    // They stand on their court, large: the photo lands on the face there as it is chosen.
+  if (ASK_PAGES) {
     return (
-      <CourtPage
-        scene={{ ...courtSoFar(currentUser), big: true }}
+      <AskPage
         count={setupCount}
         step={has ? 'has' : 'ask'}
-        share={0.7}
         title={has ? 'Looking good' : 'Add a photo'}
-        lead={has ? 'You can change it any time on your profile.' : 'So people know who to look for at the courts.'}
+        lead={has ? 'You can change it any time on your profile.' : 'So people can spot you at the courts.'}
         foot={(under) => (
-          <>
-            {/* The picker's own row and its photo sheet; the button under it opens it. */}
-            <View style={styles.pickerAway}>
-              <ProfilePhotoPicker inline openRef={pick} name={currentUser.name} value={currentUser.avatarUrl}
-                accessibilityLabel={has ? 'Change profile photo' : 'Add a profile photo'}
-                onChange={(uri) => { haptics.commit(); setChose(true); actions.updateIdentity({ avatarUrl: uri }); }}
-                preview={<View />}
-              />
-            </View>
-            <SetupFooter
-              edge={under}
-              primary={has ? { label: 'Continue', onPress: onward } : { label: 'Choose a photo', onPress: () => { haptics.tap(); pick.current?.(); } }}
-              link={has ? { label: 'Change photo', onPress: () => pick.current?.() } : { label: 'Not now', onPress: onward }}
-            />
-          </>
+          <SetupFooter
+            edge={under}
+            primary={has ? { label: 'Continue', onPress: onward } : { label: 'Choose a photo', onPress: () => { haptics.tap(); pick.current?.(); } }}
+            link={has ? { label: 'Change photo', onPress: () => pick.current?.() } : { label: 'Not now', onPress: onward }}
+          />
         )}
-      />
+      >
+        <View style={styles.middle}>
+          <ProfilePhotoPicker inline openRef={pick} name={currentUser.name} value={currentUser.avatarUrl}
+            accessibilityLabel={has ? 'Change profile photo' : 'Add a profile photo'}
+            onChange={(uri) => { haptics.commit(); setChose(true); actions.updateIdentity({ avatarUrl: uri }); }}
+            // An empty place for the photo, not their initials: it is what the page asks for.
+            preview={has
+              ? <Avatar name={currentUser.name} seed={seed ?? currentUser.avatarSeed} uri={currentUser.avatarUrl} size={ASK_FACE} quiet />
+              : <View style={styles.empty}><Ionicons name="camera-outline" size={34} color={colors.textMuted} /></View>}
+          />
+          <View style={styles.who}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.name}>{currentUser.name}</Text>
+            {line ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.handle}>{line}</Text> : null}
+          </View>
+        </View>
+      </AskPage>
     );
   }
 
@@ -140,7 +142,7 @@ export default function PhotoStep() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  pickerAway: { alignItems: 'center' },
+  empty: { width: ASK_FACE, height: ASK_FACE, borderRadius: ASK_FACE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   root: { flex: 1, backgroundColor: colors.bg },
   page: { flex: 1, paddingHorizontal: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   bar: { marginBottom: setupLook.titleGap },
