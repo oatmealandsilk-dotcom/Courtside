@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
 import type { ID, SessionDetail } from '@/data/types';
-import { resultWord, scoreLine, sourceLabel, spokenDuration, whatWord } from '@/features/activity/format';
+import { headSource, resultWord, scoreLine, sourceLabel, spokenDuration, whatWord } from '@/features/activity/format';
 import { distanceFigure, formatDistance } from '@/features/activity/workouts';
 import { sessionPeople } from '@/features/activity/sessionTags';
 import { colors, font, withAlpha } from '@/theme';
@@ -77,6 +77,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
   const vs = lead ? (opponents.length ? 'vs' : 'with') : '';
   const tracker = !!session.activityId;
   const source = tracker ? sourceLabel(session.source ?? 'apple-health') : null;
+  const named = headSource(session);
   const spoken = [`${spokenDuration(session.minutes)}, ${(titleAs ?? what).toLowerCase()}`, scored ? `score ${spokenScore(session.sets)}` : null, far ? `${far.value} miles` : null, avg ? `average heart rate ${avg}` : null, hr ? `max ${session.maxHr}` : null, kcal ? `${kcal} calories` : null, sub ?? (lead ? `${vs} ${shownName(lead)}` : null), sub ? null : source].filter(Boolean).join(', ');
   const small = { fontSize: 13 * k, lineHeight: Math.round(17 * k) };
   // The session card's own look (Oct 4, owner: "looks a bit flat"): the court's shirt, its fade and its lettering (Oct 6),
@@ -85,7 +86,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
   // what it was and where the numbers came from, the score in the sheet's colours, small capital labels, no shadow.
   const look = boxLook(theme);
   const plain = !!look.plain;
-  const eyebrow = [title, sub ?? (source ? source.replace(/^Data by /, '') : null)].filter(Boolean).join(' · ').toUpperCase();
+  const eyebrow = [title, sub ?? named ?? (source ? source.replace(/^Data by /, '') : null)].filter(Boolean).join(' · ').toUpperCase();
   const stats = [
     kcal != null ? { key: 'kcal', label: 'Calories', node: <Figure value={kcal} baseline size={19 * k} color={look.figure} unitColor={look.muted} play={play} delay={200} duration={600} /> } : null,
     avg ? { key: 'avg', label: 'Avg HR', node: <Figure value={avg} unit="bpm" baseline unitScale={0.62} size={19 * k} color={look.figure} unitColor={look.muted} play={play} delay={200} duration={600} /> } : null,
@@ -125,15 +126,17 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
             <Text style={[styles.sub, small, { color: look.muted }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{sub}</Text>
           ) : lead || source ? (
             <Text style={[styles.sub, small, { color: look.muted }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {/* Garmin's name leads the line, so a long player's name never cuts it off (headSource). */}
+              {named ? `${named}${lead ? ' · ' : ''}` : ''}
               {lead ? (
                 <>
                   {vs}{' '}
                   <Text accessibilityRole="link" suppressHighlighting onPress={(e) => { e?.stopPropagation?.(); router.push(`/user/${lead.id}`); }} style={[styles.handle, { color: look.ink }]}>{shownName(lead)}</Text>
                   {all.length > 1 ? ` +${all.length - 1}` : ''}
-                  {source ? ' · ' : ''}
+                  {source && !named ? ' · ' : ''}
                 </>
               ) : null}
-              {source ? source.replace(/^Data by /, '') : ''}
+              {source && !named ? source.replace(/^Data by /, '') : ''}
             </Text>
           ) : null}
         </View>}

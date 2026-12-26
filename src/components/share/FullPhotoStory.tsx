@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { BrandMark } from '@/components/BrandMark';
-import { resultWord, scoreLine, sourceLabel } from '@/features/activity/format';
+import { headSource, resultWord, scoreLine, sourceLabel } from '@/features/activity/format';
 import { postShare } from '@/features/activity/healthShare';
 import { formatDistance } from '@/features/activity/workouts';
 import { postZones, zoneColors } from '@/features/activity/zones';
@@ -130,7 +130,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false 
   const lines = main.text.split('\n').length;
   // About how tall the words and their shade come out (with a one-line title), so the shade is as deep at the title
   // whether there is little or much under it.
-  const tall = RISE + 24 + main.size * 1.06 * lines + (quiet.length ? 24 : 0) + (zones ? 16 : 0) + 33 + FOOT;
+  const tall = RISE + 24 + main.size * 1.06 * lines + (headSource(s) ? 19 : 0) + (quiet.length ? 24 : 0) + (zones ? 16 : 0) + 33 + FOOT;
 
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: bare ? undefined : colors.court }}>
@@ -147,6 +147,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false 
         </View>
 
         <Text allowFontScaling={false} numberOfLines={2} style={[lift, font('600'), { fontSize: 18 * u, lineHeight: 24 * u, letterSpacing: -0.3 * u }]}>{story.title}</Text>
+        {headSource(s) ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('600'), { fontSize: 14 * u, lineHeight: 19 * u }]}>{headSource(s)}</Text> : null}
         {/* A wider space between two sets, so each reads on its own. Pulled left by the room a big digit keeps on its own left, so its edge lines up with the small words'. */}
         <Text allowFontScaling={false} numberOfLines={lines} style={[lift, font('600'), { marginLeft: -main.size * 0.025 * u, marginRight: -SIDE * u, fontSize: main.size * u, lineHeight: main.size * 1.06 * u, letterSpacing: -main.size * (score ? 0.02 : 0.035) * u }]}>{score ? main.text.replace(/ /g, '\u2002') : main.text}</Text>
         {quiet.length ? (
@@ -161,7 +162,7 @@ export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false 
           <BrandMark size={15 * u} color={colors.onMedia} weight={2.2} />
           <Text allowFontScaling={false} style={[lift, wordmarkFont('700'), { fontSize: 13.5 * u, lineHeight: 17 * u, letterSpacing: -0.3 * u }]}>CourtSide</Text>
           <View style={styles.grow} />
-          {s.activityId && s.source ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('500'), { fontSize: 10.5 * u, lineHeight: 17 * u }]}>{sourceLabel(s.source)}</Text> : null}
+          {s.activityId && s.source && !headSource(s) ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('500'), { fontSize: 10.5 * u, lineHeight: 17 * u }]}>{sourceLabel(s.source)}</Text> : null}
         </View>
       </View>
     </View>

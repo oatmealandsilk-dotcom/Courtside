@@ -9,7 +9,7 @@ import { HeartRateOverlay, heartRateOf } from '@/components/share/HeartRateOverl
 import { ShadedMark, type Halo } from '@/components/share/ShadedMark';
 import { useShareDensity } from '@/components/share/density';
 import { duration } from '@/lib/format';
-import { scoreLine } from '@/features/activity/format';
+import { headSource, scoreLine } from '@/features/activity/format';
 import { scoreScale } from '@/features/activity/score';
 import { formatDistance } from '@/features/activity/workouts';
 import type { ID } from '@/data/types';
@@ -158,6 +158,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
       // Centred on what Instagram leaves clear (its buttons cover about 13% at the top and 17% at the
       // foot), so the bigger logo under the numbers stays clear of the reply bar.
       <View collapsable={false} style={[styles.centre, { width, height, gap: 14 * u, paddingBottom: 26 * u }]}>
+        {headSource(s) ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overLabel, { fontSize: 17 * u, lineHeight: 22 * u, textShadowRadius: 6 * d }]}>{headSource(s)}</Text> : null}
         {stats.map((st) => {
           // A long score (tiebreak points since Oct 10, like 7–6(5) 6–7(3) (10–7)) a little smaller, so it stays on
           // one line across the story; a longer one still (five sets with tiebreaks) goes onto a second line, centred.
