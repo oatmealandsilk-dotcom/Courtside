@@ -41,8 +41,10 @@ import { show as showToast } from '@/lib/toast';
 /**
  * The switch for the whole thing: off hides the Settings row and stops every watch. iPhone only for now: Android
  * blocks background location in app.config.js, and its Play declaration comes first (docs/android-setup.md, part 9).
+ * Off everywhere since Dec 25 (owner): left out of the 1.0.1 App Store build so Apple reviews the friends map alone.
+ * To bring it back: `Platform.OS === 'ios'` here, the Always texts in app.config.js and the privacy policy's part.
  */
-export const COURT_DETECT_ON = Platform.OS === 'ios';
+export const COURT_DETECT_ON: boolean = false;
 
 export type CourtDetectPrefs = { lightUp: boolean; logSessions: boolean };
 /** How it can work on this phone right now. */
@@ -83,6 +85,8 @@ let prefsNow: CourtDetectPrefs | null = null;
 const listeners = new Set<(p: CourtDetectPrefs) => void>();
 
 export async function readCourtDetect(): Promise<CourtDetectPrefs> {
+  // Switched off for everyone: a yes kept on a phone from before counts for nothing.
+  if (!COURT_DETECT_ON) return { ...OFF };
   if (prefsNow) return prefsNow;
   try {
     const got = JSON.parse((await AsyncStorage.getItem(PREFS_KEY)) ?? 'null') as Partial<CourtDetectPrefs> | null;

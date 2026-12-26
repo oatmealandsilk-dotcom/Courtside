@@ -203,12 +203,12 @@ module.exports = {
       // The add-on fills in Apple's generic "Allow CourtSide to access your location" and motion texts for any it is not
       // given (they stay in the app even though CourtSide never asks for them), so each gets honest words instead.
       // None can be left out: the add-on's own code still mentions them. Next App Store build (Oct 5).
-      // Dec 22: Court detection (src/features/places/courtDetect) asks for Always from its own switch, never at launch,
-      // and watches only circles around courts (region monitoring): no "location" background mode is declared.
+      // The app never asks for Always: Court detection, the one part that did, is off (COURT_DETECT_ON, Dec 25). Its two
+      // texts stay only because the add-on's code mentions them, and say what is true. No "location" background mode.
       ['expo-location', {
         locationWhenInUsePermission: 'CourtSide uses your location while the app is open to show tennis courts and open hits near you. When you tap Up to hit or I’m playing here, people you both follow can see you on the map. Nothing is shared until you tap.',
-        locationAlwaysAndWhenInUsePermission: 'Only if you turn on Court detection: CourtSide notices when you arrive at or leave a nearby tennis court, even when the app is closed, to light up the court with no name on it and to offer to log your session. It never tracks your route. Turn it off any time in Settings → Privacy center → Court detection.',
-        locationAlwaysPermission: 'Only if you turn on Court detection: CourtSide notices when you arrive at or leave a nearby tennis court, even when the app is closed, to light up the court with no name on it and to offer to log your session. It never tracks your route. Turn it off any time in Settings → Privacy center → Court detection.',
+        locationAlwaysAndWhenInUsePermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit or I’m playing here, people you both follow can see you on the map. Nothing is shared until you tap.',
+        locationAlwaysPermission: 'CourtSide uses your location only while the app is open, to show tennis courts and open hits near you. When you tap Up to hit or I’m playing here, people you both follow can see you on the map. Nothing is shared until you tap.',
         motionUsagePermission: 'CourtSide does not use motion data.',
       }],
       // Android draws the status-bar alert icon in white from the picture's shape alone, so
