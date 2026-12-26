@@ -1,6 +1,7 @@
 import { Linking, PixelRatio, Platform, Share, TurboModuleRegistry, type View } from 'react-native';
 import Constants from 'expo-constants';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 
@@ -219,6 +220,58 @@ function letGo(uri: string) {
   try { releaseCapture(uri.replace(/^file:\/\//, '')); } catch { /* already gone */ }
 }
 
+const asUri = (path: string) => (/^[a-z]+:/i.test(path) ? path : `file://${path}`);
+
+/**
+ * The picture under a name a person can read ("My session on CourtSide.png"): the share sheet, AirDrop and Mail all
+ * show a file's own name, and a photographed view's is a long code. One file per title, written over each time.
+ * Should the copy fail, the picture goes under the name it has.
+ */
+async function named(path: string, title: string): Promise<string> {
+  const from = asUri(path);
+  try {
+    const dir = new Directory(Paths.cache, 'share-pictures');
+    if (!dir.exists) dir.create({ intermediates: true });
+    const to = new File(dir, `${title.replace(/[\\/:*?"<>|%#]+/g, ' ').trim() || 'CourtSide'}.png`);
+    if (to.exists) to.delete();
+    await new File(from).copy(to);
+    return to.uri;
+  } catch {
+    return from;
+  }
+}
+
+/**
+ * The iPhone's share sheet with the picture's title and look at its top. Plain sharing showed a blank page icon there
+ * (Dec 26, owner's screenshot), so where the build carries react-native-share the sheet is told both. `preview` is the
+ * card as it is on our page: a see-through picture is white words on nothing, which on the sheet's white is
+ * blank, and there it still has its checkerboard. Only the sheet shows it; what is sent is always the picture.
+ */
+async function iphoneSheet(uri: string, title: string, message: string | undefined, preview: View | null | undefined): Promise<void> {
+  if (!TurboModuleRegistry.get('RNShare')) {
+    await Share.share({ url: uri, message });
+    return;
+  }
+  let shown: string | null = null;
+  try { if (preview) shown = await captureRef(preview, { format: 'jpg', quality: 0.9, result: 'tmpfile' }); } catch { /* the picture itself, then */ }
+  const look = shown ? asUri(shown) : uri;
+  try {
+    const Share_ = (require('react-native-share') as typeof import('react-native-share')).default;
+    await Share_.open({
+      message,
+      failOnCancel: false,
+      activityItemSources: [{
+        placeholderItem: { type: 'url', content: look },
+        item: { default: { type: 'url', content: uri } },
+        subject: { default: title },
+        linkMetadata: { title, image: look, icon: look },
+      }],
+    });
+  } finally {
+    if (shown) letGo(shown);
+  }
+}
+
 /**
  * The hidden copy photographed and handed on. Says nothing back when it went
  * (or the sheet opened); a sentence when it could not, or what to do next.
@@ -229,9 +282,10 @@ function letGo(uri: string) {
  * Copy stays the picture alone: a phone's clipboard here holds one thing, and
  * Instagram pastes the picture. Android's More keeps sending the file alone
  * (its share route takes a file and no words), and Stories and Save are the
- * picture alone everywhere.
+ * picture alone everywhere. `preview` is what the iPhone's share sheet shows
+ * at its top (iphoneSheet).
  */
-export async function exportStory(view: View | null, action: StoryAction, title: string, look?: StoryLook, link?: string, sticker?: StorySticker): Promise<string | null> {
+export async function exportStory(view: View | null, action: StoryAction, title: string, look?: StoryLook, link?: string, sticker?: StorySticker, preview?: View | null): Promise<string | null> {
   if (!view) return 'The picture is not ready yet. Try again in a moment.';
   // What a story pastes or takes as its sticker: the story drawn bigger, for a see-through design
   // (Oct 16, see the top); today's story for anything else, or should the bigger copy not be there.
@@ -266,22 +320,19 @@ export async function exportStory(view: View | null, action: StoryAction, title:
       }
     }
   }
-  const uri = await wholeStory(view, 'tmpfile');
+  const taken = await wholeStory(view, 'tmpfile');
+  const uri = await named(taken, title);
   try {
-    if (action === 'save') {
-      // The plain share sheet, which carries Save Image from build 11 (see canSaveStory).
-      await Share.share({ url: uri });
-      return null;
-    }
-    if (action === 'more' && link && Platform.OS === 'ios') {
-      // The picture and the link together: the plain share sheet takes both, as Save above uses it.
-      await Share.share({ url: uri, message: link });
+    if (Platform.OS === 'ios' && (action === 'save' || action === 'more')) {
+      // Save: the share sheet, which carries Save Image from build 11 (see canSaveStory). More: the picture and the
+      // invite link together, which the same sheet takes.
+      await iphoneSheet(uri, title, action === 'more' ? link : undefined, preview);
       return null;
     }
     if (!(await Sharing.isAvailableAsync())) return 'Sharing is not available on this phone.';
     await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: action === 'instagram' ? 'Share to Instagram Stories' : title });
     return null;
   } finally {
-    letGo(uri);
+    letGo(taken);
   }
 }

@@ -56,10 +56,12 @@ const ROW = 360 - SIDE * 2;
 const BIG = 54;
 const BIG_LEAST = 33;
 const CHAR = 0.53;
+/** A score's: figures and dashes are wider than a time's letters, and its sets stand further apart (at 0.53 a three-set score lost its last set to "…"). */
+const SCORE_CHAR = 0.61;
 
 /** The big line's words and size: a score too long for one line breaks between two sets, never inside one. */
 function bigLine(words: string): { text: string; size: number } {
-  const fit = (line: string) => Math.min(BIG, ROW / (line.length * CHAR));
+  const fit = (line: string) => Math.min(BIG, ROW / (line.length * SCORE_CHAR));
   const sets = words.split(' ');
   if (fit(words) >= BIG_LEAST || sets.length < 3) return { text: words, size: fit(words) };
   const half = Math.ceil(sets.length / 2);
