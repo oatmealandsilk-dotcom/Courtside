@@ -6,10 +6,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { Collapse } from '@/components/ui/Collapse';
+import { Toggle } from '@/components/ui/Toggle';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { InkButton } from '@/components/plain/Plain';
 import type { HitAudience, HitRequest, User } from '@/data/types';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE, joinedCount } from '@/features/hits/audience';
+import { dayMoment, isAnytime } from '@/features/hits/anytime';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
@@ -108,21 +110,34 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
 
 /**
  * The When line, open: the day wheel and the time wheel side by side, the middle row of both on one band in the theme's
- * pale brand, as one answer.
+ * pale brand, as one answer. Under them, "Anytime": the day alone, the time settled in the chat; the time wheel goes.
  */
-export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin }: {
+export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin, anytime, onAnytime }: {
   days: WheelItem[]; day: number; onDay: (i: number) => void;
   times: WheelItem[]; time: number; onTime: (i: number) => void;
   /** Today: the first time not gone by (the ones before it show faint and are never chosen). */
   timeMin: number;
+  anytime: boolean; onAnytime: (on: boolean) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const edged = useEdged();
   return (
-    <View style={[styles.wheels, edged && styles.wheelsEdge]}>
-      <View pointerEvents="none" style={styles.band} />
-      <Wheel items={days} index={day} onIndex={onDay} label="Day" flex={1.3} />
-      <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />
+    <View style={styles.when}>
+      <View style={[styles.wheels, edged && styles.wheelsEdge]}>
+        <View pointerEvents="none" style={styles.band} />
+        <Wheel items={days} index={day} onIndex={onDay} label="Day" flex={1.3} />
+        {anytime ? null : <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />}
+      </View>
+      <Pressable accessibilityRole="switch" accessibilityLabel="Anytime that day" accessibilityState={{ checked: anytime }} aria-checked={anytime}
+        onPress={() => onAnytime(!anytime)} style={({ pressed }) => [styles.anytime, pressed && styles.dim]}>
+        <View style={styles.anytimeWords}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.choiceName}>Anytime that day</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.choiceMeta}>Pick the time together in the chat</Text>
+        </View>
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Toggle value={anytime} onChange={onAnytime} accessibilityLabel="Anytime that day" />
+        </View>
+      </Pressable>
     </View>
   );
 }
@@ -254,8 +269,8 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
 export const whoTitle = (v: HitAudience, forFriends: boolean) => (v === 'everyone' ? (forFriends ? 'Followers can join' : 'Everyone can join') : AUDIENCES.find((o) => o.value === v)!.title);
 
 /**
- * Who can join, open: the code's three answers, one plain line each, the chosen one ticked. Invite first and Only people
- * I invite show the people to tick under them (`children`).
+ * Who can join, open: the code's four answers, one plain line each, the chosen one ticked. All but Everyone
+ * show the people to tick under them (`children`).
  */
 export function WhoPanel({ value, onChange, forFriends, children }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; children?: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -288,11 +303,12 @@ export function WhoPanel({ value, onChange, forFriends, children }: { value: Hit
 
 /* ------------------------- A hit already up then ------------------------- */
 
-/** "tomorrow at 6pm", "Saturday at 6:30pm": a hit's time as part of a sentence. */
-function inSentence(at: Date, now = new Date()): string {
+/** "tomorrow at 6pm", "Saturday at 6:30pm", "Saturday anytime": a hit's time as part of a sentence. */
+function inSentence(startsAt: string, now = new Date()): string {
+  const at = dayMoment(startsAt);
   const d = daysAhead(at, now);
   const day = d === 0 ? 'today' : d === 1 ? 'tomorrow' : d < 7 ? at.toLocaleDateString([], { weekday: 'long' }) : at.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-  return `${day} at ${clockWords(at)}`;
+  return isAnytime(startsAt) ? `${day} anytime` : `${day} at ${clockWords(at)}`;
 }
 
 /**
@@ -303,8 +319,8 @@ export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const first = poster?.name.split(' ')[0] ?? 'Someone';
-  const left = hit.spots - joinedCount(hit);
-  const line = [`${FORMAT_LABEL[hit.format]} here, ${inSentence(new Date(hit.startsAt))}`, levelText(hit, poster?.profile.skillSystem), `${left} ${left === 1 ? 'spot' : 'spots'} left`].join(' · ');
+  const left = spotsFor(hit, null);
+  const line = [`${FORMAT_LABEL[hit.format]} here, ${inSentence(hit.startsAt)}`, levelText(hit, poster?.profile.skillSystem), `${left} ${left === 1 ? 'spot' : 'spots'} left`].join(' · ');
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.join} accessibilityLiveRegion="polite">
       {/* Their face opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
@@ -336,6 +352,9 @@ const styleDefinitions = StyleSheet.create({
   done: { ...typography.bodyStrong, fontSize: 16, paddingLeft: spacing.sm },
   panel: { paddingBottom: spacing.md, gap: spacing.md },
   // When: the two wheels on one white ground, the middle row's band behind both.
+  when: { gap: spacing.sm },
+  anytime: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.xs },
+  anytimeWords: { flex: 1, minWidth: 0 },
   wheels: { flexDirection: 'row', height: WHEEL_ROW * WHEEL_ROWS + spacing.md, paddingVertical: spacing.sm - 2, paddingHorizontal: spacing.xs, borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden' },
   band: { position: 'absolute', left: spacing.sm, right: spacing.sm, top: spacing.sm - 2 + WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(10), backgroundColor: colors.brandDim },
   // Where and Who: the choices on one white ground, a hairline between them from the words on.

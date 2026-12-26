@@ -12,11 +12,12 @@ import { daysAhead } from './format';
 const HOUR = 3_600_000;
 
 /**
- * The three answers on the hit form, in its order: the name its "Who sees it"
+ * The four answers on the hit form, in its order: the name its "Who sees it"
  * row and menu show, and the one line a screen reader hears with it.
  */
 export const AUDIENCES: { value: HitAudience; title: string; line: string }[] = [
   { value: 'everyone', title: 'Everyone', line: 'Anyone sees it at its court, in Open hits and on the map.' },
+  { value: 'save_spot', title: 'Save a spot', line: 'Everyone sees it. Spots for the people you invite are saved for 3 hours.' },
   { value: 'invite_first', title: 'Invite first', line: 'Your invites get first go, then it opens to everyone.' },
   { value: 'invite_only', title: 'Only people I invite', line: 'No one else sees it.' },
 ];
@@ -32,12 +33,41 @@ export function opensAtFor(startsAt: string, now = Date.now()): string {
   return new Date(Math.min(now + HOUR, Date.parse(startsAt) - 3 * HOUR)).toISOString();
 }
 
+/**
+ * Until when "Save a spot" keeps the invited players' spots, for a hit posted now: three hours, but free again an hour
+ * before it starts, and always at least a quarter of an hour (the server's rule, migration 267).
+ */
+export function savedUntilFor(startsAt: string, now = Date.now()): string {
+  return new Date(Math.min(now + 3 * HOUR, Math.max(Date.parse(startsAt) - HOUR, now + HOUR / 4))).toISOString();
+}
+
 /** How many are in a hit, counting the people this account is not shown (hiddenJoins): what takes its spots. */
 export const joinedCount = (hit: Pick<HitRequest, 'joinedIds' | 'hiddenJoins'>): number => hit.joinedIds.length + (hit.hiddenJoins ?? 0);
 
+/** How many of a hit's free spots are being saved for invited players right now. */
+export function savedSpots(hit: HitRequest, now = Date.now()): number {
+  if (hit.audience !== 'save_spot' || !hit.savedUntil || Date.parse(hit.savedUntil) <= now) return 0;
+  return Math.min(hit.savedFor ?? 0, Math.max(0, hit.spots - joinedCount(hit)));
+}
+
+/** How many spots this account could take, or for the poster, how many are not taken: a spot saved for someone else is not free to anyone else. */
+export function spotsFor(hit: HitRequest, me: ID | null, now = Date.now()): number {
+  const free = Math.max(0, hit.spots - joinedCount(hit));
+  if (me && (hit.authorId === me || hit.invitedIds?.includes(me))) return free;
+  return free - savedSpots(hit, now);
+}
+
+/** "2 spots left", "Spot saved" (none but the ones kept for invited players) or "Full". */
+export function spotsWords(hit: HitRequest, me: ID | null, now = Date.now()): string {
+  const left = spotsFor(hit, me, now);
+  if (left > 0) return `${left} ${left === 1 ? 'spot' : 'spots'} left`;
+  const saved = savedSpots(hit, now);
+  return saved ? (saved === 1 ? 'Spot saved' : 'Spots saved') : 'Full';
+}
+
 /** Whether a hit is out for everyone: posted that way, opened by its poster, or invite-first past its time with a spot still free. */
 export function isHitOpen(hit: HitRequest, now = Date.now()): boolean {
-  if (!hit.audience || hit.audience === 'everyone') return true;
+  if (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') return true;
   if (hit.audience === 'invite_only') return false;
   return !!hit.opensAt && Date.parse(hit.opensAt) <= now && joinedCount(hit) < hit.spots;
 }
@@ -65,11 +95,20 @@ function opensWhen(at: string, now = new Date()): string {
 }
 
 /**
- * The one line a hit that is not out for everyone carries, or null once it
+ * The one line a hit that is not out for everyone (or that is saving a spot) carries, or null once it
  * is: for its poster, when it goes out ("Opens to everyone at 5:30 PM");
  * for someone invited, that they were.
  */
 export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): string | null {
+  const saved = savedSpots(hit, now);
+  if (saved) {
+    const until = opensWhen(hit.savedUntil!, new Date(now)).replace(/^at /, '');
+    const spots = saved === 1 ? '1 spot' : `${saved} spots`;
+    if (me && hit.authorId === me) return `${spots} saved until ${until}`;
+    if (me && hit.joinedIds.includes(me)) return null;
+    if (me && hit.invitedIds?.includes(me)) return `${saved === 1 && (hit.savedFor ?? 0) > 1 ? 'A spot is saved for you and others' : 'A spot is saved for you'} until ${until}`;
+    return `${spots} saved for an invited player until ${until}`.replace(/^(\d+ spots) saved for an invited player/, '$1 saved for invited players');
+  }
   if (isHitOpen(hit, now)) return null;
   const mine = !!me && hit.authorId === me;
   if (hit.audience === 'invite_only') return mine ? 'Only the people you invited can see it' : 'Invite only';

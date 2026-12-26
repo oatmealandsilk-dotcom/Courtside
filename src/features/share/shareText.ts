@@ -1,5 +1,5 @@
 import type { HitRequest, Post, Question, User } from '@/data/types';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsFor } from '@/features/hits/audience';
 import { hitShort } from '@/features/hits/format';
 import { isFlexibleHit } from '@/features/hits/flexible';
 
@@ -23,7 +23,7 @@ export function postShareText(post: Post, author: User | undefined, me: string |
 }
 
 export function hitShareText(hit: HitRequest, author: User | undefined, me: string | null): string {
-  const left = Math.max(0, hit.spots - joinedCount(hit));
+  const left = spotsFor(hit, me);
   const need = left > 1 ? `${left} players` : 'a hitting partner';
   const when = hitShort(hit.startsAt);
   // No court yet (Flexible): "Today 6pm near Cary, court flexible".

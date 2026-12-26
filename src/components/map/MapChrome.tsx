@@ -27,7 +27,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
@@ -85,7 +85,7 @@ import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords, seenWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -1490,7 +1490,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
   // The map is friends only, at any age, and only on a check-in (migration 189; Oct 27 audit #8): no yes, no one.
   const ringNote = !saidYes(seenBy)
     ? 'Only you see your ring on the map.'
-    : mapWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
+    : seenWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1518,7 +1518,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
           {/* Both sentences hold the same place (the longer one keeps the room), so the card never changes height as they hand over. */}
           <View>
             <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, noteOn]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>{ringNote}</Animated.Text>
-            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{mapWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{seenWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
           </View>
         </View>
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
@@ -1710,10 +1710,9 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // The ones the card has no room for (always said beside the plain rows; COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
-    const left = Math.max(0, h.spots - joinedCount(h));
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
     const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
-    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
+    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
@@ -1938,8 +1937,7 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (
@@ -2039,8 +2037,8 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
 function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId, users } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
+  const left = spotsFor(hit, currentUserId);
+  const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;
@@ -2291,7 +2289,7 @@ function UpToHitTip({ ready, span }: { ready: boolean; span: string }) {
     // Shown once: gone off the card meanwhile (the map opened, another tab) still counts as seen.
     return () => { clearTimeout(t); close.current(); };
   }, [tip.shown]);
-  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${mapWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
+  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${seenWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
 }
 /**
  * The No one re-ask (noOneReask), in the same place and bubble as Up to hit's tip: "Friends can see you when you tap

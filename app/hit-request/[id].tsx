@@ -10,7 +10,7 @@ import { LevelPill } from '@/components/LevelPill';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
-import { joinedCount } from '@/features/hits/audience';
+import { joinedCount, spotsFor } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -107,7 +107,7 @@ function WhosIn({ hit }: { hit: HitRequest }) {
     .map((uid) => users.find((u) => u.id === uid)).filter((u): u is NonNullable<typeof u> => !!u);
   const total = joinedCount(hit);
   const unnamed = Math.max(0, total - joined.length);
-  const left = Math.max(0, hit.spots - total);
+  const left = spotsFor(hit, currentUserId);
   const rows = [...(author ? [{ user: author, role: 'Scheduled the hit' }] : []), ...joined.map((user) => ({ user, role: 'In' }))];
   if (!rows.length) return null;
   return (

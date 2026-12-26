@@ -756,7 +756,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
   .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
 
-interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null }
+interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
 const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const near = nearWord(p.near);
@@ -780,7 +780,10 @@ const toHit = (r: HitRow): HitRequest => {
     // Who sees it first (migration 76). A database without it sends none of these: every hit is for everyone.
     ...(r.audience === 'invite_first' || r.audience === 'invite_only'
       ? { audience: r.audience, opensAt: r.opens_at ?? undefined, includeGroups: !!r.include_groups, invitedIds: [] as ID[] }
-      : {}),
+      // A spot kept for the players invited (migration 267): out for everyone otherwise.
+      : r.saved_until && Date.parse(r.saved_until) > Date.now()
+        ? { audience: 'save_spot' as const, savedUntil: r.saved_until, savedFor: r.saved_for ?? 0, invitedIds: [] as ID[] }
+        : {}),
   };
 };
 /** Who was invited to which hit: the poster reads every invite to their own hit, an invited player only their own (migration 76). Nothing without it. */
@@ -4988,7 +4991,7 @@ export const remote = {
     if (error) fail('check in on map')(error);
     return { error: /ask_first/.test(error?.message ?? '') ? 'ask_first' : 'failed' };
   },
-  /** Check out (migration 189): off friends' maps at once (a court's "I'm playing here" runs on till its time: migration 209). Resolves false when it could not. */
+  /** Check out (migration 189): off friends' maps at once (a court's "I'm playing here" is ended by checkOutOfCourt, which the app calls with it: migration 209). Resolves false when it could not. */
   async checkOutOfMap(): Promise<boolean> {
     const { error } = await need().rpc('check_out_of_map');
     if (error && missingFunction(error)) return remote.forgetLastSeen();
@@ -5370,7 +5373,8 @@ export const remote = {
       format: h.format, spots: h.spots, note: h.note ?? null,
       // Only an invite-first or invite-only hit names who sees it (migration 76), so a hit for everyone still posts on a database without it.
       // When it opens is the server's to work out.
-      ...(h.audience ? { audience: h.audience, include_groups: !!h.includeGroups } : {}),
+      // "Save a spot" is posted for everyone; saveSpots keeps the spots.
+      ...(h.audience && h.audience !== 'save_spot' ? { audience: h.audience, include_groups: !!h.includeGroups } : {}),
     });
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
@@ -5386,6 +5390,17 @@ export const remote = {
     const { data, error } = await need().rpc('invite_to_hit', { hit: hitId, people: userIds.filter((x) => UUID_RE.test(x)) });
     if (error) { fail('invite to hit')(error); throw new Error('The invites didn’t go. Try again.'); }
     return (data as string[] | null) ?? [];
+  },
+  /** "Save a spot" on your own hit for everyone (migration 267): invites these players and keeps their spots for a while. Who the server took. */
+  async saveSpots(hitId: ID, userIds: ID[]): Promise<ID[]> {
+    const { data, error } = await need().rpc('save_hit_spots', { hit: hitId, people: userIds.filter((x) => UUID_RE.test(x)) });
+    if (error) { fail('save hit spots')(error); throw new Error('The spot wasn’t saved. Try again.'); }
+    return (data as string[] | null) ?? [];
+  },
+  /** "Let anyone take it now": the spots saved on your own hit are free (migration 267). */
+  async freeSavedSpots(hitId: ID) {
+    const { error } = await need().rpc('free_hit_spots', { hit: hitId });
+    if (error) { fail('free hit spots')(error); throw new Error('That didn’t go through. Try again.'); }
   },
   /** "Open to everyone now", on your own invite-first hit (migration 76). */
   async openHitNow(hitId: ID) {
