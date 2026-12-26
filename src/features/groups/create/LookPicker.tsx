@@ -40,7 +40,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
           <ExpoImage source={{ uri: look.photoUrl }} contentFit="cover" style={styles.photoThumb} accessibilityIgnoresInvertColors />
           <View style={styles.words}>
             <Text style={styles.photoTitle}>Group photo</Text>
-            <Text style={styles.photoLine}>Shown instead of a colour and emoji.</Text>
+            <Text style={styles.photoLine}>Shown instead of a color and emoji.</Text>
           </View>
         </View>
         <View style={styles.photoActions}>
@@ -50,7 +50,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Remove the group’s photo" onPress={() => { haptics.untap(); onChange({ ...look, photoUrl: undefined }); }} style={({ pressed }) => [styles.soft, pressed && styles.pressed]}>
             <Ionicons name="close-circle-outline" size={16} color={colors.textMuted} />
-            <Text style={[styles.softText, styles.muted]}>Use a colour</Text>
+            <Text style={[styles.softText, styles.muted]}>Use a color</Text>
           </Pressable>
         </View>
         {photo.error ? <Text style={styles.error}>{photo.error}</Text> : null}
@@ -61,7 +61,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
   return (
     <View style={styles.wrap}>
       {photo.element}
-      <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colour">
+      <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Color">
         {choices.map((c) => {
           // A colour this theme draws in the same shade as another is chosen under that one.
           const on = c.id === color || c.also.includes(color);

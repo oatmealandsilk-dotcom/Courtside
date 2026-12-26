@@ -74,7 +74,7 @@ export default function ReviewRequestSheet() {
       return;
     }
     if (result === 'already') { showToast({ title: 'You’ve already asked about this one', body: 'We’ll let you know what we decide.', icon: 'time-outline' }); close(); return; }
-    if (result === 'not_removed') { showToast({ title: 'It’s already back', body: `Your ${thing} isn’t removed any more.`, icon: 'eye-outline' }); close(); return; }
+    if (result === 'not_removed') { showToast({ title: 'It’s already back', body: `Your ${thing} isn’t removed anymore.`, icon: 'eye-outline' }); close(); return; }
     if (result === 'gone') { showToast({ title: 'It’s been deleted', icon: 'trash-outline' }); close(); return; }
     setError(result === 'not_ready' ? 'Reviews aren’t switched on yet. Try again later.' : result === 'not_yours' ? `Only whoever posted this ${thing} can ask.` : 'That didn’t send. Check your connection and try again.');
     setSending(false);

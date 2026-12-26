@@ -85,7 +85,7 @@ export default function GroupInvite() {
   if (group) body = <InvitePeople groupId={group.id} groupName={group.name} picked={picked} onPicked={setPicked} />;
   else if (loading) body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.note}>Opening the group…</Text></View>;
   else if (off) body = <Text style={styles.note}>Groups didn’t load. Check your connection and try again.</Text>;
-  else body = <Text style={styles.note}>You’re not in this group any more.</Text>;
+  else body = <Text style={styles.note}>You’re not in this group anymore.</Text>;
 
   return (
     <DragSheet

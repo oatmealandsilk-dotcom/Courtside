@@ -483,7 +483,7 @@ export default function ShareSession() {
       <Screen {...header} compactTitle bar={false}>
         {/* Opened from a link while the app is still loading: wait for it before saying it is gone. */}
         {!ready ? <View style={styles.wait}><CourtSpinner size={28} /></View> : (
-          <EmptyState icon="image-outline" title="This session is not here any more" body="It may have been deleted, or it is not yours to share." action={wayOn.seeSessions} />
+          <EmptyState icon="image-outline" title="This session is not here anymore" body="It may have been deleted, or it is not yours to share." action={wayOn.seeSessions} />
         )}
       </Screen>
     );
@@ -584,7 +584,7 @@ export default function ShareSession() {
                 importantForAccessibility={themed(design) ? 'auto' : 'no-hide-descendants'}
                 aria-hidden={!themed(design)}
                 accessibilityRole="radiogroup"
-                accessibilityLabel="Colours"
+                accessibilityLabel="Colors"
               >
                 {paints.map((p) => {
                   const on = p.name === paint;

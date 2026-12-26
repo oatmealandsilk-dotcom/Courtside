@@ -417,7 +417,7 @@ export default function GroupForm() {
     />
   );
   const lookPart = looksOn ? (
-    <Section title="Look" hint="A colour and an emoji or its initials, or a photo.">
+    <Section title="Look" hint="A color and an emoji or its initials, or a photo.">
       <LookPicker name={clean} look={look} onChange={setLook} />
     </Section>
   ) : null;
@@ -435,7 +435,7 @@ export default function GroupForm() {
     body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.gateBody}>{isEdit ? 'Opening the group…' : 'Checking your groups…'}</Text></View>;
   } else if (gate) {
     const g = {
-      gone: { icon: 'help-circle-outline', title: 'This group isn’t here any more', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
+      gone: { icon: 'help-circle-outline', title: 'This group isn’t here anymore', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
       off: { icon: 'cloud-offline-outline', title: 'Groups didn’t load', line: 'Check your connection and try again.' },
       full: { icon: 'people-outline', title: `You’re in ${MAX_GROUPS} groups`, line: `That’s the most anyone can be in. Leave one to start another.` },
     }[gate];

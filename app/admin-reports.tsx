@@ -408,7 +408,7 @@ function ReportedChatCard({ chat, showAll, lines, onShowAll, styles, users, busy
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.name} numberOfLines={1}>{name}</Text>
           <Text style={styles.muted} numberOfLines={2}>
-            {chat.memberIds.length ? `${chat.memberIds.length} ${chat.memberIds.length === 1 ? 'member' : 'members'}: ${people.map((u) => `@${u.handle}`).join(', ')}` : 'Nobody is in it any more'}
+            {chat.memberIds.length ? `${chat.memberIds.length} ${chat.memberIds.length === 1 ? 'member' : 'members'}: ${people.map((u) => `@${u.handle}`).join(', ')}` : 'Nobody is in it anymore'}
           </Text>
         </View>
       </View>

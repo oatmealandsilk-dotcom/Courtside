@@ -76,7 +76,7 @@ export default function ShareCardScreen() {
     return (
       <Screen title="Share as image" compactTitle onBack={() => goBack()} bar={false}>
         {!post ? (
-          <EmptyState icon="image-outline" title="This post is not here any more" body="It may have been deleted or archived." action={wayOn.browseFeed} />
+          <EmptyState icon="image-outline" title="This post is not here anymore" body="It may have been deleted or archived." action={wayOn.browseFeed} />
         ) : open === null ? (
           <View style={styles.wait}><CourtSpinner size={28} /></View>
         ) : (

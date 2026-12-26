@@ -2474,7 +2474,7 @@ function Compose() {
                       {feedGroups.map((g) => <Chip key={g.id} label={`Only ${g.name}`} selected={shareTo === g.id} onPress={() => setShareTo(g.id)} />)}
                     </View>
                     {groupWaiting ? <Text style={styles.shareToNote}>Checking your groups…</Text>
-                      : groupGone ? <Text style={styles.shareToNote}>You’re not in that group any more. Pick Everyone or one of your groups to share.</Text>
+                      : groupGone ? <Text style={styles.shareToNote}>You’re not in that group anymore. Pick Everyone or one of your groups to share.</Text>
                       : shareTo ? <Text style={styles.shareToNote}>Only people in {feedGroups.find((g) => g.id === shareTo)?.name ?? 'the group'} will see this.</Text>
                       : feedGroups.length ? <Text style={styles.shareToNote}>{`Everyone · also shows in ${alsoShowsIn(feedGroups)}`}</Text> : null}
                   </View>
