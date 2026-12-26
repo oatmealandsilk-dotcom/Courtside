@@ -1,12 +1,15 @@
 /**
  * share.courtsidebase.com answers a link-preview robot (iMessage, WhatsApp,
- * Instagram DMs…) with the post's picture and caption, and sends a person on
- * to the app (cloudflare/share-worker.js). Until it is running, links point
- * at the app directly and preview as the generic CourtSide card. Nothing
- * below depends on it: either way the link opens the same page.
+ * Instagram DMs…) with the post's picture and caption, or the player's face
+ * and name, and sends a person on to the app (cloudflare/share-worker.js,
+ * running since Dec 25). Turned off, those links point at the app directly:
+ * either way the link opens the same page.
  */
-const PREVIEWS_LIVE = false;
-const BASE = PREVIEWS_LIVE ? 'https://share.courtsidebase.com' : 'https://app.courtsidebase.com';
+const PREVIEWS_LIVE = true;
+const APP = 'https://app.courtsidebase.com';
+const SHARE = 'https://share.courtsidebase.com';
+/** What the share program draws a preview for; any other link goes straight to the app. */
+const PREVIEWED = new Set(['post', 'profile', 'question']);
 
 /** The handle on a link, when there is one to carry (see rememberReferrer). */
 const withRef = (url: string, ref?: string | null) => {
@@ -23,7 +26,7 @@ const withRef = (url: string, ref?: string | null) => {
  * the sharer's handle: whoever joins through the link is counted as theirs.
  */
 export function shareLink(kind: 'post' | 'profile' | 'question' | 'hit-request' | 'group', id: string, ref?: string | null): string {
-  return withRef(`${BASE}/${kind === 'profile' ? 'user' : kind === 'group' ? 'g' : kind}/${encodeURIComponent(id)}`, ref);
+  return withRef(`${PREVIEWS_LIVE && PREVIEWED.has(kind) ? SHARE : APP}/${kind === 'profile' ? 'user' : kind === 'group' ? 'g' : kind}/${encodeURIComponent(id)}`, ref);
 }
 
 /**
