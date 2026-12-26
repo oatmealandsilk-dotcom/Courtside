@@ -18,8 +18,8 @@ import { InkButton, PlainActions, TextAction, plainFoot } from '@/components/pla
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useWelcomeLook } from '@/features/inspo/welcome';
 import { WelcomePost } from '@/features/inspo/WelcomePost';
-import { OPENING_PHOTO } from '@/features/onboarding/court/openingPhoto';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { OPENING_PHOTO } from '@/features/onboarding/ask/openingPhoto';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import { WelcomePhoto } from './WelcomePhoto';
 
 /** No boxes (features/noBoxes): the words at the left, Log in as words beside one ink button, no glow. */
@@ -112,8 +112,8 @@ function Dot({ on }: { on: boolean }) {
  * its first-visit entrance (item 1); it fades in as a whole instead.
  */
 export function Welcome(props: { onCreate: () => void; onLogIn: () => void; still?: boolean }) {
-  // Dec 25 (owner: "making this like an experience", then sent the photo): it opens on a real forehand.
-  return COURT_SETUP && OPENING_PHOTO ? <WelcomePhoto photo={OPENING_PHOTO} {...props} /> : <WelcomeMoments {...props} />;
+  // Dec 25 (owner: "making this like an experience", then sent the photo): it opens on a real photo.
+  return ASK_PAGES && OPENING_PHOTO ? <WelcomePhoto photo={OPENING_PHOTO} {...props} /> : <WelcomeMoments {...props} />;
 }
 
 function WelcomeMoments({ onCreate, onLogIn, still = false }: { onCreate: () => void; onLogIn: () => void; still?: boolean }) {
