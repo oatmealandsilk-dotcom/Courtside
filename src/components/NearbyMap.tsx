@@ -1501,7 +1501,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // on their face in the players list does; someone listed by their town only opens their profile. The box clears.
   const pickSearchPlayer = (p: Listed) => { model.setQuery(''); if ('town' in p) onOpen(p.user.id); else model.select(p.user.id); };
   const buttons = (pill: boolean) => <View pointerEvents="box-none" style={styles.crown}><MapButtons lead={pill ? <PlayersPill items={fz ? fz.tray : model.tray} query={model.query} filter={fz ? fz.filter : model.filter} courts={fz ? fz.nearestCourts : model.nearestCourts} courtsComing={fz ? false : model.courtsComing} lock={fz ? fz.lock : lock} nearTown={fz ? fz.nearTown : model.nearTown} onOpen={() => { setListTall(false); trayAt.current = 0; setListOpen(true); }} /> : undefined} onRecentre={() => { model.select(null); model.selectCourt(null); model.selectHit(null); model.clearPlace(); canvas.current?.flyTo(model.homeView.center, model.homeView.zoom ?? CITY_ZOOM, 600); }} /></View>;
-  // Zoomed out past about a city with the courts on: "Zoom in to see courts" (not over a court's card, nor a search).
+  // Zoomed out past about a city with the courts on: "Zoom in to see all courts" (not over a court's card, nor a search).
   const zoomNote = model.courtsOn && far && !model.selectedCourt && !model.query.trim();
   return (
     <View style={styles.fill} onLayout={(e) => setMapH(Math.round(e.nativeEvent.layout.height))}>
@@ -1534,7 +1534,7 @@ export function NearbyMap(props: NearbyMapProps) {
         <View onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setChipsEnd(Math.round(y + height)); }}>
           <FilterChips filter={fz ? fz.filter : model.filter} onFilter={pickFilter} onAgain={(key) => { if (key !== 'all') pickFilter(key); }} courtsOn={fz ? fz.courtsOn : model.courtsOn} onCourts={model.toggleCourts} courtsLoading={fz ? fz.courtsLoading : model.courtsLoading} />
         </View>
-        {/* Only while zoomed out: "Zoom in to see courts", under the chips. */}
+        {/* Only while zoomed out: "Zoom in to see all courts", under the chips. */}
         <ChipsNoteLine>
           {(fz ? fz.zoomNote : zoomNote) ? <CourtsZoomNote /> : null}
         </ChipsNoteLine>
