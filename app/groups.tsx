@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -16,7 +17,7 @@ import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { LESS_AI, corner } from '@/theme/look';
+import { LESS_AI } from '@/theme/look';
 import { InkButton } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -157,15 +158,15 @@ export default function Groups() {
 
 const styleDefinitions = StyleSheet.create({
   practice: { marginTop: spacing.md },
-  intro: { ...typography.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
+  intro: { ...typography.body, color: colors.textMuted },
   invites: { paddingTop: spacing.xl },
   loading: { alignItems: 'center', paddingVertical: 60 },
-  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
-  section: { ...typography.smallStrong, color: colors.textMuted },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  section: { ...typography.bodyStrong, color: colors.text },
   sectionCount: { ...typography.small, color: colors.textFaint },
-  sectionAlone: { paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  sectionAlone: { paddingTop: spacing.xl, paddingBottom: spacing.sm },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  card: { ...(LESS_AI ? { borderWidth: 1, borderColor: colors.border } : { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }), borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, minHeight: 72 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceAlt },
@@ -177,7 +178,7 @@ const styleDefinitions = StyleSheet.create({
   chip: { paddingHorizontal: 7, height: 20, borderRadius: radius.pill, backgroundColor: colors.brandDim, justifyContent: 'center' },
   chipText: { ...typography.caption, letterSpacing: 0.2, color: colors.brand },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
-  footnote: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.xs, paddingTop: spacing.sm },
+  footnote: { ...typography.small, color: colors.textFaint, paddingTop: spacing.sm },
   emptyCard: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xl, paddingHorizontal: spacing.lg },
   emptyTitle: { ...typography.bodyStrong, color: colors.text, marginTop: spacing.xs },
   emptyBody: { ...typography.small, color: colors.textMuted, textAlign: 'center' },

@@ -58,9 +58,9 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, color: colors.textMuted },
   about: { ...typography.small, color: colors.textFaint },
   btn: { height: 30, minWidth: 70, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
-  btnJoin: { backgroundColor: colors.brand },
+  btnJoin: { backgroundColor: colors.text },
   btnAsk: { backgroundColor: colors.brandDim },
   btnText: { ...typography.smallStrong },
-  btnTextJoin: { color: colors.brandInk },
+  btnTextJoin: { color: colors.bg },
   btnTextAsk: { color: colors.brand },
 });

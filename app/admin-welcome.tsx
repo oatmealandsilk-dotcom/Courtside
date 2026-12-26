@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -247,7 +248,7 @@ const styleDefinitions = StyleSheet.create({
   numLabel: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   numFoot: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, marginTop: 2 },
   picks: { ...typography.small, color: colors.textMuted },
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // minWidth 0 so a long name truncates instead of pushing Say hi off the row.
@@ -269,8 +270,8 @@ const styleDefinitions = StyleSheet.create({
   teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28 },
   longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },
   longerText: { ...typography.smallStrong, color: colors.brand },
-  hi: { height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  hiText: { ...typography.smallStrong, color: colors.brandInk },
+  hi: { height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  hiText: { ...typography.smallStrong, color: colors.text },
   done: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   doneText: { ...typography.smallStrong, color: colors.brand },
 });

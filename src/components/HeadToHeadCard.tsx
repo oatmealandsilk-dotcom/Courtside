@@ -71,7 +71,7 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
           onPress={() => startRematch(userId, last?.sets)}
           style={({ pressed }) => [styles.rematch, pressed && styles.pressed]}
         >
-          <Ionicons name="repeat-outline" size={16} color={colors.brandInk} />
+          <Ionicons name="repeat-outline" size={16} color={colors.bg} />
           <Text style={styles.rematchText}>Rematch?</Text>
         </Pressable>
       ) : null}
@@ -92,8 +92,8 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: medium, as every title above 17pt is (DESIGN's Medium Top Rule; it was 700), tracking tightened to match.
   record: { ...font('500'), fontSize: 20, letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
   last: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  rematch: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
+  rematch: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
   // A pill's label at the app's pill weight (600; it was 700).
-  rematchText: { ...font('600'), fontSize: 14, color: colors.brandInk },
+  rematchText: { ...font('600'), fontSize: 14, color: colors.bg },
   pressed: { opacity: PRESS_DIM },
 });

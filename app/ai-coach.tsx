@@ -1,4 +1,3 @@
-import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
@@ -245,8 +244,8 @@ const introDefinitions = StyleSheet.create({
   mark: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   title: { ...typography.heading, color: colors.text, textAlign: 'center' },
   body: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
-  go: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: buttonShape.height, paddingVertical: 10, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow, marginTop: spacing.sm },
-  goText: { ...typography.bodyStrong, color: colors.brandInk },
+  go: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: buttonShape.height, paddingVertical: 10, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, marginTop: spacing.sm },
+  goText: { ...typography.bodyStrong, color: colors.bg },
   later: { ...typography.smallStrong, color: colors.textMuted, paddingVertical: spacing.sm },
   // No boxes: a page of words to read, from the top. The page's headline, its line 8 under it; the paragraphs 12
   // apart; the answer a generous 24 under the last of them.

@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,7 +14,6 @@ import { shownStreak, streakLabel } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 import { shownName } from '@/features/people/shownName';
 
 /**
@@ -104,7 +104,7 @@ export function FriendsOnStreak() {
 
 const styleDefinitions = StyleSheet.create({
   // The same card as the recap's highlights above it.
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', marginTop: spacing.lg },
+  card: { ...plainList, marginTop: spacing.lg },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   label: { ...typography.smallStrong, color: colors.textMuted },
   headNote: { ...typography.small, color: colors.textMuted, flexShrink: 1 },

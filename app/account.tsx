@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { webHitArea } from '@/lib/webHitArea';
@@ -26,7 +27,6 @@ import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { StatusShade } from '@/components/StatusShade';
 import { colors, radius, spacing, typography } from '@/theme';
-import { settingsCard } from '@/components/plain/settingsCard';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
@@ -413,10 +413,10 @@ const styleDefinitions = StyleSheet.create({
   notice: { ...typography.small, color: colors.success, paddingBottom: spacing.sm },
   // Quiet, the way Settings reads: short labels, the value at the right,
   // flat grouped lists with a hairline edge instead of a raised shadow.
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: 6 },
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
   // Dec 22 polish: Settings' own card and row (settingsCard; its 26-wide icon column, 50-tall rows and 16 at the right), so
   // the chevrons and values line up with the page this one opens from instead of sitting 4 further right.
-  card: settingsCard,
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11, paddingRight: spacing.lg },

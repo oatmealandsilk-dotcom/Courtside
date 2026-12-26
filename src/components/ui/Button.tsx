@@ -1,4 +1,3 @@
-import { brandShadow } from '@/theme/fillMode';
 import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
@@ -13,8 +12,7 @@ import {
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
-import { BrandWash } from '@/components/ui/BrandWash';
-import { buttonShape, colors, pageIsDark, spacing, typography } from '@/theme';
+import { buttonShape, colors, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -58,7 +56,7 @@ export function Button({
   const palette = paletteFor(variant);
   const inactive = disabled || loading;
   const faded = inactive || dim;
-  // A main button waiting for the form is the sheets' quiet grey (Submit), not a washed-out green: one look for "not yet".
+  // A main button waiting for the form is the sheets' quiet grey (Submit), not a washed-out black: one look for "not yet".
   const waiting = variant === 'primary' && !loading && faded;
 
   return (
@@ -73,13 +71,11 @@ export function Button({
       style={[
         styles.base,
         size === 'sm' && styles.small,
-        variant === 'primary' && !faded && (pageIsDark() ? styles.liftDark : styles.lift),
         full && styles.full,
         { backgroundColor: waiting ? colors.surfaceAlt : palette.bg, borderColor: palette.border, opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
         style,
       ]}
     >
-      {variant === 'primary' && !waiting ? <BrandWash radius={size === 'sm' ? buttonShape.smallRadius : buttonShape.radius} curve /> : null}
       <View style={styles.inner}>
         {loading ? <CourtSpinner size={size === 'sm' ? 15 : 18} ink={palette.fg} /> : null}
         <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: waiting ? colors.textMuted : palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</Text>
@@ -97,7 +93,9 @@ function paletteFor(variant: Variant): { bg: string; fg: string; border: string 
     case 'danger':
       return { bg: 'transparent', fg: colors.danger, border: colors.danger };
     default:
-      return { bg: colors.brand, fg: colors.brandInk, border: 'transparent' };
+      // Ink, as the sheets' and notes' own button (plain/Plain, SheetForm): one main button everywhere (Dec 26). Green stays
+      // for tennis itself (Start, live, the +) and for what is chosen or on.
+      return { bg: colors.text, fg: colors.bg, border: 'transparent' };
   }
 }
 
@@ -116,9 +114,6 @@ const styleDefinitions = StyleSheet.create({
   full: { alignSelf: 'stretch' },
   small: { paddingVertical: 0, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, paddingHorizontal: spacing.lg },
   smallLabel: { ...typography.smallStrong, fontSize: buttonShape.smallLabel },
-  // The one shadow on the page: the primary action sits on a small plain one (fillMode.ts).
-  lift: { ...brandShadow },
-  liftDark: { ...brandShadow },
   inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   label: { ...typography.bodyStrong },
   singleLabel: { flexShrink: 1 },

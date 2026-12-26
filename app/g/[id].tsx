@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -430,9 +431,9 @@ const styleDefinitions = StyleSheet.create({
   joinNote: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19, paddingHorizontal: spacing.lg },
   manage: { ...typography.smallStrong, color: colors.brand },
   note: { ...typography.small, color: colors.textMuted, textAlign: 'center', marginTop: spacing.md },
-  section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  section: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   // Too narrow for the name and the buttons side by side (a small phone, big text): the buttons wrap under it, at the
   // right, rather than squeezing the name out of sight; it keeps room for a few letters (sweep Dec 15). Wide enough
   // (any phone at its usual text size): one line, exactly as before.
@@ -455,8 +456,8 @@ const styleDefinitions = StyleSheet.create({
   pill: { paddingHorizontal: 12, height: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   pillPressed: { opacity: PRESS_DIM },
   pillText: { ...typography.smallStrong, color: colors.text },
-  pillYes: { backgroundColor: colors.brand },
-  pillYesText: { color: colors.brandInk },
+  pillYes: { backgroundColor: colors.text },
+  pillYesText: { color: colors.bg },
   more: { padding: 4 },
   // Edit, in the header: plain words in the brand colour.
   edit: { paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },

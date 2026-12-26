@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
@@ -23,7 +24,6 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 import { spokenKind } from '@/features/posts/postWord';
 
 type Tab = 'stories' | 'posts';
@@ -269,7 +269,7 @@ const styleDefinitions = StyleSheet.create({
   storyTile: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'flex-end', padding: 8 },
   pressed: { opacity: PRESS_DIM },
   // One grouped list, a shade off the page, hairlines between.
-  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  list: plainList,
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   postRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   postBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },

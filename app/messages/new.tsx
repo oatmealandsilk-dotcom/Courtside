@@ -8,8 +8,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Avatar, BrandWash, EmptyState, Screen } from '@/components/ui';
-import { brandBoxShadow, brandShadow } from '@/theme/fillMode';
+import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { brandBoxShadow } from '@/theme/fillMode';
 import { GROUP_CAP, GroupAvatar, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
@@ -302,9 +302,8 @@ export default function NewMessage() {
         </View>
         {f.picked.length ? (
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: f.held, busy: f.busy }} disabled={f.held} onPress={() => { void start(); }} style={({ pressed }) => [styles.start, f.picked.length > 1 && styles.startGroup, f.held && styles.startHeld, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-            <BrandWash radius={buttonShape.radius} curve />
             {/* Two or more ticked: the group is the point now, so the button says so with its people. */}
-            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={colors.brandInk} /> : null}
+            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={colors.bg} /> : null}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.startText}>{f.picked.length === 1 ? 'Chat' : f.sameGroup ? 'Open group' : f.busy ? 'Creating group…' : `Create group · ${f.picked.length + 1} people`}</Text>
           </Pressable>
         ) : null}
@@ -467,11 +466,11 @@ const styleDefinitions = StyleSheet.create({
   // people's search boxes have them. With no edge, the half-step of warmth was all that told it from the
   // footer it sits in, and on the Clean court that was nothing.
   groupName: { ...typography.body, fontSize: 16, color: colors.text, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: inputCorner(12), backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, outlineStyle: 'none' } as object,
-  start: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, ...brandShadow, backgroundColor: colors.brand, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  start: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center' },
   startGroup: { boxShadow: brandBoxShadow },
   toPinned: { paddingBottom: spacing.xs },
   // The list under the pinned "To" runs edge to edge, as the rows draw their own room.
   phoneList: { marginHorizontal: -spacing.lg },
   startHeld: { opacity: 0.5 },
-  startText: { ...typography.bodyStrong, color: colors.brandInk },
+  startText: { ...typography.bodyStrong, color: colors.bg },
 });

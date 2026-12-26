@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -9,7 +10,6 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useStillLoading } from '@/lib/useStillLoading';
 
 import { Button, Chip, EmptyState, Field, GlideHeight, Screen, Toggle, SegmentedControl } from '@/components/ui';
-import { BrandWash } from '@/components/ui/BrandWash';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { BookingsPanel } from './coach-bookings';
 import { QuestionsPanel } from './coach-inbox';
@@ -24,7 +24,6 @@ import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
-import { corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PlainPage } from '@/components/plain/Plain';
 import { withWebReach } from '@/components/WebHitSlop';
@@ -576,8 +575,7 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
       >
         {content(colors.textMuted, false)}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.saveFill, fillStyle]}>
-          <BrandWash radius={buttonShape.radius} curve />
-          {content(colors.brandInk, true)}
+          {content(colors.bg, true)}
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -586,7 +584,7 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
 
 const styleDefinitions = StyleSheet.create({
   wait: { paddingVertical: 60, alignItems: 'center' },
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   cardTitle: { ...typography.heading, color: colors.text },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { opacity: PRESS_DIM },
@@ -608,7 +606,7 @@ const styleDefinitions = StyleSheet.create({
   // Sections
   // Each section: its name and one line on what it is for, then its card, all on the same spacing.
   section: { marginTop: spacing.xxl, gap: spacing.md },
-  sectionHead: { gap: 2, paddingHorizontal: spacing.xs },
+  sectionHead: { gap: 2 },
   sectionTitle: { ...typography.heading, color: colors.text },
   label: { ...typography.smallStrong, color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -624,7 +622,7 @@ const styleDefinitions = StyleSheet.create({
   optionTextOn: { color: colors.text },
   // Save
   save: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceAlt },
-  saveFill: { backgroundColor: colors.brand, borderRadius: buttonShape.radius, ...buttonShape.curve, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  saveFill: { backgroundColor: colors.text, borderRadius: buttonShape.radius, ...buttonShape.curve, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   saveInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   saveText: { ...typography.bodyStrong },
   // Services

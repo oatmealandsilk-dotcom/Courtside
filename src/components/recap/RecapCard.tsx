@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -332,7 +333,7 @@ const styleDefinitions = StyleSheet.create({
   statLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border, paddingLeft: spacing.md },
   statValue: { ...font('600'), fontSize: 24, letterSpacing: -0.4, color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { ...typography.small, color: colors.textMuted },
-  highlights: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  highlights: plainList,
   highlight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14 },
   highlightCompact: { paddingVertical: 9 },
   highlightLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

@@ -16,7 +16,7 @@ import { audienceValue } from '@/features/activity/autoLogSharing';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
-import { settingsCard } from '@/components/plain/settingsCard';
+import { plainList } from '@/components/plain/settingsCard';
 import { seenWords } from '@/features/players/mapPeople';
 import { COURT_DETECT_ON } from '@/features/places/courtDetect';
 
@@ -151,8 +151,8 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: Settings' grouped list exactly (app/settings.tsx): its section heads, its card, its rows with the
   // hairline inset past the icons, its value at the right. The page had drifted into a look of its own (square-ish
   // 16 corners, regular-weight heads, full-width rules, a 14pt line under each label that sat off the type scale).
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  card: settingsCard,
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },

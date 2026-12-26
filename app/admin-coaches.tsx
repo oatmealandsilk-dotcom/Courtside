@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -161,7 +162,7 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   wait: { paddingVertical: 48, alignItems: 'center' },
   error: { ...typography.small, color: colors.danger, marginTop: spacing.md },
-  group: { marginTop: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { ...plainList, marginTop: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   name: { ...typography.body, ...font('600'), color: colors.text },

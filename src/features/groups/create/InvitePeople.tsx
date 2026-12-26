@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -252,7 +253,7 @@ const styleDefinitions = StyleSheet.create({
   part: { gap: spacing.sm },
   invited: { color: colors.brand },
   pressed: { opacity: PRESS_DIM },
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   linkCard: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.md, gap: spacing.md },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
@@ -263,7 +264,7 @@ const styleDefinitions = StyleSheet.create({
   linkBtn: { flex: 1, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   linkBtnText: { ...typography.smallStrong, color: colors.text },
   headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.xs },
-  section: { ...typography.smallStrong, color: colors.textMuted },
+  section: { ...typography.bodyStrong, color: colors.text },
   count: { ...typography.smallStrong, color: colors.brand },
   chips: { gap: spacing.sm, paddingVertical: 2 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingLeft: 5, paddingRight: 10, borderRadius: radius.pill, backgroundColor: colors.brandDim, maxWidth: 160 },

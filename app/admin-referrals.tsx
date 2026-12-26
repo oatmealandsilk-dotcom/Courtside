@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -12,7 +13,6 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 
 /**
  * Referral claims, for admins (Dec 22, owner: "if someone gets declined too many times that they will be flagged and
@@ -99,7 +99,7 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: the page's one muted line at the size every other admin page uses for it (Ratings, Removed, Links).
   lead: { ...typography.small, lineHeight: 19, color: colors.textMuted },
   error: { ...typography.small, color: colors.danger },
-  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  list: plainList,
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
   pressed: { backgroundColor: colors.surfaceAlt },
   avatar: { marginTop: 12 },

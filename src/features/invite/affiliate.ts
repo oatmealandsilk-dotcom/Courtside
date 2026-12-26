@@ -122,7 +122,7 @@ export function pickWords(p: { tier: number; item: string; colour: string | null
   const item = REWARD_ITEMS[p.item as RewardItemId]?.name ?? p.item;
   const colour = REWARD_COLOURS.find((c) => c.id === p.colour)?.name ?? p.colour;
   const size = !p.size || (p.size === ONE_SIZE && !everything) ? '' : sizeWord(p.size);
-  return [item, colour, size].filter(Boolean).join(' · ');
+  return [item, colour, size].filter(Boolean).join('\u00a0· ');
 }
 
 /** The first reward not reached yet, or null once every one is. */

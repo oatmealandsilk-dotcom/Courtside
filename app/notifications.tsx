@@ -803,7 +803,7 @@ function NotificationsBody() {
   const sideYes = (word: string, label: string, onPress: () => void, busy = false, dim = false, disabled = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }} disabled={disabled} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={onPress} style={({ pressed }) => [styles.yesOn, pressed && styles.buttonPressed, dim && styles.answerDim]}>
       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.yesOnText, busy && styles.hidden]}>{word}</Text>
-      {busy ? <View style={styles.spinOver}><ActivityIndicator size="small" color={colors.brandInk} /></View> : null}
+      {busy ? <View style={styles.spinOver}><ActivityIndicator size="small" color={colors.text} /></View> : null}
     </Pressable>
   );
   // Its small x: Not now, or Decline. 32 drawn, 44 to the finger.
@@ -845,7 +845,7 @@ function NotificationsBody() {
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
-            {unsureBusy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
+            {unsureBusy ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
           </Pressable>
         </Pressable>
       ) : null}
@@ -923,8 +923,8 @@ function NotificationsBody() {
             const timeInline = onRow && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
-            // The time ends the preview only while both still fit its lines (measured, below): a long caption had the
-            // time cut off with its last words, so then it has its own line, as before.
+            // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
+            // with the dot ("· 1h"), so then it has its own line.
             const timeCut = timeInline && !!cutTimes[group.key];
             const after = timeInline && !timeCut && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
             const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
@@ -1018,14 +1018,14 @@ function NotificationsBody() {
                         {/* With the time after it, the session's length goes: "You won · Dec 12 · 2h", as the picture has it. */}
                         {timeInline ? <><Text>{[tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · ')}</Text>{after}</> : [tagState(tag), yourResult(tag), shortDay(tag.day), onRow ? null : duration(tag.minutes)].filter(Boolean).join(' · ')}
                       </Text>
-                      {probe([tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · '), onRow ? 2 : 1)}
+                      {probe([tagState(tag), yourResult(tag), shortDay(tag.day)].filter(Boolean).join(' · '), 1)}
                       </>
                     ) : null
                   ) : group.found ? (
                     // What they were, newest first, and where from: "Run, Tennis, Walk and 2 more · from your Apple Watch".
                     <>
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>{timeInline ? <><Text>{foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>{after}</> : foundLine(group.found.activityIds, group.found.previews, detectedActivities)}</Text>
-                    {probe(foundLine(group.found.activityIds, group.found.previews, detectedActivities), 2)}
+                    {probe(foundLine(group.found.activityIds, group.found.previews, detectedActivities), 1)}
                     </>
                   ) : group.kind === 'removed' || (group.kind === 'review' && !reviewNotice(group.preview).restored) ? (
                     // The reason (the whole sentence is already the row's words), then the way to the rule
@@ -1047,7 +1047,7 @@ function NotificationsBody() {
                       {/* The words their own piece, the time after them, so the row's words are found as they are. */}
                       {timeInline ? <><Text>{preview}</Text>{after}</> : preview}
                     </Text>
-                    {probe(preview ?? '', onRow ? 2 : 1)}
+                    {probe(preview ?? '', 1)}
                     </>
                   ) : null}
                   {timeInline && !timeCut ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
@@ -1061,7 +1061,7 @@ function NotificationsBody() {
                         onPress={() => { void answerTag(tag.id, true); }}
                         style={({ pressed }) => [styles.accept, styles.answerBox, (pressed || (!!answering && !(answering.id === tag.id && answering.accept))) && styles.answerDim]}
                       >
-                        {answering?.id === tag.id && answering.accept ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>Accept</Text>}
+                        {answering?.id === tag.id && answering.accept ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>Accept</Text>}
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -1085,7 +1085,7 @@ function NotificationsBody() {
                         onPress={() => { void answerInvite(groupInvite.groupId, groupInvite.name, true); }}
                         style={({ pressed }) => [styles.accept, styles.answerBox, (pressed || (!!answeringInvite && !(answeringInvite.id === groupInvite.groupId && answeringInvite.accept))) && styles.answerDim]}
                       >
-                        {answeringInvite?.id === groupInvite.groupId && answeringInvite.accept ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>Join</Text>}
+                        {answeringInvite?.id === groupInvite.groupId && answeringInvite.accept ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>Join</Text>}
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -1109,7 +1109,7 @@ function NotificationsBody() {
                         onPress={() => { void answerClaim(claimAsk, nameOf(first), true); }}
                         style={({ pressed }) => [styles.accept, styles.answerBox, (pressed || (!!answeringClaim && !(answeringClaim.id === claimAsk && answeringClaim.accept))) && styles.answerDim]}
                       >
-                        {answeringClaim?.id === claimAsk && answeringClaim.accept ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.acceptText}>Yes</Text>}
+                        {answeringClaim?.id === claimAsk && answeringClaim.accept ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>Yes</Text>}
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -1291,8 +1291,8 @@ const styleDefinitions = StyleSheet.create({
   thumbTint: { alignItems: 'center', justifyContent: 'center' },
   thumbPlay: { position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs },
-  accept: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  acceptText: { ...typography.smallStrong, color: colors.brandInk },
+  accept: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  acceptText: { ...typography.smallStrong, color: colors.text },
   decline: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border },
   // A tag's Accept and Decline keep their width while one spins, and dim while pressed or while the other is going through.
   answerBox: { minWidth: 84, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
@@ -1308,8 +1308,8 @@ const styleDefinitions = StyleSheet.create({
   // The week's sentence ends in its time, a size down.
   timeAfterOn: { ...typography.small, color: colors.textMuted },
   sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  yesOnText: { ...typography.bodyStrong, color: colors.brandInk },
+  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  yesOnText: { ...typography.bodyStrong, color: colors.text },
   noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
   spinOver: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },

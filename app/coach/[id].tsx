@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useRef, useState } from 'react';
@@ -498,7 +499,7 @@ const styleDefinitions = StyleSheet.create({
   link: { ...typography.smallStrong, color: colors.brand },
   muted: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.sm },
   // One grouped list: a shade off the page, hairlines between, no outline.
-  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   service: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

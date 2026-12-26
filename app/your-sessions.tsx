@@ -16,10 +16,10 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { JumpFlash, useJumpTo, type JumpTarget } from '@/components/JumpTo';
 import { PartnerStreaksBox } from '@/components/PartnerStreak';
 import { PersonalRecords, RecordPill } from '@/components/records/PersonalRecords';
-import { boxLook, cardLook, creamFill, quietBox } from '@/components/session/SessionCard';
+import { boxLook, cardLook, quietBox } from '@/components/session/SessionCard';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
 import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
-import { Avatar, EmptyState, Screen, ShirtWash } from '@/components/ui';
+import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
@@ -45,8 +45,8 @@ import { usePressV2 } from '@/features/navigation/pressV2';
 import { duration } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, pageIsDark, radius, spacing, typography, withAlpha, buttonShape } from '@/theme';
-import { LESS_AI_ROUND2, LESS_AI_SESSIONS, corner } from '@/theme/look';
+import { colors, font, radius, spacing, typography, withAlpha, buttonShape } from '@/theme';
+import { LESS_AI_ROUND2, LESS_AI_SESSIONS } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
 
 /** Weeks shown at first; "Show earlier weeks" adds as many again. */
@@ -268,7 +268,6 @@ export default function YourSessions() {
 
   // The page's cards wear the Share card's cream (Oct 6, owner: "those are better than green"), read from the live theme.
   const { theme } = useTheme();
-  const fill = creamFill(theme);
   // The summary is one of the session boxes (Oct 6, owner: "they need the wash"): their look and wash, from cardLook.
   // On Clean the summary is drawn like the stats sheet (Oct 25, "D all for less ai", item 4): the session boxes' in-app
   // look (boxLook), light with a hairline and black figures. Every court but Night is the quiet box near the page
@@ -289,7 +288,7 @@ export default function YourSessions() {
   // The one filled green button on the page: everything else is a white outline or words.
   const logButton = (
     <Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={10} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.log, pressed && styles.pressed]}>
-      <Ionicons name="add" size={16} color={colors.brandInk} />
+      <Ionicons name="add" size={16} color={colors.bg} />
       <Text style={styles.logText}>Log</Text>
     </Pressable>
   );
@@ -349,7 +348,7 @@ export default function YourSessions() {
         ) : null}
       </Collapse>
       {/* Your weekly streaks with hitting partners, here now the Tennis profile is your month (Dec 14, monthLook). */}
-      {monthLook.mine ? <PartnerStreaksBox head={<Text accessibilityRole="header" style={styles.sectionTitle}>Partner streaks</Text>} wrap={(rows) => <SoftCard fill={fill}>{rows}</SoftCard>} /> : null}
+      {monthLook.mine ? <PartnerStreaksBox head={<Text accessibilityRole="header" style={styles.sectionTitle}>Partner streaks</Text>} wrap={(rows) => <PlainRows>{rows}</PlainRows>} /> : null}
       {!waiting.length && !groups.length && !taggedYou.length ? (
         <EmptyState
           icon="stopwatch-outline"
@@ -367,10 +366,10 @@ export default function YourSessions() {
             <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
             <Text style={styles.weekHours}>{todo}</Text>
           </View>
-          <SoftCard fill={fill}>
+          <PlainRows>
             {taggedYou.map((t, i) => <TaggedYou key={t.id} tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />)}
             {waiting.map((a, i) => <Waiting key={a.id} activity={a} line={i > 0 || taggedYou.length > 0} />)}
-          </SoftCard>
+          </PlainRows>
         </>
       ) : null}
 
@@ -386,7 +385,7 @@ export default function YourSessions() {
               {/* This week's hours are the card's at the top: said once under the hand-made look (Oct 24). */}
               {onCourt && !(LESS_AI_SESSIONS && weekLabel(start) === 'This week') ? <Text style={styles.weekHours}>{duration(onCourt)} on court</Text> : null}
             </View>
-            <SoftCard fill={fill}>
+            <PlainRows>
               {list.map((s, i) => {
                 const found = s.activityId ? lookups.activityById.get(s.activityId) : undefined;
                 // A tracker's session posts with its tracker numbers, and is named for its tracker, only while its source is switched on; otherwise as you logged it.
@@ -447,7 +446,7 @@ export default function YourSessions() {
                   </FoldAway>
                 );
               })}
-            </SoftCard>
+            </PlainRows>
           </FoldAway>
         );
       })}
@@ -471,29 +470,14 @@ export default function YourSessions() {
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       ) : null}
-      {allBuilt && offerOn && currentUserId ? <WorkoutsOffer me={currentUserId} fill={fill} /> : null}
+      {allBuilt && offerOn && currentUserId ? <WorkoutsOffer me={currentUserId} /> : null}
     </Screen>
   );
 }
 
-/**
- * A card of rows (To do, a week of sessions, the offer): the cream, with the
- * session boxes' wash laid lighter (ShirtWash at a little over half), so the
- * page has the boxes' soft corner glow without a wall of colour. On a city
- * court (a filled shirt box) the card is the court's own light ground and the
- * shirt's corners come in lifted toward it, a tint of that court's colours
- * under dark words. None on a dark page, as the boxes there.
- */
-function SoftCard({ fill, style, children }: { fill: string; style?: object; children: React.ReactNode }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const { theme } = useTheme();
-  const lift = cardLook(theme).filled ? 0.8 : 0;
-  return (
-    <View style={[styles.group, { backgroundColor: fill }, style]}>
-      {pageIsDark() ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.softWash]}><ShirtWash radius={corner(20)} lift={lift} /></View>}
-      {children}
-    </View>
-  );
+/** A list of rows (To do, a week of sessions, the offer), straight on the page: hairlines between rows, no box and no wash (Dec 26). */
+function PlainRows({ style, children }: { style?: object; children: React.ReactNode }) {
+  return <View style={style}>{children}</View>;
 }
 
 /** "Not now" on the offer below, kept on this phone per account. */
@@ -506,7 +490,7 @@ const offerKey = (me: string) => `courtside-workouts-offer:${me}`;
  * the Health page), after the same explanation anyone new gets. "Not now"
  * puts it away on this phone; the Health page keeps offering it.
  */
-function WorkoutsOffer({ me, fill }: { me: string; fill: string }) {
+function WorkoutsOffer({ me }: { me: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, autoLogSharing, currentUser } = useApp();
   // Who sees the tennis that logs itself, said before Continue (migration 193). Apple Health's: never chosen here.
@@ -539,7 +523,7 @@ function WorkoutsOffer({ me, fill }: { me: string; fill: string }) {
     },
   });
   return (
-    <SoftCard fill={fill} style={styles.offer}>
+    <PlainRows style={styles.offer}>
       <View style={styles.offerTop}>
         <View style={styles.pastIcon}><Ionicons name="fitness-outline" size={18} color={colors.textMuted} /></View>
         <View style={styles.words}>
@@ -555,7 +539,7 @@ function WorkoutsOffer({ me, fill }: { me: string; fill: string }) {
           {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={styles.actionText}>Turn on</Text>}
         </Pressable>
       </View>
-    </SoftCard>
+    </PlainRows>
   );
 }
 
@@ -575,7 +559,7 @@ function Waiting({ activity, line }: { activity: DetectedActivity; line: boolean
       <View style={styles.todoIcon}><Ionicons name={isTennisActivity(activity) ? 'stopwatch-outline' : workoutIcon(activity.sport)} size={18} color={colors.textMuted} /></View>
       <View style={styles.words}>
         <Text style={styles.title} numberOfLines={1}>{what} · {duration(activity.minutes)}</Text>
-        <Text style={styles.when} numberOfLines={2}>{activityWhen(activity, new Date(), ' · ')} · {keep(source)}</Text>
+        <Text style={styles.when} numberOfLines={2}>{`${activityWhen(activity)}\n${source}`}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Log it: ${activityTitle(activity)}, ${duration(activity.minutes)}`} hitSlop={8} onPress={() => router.push({ pathname: '/compose', params: { activity: activity.id } })} style={({ pressed }) => [styles.outline, pressed && styles.pressed]}>
         <Text style={styles.actionText}>Log it</Text>
@@ -621,7 +605,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
         <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={32} /></FaceLink>
         <View style={styles.words}>
           <Text style={styles.title} numberOfLines={1}>{first} tagged you</Text>
-          <Text style={styles.when} numberOfLines={2}>{[what, dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}</Text>
+          <Text style={styles.when} numberOfLines={2}>{`${what}\n${[dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}`}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${first}’s tag`} accessibilityState={{ busy: busy === 'accept' }} disabled={!!busy} hitSlop={5} onPress={() => { void answer(true); }} style={({ pressed }) => [styles.outline, pressed && styles.pressed]}>
@@ -767,14 +751,12 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
 }
 
 const styleDefinitions = StyleSheet.create({
-  // A card of rows (To do, a week of sessions): the Share card's cream and a lighter lay of its wash (SoftCard), no shadow, rows parted by a hairline.
-  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden', paddingHorizontal: spacing.lg },
   notTennis: { alignSelf: 'flex-start', paddingLeft: LEAD + spacing.md, paddingTop: 4, paddingBottom: spacing.sm },
   notTennisText: { ...typography.small, color: colors.textMuted },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xxl, paddingBottom: spacing.sm },
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
   weekHead: { flexDirection: 'row', alignItems: 'flex-end' },
   weekName: { flex: 1 },
-  weekHours: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
+  weekHours: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], paddingBottom: spacing.xs },
   bestWeek: { paddingBottom: spacing.sm },
   // A session: how long (big, in green) with a gold Record beside it, what it was, then when. The buttons ride the big number's line, top right.
   row: { paddingVertical: ROW_PAD },
@@ -819,8 +801,8 @@ const styleDefinitions = StyleSheet.create({
   actionText: { ...typography.smallStrong, color: colors.text },
   posted: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 4, paddingVertical: 6 },
   postedText: { ...typography.smallStrong, color: colors.textMuted },
-  log: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 10, paddingRight: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  logText: { ...typography.smallStrong, color: colors.brandInk },
+  log: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 10, paddingRight: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  logText: { ...typography.smallStrong, color: colors.bg },
   // To do: one compact row each, its buttons on the right.
   todoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 12 },
   todoOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -832,12 +814,11 @@ const styleDefinitions = StyleSheet.create({
   recordsOpen: { marginTop: spacing.md },
   newPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill },
   newText: { fontSize: 11, lineHeight: 15, ...font('600'), letterSpacing: 0.2 },
-  softWash: { opacity: 0.55 },
   more: { alignSelf: 'center', marginTop: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   moreText: { ...typography.smallStrong, color: colors.text },
   holdHint: { ...typography.small, color: colors.textMuted, textAlign: 'center', marginTop: spacing.lg },
   // Past workouts: a quiet link at the foot of the page, no card of its own.
-  pastRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, paddingHorizontal: spacing.sm, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  pastRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pastText: { ...font('500'), fontSize: 14.5, color: colors.text },
   pastIcon: { width: 22, alignItems: 'center', justifyContent: 'center' },
   // The offer of every workout: the same cream card, its words, then Not now and Turn on at the right.

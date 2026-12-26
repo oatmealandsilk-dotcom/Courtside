@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useMemo, useRef } from 'react';
@@ -18,7 +19,6 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import type { Tip } from '@/data/types';
 import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 
 /** A tip sent in the last few minutes is yours to see at the top, whatever its votes. */
 const FRESH_MS = 10 * 60 * 1000;
@@ -128,9 +128,9 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22, marginBottom: spacing.lg },
   empty: { ...typography.small, color: colors.textFaint, textAlign: 'center', paddingVertical: spacing.xxl },
   section: { gap: spacing.sm, paddingTop: spacing.xl },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
+  sectionTitle: { ...typography.bodyStrong, color: colors.text },
   // One list, the way Settings reads: a shade off the page, hairlines between rows.
-  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: plainList,
   row: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.md, paddingLeft: spacing.sm, paddingRight: spacing.lg },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rail: { width: 40, alignItems: 'center', gap: 1 },

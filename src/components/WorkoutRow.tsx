@@ -10,7 +10,6 @@ import { formatDistance, isTennisActivity, workoutIcon } from '@/features/activi
 import { duration } from '@/lib/format';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
-import { corner } from '@/theme/look';
 
 /** A row's top and bottom padding, and the height of its first line (the big number, and the button beside it). */
 const ROW_PAD = 14;
@@ -51,7 +50,7 @@ export function WorkoutRow({ w, line, busy, disabled, onLog, onOpen }: { w: Work
       <View style={styles.actionSpot}>
         {w.status === 'new' ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Log it: ${title}, ${duration(w.minutes)}, ${activityWhen(w)}`} accessibilityState={{ busy, disabled }} disabled={disabled} hitSlop={8} onPress={onLog} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-            {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.actionText}>Log it</Text>}
+            {busy ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.actionText}>Log it</Text>}
           </Pressable>
         ) : (
           <View style={styles.done} accessible accessibilityLabel={w.status === 'logged' ? 'Logged' : 'Hidden'}>
@@ -79,7 +78,7 @@ export function WorkoutCard({ children }: { children: React.ReactNode }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg, marginTop: spacing.sm },
+  group: { marginTop: spacing.sm },
   row: { paddingVertical: ROW_PAD },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowMain: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
@@ -95,8 +94,8 @@ const styleDefinitions = StyleSheet.create({
   when: { fontSize: 14, lineHeight: 19, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   actionSpot: { position: 'absolute', right: 0, top: ROW_PAD, height: HERO_LINE, justifyContent: 'center' },
   // Log it: the brand's filled pill, as on Your sessions' rows waiting to be logged.
-  action: { minWidth: 72, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  actionText: { ...typography.smallStrong, color: colors.brandInk },
+  action: { minWidth: 72, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  actionText: { ...typography.smallStrong, color: colors.text },
   // Dec 22 polish: no right padding, so "Logged" ends on the same edge as the Log it buttons above it.
   done: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 4, paddingVertical: 6 },
   doneText: { ...typography.smallStrong, color: colors.textMuted },

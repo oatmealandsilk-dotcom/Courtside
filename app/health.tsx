@@ -10,7 +10,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
-import { BrandWash } from '@/components/ui/BrandWash';
 import { GlideHeight } from '@/components/ui/GlideHeight';
 import * as haptics from '@/lib/haptics';
 import { Screen } from '@/components/ui';
@@ -31,7 +30,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import type { Integration, User } from '@/data/types';
-import { buttonShape, colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, font, colors, radius, spacing, typography } from '@/theme';
 
 /** What each source is, in a line, and how it connects. */
 const ABOUT: Partial<Record<Integration['provider'], { icon: keyof typeof Ionicons.glyphMap; line: string; how: string }>> = {
@@ -250,7 +249,7 @@ export default function Health() {
 
   // Four to a row leaves a narrow phone about 75 points a tile: a longer number steps down a size (a browser cannot shrink it to fit), so "6h 6m" and "Recovery" are never cut.
   const stat = (label: string, value: string | null) => (
-    <View style={styles.stat}><Text style={[styles.statValue, (value ?? '').length > 5 && styles.statValueLong]} numberOfLines={1} adjustsFontSizeToFit>{value ?? '—'}</Text><Text style={styles.statLabel} numberOfLines={1}>{label}</Text></View>
+    <View style={styles.stat}><Text style={styles.statLabel} numberOfLines={1}>{label}</Text><Text style={[styles.statValue, (value ?? '').length > 5 && styles.statValueLong]} numberOfLines={1} adjustsFontSizeToFit>{value ?? '—'}</Text></View>
   );
 
   const row = (i: Integration, index: number) => {
@@ -365,8 +364,7 @@ export default function Health() {
                   <Reanimated.View key="workouts-offer" entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.offer}>
                     <Text style={styles.offerText}>Also pick up runs, rides and the gym?</Text>
                     <Tappable accessibilityRole="button" accessibilityLabel={appleSheet && i.provider === 'apple-health' ? 'Continue' : `Turn on every workout from ${i.label}: runs, rides, the gym and more`} disabled={loading} onPress={() => { haptics.tap(); if (i.provider === 'whoop') askWhoop(); else askApple('workouts'); }} hitSlop={buttonShape.smallSlop} style={styles.turnOn}>
-                      <BrandWash radius={buttonShape.smallRadius} curve />
-                      {offerBusy ? <ActivityIndicator size="small" color={colors.brandInk} /> : null}
+                      {offerBusy ? <ActivityIndicator size="small" color={colors.bg} /> : null}
                       <Text style={styles.turnOnText}>{offerBusy ? 'Turning on…' : appleSheet && i.provider === 'apple-health' ? 'Continue' : 'Turn on'}</Text>
                     </Tappable>
                   </Reanimated.View>
@@ -379,8 +377,7 @@ export default function Health() {
                     The app's own filled pill (with its soft wash) dips under the finger; while it
                     works, the pill itself says so rather than the row going quiet. */}
                 <Tappable accessibilityRole="button" accessibilityLabel={appleSheet && i.provider === 'apple-health' ? 'Continue' : `Turn on ${what(i)} from ${i.label}`} disabled={loading} onPress={() => { haptics.tap(); if (i.provider === 'apple-health') askApple('tennis'); else run(i.provider, 'tennis'); }} hitSlop={buttonShape.smallSlop} style={styles.turnOn}>
-                  <BrandWash radius={buttonShape.smallRadius} curve />
-                  {loading ? <ActivityIndicator size="small" color={colors.brandInk} /> : null}
+                  {loading ? <ActivityIndicator size="small" color={colors.bg} /> : null}
                   <Text style={styles.turnOnText}>{loading ? 'Turning on…' : appleSheet && i.provider === 'apple-health' ? 'Continue' : `Turn on ${what(i)}`}</Text>
                 </Tappable>
               </Reanimated.View>
@@ -391,8 +388,7 @@ export default function Health() {
               <Ionicons name="watch-outline" size={16} color={colors.brand} style={styles.tipIcon} />
               <Text style={styles.tipText}>{reconnectLine(i.label)}</Text>
               <Tappable accessibilityRole="button" accessibilityLabel={`Reconnect ${i.label}`} disabled={loading} onPress={() => { haptics.tap(); run(i.provider, 'tennis'); }} hitSlop={buttonShape.smallSlop} style={styles.turnOn}>
-                <BrandWash radius={buttonShape.smallRadius} curve />
-                {loading ? <ActivityIndicator size="small" color={colors.brandInk} /> : null}
+                {loading ? <ActivityIndicator size="small" color={colors.bg} /> : null}
                 <Text style={styles.turnOnText}>{loading ? 'Reconnecting…' : 'Reconnect'}</Text>
               </Tappable>
             </View>
@@ -427,8 +423,8 @@ export default function Health() {
           <View style={styles.badge}><Text style={styles.badgeText}>Via Apple Health</Text></View>
         ) : i.connected || loading ? null : (
           <Reanimated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
-            <Pressable accessibilityRole="button" accessibilityLabel={appleSheet ? 'Continue' : `Connect ${i.label}`} accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={() => (tennis && i.provider === 'apple-health' ? askApple('toggle') : run(i.provider, 'toggle'))} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.connect, LESS_AI && styles.connectSoft, blocked && styles.connectOff, pressed && styles.pressedShrink]}>
-              <Text style={[styles.connectText, LESS_AI && styles.connectTextSoft, blocked && styles.connectTextOff]}>{appleSheet ? 'Continue' : (i.provider === 'cronometer' || i.provider === 'myfitnesspal') && !appleHealthAvailable() ? 'Import' : 'Connect'}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={appleSheet ? 'Continue' : `Connect ${i.label}`} accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={() => (tennis && i.provider === 'apple-health' ? askApple('toggle') : run(i.provider, 'toggle'))} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.connect, blocked && styles.connectOff, pressed && styles.pressedShrink]}>
+              <Text style={[styles.connectText, blocked && styles.connectTextOff]}>{appleSheet ? 'Continue' : (i.provider === 'cronometer' || i.provider === 'myfitnesspal') && !appleHealthAvailable() ? 'Import' : 'Connect'}</Text>
             </Pressable>
           </Reanimated.View>
         )}
@@ -555,15 +551,15 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
   // Dec 22 polish: "Latest" heads its tiles as "Injuries and limits" and "Your trackers" head theirs (one section
   // head on the page, not a 17pt heading beside small grey ones), and the tiles sit 8pt apart both ways.
-  today: { gap: spacing.sm, paddingBottom: spacing.xl },
-  todayTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
+  today: { gap: spacing.lg, paddingBottom: spacing.xl },
+  todayTitle: { ...typography.bodyStrong, color: colors.text },
   todayDate: { ...typography.small, color: colors.textFaint },
   stats: { flexDirection: 'row', gap: spacing.sm },
-  stat: { flex: 1, minWidth: 0, gap: 2, paddingVertical: spacing.md, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  statValue: { ...typography.heading, lineHeight: 22, color: colors.text, fontVariant: ['tabular-nums'] },
+  stat: { flex: 1, minWidth: 0, gap: 2 },
+  statValue: { ...font('500'), fontSize: 20, lineHeight: 26, letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
   statValueLong: { fontSize: 15, letterSpacing: -0.2 },
-  statLabel: { ...typography.caption, color: colors.textMuted, letterSpacing: 0.2 },
-  list: { borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg },
+  statLabel: { ...typography.small, color: colors.textMuted },
+  list: {},
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.lg },
   limit: { alignItems: 'center' },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -581,8 +577,8 @@ const styleDefinitions = StyleSheet.create({
   smallText: { ...typography.smallStrong, color: colors.text },
   smallGhost: { height: 32, paddingHorizontal: 8, justifyContent: 'center' },
   smallGhostText: { ...typography.smallStrong, color: colors.textMuted },
-  turnOn: { flexDirection: 'row', alignItems: 'center', gap: 7, height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, overflow: 'hidden' },
-  turnOnText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.brandInk },
+  turnOn: { flexDirection: 'row', alignItems: 'center', gap: 7, height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, overflow: 'hidden' },
+  turnOnText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.bg },
   tennisCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, padding: spacing.sm, paddingRight: spacing.xs, borderRadius: radius.md, backgroundColor: colors.bgElevated },
   tennisTick: { width: 24, height: 24, borderRadius: 12, marginLeft: 4, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   tennisWords: { flex: 1, gap: 1 },
@@ -596,17 +592,15 @@ const styleDefinitions = StyleSheet.create({
   pressedDim: { opacity: PRESS_DIM },
   // A pill button held: it shrinks slightly (theme/press).
   pressedShrink: { transform: [{ scale: PRESS_SHRINK }] },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
-  sectionGap: { paddingTop: spacing.xl },
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingBottom: spacing.xs },
+  sectionGap: { paddingTop: spacing.xxl },
   // Dec 22 polish: the food apps' card sits under Food's own card at the section's 8pt step, not a section's gap below it.
   foodRows: { marginTop: spacing.sm },
   badge: { height: 28, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   badgeText: { ...typography.caption, color: colors.textMuted },
-  connect: { height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
-  connectOff: { backgroundColor: colors.surfaceAlt },
-  // The quiet Connect (Oct 24): the same pale brand fill as a list row's Follow.
-  connectSoft: { backgroundColor: colors.brandDim },
-  connectTextSoft: { color: colors.brand },
+  // Quiet: there is one on every tracker's row, and a column of filled buttons shouts.
+  connect: { height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  connectOff: { backgroundColor: 'transparent' },
   numLine: { ...typography.body, color: colors.text, fontVariant: ['tabular-nums'] },
   // Dec 22 polish: -4, not -8, now that "today" steps by 8 (was 12): the two quiet lines keep the 4pt between them, not touching.
   numLineSoft: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], marginTop: -spacing.xs },
@@ -616,7 +610,7 @@ const styleDefinitions = StyleSheet.create({
   onDot: { ...typography.small, color: colors.textFaint },
   offerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
   offerLinkText: { ...typography.smallStrong, color: colors.brand },
-  connectText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.brandInk },
+  connectText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   connectTextOff: { color: colors.textFaint },
   foot: { ...typography.small, color: colors.textFaint, lineHeight: 18, paddingTop: spacing.lg },
   // The watch tip under a connected row: a quiet line on the page's raised ground, Got it at its end.

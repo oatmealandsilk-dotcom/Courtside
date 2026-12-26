@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
@@ -661,9 +662,9 @@ const styleDefinitions = StyleSheet.create({
   removePhoto: { marginTop: -spacing.md, paddingBottom: spacing.xs },
   removePhotoText: { ...typography.smallStrong, color: colors.textMuted },
   personName: { ...typography.title, color: colors.text, marginTop: spacing.xs },
-  section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  section: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   gap: { marginTop: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 11, paddingHorizontal: spacing.lg, minHeight: 50 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -696,9 +697,9 @@ const styleDefinitions = StyleSheet.create({
   // Which group the add-people page adds to, and the room left in it.
   addTo: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
-  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   headAddOff: { opacity: 0.4 },
-  headAddText: { ...typography.smallStrong, color: colors.brandInk },
+  headAddText: { ...typography.smallStrong, color: colors.bg },
   // Where the search box sits: in the column, nothing more (passed so it takes the inbox's search corner).
   searchPlace: {},
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

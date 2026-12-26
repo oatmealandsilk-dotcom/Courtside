@@ -96,7 +96,7 @@ function Picture({ item }: { item: MerchItem }) {
   const one = (uri: string | undefined, i: number) => {
     const label = count > 1 ? `${item.name} in ${item.colour}, picture ${i + 1} of ${count}` : `${item.name} in ${item.colour}`;
     return (
-      <View key={uri ?? i} style={{ width, height }}>
+      <View key={uri ?? i} style={[{ width, height }, (!uri || broken[uri]) && { backgroundColor: colors.surfaceAlt }]}>
         {uri && !broken[uri]
           ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
               accessible accessibilityLabel={label}

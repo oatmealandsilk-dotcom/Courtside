@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -197,7 +198,7 @@ const styleDefinitions = StyleSheet.create({
   summary: { gap: spacing.sm, paddingBottom: spacing.lg, alignItems: 'flex-start' },
   beta: { gap: spacing.sm, padding: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'flex-start' },
   summaryText: { ...typography.smallStrong, color: colors.textMuted },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  list: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   rowWords: { flex: 1, gap: 3, minWidth: 0 },
   remove: { ...typography.smallStrong, color: colors.danger },
