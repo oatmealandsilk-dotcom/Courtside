@@ -151,7 +151,7 @@ export default function AiCoachRoute() {
   if (!on) {
     return (
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
-        <EmptyState icon="sparkles-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
+        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
       </Screen>
     );
   }

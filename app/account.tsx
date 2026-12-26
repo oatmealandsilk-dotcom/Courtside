@@ -235,7 +235,7 @@ export default function AccountCentre() {
         {[
           row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy-center'), false, 0),
           paidBooking ? row('card-outline', 'Payments', undefined, () => router.push('/payments'), false, 1) : null,
-          aiCoachOn === true ? row('sparkles-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
+          aiCoachOn === true ? row('document-text-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
           row('download-outline', 'Download your data', undefined, () => { void download(); }, false, 1),
         ].filter(Boolean)}
       </View>

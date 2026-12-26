@@ -68,7 +68,7 @@ export default function AdminWelcome() {
       {posts === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : !posts.length ? (
-        <EmptyState icon="sparkles-outline" title="No first posts yet" body="When a new player posts for the first time, it shows up here." />
+        <EmptyState icon="people-outline" title="No first posts yet" body="When a new player posts for the first time, it shows up here." />
       ) : (
         <View style={styles.card}>
           {posts.map((post, index) => {

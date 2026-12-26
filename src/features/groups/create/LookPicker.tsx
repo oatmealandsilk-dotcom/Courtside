@@ -6,7 +6,7 @@ import { Image as ExpoImage } from 'expo-image';
 
 import type { GroupLook } from '@/data/types';
 import { groupInitials } from '@/features/groups/GroupTile';
-import { GROUP_EMOJI, colorChoices, tileColors } from '@/features/groups/look';
+import { GROUP_EMOJI, GROUP_ICONS, colorChoices, tileColors } from '@/features/groups/look';
 import { useGroupPhotoPick } from '@/features/groups/create/useGroupPhotoPick';
 import * as haptics from '@/lib/haptics';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -16,9 +16,9 @@ import { corner } from '@/theme/look';
 /*
  * A group's face, chosen the way a WhatsApp group or a Strava club gets one:
  * a colour (round swatches in the theme's own shades), then on it the
- * group's initials ("Aa") or an emoji from a short grid, or a photo instead
+ * group's initials ("Aa") or an icon from a short grid, or a photo instead
  * of both. The tile in the preview above changes as you tap. With a photo,
- * the colours and emoji step aside for the photo, with Change and Remove.
+ * the colours and icons step aside for the photo, with Change and Remove.
  */
 
 export function LookPicker({ name, look, onChange }: { name: string; look: GroupLook; onChange: (look: GroupLook) => void }) {
@@ -40,7 +40,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
           <ExpoImage source={{ uri: look.photoUrl }} contentFit="cover" style={styles.photoThumb} accessibilityIgnoresInvertColors />
           <View style={styles.words}>
             <Text style={styles.photoTitle}>Group photo</Text>
-            <Text style={styles.photoLine}>Shown instead of a color and emoji.</Text>
+            <Text style={styles.photoLine}>Shown instead of a color and icon.</Text>
           </View>
         </View>
         <View style={styles.photoActions}>
@@ -83,7 +83,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
         })}
       </View>
 
-      <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Initials or an emoji">
+      <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Initials or an icon">
         {[null, ...GROUP_EMOJI].map((e) => {
           const on = (look.emoji ?? null) === e;
           return (
@@ -91,11 +91,11 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
               key={e ?? 'letters'}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
-              accessibilityLabel={e ?? `Initials, ${letters}`}
+              accessibilityLabel={e ? GROUP_ICONS[e].label : `Initials, ${letters}`}
               onPress={() => { if (!on) { haptics.tap(); onChange({ ...look, emoji: e ?? undefined }); } }}
               style={({ pressed }) => [styles.cell, { width: cell, height: cell }, on && { backgroundColor: ground, borderColor: ink }, pressed && styles.pressed]}
             >
-              {e ? <Text style={[styles.emoji, { fontSize: Math.round(cell * 0.46), lineHeight: Math.round(cell * 0.6) }]}>{e}</Text> : <Text style={[styles.letters, { color: on ? ink : colors.textMuted }]} numberOfLines={1}>{letters}</Text>}
+              {e ? <Ionicons name={GROUP_ICONS[e].icon} size={Math.round(cell * 0.44)} color={on ? ink : colors.textMuted} /> : <Text style={[styles.letters, { color: on ? ink : colors.textMuted }]} numberOfLines={1}>{letters}</Text>}
             </Pressable>
           );
         })}
@@ -127,7 +127,6 @@ const styleDefinitions = StyleSheet.create({
     width: CELL, height: CELL, borderRadius: corner(14), backgroundColor: colors.surface,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border,
   },
-  emoji: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
   letters: { ...font('700'), fontSize: 14, letterSpacing: -0.1 },
   card: { borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   upload: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, height: 56, paddingHorizontal: spacing.md },

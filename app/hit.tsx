@@ -81,8 +81,8 @@ function Hit() {
       return;
     }
     haptics.tap();
-    pulse.setValue(1.25);
-    Animated.spring(pulse, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
+    pulse.setValue(1.08);
+    Animated.spring(pulse, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 0 }).start();
     const timer = setTimeout(() => setCount((c) => (c === null ? null : c - 1)), 1000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

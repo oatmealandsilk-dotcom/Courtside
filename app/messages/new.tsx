@@ -66,7 +66,7 @@ function Tick({ on, styles }: { on: boolean; styles: { tick: object; tickFill: o
   React.useEffect(() => {
     if (first.current) { first.current = false; return; }
     const done = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(landed)(); };
-    p.value = on ? withSpring(1, { damping: 16, stiffness: 320, mass: 0.7 }, done) : withTiming(0, { duration: 140 }, done);
+    p.value = on ? withSpring(1, { damping: 30, stiffness: 320, mass: 0.7 }, done) : withTiming(0, { duration: 140 }, done);
   }, [on, p, landed]);
   const fill = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }));
   return (

@@ -9,13 +9,13 @@ import { reduceMotionNow } from '@/lib/useReducedMotion';
 const { W, H, KNOB, PAD, STRETCH } = TOGGLE;
 /**
  * The browser eases these itself, off the page's busy thread: the knob on a
- * soft spring-like curve that settles with a breath of overshoot, the
+ * soft curve that settles without overshoot, the
  * track's colour fading across beside it. react-native-web passes them through.
  */
 const css = (style: Record<string, unknown>) => style as unknown as ViewStyle;
 /** Reduce Motion on: the knob still moves (that is the switch's meaning), quickly and with no overshoot. The app's one switch (lib/useReducedMotion). */
 const still = () => reduceMotionNow();
-const KNOB_GLIDE = 'transform 360ms cubic-bezier(0.3, 1.32, 0.52, 1), width 200ms cubic-bezier(0.2, 0.8, 0.2, 1)';
+const KNOB_GLIDE = 'transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), width 200ms cubic-bezier(0.2, 0.8, 0.2, 1)';
 const KNOB_STILL = 'transform 140ms ease-out, width 140ms ease-out';
 const TRACK_FADE = 'background-color 260ms ease, opacity 150ms ease';
 

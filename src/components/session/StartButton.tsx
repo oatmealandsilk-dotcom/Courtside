@@ -81,7 +81,7 @@ export function StartButton({ onStart, onStarted, onPhase, label = 'Start' }: {
     if (!reduced) {
       pulse.value = 0;
       pulse.value = withTiming(1, { duration: 560, easing: EASE_OUT });
-      press.value = withSequence(withTiming(1.05, { duration: 120, easing: EASE_OUT }), withSpring(1, { damping: 14, stiffness: 220 }));
+      press.value = withSequence(withTiming(1.05, { duration: 120, easing: EASE_OUT }), withSpring(1, { damping: 30, stiffness: 220 }));
     }
     later(onStarted, reduced ? 220 : LEAVE_MS);
   };
@@ -95,7 +95,7 @@ export function StartButton({ onStart, onStarted, onPhase, label = 'Start' }: {
     pulse.value = 0;
     sweep.value = withTiming(0, { duration: reduced ? 120 : 320, easing: EASE_OUT });
     swap.value = withTiming(0, { duration: reduced ? 120 : 220, easing: EASE_OUT });
-    press.value = withSpring(1, { damping: 15, stiffness: 260 });
+    press.value = withSpring(1, { damping: 33, stiffness: 260 });
     haptics.reject();
     moveTo('idle');
   };
@@ -130,14 +130,14 @@ export function StartButton({ onStart, onStarted, onPhase, label = 'Start' }: {
       sweep.value = withTiming(1, { duration: 160 }, (finished) => { if (finished) runOnJS(swept)(); });
       return;
     }
-    press.value = withSpring(1, { damping: 12, stiffness: 260 });
+    press.value = withSpring(1, { damping: 33, stiffness: 260 });
     swap.value = withTiming(1, { duration: 300, easing: EASE_OUT });
     sweep.value = withTiming(1, { duration: SWEEP_MS, easing: SWEEP_EASE }, (finished) => { if (finished) runOnJS(swept)(); });
   };
 
   // The thumb going down: the button gives a little, and the ring with it.
   const pressIn = () => { if (phase === 'idle' && !reduced) press.value = withTiming(0.92, { duration: 110, easing: Easing.out(Easing.quad) }); };
-  const pressOut = () => { if (phase === 'idle' && !reduced) press.value = withSpring(1, { damping: 15, stiffness: 300 }); };
+  const pressOut = () => { if (phase === 'idle' && !reduced) press.value = withSpring(1, { damping: 35, stiffness: 300 }); };
 
   const buttonStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
   const ringStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - (1 - press.value) * 0.35 }] }));

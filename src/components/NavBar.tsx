@@ -362,7 +362,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
                     />
                     {item.route === 'profile' && profileAlerts > 0 ? (
                       <View style={styles.bottomBadge}>
-                        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.bottomBadgeText, { color: colors.onDanger }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
+                        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.bottomBadgeText, { color: colors.brandInk }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -583,7 +583,7 @@ const BarCopy = React.memo(function BarCopy({ op, theme, activeRoute, profileAle
                   <Ionicons name={active ? item.activeIcon : item.icon} size={23} color={active ? lit(item.route) : c.textMuted} />
                   {item.route === 'profile' && profileAlerts > 0 ? (
                     <View style={styles.bottomBadge}>
-                      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.bottomBadgeText, { color: c.onDanger }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.bottomBadgeText, { color: c.brandInk }]}>{profileAlerts > 9 ? '9+' : profileAlerts}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -621,9 +621,9 @@ const styleDefinitions = StyleSheet.create({
   bottomBadge: {
     position: 'absolute', top: -5, left: 14,
     minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5,
-    backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center',
   },
-  // Its colour is colors.onDanger, given where it is drawn (white, or dark on the two dark courts' lighter red).
+  // Its colour is colors.brandInk, given where it is drawn (white, or dark on the two dark courts' lighter red).
   bottomBadgeText: { fontSize: 11, lineHeight: 13, ...font('700'), fontVariant: ['tabular-nums'], includeFontPadding: false, textAlign: 'center' },
   bottomLabel: { ...typography.smallStrong, fontSize: 11, color: colors.textFaint, letterSpacing: 0.15 },
 

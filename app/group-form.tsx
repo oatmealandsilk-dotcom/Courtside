@@ -417,7 +417,7 @@ export default function GroupForm() {
     />
   );
   const lookPart = looksOn ? (
-    <Section title="Look" hint="A color and an emoji or its initials, or a photo.">
+    <Section title="Look" hint="A color with an icon or its initials, or a photo.">
       <LookPicker name={clean} look={look} onChange={setLook} />
     </Section>
   ) : null;

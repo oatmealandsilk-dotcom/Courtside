@@ -546,9 +546,9 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
   }, [loud, reduced, fill]);
   useEffect(() => {
     if (state !== 'done' || reduced) return;
-    tick.value = 0.3;
-    tick.value = withSpring(1, { damping: 9, stiffness: 260, mass: 0.6 });
-    pop.value = withSequence(withTiming(0.96, { duration: 90 }), withSpring(1, { damping: 10, stiffness: 220, mass: 0.7 }));
+    tick.value = 0.8;
+    tick.value = withTiming(1, { duration: 180 });
+    pop.value = withSequence(withTiming(0.96, { duration: 90 }), withTiming(1, { duration: 160 }));
   }, [state, reduced, tick, pop]);
   const fillStyle = useAnimatedStyle(() => ({ opacity: fill.value }));
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));

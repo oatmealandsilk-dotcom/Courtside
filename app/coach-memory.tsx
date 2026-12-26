@@ -25,7 +25,7 @@ export default function CoachMemoryRoute() {
   if (!on) {
     return (
       <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')}>
-        <EmptyState spot={46} icon="sparkles-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
+        <EmptyState spot={46} icon="document-text-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
       </Screen>
     );
   }
@@ -87,7 +87,7 @@ function CoachMemoryScreen() {
         <PlainPage center>
           {failed
             ? <EmptyState spot={46} flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
-            : <EmptyState spot={46} flush icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
+            : <EmptyState spot={46} flush icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
         </PlainPage>
         {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
         {consent.agreed ? (
@@ -107,7 +107,7 @@ function CoachMemoryScreen() {
       {memory === undefined ? <View style={{ paddingVertical: 48, alignItems: 'center' }}><CourtSpinner size={28} /></View> : failed ? (
         <EmptyState spot={46} icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
       ) : empty ? (
-        <EmptyState spot={46} icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
+        <EmptyState spot={46} icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
       ) : (
         <>
           {memory.summary ? (

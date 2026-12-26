@@ -1215,18 +1215,17 @@ function NotificationsBody() {
 
 /** (Answers on the row) A hard court from above, edge to edge in a row's picture slot: where the hit is. */
 function CourtTile() {
-  // The court-drawing colours, which mean grass, a hard court and white lines on every court theme (as the map's and
-  // the court cards' do); the theme's own court and hard are its accents (London's purple, New York's blue on blue).
+  // Thin lines on the page's quiet grey, as the rows under Community's map draw theirs (RowCourtTile).
   return (
     <Svg width={44} height={44} viewBox="0 0 44 44">
-      <Rect x={0} y={0} width={44} height={44} fill={colors.surfaceGrass} />
-      <Rect x={4} y={9} width={36} height={26} fill={colors.surfaceHard} stroke={colors.onMedia} strokeWidth={1} />
-      <Line x1={4} y1={13} x2={40} y2={13} stroke={colors.onMedia} strokeWidth={0.75} />
-      <Line x1={4} y1={31} x2={40} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
-      <Line x1={12} y1={13} x2={12} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
-      <Line x1={32} y1={13} x2={32} y2={31} stroke={colors.onMedia} strokeWidth={0.75} />
-      <Line x1={12} y1={22} x2={32} y2={22} stroke={colors.onMedia} strokeWidth={0.75} />
-      <Line x1={22} y1={8} x2={22} y2={36} stroke={colors.onMedia} strokeWidth={1.5} />
+      <Rect x={0} y={0} width={44} height={44} fill={colors.surfaceAlt} />
+      <Rect x={4} y={9} width={36} height={26} fill="none" stroke={colors.textFaint} strokeWidth={1} />
+      <Line x1={4} y1={13} x2={40} y2={13} stroke={colors.textFaint} strokeWidth={0.75} />
+      <Line x1={4} y1={31} x2={40} y2={31} stroke={colors.textFaint} strokeWidth={0.75} />
+      <Line x1={12} y1={13} x2={12} y2={31} stroke={colors.textFaint} strokeWidth={0.75} />
+      <Line x1={32} y1={13} x2={32} y2={31} stroke={colors.textFaint} strokeWidth={0.75} />
+      <Line x1={12} y1={22} x2={32} y2={22} stroke={colors.textFaint} strokeWidth={0.75} />
+      <Line x1={22} y1={8} x2={22} y2={36} stroke={colors.textFaint} strokeWidth={1.5} />
     </Svg>
   );
 }

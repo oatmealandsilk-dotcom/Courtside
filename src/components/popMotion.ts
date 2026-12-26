@@ -16,7 +16,7 @@ import { Easing, ReduceMotion } from 'react-native-reanimated';
 const NEVER = ReduceMotion.Never;
 /** The card grows the last few percent on a spring: quick, with the faintest settle. */
 export const POP_FROM_SCALE = 0.92;
-export const POP_SPRING = { damping: 20, stiffness: 320, mass: 0.8, reduceMotion: NEVER } as const;
+export const POP_SPRING = { damping: 32, stiffness: 320, mass: 0.8, reduceMotion: NEVER } as const;
 export const POP_IN = { duration: 180, easing: Easing.out(Easing.quad), reduceMotion: NEVER } as const;
 export const POP_OUT = { duration: 140, easing: Easing.in(Easing.quad), reduceMotion: NEVER } as const;
 /**

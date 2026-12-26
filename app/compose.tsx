@@ -414,7 +414,7 @@ function Compose() {
   // The Create box rises and grows into place with a small spring when it
   // opens, and plays that backwards when it closes, instead of only fading.
   const pop = useSharedValue(0);
-  useEffect(() => { pop.value = withSpring(1, { damping: 15, stiffness: 190, mass: 0.8 }); }, [pop]);
+  useEffect(() => { pop.value = withSpring(1, { damping: 25, stiffness: 190, mass: 0.8 }); }, [pop]);
   // Closing is its own motion, not the opening played backwards: from the
   // first frame the box starts fading, sinks a little and shrinks slightly,
   // and the dimmed page behind it fades with it, so everything leaves as one.
