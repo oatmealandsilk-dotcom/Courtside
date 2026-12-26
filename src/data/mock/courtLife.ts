@@ -1,8 +1,8 @@
-import type { CourtFacts, CourtFollowCount, CourtReview, CourtRightNow, CourtRing, CourtToday, FollowedCourt, HitRequest, ID, Notification, Post, TaggedCourt, User } from '../types';
+import type { CourtFacts, CourtFollowCount, CourtReview, CourtRightNow, CourtRing, CourtToday, FollowedCourt, HitRequest, ID, LitCourt, Notification, Post, TaggedCourt, User } from '../types';
 import { notKnownAdult } from '@/features/players/age';
 import { isMapCourtId } from '@/features/places/courtName';
 import { demotedPosts } from '@/features/feed/demoted';
-import { DEMO_PARK } from './courts';
+import { DEMO_COURT_ROWS, DEMO_PARK } from './courts';
 import { CURRENT_USER_ID } from './users';
 import { SIM_LIFE } from './simTown';
 import { SIM_DRIVER } from '@/lib/simDriver';
@@ -86,6 +86,9 @@ export const DEMO_NOW: Record<string, CourtRightNow> = {
   // Full (hot), Hillcrest Free (quiet, nothing from it). All three said at the court (migration 207: only those light it).
   [park(4).id]: { courtId: park(4).id, status: 'wait', statusAt: minutesAgo(15), litStatus: 'wait', litAt: minutesAgo(15), playing: 0, friendIds: [], youHere: false },
   [park(6).id]: { courtId: park(6).id, status: 'full', statusAt: minutesAgo(30), litStatus: 'full', litAt: minutesAgo(30), playing: 0, friendIds: [], youHere: false },
+  // Two far from the demo's town, lit all the same (the map zoomed out).
+  [park(10).id]: { courtId: park(10).id, playing: 3, friendIds: [], youHere: false },
+  [park(11).id]: { courtId: park(11).id, status: 'wait', statusAt: minutesAgo(25), litStatus: 'wait', litAt: minutesAgo(25), playing: 0, friendIds: [], youHere: false },
   [park(7).id]: { courtId: park(7).id, status: 'free', statusAt: minutesAgo(10), playing: 0, friendIds: [], youHere: false },
 };
 /**
@@ -158,6 +161,18 @@ export function demoRings(posts: Post[], hits: HitRequest[], s: Seeing, box: { m
   return [...per.values()]
     .filter((r) => r.lat >= box.minLat && r.lat <= box.maxLat && r.lng >= box.minLng && r.lng <= box.maxLng)
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}
+
+/** The courts lit in a box (lit_courts_in, migration 269): the demo parks with someone there now, and courts with a post or hit this week. */
+export function demoLit(posts: Post[], hits: HitRequest[], s: Seeing, box: { minLat: number; minLng: number; maxLat: number; maxLng: number }): LitCourt[] {
+  const out = new Map<string, LitCourt>(demoRings(posts, hits, s, box).map((r) => [r.courtId, { id: r.courtId, name: r.name ?? 'Tennis courts', lat: r.lat, lng: r.lng }]));
+  for (const c of DEMO_COURT_ROWS) {
+    const now = demoNowFor(c.id);
+    if (!(now.playing || now.friendIds.length || now.litStatus)) continue;
+    if (c.lat < box.minLat || c.lat > box.maxLat || c.lng < box.minLng || c.lng > box.maxLng) continue;
+    out.set(c.id, { id: c.id, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng, ...(c.lit ? { lit: true } : {}), ...(c.surface ? { surface: c.surface } : {}), ...(c.access ? { access: c.access } : {}) });
+  }
+  return [...out.values()];
 }
 
 /**
